@@ -48,6 +48,24 @@ export { PatientIdentityRepository } from './infrastructure/PatientIdentityRepos
 export { PatientClinicalRepository } from './infrastructure/PatientClinicalRepository';
 export { PatientResponsibleRepository } from './infrastructure/PatientResponsibleRepository';
 export { PatientQueryRepository } from './infrastructure/PatientQueryRepository';
+// Task 2.2 (`campos-admissao`): o rótulo CRU da origem, ao lado do derivado. Migration 284.
+export {
+  PatientSourceLabelRepository,
+  PatientSourceLabelCeilingError,
+  PATIENT_SOURCE_LABEL_CEILING,
+  sourceLabelsRead,
+  sourceLabelsUnreadable,
+} from './infrastructure/PatientSourceLabelRepository';
+export type {
+  PatientSourceLabelWriteInput,
+  PatientSourceLabelWriteResult,
+  PatientSourceLabelRejection,
+  PatientSourceLabelRejectionReason,
+  PatientSourceLabelRow,
+  PatientSourceLabelRejectionRow,
+  PatientSourceLabelsRead,
+  PatientSourceLabelWriteOutcome,
+} from './infrastructure/PatientSourceLabelRepository';
 export type { PatientIdentityUpsertInput } from './infrastructure/PatientIdentityRepository';
 export type { PatientClinicalUpsertInput } from './infrastructure/PatientClinicalRepository';
 export type {

@@ -10,6 +10,14 @@ export interface PatientClinicalUpsertInput {
   diagnosis?: string | null;
   dependencyLevel?: DependencyLevel | null;
   clinicalSpecialty?: ClinicalSpecialty | null;
+  /**
+   * A leitura da origem foi POSSÍVEL? `false` ⇒ `clinical_specialty` não é tocada.
+   *
+   * Não confundir com `clinicalSpecialty === null`: `null` com `readable:true` é vazio
+   * legítimo e É gravado (D-E). `readable:false` é "não consegui ler" e não escreve nada.
+   * Ausente = `true`, para que nenhum chamador antigo pare de escrever em silêncio.
+   */
+  clinicalSpecialtyReadable?: boolean;
   /** @deprecated Use clinicalSpecialty instead. Preserved for backward compat. */
   clinicalSegments?: string | null;
   /** TEXT[] in DB after migration 139. */
@@ -57,7 +65,7 @@ export class PatientClinicalRepository {
         has_judicial_protection = $8,
         has_cud                 = $9,
         has_consent             = $10,
-        clinical_specialty      = $11,
+        clinical_specialty      = CASE WHEN $12::boolean THEN $11 ELSE clinical_specialty END,
         updated_at              = NOW()
        WHERE id = $1`,
       [
@@ -72,6 +80,24 @@ export class PatientClinicalRepository {
         input.hasCud                 ?? null,
         input.hasConsent             ?? null,
         input.clinicalSpecialty      ?? null,
+        // ⚠️ O 12º parâmetro é o conserto do ALTA da rodada 4 do QA-caça da 2.2, e ele é a
+        // MESMA distinção da D167 — um nível acima, no DERIVADO.
+        //
+        // Antes: `clinical_specialty = $11` com `?? null`. Um `null` chegando aqui significava
+        // DUAS coisas — "a origem não preencheu" (vazio legítimo, e a D-E manda gravar: dado
+        // congelado *parece* dado) e "a origem mandou um valor que o catálogo não traduziu"
+        // (leitura impossível, e gravar apaga). O 2º caso apagava `'ASD'` de um paciente e não
+        // punha nada no lugar: o cru estava protegido por `skipped-unreadable` e o derivado era
+        // apagado no MESMO webhook. Medido pelo QA-caça com uuid desconhecido.
+        //
+        // Agora o chamador declara qual dos dois é. `false` NÃO grava — e não grava é diferente
+        // de gravar o que já estava: a coluna fica com o valor anterior porque a expressão
+        // devolve `clinical_specialty`, sem COALESCE e sem leitura prévia.
+        //
+        // Default `true` de propósito: todo chamador anterior a esta mudança escrevia sempre, e
+        // um default `false` os faria parar de escrever em silêncio — trocaria um apagamento por
+        // um congelamento, que é pior porque não aparece.
+        input.clinicalSpecialtyReadable ?? true,
       ],
     );
   }
