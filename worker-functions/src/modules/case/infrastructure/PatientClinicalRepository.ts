@@ -22,7 +22,17 @@ export interface PatientClinicalUpsertInput {
   clinicalSegments?: string | null;
   /** TEXT[] in DB after migration 139. */
   serviceType?: Profession[] | null;
-  deviceType?: string | null;
+  /**
+   * ⚠️ REMOVIDO do tipo em 25/08/2026 — não é omissão.
+   *
+   * `patients.device_type` é DERIVADO de `patient_device_types` (migration 290). Enquanto o
+   * campo existisse aqui, um chamador o preencheria de boa-fé e a escrita venceria o trigger,
+   * porque acontece depois dele. Tirar do TIPO é o que impede isso em tempo de compilação, e
+   * não só por convenção escrita num comentário.
+   *
+   * Para mudar o dispositivo de um paciente: escreva o CONJUNTO em `patient_device_types`
+   * (`PatientDeviceTypeRepository.replaceForPatient`). O escalar se ajusta sozinho.
+   */
   additionalComments?: string | null;
   hasJudicialProtection?: boolean | null;
   hasCud?: boolean | null;
@@ -60,12 +70,20 @@ export class PatientClinicalRepository {
         dependency_level        = $3,
         clinical_segments       = $4,
         service_type            = $5,
-        device_type             = $6,
-        additional_comments     = $7,
-        has_judicial_protection = $8,
-        has_cud                 = $9,
-        has_consent             = $10,
-        clinical_specialty      = CASE WHEN $12::boolean THEN $11 ELSE clinical_specialty END,
+        -- ATENCAO: a coluna do dispositivo NAO esta aqui, e a ausencia e o desenho
+        -- (migration 290 / F64). Ela e DERIVADA da tabela do conjunto, por trigger. Antes a
+        -- atribuicao era incondicional, com ?? null -- e como o mapper do ClickUp nunca
+        -- produz o campo, TODO webhook gravava NULL. Era inofensivo so porque a coluna estava
+        -- em 0 de 408 em producao; com o backfill dos 253, o primeiro webhook de cada
+        -- paciente apagaria tudo, com success:true no retorno (F43).
+        -- Reintroduzir a linha desfaz o trigger em silencio: o repositorio escreve DEPOIS
+        -- dele e ganha por ser o ultimo. Para mudar o escalar, mude o CONJUNTO.
+        -- (sem crases: este SQL vive num template literal, e crase o encerra.)
+        additional_comments     = $6,
+        has_judicial_protection = $7,
+        has_cud                 = $8,
+        has_consent             = $9,
+        clinical_specialty      = CASE WHEN $11::boolean THEN $10 ELSE clinical_specialty END,
         updated_at              = NOW()
        WHERE id = $1`,
       [
@@ -74,7 +92,6 @@ export class PatientClinicalRepository {
         input.dependencyLevel        ?? null,
         input.clinicalSegments       ?? null,
         serviceTypeValue,
-        input.deviceType             ?? null,
         input.additionalComments     ?? null,
         input.hasJudicialProtection  ?? null,
         input.hasCud                 ?? null,

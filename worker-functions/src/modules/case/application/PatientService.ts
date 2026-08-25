@@ -60,11 +60,25 @@ export interface PatientServiceUpsertInput extends PatientIdentityUpsertInput {
    */
   insuranceVerifiedReadable?: boolean;
   insuranceVerifiedLabels?: PatientSourceLabelsRead;
+  /**
+   * Task 4.2 — a lista de `Tipo de Dispositivo`, destinada a `patient_device_types`.
+   *
+   * Não há campo escalar irmão, diferente da cobertura: `patients.device_type` é derivado
+   * por trigger a partir desta tabela (migration 290). Ver F64 — o escalar co-escrito era
+   * apagado a cada webhook, porque o mapper nunca produzia o valor e a escrita era
+   * incondicional.
+   */
+  deviceTypeLabels?: PatientSourceLabelsRead;
   /** @deprecated Use clinicalSpecialty + serviceType instead. Preserved for backward compat. */
   clinicalSegments?: string | null;
   /** Array of professional roles the patient requires. Was string | null before migration 139. */
   serviceType?: Profession[] | null;
-  deviceType?: string | null;
+  /**
+   * ⚠️ Removido em 25/08/2026: o dispositivo do paciente é MÚLTIPLO e vive em
+   * `patient_device_types`; o escalar `patients.device_type` é derivado por trigger
+   * (migration 290). Aceitar um escalar aqui reabriria a escrita que o trigger existe para
+   * substituir — e ela venceria, por acontecer depois. Ver F64.
+   */
   additionalComments?: string | null;
   hasJudicialProtection?: boolean | null;
   hasCud?: boolean | null;
@@ -279,7 +293,6 @@ export class PatientService {
         clinicalSpecialtyReadable: input.clinicalSpecialtyReadable,
         clinicalSegments:      input.clinicalSegments,
         serviceType:           input.serviceType,
-        deviceType:            input.deviceType,
         additionalComments:    input.additionalComments,
         hasJudicialProtection: input.hasJudicialProtection,
         hasCud:                input.hasCud,
