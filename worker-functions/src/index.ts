@@ -56,6 +56,8 @@ import {
 } from '@modules/case';
 import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
+import { WorkerTransitMeController, workerTransitRateLimit } from '@modules/matching/interfaces/controllers/WorkerTransitMeController';
+import { createGetWorkerTransitToPatientUseCase } from '@modules/matching/infrastructure/workerTransitComposition';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
 import { createAdminNotificationRoutes } from '@modules/inapp-notification/interfaces/routes/adminNotificationRoutes';
@@ -286,6 +288,7 @@ const jobsController = new JobsController();
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerJobsByRadiusController = new WorkerJobsByRadiusController();
+const workerTransitMeController = new WorkerTransitMeController(createGetWorkerTransitToPatientUseCase());
 const adminWorkerDocumentsController = new AdminWorkerDocumentsController();
 const workerAdditionalDocsMeController = new WorkerAdditionalDocsMeController();
 const adminAdditionalDocsController = new AdminAdditionalDocsController();
@@ -491,6 +494,9 @@ app.get('/api/workers/me/jobs', routeClass('client-policy'), authMiddleware.requ
 });
 app.get('/api/workers/me/itinerary', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
   workerItineraryMeController.getMine(req, res);
+});
+app.get('/api/workers/me/patients/:patientRef/transit', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), workerTransitRateLimit, (req: Request, res: Response) => {
+  workerTransitMeController.getMine(req, res);
 });
 app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveGeneralInfo(req, res);
