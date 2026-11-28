@@ -16,6 +16,8 @@ import {
   DuplicateReportError,
   type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef,
 } from '../application/ports/DailyReportPort';
+import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
+import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
 import type {
   ActivityRow, ObjectiveRow, ReportAnswer, ReportContent, Scale, ScaleCatalog, ScaleOption, ScaleReason,
 } from '../domain/DailyReport';
@@ -29,16 +31,27 @@ interface VersionRow {
   end_date: string;
   created_at: Date;
   annulled_at: Date | null;
-  specific_objectives: ItemRef[];
-  activities: ItemRef[];
+  specific_objectives: TherapeuticCatalogSnapshotItem[];
+  activities: TherapeuticCatalogSnapshotItem[];
+  diagnosis_plans: DiagnosisPlanSnapshot[] | null;
 }
 
 const VERSION_COLUMNS = `id, contracted_service_id, to_char(start_date, 'YYYY-MM-DD') AS start_date, to_char(end_date, 'YYYY-MM-DD') AS end_date,
-  created_at, annulled_at, specific_objectives, activities`;
+  created_at, annulled_at, specific_objectives, activities, diagnosis_plans`;
 
 const uniqueIds = (items: readonly ItemRef[]): string[] => [...new Set(items.map((i) => i.id))];
 
+/**
+ * Objetivos e atividades do molde: a MESMA derivação que a API do PTI usa na leitura (DD-8, `objectivesLayoutFor`).
+ * Formato por CID (`diagnosis_plans` não nulo) tem as listas planas `[]` (CHECK `ptp_formato_objetivos`): lê dos planos, uma vez por id.
+ */
+function planOf(r: VersionRow): { specificObjectives: readonly ItemRef[]; activities: readonly ItemRef[] } {
+  return objectivesLayoutFor(layoutNameOf(r.diagnosis_plans))
+    .project({ specificObjectives: r.specific_objectives, activities: r.activities, diagnosisPlans: r.diagnosis_plans });
+}
+
 function versionRefOf(r: VersionRow): ProjectVersionRef {
+  const plan = planOf(r);
   return {
     id: r.id,
     contractedServiceId: r.contracted_service_id,
@@ -46,8 +59,8 @@ function versionRefOf(r: VersionRow): ProjectVersionRef {
     endDate: r.end_date,
     createdAt: r.created_at.toISOString(),
     annulledAt: r.annulled_at ? r.annulled_at.toISOString() : null,
-    objectiveIds: uniqueIds(r.specific_objectives),
-    activityIds: uniqueIds(r.activities),
+    objectiveIds: uniqueIds(plan.specificObjectives),
+    activityIds: uniqueIds(plan.activities),
   };
 }
 
