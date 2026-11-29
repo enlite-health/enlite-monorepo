@@ -8,6 +8,7 @@
  *   4. UPDATE de informe recebido (trigger de imutabilidade)         → 55000 (também DELETE direto, e nas respostas)
  * + CHECKs (item um, valor um, narrativa 1..8000, count 0..999), nota por join, sinal imediato, trava de opção referenciada da 588 que
  *   AGORA bloqueia (sem resposta → passa; com resposta → 55000), purge do paciente por CASCADE, privilégios (app_runtime: INSERT sim, UPDATE/DELETE não).
+ * + 602 (change reporte-diario-pendente-om-cifra, T052): `answer_id`, picks da OM (pai LISTA, opção da mesma versão e item, LISTA exige pick no commit, imutável).
  * Dado 100% sintético; narrativa = `NARRATIVA-ESPIA-092`.
  * Spec 599 (change reporte-diario-pendente-om-cifra, T010): o relato novo é cifrado (`narrative_encrypted`, marcador `CIFRADO-ESPIA`); em claro só o legado.
  */
@@ -323,6 +324,169 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
         expect((await falha(c, `DELETE FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [ptiId])).code).toBe('42501');
       });
       const { rows } = await pool.query<{ acl: string }>(`SELECT relacl::text AS acl FROM pg_class WHERE relname = 'therapeutic_project_om_options'`);
+      expect(rows[0].acl).toMatch(/app_runtime=ar\//);
+      expect(rows[0].acl).not.toMatch(/enlite_mcp_ro/);
+    });
+  });
+
+  describe('602 — resposta OM: pai + picks (F4B, DC-8)', () => {
+    let ptiOutro: string; // 2ª versão do MESMO paciente/serviço: a opção dela não vale para informe da 1ª
+    beforeAll(async () => {
+      ptiOutro = await inserirPti(pool, { patientId: g.patientId, serviceId: g.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objSn], activityIds: [cat.actSn], major: 2 });
+    });
+    /** Opção da lista (fixture de SCHEMA: o escritor real é o da F4A; aqui só importa a forma da linha). Devolve o id. */
+    const opcao = async (c: PoolClient, over: Record<string, unknown> = {}): Promise<string> => {
+      const cols: Record<string, unknown> = { pti_version_id: ptiId, objective_id: cat.objOm, activity_id: null, position: 1, label_encrypted: 'CIFRADO-ESPIA', ...over };
+      const keys = Object.keys(cols);
+      return (await c.query(`INSERT INTO therapeutic_project_om_options (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, keys.map((k) => cols[k]))).rows[0].id;
+    };
+    const respostaOm = async (c: PoolClient, reportId: string, optionCode: 'NINGUNA' | 'LISTA'): Promise<string> =>
+      (await c.query(`INSERT INTO daily_report_answers (report_id, objective_id, scale_code, option_code) VALUES ($1, $2, 'OM', $3) RETURNING answer_id`, [reportId, cat.objOm, optionCode])).rows[0].answer_id;
+    const pick = (c: PoolClient, answerId: string, optionId: string) =>
+      c.query(`INSERT INTO daily_report_answer_picks (answer_id, om_option_id) VALUES ($1, $2)`, [answerId, optionId]);
+    const fechaNoCommit = (c: PoolClient) => c.query(`SET CONSTRAINTS trg_602_lista_exige_pick IMMEDIATE`);
+
+    it('controle positivo: LISTA + 2 picks da lista do item na versão do informe entram e o commit-check passa; answer_id é gerado e único', async () => {
+      const r = await tx(async (c) => {
+        const id = await informe(c);
+        const a = await respostaOm(c, id, 'LISTA');
+        await pick(c, a, await opcao(c, { position: 1 }));
+        await pick(c, a, await opcao(c, { position: 2 }));
+        await fechaNoCommit(c);
+        return (await c.query(`SELECT (SELECT count(*) FROM daily_report_answer_picks WHERE answer_id = $1)::int AS picks, $1::text ~ '^[0-9a-f-]{36}$' AS uuid_ok`, [a])).rows[0];
+      });
+      expect(r).toEqual({ picks: 2, uuid_ok: true });
+    });
+    it('NINGUNA sem pick entra; e o commit-check não exige pick dela', async () => {
+      await tx(async (c) => {
+        const id = await informe(c);
+        await respostaOm(c, id, 'NINGUNA');
+        await expect(fechaNoCommit(c)).resolves.toBeDefined();
+      });
+    });
+    it('2 informes da mesma guarda (UNIQUE) → 23505 daily_reports_guarda_unica, também com resposta OM + pick no primeiro', async () => {
+      const r = await tx(async (c) => {
+        const id = await informe(c);
+        const a = await respostaOm(c, id, 'LISTA');
+        await pick(c, a, await opcao(c));
+        return falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version)
+                         VALUES ($1, $2, $3, $4, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]);
+      });
+      expect(r).toMatchObject({ code: '23505', constraint: 'daily_reports_guarda_unica' });
+    });
+    it('pick com opção de OUTRA versão do PTI → 23514 daily_report_pick_opcao_alheia; com opção de OUTRO item da mesma versão → idem', async () => {
+      await tx(async (c) => {
+        const id = await informe(c); // informe da versão ptiId
+        const a = await respostaOm(c, id, 'LISTA');
+        const deOutraVersao = await opcao(c, { pti_version_id: ptiOutro });
+        const r = await falha(c, `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) VALUES ($1, $2)`, [a, deOutraVersao]);
+        expect(r.code).toBe('23514');
+        expect(r.message).toMatch(/daily_report_pick_opcao_alheia/);
+        const deOutroItem = await opcao(c, { objective_id: null, activity_id: cat.actSn });
+        expect((await falha(c, `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) VALUES ($1, $2)`, [a, deOutroItem])).message).toMatch(/daily_report_pick_opcao_alheia/);
+        await pick(c, a, await opcao(c, { position: 2 })); // controle: a opção certa entra
+      });
+    });
+    it('pick com pai NINGUNA → 23514 daily_report_pick_pai_invalido; pick de resposta que não é OM também', async () => {
+      await tx(async (c) => {
+        const id = await informe(c);
+        const a = await respostaOm(c, id, 'NINGUNA');
+        const o = await opcao(c);
+        const r = await falha(c, `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) VALUES ($1, $2)`, [a, o]);
+        expect(r.code).toBe('23514');
+        expect(r.message).toMatch(/daily_report_pick_pai_invalido/);
+        const sn = (await c.query(`INSERT INTO daily_report_answers (report_id, objective_id, scale_code, option_code) VALUES ($1, $2, 'SN', 'si') RETURNING answer_id`, [id, cat.objSn])).rows[0].answer_id;
+        expect((await falha(c, `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) VALUES ($1, $2)`, [sn, o])).message).toMatch(/daily_report_pick_pai_invalido/);
+      });
+    });
+    it('LISTA sem pick: recusada no commit-check (constraint trigger) — dentro da transação e no COMMIT real (nada fica gravado)', async () => {
+      const dentro = await tx(async (c) => {
+        const id = await informe(c);
+        await respostaOm(c, id, 'LISTA');
+        return falha(c, `SET CONSTRAINTS trg_602_lista_exige_pick IMMEDIATE`);
+      });
+      expect(dentro.code).toBe('23514');
+      expect(dentro.message).toMatch(/daily_report_lista_sem_pick/);
+      const c = await pool.connect();
+      const id = uuidv7();
+      try {
+        await c.query('BEGIN');
+        await informe(c, { id });
+        await respostaOm(c, id, 'LISTA');
+        await expect(c.query('COMMIT')).rejects.toMatchObject({ code: '23514' });
+      } finally {
+        await c.query('ROLLBACK').catch(() => undefined);
+        c.release();
+      }
+      expect(Number((await pool.query(`SELECT count(*) AS n FROM daily_reports WHERE id = $1`, [id])).rows[0].n)).toBe(0);
+    });
+    it('UPDATE e DELETE direto de pick → 55000 (imutável); a mensagem não cita rótulo', async () => {
+      await tx(async (c) => {
+        const id = await informe(c);
+        const a = await respostaOm(c, id, 'LISTA');
+        const o1 = await opcao(c);
+        await pick(c, a, o1);
+        const up = await falha(c, `UPDATE daily_report_answer_picks SET om_option_id = $2 WHERE answer_id = $1`, [a, await opcao(c, { position: 2 })]);
+        expect(up.code).toBe('55000');
+        expect(up.message).not.toMatch(/ESPIA/);
+        expect((await falha(c, `DELETE FROM daily_report_answer_picks WHERE answer_id = $1`, [a])).code).toBe('55000');
+      });
+    });
+    it('os `uq_daily_report_answers_*` seguem de pé: item OM repetido → 23505 uq_daily_report_answers_objective; os 3 índices existem; `answer_id` NOT NULL', async () => {
+      const r = await tx(async (c) => {
+        const id = await informe(c);
+        await respostaOm(c, id, 'NINGUNA');
+        return falha(c, `INSERT INTO daily_report_answers (report_id, objective_id, scale_code, option_code) VALUES ($1, $2, 'OM', 'NINGUNA')`, [id, cat.objOm]);
+      });
+      expect(r).toMatchObject({ code: '23505', constraint: 'uq_daily_report_answers_objective' });
+      const idx = await pool.query<{ indexname: string }>(`SELECT indexname FROM pg_indexes WHERE tablename = 'daily_report_answers' AND indexname LIKE 'uq_daily_report_answers_%' ORDER BY 1`);
+      expect(idx.rows.map((x) => x.indexname)).toEqual(['uq_daily_report_answers_activity', 'uq_daily_report_answers_answer_id', 'uq_daily_report_answers_objective']);
+      const col = await pool.query(`SELECT is_nullable FROM information_schema.columns WHERE table_name = 'daily_report_answers' AND column_name = 'answer_id'`);
+      expect(col.rows[0].is_nullable).toBe('NO');
+    });
+    it('purge do paciente leva informe, resposta e picks por CASCADE (cadeia quebrada libera o DELETE); DELETE direto segue recusado', async () => {
+      const t4 = `${TAG}-pick-purge`;
+      await limparGuarda(pool, t4);
+      const g4 = await semearGuarda(pool, t4);
+      const pti4 = await inserirPti(pool, { patientId: g4.patientId, serviceId: g4.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objOm], activityIds: [cat.actSn] });
+      const rep = uuidv7();
+      await pool.query(`INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, $5, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`, [rep, g4.workerId, g4.slotSegId, g4.onDate, pti4]);
+      const op = (await pool.query(`INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 1, 'CIFRADO-ESPIA') RETURNING id`, [pti4, cat.objOm])).rows[0].id;
+      const cx = await pool.connect();
+      let ans: string;
+      try {
+        await cx.query('BEGIN');
+        ans = await respostaOm(cx, rep, 'LISTA');
+        await pick(cx, ans, op);
+        await cx.query('COMMIT');
+      } catch (e) {
+        await cx.query('ROLLBACK');
+        throw e;
+      } finally {
+        cx.release();
+      }
+      await expect(pool.query(`DELETE FROM daily_report_answer_picks WHERE answer_id = $1`, [ans])).rejects.toMatchObject({ code: '55000' });
+      await pool.query(`DELETE FROM patient_itinerary_assignment WHERE slot_id = $1`, [g4.slotSegId]);
+      await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id IN (SELECT id FROM job_postings WHERE patient_id = $1)`, [g4.patientId]);
+      await pool.query(`DELETE FROM job_postings WHERE patient_id = $1`, [g4.patientId]);
+      await pool.query(`DELETE FROM patients WHERE id = $1`, [g4.patientId]);
+      const left = await pool.query(`SELECT (SELECT count(*) FROM daily_reports WHERE id = $1)::int AS r, (SELECT count(*) FROM daily_report_answers WHERE report_id = $1)::int AS a, (SELECT count(*) FROM daily_report_answer_picks WHERE answer_id = $2)::int AS p`, [rep, ans]);
+      expect(left.rows[0]).toEqual({ r: 0, a: 0, p: 0 });
+      await limparGuarda(pool, t4);
+    });
+    it('privilégios: app_system INSERT/SELECT sim, UPDATE/DELETE → 42501; enlite_mcp_ro sem NENHUM privilégio (controle positivo: app_runtime consta na ACL)', async () => {
+      await tx(async (c) => {
+        const id = await informe(c);
+        const a = await respostaOm(c, id, 'LISTA');
+        const o = await opcao(c);
+        await c.query(`SET LOCAL ROLE app_system`);
+        await c.query(`SELECT set_config('app.system_context', 'e2e602', true)`);
+        await pick(c, a, o);
+        expect(Number((await c.query(`SELECT count(*) AS n FROM daily_report_answer_picks WHERE answer_id = $1`, [a])).rows[0].n)).toBe(1);
+        expect((await falha(c, `UPDATE daily_report_answer_picks SET om_option_id = om_option_id WHERE answer_id = $1`, [a])).code).toBe('42501');
+        expect((await falha(c, `DELETE FROM daily_report_answer_picks WHERE answer_id = $1`, [a])).code).toBe('42501');
+      });
+      const { rows } = await pool.query<{ acl: string }>(`SELECT relacl::text AS acl FROM pg_class WHERE relname = 'daily_report_answer_picks'`);
       expect(rows[0].acl).toMatch(/app_runtime=ar\//);
       expect(rows[0].acl).not.toMatch(/enlite_mcp_ro/);
     });
