@@ -6770,6 +6770,11 @@
       "checkInRefusedNoEntryNoDate": "Entrada recusada e sem entrada aceita em um turno.",
       "presenceActor": "Enlite",
       "presenceContext": "Revisão de presença",
+      "dailyReportPending": "Informe da guarda pendente: sem envio 4 h depois da saída ({{fecha}}).",
+      "dailyReportPendingWithTime": "Informe da guarda pendente: sem envio 4 h depois da saída ({{fecha}}, {{hora}}).",
+      "dailyReportPendingNoDate": "Informe da guarda pendente: sem envio 4 h depois da saída.",
+      "dailyReportPendingActor": "Enlite",
+      "dailyReportPendingContext": "Informes diários",
       "talentumWebhookAlarm": {
         "inbox_falha": "eventos com erro",
         "inbox_pendente": "eventos sem processar",

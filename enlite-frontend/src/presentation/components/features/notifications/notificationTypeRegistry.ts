@@ -266,6 +266,22 @@ const presenceHandler = (key: 'presenceOpen4h' | 'checkInRefusedNoEntry'): Notif
   contextLine: (_n, t) => t('admin.notifications.presenceContext'),
 });
 
+/**
+ * Change reporte-diario-pendente-om-cifra (D840): informe da guarda sem envio 4 h depois da saída. Payload só-ids (mesmo formato do aviso de presença); o texto cita
+ * a data e a hora do FIM previsto da guarda; o link abre a aba "Informes diarios" da ficha do paciente (id vem da coluna do evento, nunca do texto).
+ */
+const dailyReportPendingHandler: NotificationTypeHandler = {
+  buildText: (n, t) => {
+    const fecha = presenceDate(n);
+    if (!fecha) return t('admin.notifications.dailyReportPendingNoDate');
+    const hora = presenceTime(n, 'end_time');
+    return hora ? t('admin.notifications.dailyReportPendingWithTime', { fecha, hora }) : t('admin.notifications.dailyReportPending', { fecha });
+  },
+  getDeepLink: (n) => (n.patientId ? { path: `/admin/patients/${n.patientId}?tab=dailyReports` } : null),
+  actorLabel: (_n, t) => t('admin.notifications.dailyReportPendingActor'),
+  contextLine: (_n, t) => t('admin.notifications.dailyReportPendingContext'),
+};
+
 const REGISTRY: Record<NotificationTypeCode, NotificationTypeHandler> = {
   CONVERSATION_MENTIONED: {
     buildText: (n, t) => t('admin.notifications.mentioned', { actor: actorOrUid(n), patient: patientOrFallback(n, t) }),
@@ -332,6 +348,7 @@ const REGISTRY: Record<NotificationTypeCode, NotificationTypeHandler> = {
   },
   PRESENCE_OPEN_4H: presenceHandler('presenceOpen4h'),
   CHECK_IN_REFUSED_NO_ENTRY: presenceHandler('checkInRefusedNoEntry'),
+  DAILY_REPORT_PENDING: dailyReportPendingHandler,
 };
 
 const FALLBACK_HANDLER: NotificationTypeHandler = {
