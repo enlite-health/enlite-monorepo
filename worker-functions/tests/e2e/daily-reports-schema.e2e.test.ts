@@ -243,6 +243,91 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
     });
   });
 
+  describe('601 — lista de sinais da OM por versão do PTI (D842)', () => {
+    const sinal = (c: PoolClient, over: Record<string, unknown> = {}) => {
+      const cols: Record<string, unknown> = { pti_version_id: ptiId, objective_id: cat.objOm, activity_id: null, position: 1, label_encrypted: 'CIFRADO-ESPIA', ...over };
+      const keys = Object.keys(cols);
+      return c.query(`INSERT INTO therapeutic_project_om_options (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, keys.map((k) => cols[k]));
+    };
+    it('a escala OM tem as 2 opções (NINGUNA pos. 1 sem aviso; LISTA pos. 2 com aviso IMMEDIATE)', async () => {
+      const { rows } = await pool.query(`SELECT option_code, position, alert_kind FROM daily_report_scale_options WHERE scale_code = 'OM' ORDER BY position`);
+      expect(rows).toEqual([
+        { option_code: 'NINGUNA', position: 1, alert_kind: null },
+        { option_code: 'LISTA', position: 2, alert_kind: 'IMMEDIATE' },
+      ]);
+    });
+    it('controle positivo: sinal de objetivo e sinal de atividade entram; a coluna guarda só o cifrado', async () => {
+      const row = await tx(async (c) => {
+        await sinal(c);
+        await sinal(c, { objective_id: null, activity_id: cat.actSn, position: 1 });
+        return (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE label_encrypted = 'CIFRADO-ESPIA')::int AS cifrados FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [ptiId])).rows[0];
+      });
+      expect(row).toEqual({ n: 2, cifrados: 2 });
+    });
+    it('CHECK um-item: os dois itens ou nenhum → 23514 therapeutic_project_om_options_item_um', async () => {
+      await tx(async (c) => {
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, activity_id, position, label_encrypted) VALUES ($1, $2, $3, 1, 'CIFRADO-ESPIA')`, [ptiId, cat.objOm, cat.actSn]))
+          .toMatchObject({ code: '23514', constraint: 'therapeutic_project_om_options_item_um' });
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, position, label_encrypted) VALUES ($1, 1, 'CIFRADO-ESPIA')`, [ptiId]))
+          .toMatchObject({ code: '23514', constraint: 'therapeutic_project_om_options_item_um' });
+      });
+    });
+    it('label_encrypted NOT NULL → 23502; posição fora de 1..20 → 23514', async () => {
+      await tx(async (c) => {
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 1, NULL)`, [ptiId, cat.objOm])).toMatchObject({ code: '23502' });
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 21, 'CIFRADO-ESPIA')`, [ptiId, cat.objOm])).toMatchObject({ code: '23514', constraint: 'therapeutic_project_om_options_position' });
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 0, 'CIFRADO-ESPIA')`, [ptiId, cat.objOm])).toMatchObject({ code: '23514', constraint: 'therapeutic_project_om_options_position' });
+      });
+    });
+    it('posição repetida no mesmo item da mesma versão → 23505 (únicos parciais, objetivo e atividade)', async () => {
+      await tx(async (c) => {
+        await sinal(c);
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 1, 'OUTRO-ESPIA')`, [ptiId, cat.objOm])).toMatchObject({ code: '23505', constraint: 'uq_tp_om_options_objective' });
+        await sinal(c, { objective_id: null, activity_id: cat.actSn, position: 1 });
+        expect(await falha(c, `INSERT INTO therapeutic_project_om_options (pti_version_id, activity_id, position, label_encrypted) VALUES ($1, $2, 1, 'OUTRO-ESPIA')`, [ptiId, cat.actSn])).toMatchObject({ code: '23505', constraint: 'uq_tp_om_options_activity' });
+        await sinal(c, { position: 2 }); // controle: outra posição do mesmo item entra
+      });
+    });
+    it('UPDATE → 55000 e DELETE direto → 55000 (a lista é imutável como a versão); a mensagem não cita o rótulo', async () => {
+      await tx(async (c) => {
+        await sinal(c);
+        const up = await falha(c, `UPDATE therapeutic_project_om_options SET label_encrypted = 'OUTRO-ESPIA' WHERE pti_version_id = $1`, [ptiId]);
+        expect(up.code).toBe('55000');
+        expect(up.message).toMatch(/tp_om_option_imutavel/);
+        expect(up.message).not.toMatch(/ESPIA/);
+        expect((await falha(c, `DELETE FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [ptiId])).code).toBe('55000');
+      });
+    });
+    it('purge do paciente leva a lista por CASCADE (a cadeia quebrada libera o DELETE)', async () => {
+      const t3 = `${TAG}-om-purge`;
+      await limparGuarda(pool, t3);
+      const g3 = await semearGuarda(pool, t3);
+      const pti3 = await inserirPti(pool, { patientId: g3.patientId, serviceId: g3.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objOm], activityIds: [cat.actSn] });
+      await pool.query(`INSERT INTO therapeutic_project_om_options (pti_version_id, objective_id, position, label_encrypted) VALUES ($1, $2, 1, 'CIFRADO-ESPIA')`, [pti3, cat.objOm]);
+      await expect(pool.query(`DELETE FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [pti3])).rejects.toMatchObject({ code: '55000' });
+      await pool.query(`DELETE FROM patient_itinerary_assignment WHERE slot_id = $1`, [g3.slotSegId]);
+      await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id IN (SELECT id FROM job_postings WHERE patient_id = $1)`, [g3.patientId]);
+      await pool.query(`DELETE FROM job_postings WHERE patient_id = $1`, [g3.patientId]);
+      await pool.query(`DELETE FROM patients WHERE id = $1`, [g3.patientId]);
+      const left = await pool.query(`SELECT count(*)::int AS n FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [pti3]);
+      expect(left.rows[0].n).toBe(0);
+      await limparGuarda(pool, t3);
+    });
+    it('privilégios: app_system INSERT/SELECT sim, UPDATE/DELETE → 42501; enlite_mcp_ro sem NENHUM privilégio na ACL (controle positivo: app_runtime consta)', async () => {
+      await tx(async (c) => {
+        await c.query(`SET LOCAL ROLE app_system`);
+        await c.query(`SELECT set_config('app.system_context', 'e2e601', true)`);
+        await sinal(c);
+        expect(Number((await c.query(`SELECT count(*) AS n FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [ptiId])).rows[0].n)).toBe(1);
+        expect((await falha(c, `UPDATE therapeutic_project_om_options SET position = 2 WHERE pti_version_id = $1`, [ptiId])).code).toBe('42501');
+        expect((await falha(c, `DELETE FROM therapeutic_project_om_options WHERE pti_version_id = $1`, [ptiId])).code).toBe('42501');
+      });
+      const { rows } = await pool.query<{ acl: string }>(`SELECT relacl::text AS acl FROM pg_class WHERE relname = 'therapeutic_project_om_options'`);
+      expect(rows[0].acl).toMatch(/app_runtime=ar\//);
+      expect(rows[0].acl).not.toMatch(/enlite_mcp_ro/);
+    });
+  });
+
   describe('purge e privilégios', () => {
     it('apagar o paciente leva serviço, faixa e informes por CASCADE (lex C4); DELETE direto segue recusado', async () => {
       const t2 = `${TAG}-purge`;
