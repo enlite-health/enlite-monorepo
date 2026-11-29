@@ -259,3 +259,36 @@ describe('createShiftTemplateSchema — guardias predefinidas (spec 074)', () =>
     expect(r.success).toBe(true);
   });
 });
+
+describe('therapeuticProjectSchemas — omSignals (F4A, DC-19)', () => {
+  const novo = (v: Record<string, unknown>) => createTherapeuticProjectSchema.safeParse({ mode: 'new', version: { ...newVersion, ...v } });
+  const edita = (v: Record<string, unknown>) => createTherapeuticProjectSchema.safeParse({ mode: 'edit', fromVersionId: UUID, version: { ...version, ...v } });
+  const sinais = [{ itemKind: 'objective', itemId: UUID, labels: ['Señal sintética QA 1', 'Señal sintética QA 2'] }];
+
+  it('controle positivo: omSignals passa em new e em edit; AUSENTE e [] também (significados distintos no domínio)', () => {
+    expect(novo({ omSignals: sinais }).success).toBe(true);
+    expect(edita({ omSignals: sinais }).success).toBe(true);
+    expect(novo({}).success).toBe(true);
+    const comVazio = novo({ omSignals: [] });
+    expect(comVazio.success).toBe(true);
+    const semCampo = novo({});
+    expect(semCampo.success && 'omSignals' in semCampo.data.version).toBe(false); // ausente continua ausente: não vira []
+    expect(comVazio.success && (comVazio.data.version as { omSignals?: unknown[] }).omSignals).toEqual([]);
+  });
+
+  it('.strict(): chave desconhecida no item ou no corpo → falha (400)', () => {
+    expect(novo({ omSignals: [{ ...sinais[0], extra: 1 }] }).success).toBe(false);
+    expect(novo({ omSignalz: sinais }).success).toBe(false);
+  });
+
+  it('forma: itemKind fora da lista, itemId que não é uuid e labels que não é lista de texto → falha', () => {
+    expect(novo({ omSignals: [{ ...sinais[0], itemKind: 'diagnosis' }] }).success).toBe(false);
+    expect(novo({ omSignals: [{ ...sinais[0], itemId: 'x' }] }).success).toBe(false);
+    expect(novo({ omSignals: [{ ...sinais[0], labels: [1] }] }).success).toBe(false);
+  });
+
+  it('os limites de NEGÓCIO não são do zod (viram 422 do domínio): 21 sinais e 201 caracteres passam na forma', () => {
+    expect(novo({ omSignals: [{ ...sinais[0], labels: Array.from({ length: 21 }, (_, i) => `s${i}`) }] }).success).toBe(true);
+    expect(novo({ omSignals: [{ ...sinais[0], labels: ['a'.repeat(201)] }] }).success).toBe(true);
+  });
+});
