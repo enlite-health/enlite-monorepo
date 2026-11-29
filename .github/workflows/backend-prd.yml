@@ -167,7 +167,7 @@ jobs:
             GEMINI_MODEL_FAST=gemini-2.5-flash
             VERTEX_LOCATION=global
             MATCHING_RESPECT_AVAILABILITY=true
-            ENCUADRE_WEEKLY_CAPACITY=36
+            ENCUADRE_WEEKLY_CAPACITY=90
             ACCOUNT_LINK_ENABLED=true
             PATIENT_CHAT_LOOKUP_ENABLED=true
             PATIENT_CHAT_IDS_CLICKUP_SYNC_ENABLED=true

@@ -165,7 +165,7 @@ jobs:
             GEMINI_MODEL=${{ secrets.GEMINI_MODEL }}
             GEMINI_MODEL_FAST=gemini-2.5-flash
             VERTEX_LOCATION=global
-            ENCUADRE_WEEKLY_CAPACITY=36
+            ENCUADRE_WEEKLY_CAPACITY=90
             ANACARE_HOURS_SOURCE=fake
             ADMISSION_EXTERNALS=fake
             ENLITE_DEPLOY_ENV=stage
