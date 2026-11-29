@@ -20,9 +20,17 @@ const Scale = z.object({
   reasons: z.array(z.object({ code: z.string(), position: z.number().int(), label: z.string() })),
 });
 
-const TemplateObjective = z.object({ id: z.string().uuid(), title: z.string(), question: z.string(), scaleCode: z.string() });
+const OmListOption = z.object({
+  id: z.string().uuid().openapi({ description: 'Id da opção da lista; vai em `pickIds` do PUT.' }),
+  position: z.number().int(),
+  label: z.string().openapi({ description: 'Sinal escrito pelo CTM no editor do PTI (texto clínico do paciente, decifrado só aqui): nunca logado.' }),
+});
+const itemOptions = z.array(OmListOption).min(1).optional().openapi({
+  description: 'SÓ em item de escala `MULTI_CHOICE` (OM): a lista de sinais do item na versão do PTI, ordenada por `position`, SEMPRE não vazia. Item OM sem lista NÃO é enviado.',
+});
+const TemplateObjective = z.object({ id: z.string().uuid(), title: z.string(), question: z.string(), scaleCode: z.string(), options: itemOptions });
 const TemplateActivity = z.object({
-  id: z.string().uuid(), title: z.string(), description: z.string().nullable(), scaleCode: z.string(), frequency: z.string().nullable(),
+  id: z.string().uuid(), title: z.string(), description: z.string().nullable(), scaleCode: z.string(), frequency: z.string().nullable(), options: itemOptions,
 });
 
 const ReportTemplate = z.object({
@@ -79,7 +87,7 @@ registry.registerPath({
   summary: 'Molde do informe por guarda do prestador (janela máx. 9 dias)',
   description:
     'Uma entrada por guarda do prestador (expansão do itinerário). PTI vigente do SERVIÇO da guarda na data. Sem patient_id, diagnóstico nem contexto clínico (DF-7). '
-    + 'Objetivos OM e sem pergunta ficam de fora (L3, DC-4).',
+    + 'Objetivo sem pergunta fica de fora (DC-4); item OM só vem quando o PTI tem a lista de sinais dele (`options`, DC-9).',
   security,
   request: { query: z.object({ from: z.string().openapi({ example: '2026-11-17' }), to: z.string().openapi({ example: '2026-11-25' }) }) },
   responses: {

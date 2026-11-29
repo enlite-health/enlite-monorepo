@@ -11,7 +11,8 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
+import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
+import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
 import { withActorContext } from '@shared/database/actorContext';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
@@ -20,9 +21,8 @@ import {
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
 import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
-import type {
-  ActivityRow, ObjectiveRow, ReportAnswer, ReportContent, Scale, ScaleCatalog, ScaleOption, ScaleReason,
-} from '../domain/DailyReport';
+import { omItemKey, type ActivityRow, type ObjectiveRow, type OmOption, type OmOptionsByItem,
+  type ReportAnswer, type ReportContent, type Scale, type ScaleCatalog, type ScaleOption, type ScaleReason } from '../domain/DailyReport';
 
 interface ItemRef { id: string }
 
@@ -153,6 +153,29 @@ class PgDailyReportTx implements DailyReportTx {
       objectives: objectiveIds.flatMap((id) => objectives.get(id) ?? []),
       activities: activityIds.flatMap((id) => activities.get(id) ?? []),
     };
+  }
+
+  /** Lista da OM da versão (`therapeutic_project_om_options`, 601): leitor, nunca escritor (o escritor é `TherapeuticProjectOmSignalsStore`). Rótulo só decifrado com `withLabels`. */
+  async omOptionsOf(ptiVersionId: string, withLabels: boolean): Promise<OmOptionsByItem> {
+    const res = await this.client.query<{ id: string; objective_id: string | null; activity_id: string | null; position: number; label_encrypted: string }>(
+      `SELECT id, objective_id, activity_id, position, label_encrypted FROM therapeutic_project_om_options WHERE pti_version_id = $1 ORDER BY position, id`,
+      [ptiVersionId],
+    );
+    const labels = withLabels
+      ? await mapWithConcurrency(res.rows, KMS_DECRYPT_CONCURRENCY_LIMIT, async (r) => {
+        try {
+          return await this.kms.decrypt(r.label_encrypted);
+        } catch {
+          throw new NarrativeEncryptionError('decrypt');
+        }
+      })
+      : res.rows.map(() => '');
+    const byItem = new Map<string, OmOption[]>();
+    res.rows.forEach((r, i) => {
+      const key = r.objective_id !== null ? omItemKey('objective', r.objective_id) : omItemKey('activity', r.activity_id as string);
+      byItem.set(key, [...(byItem.get(key) ?? []), { id: r.id, position: r.position, label: labels[i] }]);
+    });
+    return byItem;
   }
 
   async reportById(id: string): Promise<ReportContent | null> {

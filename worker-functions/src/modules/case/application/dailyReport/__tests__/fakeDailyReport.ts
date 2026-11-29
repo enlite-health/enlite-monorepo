@@ -1,7 +1,7 @@
 /** Dublê em memória da porta do informe (spec 092): sem banco, sem mock de módulo. Só para os unit dos use cases. */
 import type { DailyReportPort, DailyReportTx, GuardOccurrence, ProjectVersionRef } from '../../ports/DailyReportPort';
 import { DuplicateReportError } from '../../ports/DailyReportPort';
-import type { ActivityRow, ObjectiveRow, ReportContent, Scale, ScaleCatalog } from '../../../domain/DailyReport';
+import type { ActivityRow, ObjectiveRow, OmOptionsByItem, ReportContent, Scale, ScaleCatalog } from '../../../domain/DailyReport';
 
 const opt = (code: string, position: number, over: Partial<Scale['options'][number]> = {}): Scale['options'][number] =>
   ({ code, position, label: code, meaning: `significa ${code}`, score: null, alert: null, asksReason: false, ...over });
@@ -43,6 +43,9 @@ export interface FakeState {
   activities: ActivityRow[];
   reports: Map<string, ReportContent>;
   raceOnInsert: boolean;
+  /** Lista de sinais da OM por versão do PTI (a que o leitor devolveria) e o registro de como foi lida (`withLabels`). */
+  omOptions: Map<string, OmOptionsByItem>;
+  omReads: Array<{ ptiVersionId: string; withLabels: boolean }>;
   inserted: Array<{ id: string; content: ReportContent }>;
 }
 
@@ -51,7 +54,7 @@ export function fakeState(over: Partial<FakeState> = {}): FakeState {
     worker: WORKER, guards: [guard()], versions: [version('v1')],
     objectives: [obj('o-aut', 'AUT'), obj('o-sn', 'SN'), obj('o-legado', null), obj('o-om', 'OM')],
     activities: [act('a-sn', 'SN'), act('a-legado', null), act('a-om', 'OM')],
-    reports: new Map(), raceOnInsert: false, inserted: [], ...over,
+    reports: new Map(), raceOnInsert: false, omOptions: new Map(), omReads: [], inserted: [], ...over,
   };
 }
 
@@ -65,6 +68,10 @@ export function fakePort(s: FakeState): DailyReportPort {
     catalogItems: async (oIds, aIds) => ({
       objectives: s.objectives.filter((o) => oIds.includes(o.id)), activities: s.activities.filter((a) => aIds.includes(a.id)),
     }),
+    omOptionsOf: async (ptiVersionId, withLabels) => {
+      s.omReads.push({ ptiVersionId, withLabels });
+      return s.omOptions.get(ptiVersionId) ?? new Map();
+    },
     reportById: async (id) => s.reports.get(id) ?? null,
     reportIdOfGuard: async (w, slot, date) =>
       [...s.reports].find(([, c]) => c.workerId === w && c.slotId === slot && c.onDate === date)?.[0] ?? null,

@@ -47,7 +47,7 @@ export class GetReportTemplatesUseCase {
       for (const g of guards) {
         const versions = await this.versionsOf(tx, versionsByService, g);
         const version = projectInForceFor(versions, g.serviceId, g.onDate);
-        const template = await templateOf(tx, catalog, version);
+        const template = await templateOf(tx, catalog, version, true);
         const due = ReportDue.of(g.endsAt);
         items.push({
           occurrenceId: g.occurrenceId,

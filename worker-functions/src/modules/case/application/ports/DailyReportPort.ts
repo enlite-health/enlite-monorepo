@@ -5,7 +5,7 @@
  * A guarda do prestador vem da expansão do itinerário (DC-10, F-5): `guardsOf` reaproveita `readWorkerWindow`; nada de regra reescrita.
  */
 import type { ProjectVersionInForce } from '../../domain/TherapeuticProjectVigencia';
-import type { ActivityRow, ObjectiveRow, ReportContent, ScaleCatalog } from '../../domain/DailyReport';
+import type { ActivityRow, ObjectiveRow, OmOptionsByItem, ReportContent, ScaleCatalog } from '../../domain/DailyReport';
 
 /** Uma ocorrência (guarda) do prestador, já resolvida do `occurrenceId` virtual. */
 export interface GuardOccurrence {
@@ -33,6 +33,12 @@ export interface DailyReportTx {
   projectVersionById(id: string): Promise<ProjectVersionRef | null>;
   /** Linhas do catálogo na ORDEM dos ids pedidos; id desconhecido fica de fora. */
   catalogItems(objectiveIds: readonly string[], activityIds: readonly string[]): Promise<{ objectives: ObjectiveRow[]; activities: ActivityRow[] }>;
+  /**
+   * Lista de sinais da OM da versão do PTI, por item (D842/DC-9). `withLabels = true` DECIFRA os rótulos (KMS, teto de concorrência) — só o molde que o app
+   * baixa precisa deles; a validação do PUT só confere ids (`withLabels = false` devolve `label: ''` e NÃO toca o KMS: KMS fora não derruba o envio).
+   * Falha do KMS → `NarrativeEncryptionError('decrypt')` (503, sem rótulo no erro).
+   */
+  omOptionsOf(ptiVersionId: string, withLabels: boolean): Promise<OmOptionsByItem>;
   reportById(id: string): Promise<ReportContent | null>;
   reportIdOfGuard(workerId: string, slotId: string, onDate: string): Promise<string | null>;
   /**
@@ -60,7 +66,7 @@ export class DuplicateReportError extends Error {
 }
 
 /**
- * O KMS não cifrou (`encrypt` devolveu `null`/lançou) ou não decifrou o relato (DC-10). Erro TIPADO e SEM texto: o relato nunca entra na mensagem.
+ * O KMS não cifrou (`encrypt` devolveu `null`/lançou) ou não decifrou o relato ou um rótulo da lista da OM (DC-10). Erro TIPADO e SEM texto: o relato nunca entra na mensagem.
  * É falha de UPSTREAM (retentável): a borda HTTP a reduz a 503, nunca a 500, e o relato nunca é gravado em claro como "plano B".
  */
 export class NarrativeEncryptionError extends Error {
