@@ -180,16 +180,39 @@ describe('AdminEnquadresPage', () => {
     expect(screen.queryByTestId('enquadres-filter-country')).toBeNull();
   });
 
-  it('🔴 Hasta anterior a Desde: mostra o erro e NÃO chama a API de novo', async () => {
+  it('🔴 Hasta anterior a Desde: Desde se ajusta para Hasta - 6, a API é chamada e NÃO há alerta de erro', async () => {
     api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
     mount();
     await screen.findByTestId('enquadres-row');
     const to = screen.getByTestId('enquadres-filter-to');
     await userEvent.clear(to);
     await userEvent.type(to, '2026-10-01');
-    await userEvent.click(screen.getByTestId('enquadres-filter-apply'));
-    expect((await screen.findByTestId('enquadres-range-error')).textContent).toBe('La fecha Hasta no puede ser anterior a Desde.');
-    expect(api.listAll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-09-25&to=2026-10-01'));
+    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-09-25', to: '2026-10-01' })));
+    expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
+    expect((screen.getByTestId('enquadres-filter-from') as HTMLInputElement).value).toBe('2026-09-25');
+  });
+
+  it('🔴 mudar Desde para a semana passada SEM clicar em Aplicar já chama a API com o novo período', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    await userEvent.clear(from);
+    await userEvent.type(from, '2026-10-19');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-10-19&to=2026-11-01'));
+    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-11-01' })));
+  });
+
+  it('🔴 Desde depois de Hasta: Hasta vira Desde + 6, sem alerta', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    await userEvent.clear(from);
+    await userEvent.type(from, '2026-11-10');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-10&to=2026-11-16'));
+    expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
   });
 
   it('🔴 Aplicar só com busca/status NÃO grava as datas da semana na URL; mudando uma data, grava as DUAS', async () => {
