@@ -6,8 +6,8 @@
 # GET /internal/v1/presence/closed (a rota devolve 500 se o attendance estiver fora do ar ou sem a rota).
 #
 # AGENDADOR PRÓPRIO: este job NÃO liga o `presence-alerts` (presence_alerts.tf) e vice-versa.
-# O job NASCE PAUSADO (flag `paused` do Scheduler ligado): ligar é ato do Gabriel. Para ligar, desligar essa flag neste arquivo e aplicar
-# (nunca `gcloud scheduler jobs resume`: o HCL é a autoridade). Antes de ligar, medir o atraso real com `{"dryRun": true}` (nenhum canal é tocado).
+# O job nasceu pausado e foi LIGADO em 29/11/2026 por decisão do Gabriel (`paused = false`; dryRun em prd: pending=0, failures=0).
+# Para pausar de novo, ligar a flag `paused` neste arquivo e aplicar (nunca `gcloud scheduler jobs resume/pause`: o HCL é a autoridade). Antes de ligar, medir o atraso real com `{"dryRun": true}` (nenhum canal é tocado).
 # Todos os recursos são NOVOS (nada a importar). O `apply` de prd TAMBÉM cria os recursos de presence_alerts.tf enquanto ele não tiver sido aplicado:
 # medir o `plan` de prd antes (a role `roles/run.invoker` do WF sobre o attendance, `wf_invokes_attendance`, vive em presence_alerts.tf e serve às duas rotas).
 # Molde: presence_alerts.tf (Scheduler com X-Internal-Secret de internal-token-secret + métrica de log + alert policy).
@@ -16,11 +16,11 @@ resource "google_cloud_scheduler_job" "daily_report_pending_alerts" {
   project          = var.project_id
   region           = var.scheduler_region
   name             = "daily-report-pending-alerts"
-  description      = "D840: alerta à coordenação do informe da guarda sem envio 4 h depois da saída. Idempotente (UNIQUE kind+occurrence_id). Nasce pausado."
+  description      = "D840: alerta à coordenação do informe da guarda sem envio 4 h depois da saída. Idempotente (UNIQUE kind+occurrence_id). Ligado em 29/11/2026."
   schedule         = "*/15 * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "300s"
-  paused           = true
+  paused           = false
 
   # Retry curto: a rota é idempotente e o Scheduler é "at least once" (500 -> retry; attendance fora do ar = 500).
   retry_config {
@@ -55,13 +55,13 @@ resource "google_logging_metric" "daily_report_pending_alerts_run" {
 }
 
 # Alarme de NÃO-EXECUÇÃO: nenhuma execução concluída por 45 min (3 ciclos de 15 min).
-# COM O JOB PAUSADO ELE DISPARARIA (ausência é exatamente o que o job pausado produz), por isso nasce desabilitado (flag `enabled` desligada).
-# Ao ligar o job, ligar a política NO MESMO apply.
+# Nasceu desabilitado porque, com o job pausado, ele dispararia (ausência é exatamente o que o job pausado produz).
+# Ligado em 29/11/2026 junto com o job (`enabled = true`), por decisão do Gabriel. Se o job voltar a ser pausado, desligar a política NO MESMO apply.
 resource "google_monitoring_alert_policy" "daily_report_pending_alerts_run_missing" {
   project      = var.project_id
   display_name = "[ATENÇÃO] Alerta do informe pendente à coordenação não executou (job daily-report-pending-alerts)"
   combiner     = "OR"
-  enabled      = false
+  enabled      = true
   severity     = "WARNING"
 
   notification_channels = [var.events_notification_channel]
