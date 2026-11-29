@@ -19,6 +19,7 @@ import { occurrenceIdOf } from '../../src/modules/case/infrastructure/WorkerItin
 import { PgDailyReportRepository } from '../../src/modules/case/infrastructure/PgDailyReportRepository';
 import { SubmitDailyReportUseCase } from '../../src/modules/case/application/dailyReport/SubmitDailyReportUseCase';
 import { WorkerDailyReportMeController } from '../../src/modules/case/interfaces/controllers/WorkerDailyReportMeController';
+import { buildOpenApiDocument } from '../../src/shared/openapi/document';
 import { KMSEncryptionService } from '../../src/shared/security/KMSEncryptionService';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -136,8 +137,14 @@ describe('informe da guarda — rotas do prestador pela borda HTTP (spec 092) @i
       expect(t.objectives.map((o: { id: string }) => o.id).sort()).toEqual([cat.objAut, cat.objSn, cat.objCnt].sort());
       expect(t.activities.map((x: { id: string; scaleCode: string }) => [x.id, x.scaleCode]).sort()).toEqual([[cat.actSemEscala, 'SN'], [cat.actSn, 'SN']].sort());
       expect(Date.parse(t.dueAt)).toBeGreaterThan(Date.parse(`${a.onDate}T00:00:00Z`));
+      expect(Date.parse(t.acceptUntil) - Date.parse(t.dueAt)).toBe(7 * 24 * 3_600_000); // DC-7: o servidor manda a janela; o app não soma 7 dias
       const wire = JSON.stringify(r.data);
       for (const proibido of ['patient_id', 'patientId', 'diagnos', 'clinical_context', 'general_objective', a.patientId]) expect(wire).not.toContain(proibido);
+    });
+    it('a OpenAPI registra `acceptUntil` no item do molde (e `dueAt` segue lá)', () => {
+      const doc = buildOpenApiDocument() as unknown as { paths: Record<string, { get: { responses: Record<string, { content: Record<string, { schema: { properties: { items: { items: { properties: Record<string, unknown> } } } } }> }> } }> };
+      const props = doc.paths['/api/workers/me/daily-report-templates'].get.responses['200'].content['application/json'].schema.properties.items.items.properties;
+      expect(Object.keys(props)).toEqual(expect.arrayContaining(['dueAt', 'acceptUntil']));
     });
     it('400 em janela inválida (from > to, mais de 9 dias, formato); outro prestador não vê a guarda dele', async () => {
       expect((await http.get(`/api/workers/me/daily-report-templates?from=${a.onDate}&to=2020-01-01`, as(a.authUid))).status).toBe(400);

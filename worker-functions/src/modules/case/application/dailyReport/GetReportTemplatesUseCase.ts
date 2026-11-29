@@ -26,6 +26,8 @@ export interface ReportTemplateItem {
   occurrenceId: string;
   ptiVersionId: string | null;
   dueAt: string;
+  /** Último instante em que o servidor aceita o informe (`ReportDue.acceptUntil`): o app não soma 7 dias por conta própria (DC-7). */
+  acceptUntil: string;
   objectives: readonly TemplateObjective[];
   activities: readonly TemplateActivity[];
 }
@@ -46,10 +48,12 @@ export class GetReportTemplatesUseCase {
         const versions = await this.versionsOf(tx, versionsByService, g);
         const version = projectInForceFor(versions, g.serviceId, g.onDate);
         const template = await templateOf(tx, catalog, version);
+        const due = ReportDue.of(g.endsAt);
         items.push({
           occurrenceId: g.occurrenceId,
           ptiVersionId: template.ptiVersionId,
-          dueAt: ReportDue.of(g.endsAt).dueAt.toISOString(),
+          dueAt: due.dueAt.toISOString(),
+          acceptUntil: due.acceptUntil.toISOString(),
           objectives: template.objectives,
           activities: template.activities,
         });

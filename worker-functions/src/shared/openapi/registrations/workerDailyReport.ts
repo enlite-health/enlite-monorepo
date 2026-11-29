@@ -29,6 +29,7 @@ const ReportTemplate = z.object({
   occurrenceId: z.string().uuid().openapi({ description: 'Mesmo occurrence_id do itinerário (uuid v5 de slot|data|worker).' }),
   ptiVersionId: z.string().uuid().nullable().openapi({ description: 'null = sem PTI vigente para o serviço da guarda na data (DC-4): informe só com relatório.' }),
   dueAt: z.string().openapi({ description: 'Prazo = fim programado da guarda + 24 h (DC-2). O servidor aceita até +7 dias.' }),
+  acceptUntil: z.string().openapi({ description: 'Último instante em que o servidor aceita o informe = dueAt + 7 dias (ReportDue.acceptUntil). O app usa este valor; não soma 7 dias por conta própria.' }),
   objectives: z.array(TemplateObjective),
   activities: z.array(TemplateActivity),
 });
