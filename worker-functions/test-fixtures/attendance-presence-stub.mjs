@@ -2,13 +2,14 @@
 // NA FRONTEIRA DE SAÍDA do worker-functions (`ATTENDANCE_SERVICE_URL`), então o PUT do informe roda de verdade, com o gate de presença.
 // Contrato: `POST /internal/v1/presence/lookup` `{occurrence_ids}` → `[{occurrence_id, worker_id, status, exit_source}]` (attendance `contracts/internal-v1.openapi.yaml`).
 // Ocorrência desconhecida responde `CLOSED` (default: os e2e que não tratam de presença seguem verdes); o teste muda o estado por
-// `PUT /_presence/:occurrence_id {status}` e lê o que chegou em `GET /_requests` (inclui se veio `Authorization`). Zero dependência.
+// `PUT /_presence/:occurrence_id {status}`, fixa as saídas fechadas de `GET /internal/v1/presence/closed?since=` por `PUT /_closed {items}` (change reporte-diario-pendente-om-cifra), e lê o que chegou em `GET /_requests` (inclui se veio `Authorization`). Zero dependência.
 import http from 'node:http';
 
 const PORT = Number(process.env.PORT || 9070);
 const STATUSES = new Set(['NONE', 'OPEN', 'CLOSED', 'CLOSED_DECLARED']);
 const presence = new Map();
 const requests = [];
+let closed = [];
 
 const json = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -26,7 +27,20 @@ http
   .createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true });
     if (req.method === 'GET' && req.url === '/_requests') return json(res, 200, requests);
-    if (req.method === 'DELETE' && req.url === '/_state') { presence.clear(); requests.length = 0; return json(res, 200, { ok: true }); }
+    if (req.method === 'DELETE' && req.url === '/_state') { presence.clear(); requests.length = 0; closed = []; return json(res, 200, { ok: true }); }
+    if (req.method === 'PUT' && req.url === '/_closed') {
+      return readBody(req, (b) => {
+        if (!b || !Array.isArray(b.items)) return json(res, 400, { codigo: 'REQUISICAO_INVALIDA' });
+        closed = b.items;
+        json(res, 200, { ok: true });
+      });
+    }
+    if (req.method === 'GET' && (req.url ?? '').startsWith('/internal/v1/presence/closed')) {
+      const since = new URL(req.url, 'http://stub').searchParams.get('since');
+      if (!since || Number.isNaN(Date.parse(since))) return json(res, 400, { codigo: 'REQUISICAO_INVALIDA' });
+      requests.push({ path: '/internal/v1/presence/closed', auth: Boolean(req.headers.authorization), since });
+      return json(res, 200, closed.filter((c) => Date.parse(c.closed_at) >= Date.parse(since)).sort((a, b) => Date.parse(a.closed_at) - Date.parse(b.closed_at)));
+    }
     const set = req.method === 'PUT' && /^\/_presence\/([0-9a-f-]{36})$/.exec(req.url ?? '');
     if (set) {
       return readBody(req, (b) => {

@@ -49,6 +49,8 @@ import {
   ItineraryDailyInternalController,
   createItineraryDailyInternalRoutes,
   PresenceAlertsInternalController,
+  DailyReportPendingAlertsInternalController,
+  mountDailyReportPendingAlertsInternal,
   PresenceReviewController,
   createAdminPresenceReviewRoutes,
   createPresenceAlertsInternalRoutes,
@@ -989,6 +991,9 @@ app.use(
   internalAuthMiddleware,
   createPresenceAlertsInternalRoutes(new PresenceAlertsInternalController()),
 );
+
+// change reporte-diario-pendente-om-cifra (D840/DC-5): alerta do informe pendente à coordenação. Agendador PRÓPRIO (o `presence-alerts` NÃO liga junto); o job nasce pausado no terraform.
+mountDailyReportPendingAlertsInternal(app, new DailyReportPendingAlertsInternalController()); // `/api/internal/daily-report/pending-alerts`, com `systemContextMiddleware` e `internalAuthMiddleware`
 
 // spec 095 T-095-31: processador da inbox do Talentum (push do Pub/Sub, só com o inboxId) + redrive manual. Mesmo guard dos jobs internos.
 const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
