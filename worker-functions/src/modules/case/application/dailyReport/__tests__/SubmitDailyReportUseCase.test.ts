@@ -244,11 +244,37 @@ describe('SubmitDailyReportUseCase — contrato do PUT', () => {
       const log: string[] = [];
       const tracked: DailyReportPort = {
         encryptNarrative: async (t) => { log.push(active === 0 ? 'encrypt(sem-tx)' : 'encrypt(DENTRO-DE-TX)'); return inner.encryptNarrative(t); },
+        openNarrative: inner.openNarrative,
+        openOmLabels: inner.openOmLabels,
         run: (work) => { active++; log.push('tx+'); return inner.run(work).finally(() => { active--; log.push('tx-'); }); },
       };
       const presence: PresenceReader = { statusOf: async () => { log.push(active === 0 ? 'presence(sem-tx)' : 'presence(DENTRO-DE-TX)'); return 'CLOSED'; } };
       expect(await new SubmitDailyReportUseCase(tracked, presence).execute(cmd())).toBe('created');
       expect(log).toEqual(['tx+', 'tx-', 'presence(sem-tx)', 'encrypt(sem-tx)', 'tx+', 'tx-']);
+    });
+
+    it('replay (mesmo id já gravado): a decifra do relato gravado (KMS) roda DEPOIS da transação, nunca com ela aberta (DC-20); mesmo conteúdo → 200, outro → 409', async () => {
+      const mk = (): { port: DailyReportPort; log: string[] } => {
+        const s = fakeState();
+        const inner = fakePort(s);
+        let active = 0;
+        const log: string[] = [];
+        const port: DailyReportPort = {
+          encryptNarrative: inner.encryptNarrative,
+          openOmLabels: inner.openOmLabels,
+          openNarrative: async (sealed) => { log.push(active === 0 ? 'decrypt(sem-tx)' : 'decrypt(DENTRO-DE-TX)'); return inner.openNarrative(sealed); },
+          run: (work) => { active++; log.push('tx+'); return inner.run(work).finally(() => { active--; log.push('tx-'); }); },
+        };
+        return { port, log };
+      };
+      const first = mk();
+      await new SubmitDailyReportUseCase(first.port, fakePresence('CLOSED')).execute(cmd());
+      first.log.length = 0;
+      expect(await new SubmitDailyReportUseCase(first.port, fakePresence('CLOSED')).execute(cmd())).toBe('replayed');
+      expect(first.log).toEqual(['tx+', 'tx-', 'decrypt(sem-tx)']);
+      first.log.length = 0;
+      expect(await codeOf(new SubmitDailyReportUseCase(first.port, fakePresence('CLOSED')).execute(cmd({ narrative: 'outro texto' })))).toBe('daily_report_conflict');
+      expect(first.log).toEqual(['tx+', 'tx-', 'decrypt(sem-tx)']);
     });
 
     it('outro PUT grava o mesmo id enquanto a presença é consultada → a 2ª tx devolve 200 (replayed) sem gravar de novo', async () => {

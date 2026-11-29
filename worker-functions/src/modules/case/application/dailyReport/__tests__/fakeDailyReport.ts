@@ -1,7 +1,7 @@
 /** Dublê em memória da porta do informe (spec 092): sem banco, sem mock de módulo. Só para os unit dos use cases. */
-import type { DailyReportPort, DailyReportTx, GuardOccurrence, ProjectVersionRef } from '../../ports/DailyReportPort';
+import type { DailyReportPort, DailyReportTx, GuardOccurrence, ProjectVersionRef, SealedOmOption } from '../../ports/DailyReportPort';
 import { DuplicateReportError } from '../../ports/DailyReportPort';
-import type { ActivityRow, ObjectiveRow, OmOptionsByItem, ReportContent, Scale, ScaleCatalog } from '../../../domain/DailyReport';
+import type { ActivityRow, ObjectiveRow, OmOption, OmOptionsByItem, ReportContent, Scale, ScaleCatalog } from '../../../domain/DailyReport';
 
 const opt = (code: string, position: number, over: Partial<Scale['options'][number]> = {}): Scale['options'][number] =>
   ({ code, position, label: code, meaning: `significa ${code}`, score: null, alert: null, asksReason: false, ...over });
@@ -45,7 +45,9 @@ export interface FakeState {
   raceOnInsert: boolean;
   /** Lista de sinais da OM por versão do PTI (a que o leitor devolveria) e o registro de como foi lida (`withLabels`). */
   omOptions: Map<string, OmOptionsByItem>;
-  omReads: Array<{ ptiVersionId: string; withLabels: boolean }>;
+  omReads: Array<{ ptiVersionId: string }>;
+  /** Quantas listas da OM foram ABERTAS (decifradas) pela porta, fora da transação. */
+  labelsOpened: number;
   inserted: Array<{ id: string; content: ReportContent }>;
 }
 
@@ -54,9 +56,11 @@ export function fakeState(over: Partial<FakeState> = {}): FakeState {
     worker: WORKER, guards: [guard()], versions: [version('v1')],
     objectives: [obj('o-aut', 'AUT'), obj('o-sn', 'SN'), obj('o-legado', null), obj('o-om', 'OM')],
     activities: [act('a-sn', 'SN'), act('a-legado', null), act('a-om', 'OM')],
-    reports: new Map(), raceOnInsert: false, omOptions: new Map(), omReads: [], inserted: [], ...over,
+    reports: new Map(), raceOnInsert: false, omOptions: new Map(), omReads: [], labelsOpened: 0, inserted: [], ...over,
   };
 }
+
+const SEAL = 'CIFRADO-ESPIA|';
 
 export function fakePort(s: FakeState): DailyReportPort {
   const tx: DailyReportTx = {
@@ -68,11 +72,16 @@ export function fakePort(s: FakeState): DailyReportPort {
     catalogItems: async (oIds, aIds) => ({
       objectives: s.objectives.filter((o) => oIds.includes(o.id)), activities: s.activities.filter((a) => aIds.includes(a.id)),
     }),
-    omOptionsOf: async (ptiVersionId, withLabels) => {
-      s.omReads.push({ ptiVersionId, withLabels });
-      return s.omOptions.get(ptiVersionId) ?? new Map();
+    // a transação devolve o selado (sem KMS): o dublê "sela" com o prefixo que `openNarrative`/`openOmLabels` tiram.
+    omOptionsOf: async (ptiVersionId) => {
+      s.omReads.push({ ptiVersionId });
+      const opened: OmOptionsByItem = s.omOptions.get(ptiVersionId) ?? new Map();
+      return new Map([...opened].map(([key, list]): [string, SealedOmOption[]] => [key, list.map((o) => ({ id: o.id, position: o.position, labelEncrypted: o.label }))]));
     },
-    reportById: async (id) => s.reports.get(id) ?? null,
+    reportById: async (id) => {
+      const c = s.reports.get(id);
+      return c ? { ...c, narrative: { plain: null, encrypted: `${SEAL}${c.narrative}` } } : null;
+    },
     reportIdOfGuard: async (w, slot, date) =>
       [...s.reports].find(([, c]) => c.workerId === w && c.slotId === slot && c.onDate === date)?.[0] ?? null,
     insertReport: async (id, content) => {
@@ -85,5 +94,13 @@ export function fakePort(s: FakeState): DailyReportPort {
       s.inserted.push({ id, content });
     },
   };
-  return { encryptNarrative: async (t) => `CIFRADO-ESPIA|${t}`, run: (work) => work(tx) };
+  return {
+    encryptNarrative: async (t) => `${SEAL}${t}`,
+    openNarrative: async (sealed) => (sealed.encrypted === null ? sealed.plain ?? '' : sealed.encrypted.slice(SEAL.length)),
+    openOmLabels: async (sealed) => {
+      s.labelsOpened++;
+      return new Map([...sealed].map(([key, list]): [string, OmOption[]] => [key, list.map((o) => ({ id: o.id, position: o.position, label: o.labelEncrypted }))]));
+    },
+    run: (work) => work(tx),
+  };
 }

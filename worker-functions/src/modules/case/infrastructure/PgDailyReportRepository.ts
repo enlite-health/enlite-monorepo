@@ -17,7 +17,7 @@ import { withActorContext } from '@shared/database/actorContext';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
   DuplicateReportError, NarrativeEncryptionError,
-  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef,
+  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef, type SealedNarrative, type SealedOmOption, type SealedOmOptionsByItem, type StoredReport,
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
 import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
@@ -175,30 +175,21 @@ class PgDailyReportTx implements DailyReportTx {
     };
   }
 
-  /** Lista da OM da versão (`therapeutic_project_om_options`, 601): leitor, nunca escritor (o escritor é `TherapeuticProjectOmSignalsStore`). Rótulo só decifrado com `withLabels`. */
-  async omOptionsOf(ptiVersionId: string, withLabels: boolean): Promise<OmOptionsByItem> {
+  /** Lista da OM da versão (`therapeutic_project_om_options`, 601): leitor, nunca escritor (o escritor é `TherapeuticProjectOmSignalsStore`). Rótulo CIFRADO: quem abre é `openOmLabels`, fora da transação. */
+  async omOptionsOf(ptiVersionId: string): Promise<SealedOmOptionsByItem> {
     const res = await this.client.query<{ id: string; objective_id: string | null; activity_id: string | null; position: number; label_encrypted: string }>(
       `SELECT id, objective_id, activity_id, position, label_encrypted FROM therapeutic_project_om_options WHERE pti_version_id = $1 ORDER BY position, id`,
       [ptiVersionId],
     );
-    const labels = withLabels
-      ? await mapWithConcurrency(res.rows, KMS_DECRYPT_CONCURRENCY_LIMIT, async (r) => {
-        try {
-          return await this.kms.decrypt(r.label_encrypted);
-        } catch {
-          throw new NarrativeEncryptionError('decrypt');
-        }
-      })
-      : res.rows.map(() => '');
-    const byItem = new Map<string, OmOption[]>();
-    res.rows.forEach((r, i) => {
+    const byItem = new Map<string, SealedOmOption[]>();
+    for (const r of res.rows) {
       const key = r.objective_id !== null ? omItemKey('objective', r.objective_id) : omItemKey('activity', r.activity_id as string);
-      byItem.set(key, [...(byItem.get(key) ?? []), { id: r.id, position: r.position, label: labels[i] }]);
-    });
+      byItem.set(key, [...(byItem.get(key) ?? []), { id: r.id, position: r.position, labelEncrypted: r.label_encrypted }]);
+    }
     return byItem;
   }
 
-  async reportById(id: string): Promise<ReportContent | null> {
+  async reportById(id: string): Promise<StoredReport | null> {
     const head = await this.client.query<{
       worker_id: string; slot_id: string; on_date: string; pti_version_id: string | null; narrative: string | null; narrative_encrypted: string | null;
       narrative_source: ReportContent['narrativeSource']; device_submitted_at: Date; app_version: string;
@@ -224,7 +215,7 @@ class PgDailyReportTx implements DailyReportTx {
       answer: (ANSWER_OF_ROW.find(([matches]) => matches(a)) as readonly [unknown, (r: AnswerDbRow) => ScaleAnswer])[1](a),
     }));
     return {
-      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: await decryptNarrative(r, this.kms),
+      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: { plain: r.narrative, encrypted: r.narrative_encrypted },
       narrativeSource: r.narrative_source, deviceSubmittedAt: r.device_submitted_at, appVersion: r.app_version, answers,
     };
   }
@@ -285,6 +276,26 @@ export class PgDailyReportRepository implements DailyReportPort {
     }
     if (encrypted === null) throw new NarrativeEncryptionError('encrypt');
     return encrypted;
+  }
+
+  /** `decrypt` do relato lido por `reportById`, FORA da transação (DC-20). Um só caminho: `decryptNarrative`. */
+  openNarrative(sealed: SealedNarrative): Promise<string> {
+    return decryptNarrative({ narrative: sealed.plain, narrative_encrypted: sealed.encrypted }, this.kms);
+  }
+
+  /** `decrypt` dos rótulos da lista da OM, FORA da transação, com o teto de concorrência. Falha do KMS → `NarrativeEncryptionError('decrypt')`, sem o rótulo. */
+  async openOmLabels(sealed: SealedOmOptionsByItem): Promise<OmOptionsByItem> {
+    const flat = [...sealed].flatMap(([key, options]) => options.map((o) => ({ key, o })));
+    const labels = await mapWithConcurrency(flat, KMS_DECRYPT_CONCURRENCY_LIMIT, async ({ o }) => {
+      try {
+        return await this.kms.decrypt(o.labelEncrypted);
+      } catch {
+        throw new NarrativeEncryptionError('decrypt');
+      }
+    });
+    const byItem = new Map<string, OmOption[]>();
+    flat.forEach(({ key, o }, i) => byItem.set(key, [...(byItem.get(key) ?? []), { id: o.id, position: o.position, label: labels[i] }]));
+    return byItem;
   }
 
   run<T>(work: (tx: DailyReportTx) => Promise<T>): Promise<T> {

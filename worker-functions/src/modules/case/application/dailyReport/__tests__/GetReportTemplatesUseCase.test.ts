@@ -17,7 +17,7 @@ describe('GetReportTemplatesUseCase — molde por guarda (DC-2, DC-4, L3)', () =
     expect(items[0].activities.map((a) => [a.id, a.scaleCode])).toEqual([['a-sn', 'SN'], ['a-legado', 'SN']]);
   });
 
-  it('OM (DC-9): item OM SEM lista não vem; COM lista vem com `options` por position; os rótulos são lidos decifrados (withLabels) e o item de botões não carrega options', async () => {
+  it('OM (DC-9): item OM SEM lista não vem; COM lista vem com `options` por position; os rótulos são decifrados DEPOIS da transação (openOmLabels) e o item de botões não carrega options', async () => {
     const s = fakeState({ versions: [version('v1', { objectiveIds: ['o-sn', 'o-om'], activityIds: ['a-sn', 'a-om'] })] });
     const semLista = await new GetReportTemplatesUseCase(fakePort(s)).execute(ARGS);
     expect(semLista.items[0].objectives.map((o) => o.id)).toEqual(['o-sn']);
@@ -28,7 +28,8 @@ describe('GetReportTemplatesUseCase — molde por guarda (DC-2, DC-4, L3)', () =
     expect(items[0].objectives[1].options?.map((o) => [o.id, o.label])).toEqual([['p1', 'Señal de prueba A'], ['p2', 'Señal de prueba B']]);
     expect(items[0].activities.map((a) => a.id)).toEqual(['a-sn']); // a lista é de OUTRO item: a atividade OM segue de fora
     expect('options' in items[0].objectives[0]).toBe(false);
-    expect(s.omReads.at(-1)).toEqual({ ptiVersionId: 'v1', withLabels: true });
+    expect(s.omReads.at(-1)).toEqual({ ptiVersionId: 'v1' });
+    expect(s.labelsOpened).toBeGreaterThan(0);
   });
 
   it('DC-4: sem PTI vigente para o serviço da guarda → ptiVersionId null e listas vazias (só relatório); PTI de OUTRO serviço não vale', async () => {

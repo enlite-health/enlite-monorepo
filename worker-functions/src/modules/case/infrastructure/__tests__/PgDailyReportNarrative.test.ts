@@ -71,26 +71,33 @@ describe('PgDailyReportRepository — relato cifrado (599)', () => {
     narrative_source: 'TYPED', device_submitted_at: new Date(), app_version: '1.0.0', ...over,
   });
 
-  it('reportById: informe NOVO decifra pela coluna cifrada (decrypt ×1, texto devolvido)', async () => {
+  /** `reportById` devolve o relato SELADO (a transação não chama o KMS, DC-20); `openNarrative` decifra fora dela. */
+  async function lerEAbrir(repo: PgDailyReportRepository): Promise<string> {
+    const stored = await repo.run((tx) => tx.reportById('r1'));
+    return repo.openNarrative((stored as NonNullable<typeof stored>).narrative);
+  }
+
+  it('reportById + openNarrative: informe NOVO decifra pela coluna cifrada (decrypt ×1, só no openNarrative, texto devolvido)', async () => {
     const kms = kmsSpy();
     mockClient.query.mockResolvedValueOnce({ rows: [headRow({ narrative_encrypted: CIFRADO })] }).mockResolvedValueOnce({ rows: [] });
-    const r = await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.reportById('r1'));
+    const repo = new PgDailyReportRepository({} as never, asKms(kms));
+    const stored = await repo.run((tx) => tx.reportById('r1'));
+    expect(kms.decrypt).toHaveBeenCalledTimes(0);
+    expect(await repo.openNarrative((stored as NonNullable<typeof stored>).narrative)).toBe(TEXTO);
     expect(kms.decrypt).toHaveBeenCalledTimes(1);
-    expect(r?.narrative).toBe(TEXTO);
   });
 
-  it('reportById: linha LEGADA (em claro) é lida sem chamar o KMS', async () => {
+  it('reportById + openNarrative: linha LEGADA (em claro) é lida sem chamar o KMS', async () => {
     const kms = kmsSpy();
     mockClient.query.mockResolvedValueOnce({ rows: [headRow({ narrative: TEXTO })] }).mockResolvedValueOnce({ rows: [] });
-    const r = await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.reportById('r1'));
+    expect(await lerEAbrir(new PgDailyReportRepository({} as never, asKms(kms)))).toBe(TEXTO);
     expect(kms.decrypt).not.toHaveBeenCalled();
-    expect(r?.narrative).toBe(TEXTO);
   });
 
-  it('reportById: KMS lançando na decifra → NarrativeEncryptionError("decrypt") sem texto nem ciphertext na mensagem', async () => {
+  it('openNarrative: KMS lançando na decifra → NarrativeEncryptionError("decrypt") sem texto nem ciphertext na mensagem', async () => {
     const kms = kmsSpy({ decrypt: jest.fn().mockRejectedValue(new Error(`Failed ${CIFRADO}`)) });
     mockClient.query.mockResolvedValueOnce({ rows: [headRow({ narrative_encrypted: CIFRADO })] }).mockResolvedValueOnce({ rows: [] });
-    const err = await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.reportById('r1')).catch((e: Error) => e);
+    const err = await lerEAbrir(new PgDailyReportRepository({} as never, asKms(kms))).catch((e: Error) => e);
     expect(err).toBeInstanceOf(NarrativeEncryptionError);
     expect((err as NarrativeEncryptionError).operation).toBe('decrypt');
     expect((err as Error).message).not.toMatch(/CIFRADO-ESPIA/);
