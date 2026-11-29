@@ -20,6 +20,7 @@ import type {
 import { Checkbox } from '@presentation/components/atoms/Checkbox';
 import { Text } from '@presentation/components/atoms/Text';
 import type { OmSignalsHandle } from './omSignals';
+import { OmSignalsField } from './OmSignalsField';
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -44,6 +45,16 @@ function BlockTitle({ title, testId }: { title: string; testId: string }): JSX.E
   return <Text as="p" size="sm" color="primary" className="font-semibold" data-clarity-mask="True" data-testid={testId}>{title}</Text>;
 }
 
+/** Campo da lista de sinais de um item da escala OM (D842) — só existe com a alça do formulário (sem ela, p. ex. sem `patient_clinical:read`, nada aparece). */
+function OmField({ handle, itemKind, itemId, uri, disabled }: { handle?: OmSignalsHandle; itemKind: OmItemKind; itemId: string; uri: string; disabled?: boolean }): JSX.Element | null {
+  return handle
+    ? <OmSignalsField idPrefix={domId(itemKind, uri, itemId)} rows={handle.rowsOf(itemKind, itemId)} onChange={(rows) => handle.onChange(itemKind, itemId, rows)} disabled={disabled} />
+    : null;
+}
+
+/** `answerKind` é do servidor (DC-21): o front só LÊ `MULTI_CHOICE`, nunca recalcula "é OM". */
+const isOm = (kind: CascadeAnswerKind | null | undefined): boolean => kind === 'MULTI_CHOICE';
+
 // ── Editável ────────────────────────────────────────────────────────────────
 
 interface BlockProps {
@@ -62,7 +73,7 @@ interface BlockProps {
   omSignals?: OmSignalsHandle;
 }
 
-function CatalogBody({ block, cascade, disabled, onToggleObjective, onToggleActivity, tt }: BlockProps & { tt: Translate }): JSX.Element {
+function CatalogBody({ block, cascade, disabled, omSignals, onToggleObjective, onToggleActivity, tt }: BlockProps & { tt: Translate }): JSX.Element {
   const uri = block.diagnosisUri;
   const canPick = cascade.canPickActivities(uri);
   return (
@@ -79,6 +90,9 @@ function CatalogBody({ block, cascade, disabled, onToggleObjective, onToggleActi
             onChange={() => onToggleObjective(o.id)}
             labelContent={<ItemText label={o.label} description={o.description} tt={tt} />}
           />
+        ))}
+        {block.objectives.filter((o) => isOm(o.answerKind) && cascade.isObjectiveSelected(uri, o.id)).map((o) => (
+          <OmField key={o.id} handle={omSignals} itemKind="objective" itemId={o.id} uri={uri} disabled={disabled} />
         ))}
       </fieldset>
       <fieldset className="flex flex-col gap-3" disabled={!canPick} data-testid={`tp-activities-${uri}`}>
@@ -97,6 +111,9 @@ function CatalogBody({ block, cascade, disabled, onToggleObjective, onToggleActi
                 onChange={() => onToggleActivity(a.id)}
                 labelContent={<ItemText label={a.label} description={a.description} frequency={a.suggestedFrequency} tt={tt} />}
               />
+            ))}
+            {o.activities.filter((a) => isOm(a.answerKind) && cascade.isActivitySelected(uri, a.id)).map((a) => (
+              <OmField key={a.id} handle={omSignals} itemKind="activity" itemId={a.id} uri={uri} disabled={disabled} />
             ))}
           </div>
         ))}
@@ -143,9 +160,10 @@ interface ReadOnlyProps {
   answerKindOf?: (itemKind: OmItemKind, itemId: string) => CascadeAnswerKind | null | undefined;
 }
 
-export function TherapeuticProjectDiagnosisBlockReadOnly({ title, plan }: ReadOnlyProps): JSX.Element {
+export function TherapeuticProjectDiagnosisBlockReadOnly({ title, plan, omSignals, answerKindOf }: ReadOnlyProps): JSX.Element {
   const tt = useFormText();
   const uri = plan.diagnosisUri;
+  const itemKindOf: Record<'objectives' | 'activities', OmItemKind> = { objectives: 'objective', activities: 'activity' };
   const list = (items: ReadonlyArray<{ id: string; label: string; description: string | null; suggestedFrequency?: string | null }>, kind: 'objectives' | 'activities') =>
     items.length === 0
       ? <Text as="span" size="sm" color="muted" data-testid={`tp-${kind}-locked-${uri}`}>—</Text>
@@ -159,6 +177,7 @@ export function TherapeuticProjectDiagnosisBlockReadOnly({ title, plan }: ReadOn
                 frequency={i.suggestedFrequency}
                 tt={tt}
               />
+              {isOm(answerKindOf?.(itemKindOf[kind], i.id)) && <OmField handle={omSignals} itemKind={itemKindOf[kind]} itemId={i.id} uri={uri} />}
             </li>
           ))}
         </ul>

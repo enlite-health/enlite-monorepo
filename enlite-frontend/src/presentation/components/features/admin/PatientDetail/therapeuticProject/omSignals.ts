@@ -48,8 +48,9 @@ export function omSignalsPayload(state: OmSignalsState, selected: ReadonlySet<st
   return Object.entries(state)
     .filter(([key, rows]) => selected.has(key) && rows.length > 0)
     .map(([key, rows]) => {
-      const [itemKind, itemId] = key.split(':') as [OmItemKind, string];
-      return { itemKind, itemId, labels: rows.map((r) => r.trim()) };
+      // o id pode conter ':' (ids de teste): separa só no PRIMEIRO
+      const cut = key.indexOf(':');
+      return { itemKind: key.slice(0, cut) as OmItemKind, itemId: key.slice(cut + 1), labels: rows.map((r) => r.trim()) };
     });
 }
 
