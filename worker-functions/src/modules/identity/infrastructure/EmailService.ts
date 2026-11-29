@@ -155,7 +155,7 @@ export class EmailService {
    * endereço ou dado clínico (a assinatura nem recebe esses dados). Passa por `assertCanSend` (via `send`): teste/sem chave NUNCA envia.
    * Idioma pelo país da ocorrência: BR = pt-BR; AR ou desconhecido = es (a operação é argentina, D664).
    */
-  async sendCoordinationAlert(to: string, input: { kind: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY'; onDate: string; time: string; country?: string }): Promise<void> {
+  async sendCoordinationAlert(to: string, input: { kind: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY' | 'DAILY_REPORT_PENDING'; onDate: string; time: string; country?: string }): Promise<void> {
     const link = 'https://app.enlite.health/admin/presencia/revision';
     const open = input.kind === 'PRESENCE_OPEN_4H';
     const date = escapeHtml(input.onDate);

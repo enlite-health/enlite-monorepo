@@ -2,7 +2,7 @@
  * Portas do alerta à coordenação (emenda 077 §5). Tudo que o `CoordinationAlertUseCase` precisa do mundo de fora entra por aqui;
  * os adapters moram em `infrastructure/`. Sem nome, endereço, coordenada nem dado clínico em NENHUM tipo desta porta: só ids, horários e país.
  */
-export type CoordinationAlertKind = 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY';
+export type CoordinationAlertKind = 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY' | 'DAILY_REPORT_PENDING';
 export type DeliveryChannelCode = 'IN_APP' | 'EMAIL';
 export type DeliveryStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED_TEST' | 'SKIPPED_NO_KEY' | 'NO_ADDRESS';
 
@@ -42,6 +42,27 @@ export interface RefusedWithoutEntryRecord {
 export interface AttendancePresenceAlertReader {
   openPresence(onDateFrom: string): Promise<OpenPresenceRecord[]>;
   refusedWithoutEntry(since: Date): Promise<RefusedWithoutEntryRecord[]>;
+}
+
+/** Saída fechada (`CLOSED`/`CLOSED_DECLARED`) no attendance: `closedAt` = `check_out_at` (APP) ou `declared_exit_at` (DECLARED). Só ids e instantes. */
+export interface ClosedPresenceRecord {
+  occurrenceId: string;
+  workerId: string;
+  slotId: string;
+  onDate: string;
+  /** ISO-8601: o instante da SAÍDA (nunca o fim da guarda no lugar dele). */
+  closedAt: string;
+  exitSource: 'APP' | 'DECLARED';
+}
+
+/** Dono: o attendance. `GET /internal/v1/presence/closed?since=` (por `closed_at` crescente). Lança `PresenceUnavailableError` se estiver fora do ar. */
+export interface ClosedPresenceReader {
+  closedSince(since: Date): Promise<ClosedPresenceRecord[]>;
+}
+
+/** Dono: o informe (`daily_reports`, UNIQUE (worker_id, slot_id, on_date)). Devolve as chaves `worker|slot|data` que JÁ têm informe. */
+export interface DailyReportExistence {
+  submittedKeys(guards: ReadonlyArray<{ workerId: string; slotId: string; onDate: string }>): Promise<Set<string>>;
 }
 
 /** Dono: o itinerário (WF). Só devolve a ocorrência que EXISTE no itinerário do prestador; o resto fica de fora (R1/R3 vão para a fila, §6). */

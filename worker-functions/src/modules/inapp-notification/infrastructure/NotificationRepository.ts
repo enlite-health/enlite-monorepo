@@ -49,7 +49,8 @@ export type NotificationTypeCode =
   | 'PEDIDO_IA_APLICAR'
   | 'TALENTUM_WEBHOOK_ALARM'
   | 'PRESENCE_OPEN_4H'
-  | 'CHECK_IN_REFUSED_NO_ENTRY';
+  | 'CHECK_IN_REFUSED_NO_ENTRY'
+  | 'DAILY_REPORT_PENDING';
 
 /**
  * Payload do aviso de presença à coordenação (emenda 077 §5.5): SÓ ids e a data/janela do turno. O `patient_id` vai na coluna do evento.
