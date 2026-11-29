@@ -122,10 +122,11 @@ describe('informe da guarda — OM de ponta a ponta (lista pelo PTI real → mol
     await limparCatalogoPorPrefixo(pool, PREFIXO);
   }
 
-  // guardas: m = molde, p = PUT feliz/replay/422 e painel, t = atomicidade, c = só a lista com 1 sinal (conflito de conteúdo)
+  // guardas: m = molde, p = PUT feliz/replay/422 e painel, t = atomicidade, n = NINGUNA (e KMS fora no PUT)
   let gM: Guarda;
   let gP: Guarda;
   let gT: Guarda;
+  let gN: Guarda;
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
@@ -171,6 +172,7 @@ describe('informe da guarda — OM de ponta a ponta (lista pelo PTI real → mol
     gM = await semearGuarda(pool, `${TAG}-m`);
     gP = await semearGuarda(pool, `${TAG}-p`);
     gT = await semearGuarda(pool, `${TAG}-t`);
+    gN = await semearGuarda(pool, `${TAG}-n`);
 
     const caseModule = await import('@modules/case');
     const { PgDailyReportRepository } = await import('../../src/modules/case/infrastructure/PgDailyReportRepository');
@@ -274,6 +276,122 @@ describe('informe da guarda — OM de ponta a ponta (lista pelo PTI real → mol
       const itemProps = doc.paths['/api/workers/me/daily-report-templates'].get.responses['200'].content['application/json'].schema.properties.items.items.properties;
       expect(Object.keys(itemProps.objectives.items.properties)).toEqual(expect.arrayContaining(['options']));
       expect(Object.keys(itemProps.activities.items.properties)).toEqual(expect.arrayContaining(['options']));
+    });
+  });
+
+  describe('T058 — gravar pai + picks na mesma transação; leitura do painel com picks', () => {
+    const ids = (rs: Array<{ id: string }>) => rs.map((r) => r.id);
+    const respostasDe = async (workerId: string) => (await pool.query(
+      `SELECT a.scale_code, a.option_code, (SELECT count(*) FROM daily_report_answer_picks p WHERE p.answer_id = a.answer_id)::int AS picks
+         FROM daily_reports r JOIN daily_report_answers a ON a.report_id = r.id WHERE r.worker_id = $1 ORDER BY a.scale_code`, [workerId])).rows;
+    const informesDe = async (workerId: string): Promise<number> => Number((await um(`SELECT count(*) AS n FROM daily_reports WHERE worker_id = $1`, [workerId])).n);
+
+    it('preparo: PTI da guarda p criado pela ROTA REAL com a lista de 3 sinais no objetivo OM (controle positivo: 3 linhas no banco)', async () => {
+      const r = await criaPti(gP, { omSignals: [sinais('objective', item.omObj, A, B, C)] });
+      expect(r.status).toBe(201);
+      estado.pti = r.body.data.id;
+      estado.opcoesP = await opcoesDe(estado.pti as string, 'objective_id', item.omObj);
+      expect(estado.opcoesP).toHaveLength(3);
+      const m = await molde(gP);
+      expect(m.body.items[0].objectives.find((o: { id: string }) => o.id === item.omObj).options.map((o: { id: string }) => o.id)).toEqual(ids(estado.opcoesP as never));
+    });
+
+    it('422 om_selection_invalid (LISTA sem pick, NINGUNA com pick, pick repetida) e 422 om_option_unknown (pick inexistente; pick de OUTRO item); nada gravado; sem eco no corpo', async () => {
+      const [o1] = ids(estado.opcoesP as never);
+      const outroItem = (await opcoesDe(estado.v2 as string, 'activity_id', item.omAct))[0].id; // opção REAL, mas de outra versão e de outro item
+      const tenta = async (resp: unknown) => {
+        const r = await put(gP, uuidv4(), corpoPut(gP, estado.pti as string, [respSn(), resp]));
+        expect(r.texto).not.toMatch(/Señal|NARRATIVA-ESPIA-4B|CIFRADO/);
+        return [r.status, r.body.code];
+      };
+      expect(await tenta(respOm('LISTA', []))).toEqual([422, 'om_selection_invalid']);
+      expect(await tenta(respOm('NINGUNA', [o1]))).toEqual([422, 'om_selection_invalid']);
+      expect(await tenta(respOm('LISTA', [o1, o1]))).toEqual([422, 'om_selection_invalid']);
+      expect(await tenta(respOm('LISTA', [uuidv4()]))).toEqual([422, 'om_option_unknown']);
+      expect(await tenta(respOm('LISTA', [o1, outroItem]))).toEqual([422, 'om_option_unknown']);
+      expect(await informesDe(gP.workerId)).toBe(0);
+      // LISTA sem o campo `pickIds` é corpo malformado: 400 só com o caminho
+      const sem = await put(gP, uuidv4(), corpoPut(gP, estado.pti as string, [respSn(), respOm('LISTA')]));
+      expect([sem.status, sem.body.details]).toEqual([400, ['answers.1.pickIds']]);
+    });
+
+    it('PUT OM 201: grava 1 linha-pai (LISTA) + 2 picks; a validação NÃO decifra rótulo (decrypts = 0); replay com as picks em OUTRA ordem → 200 e nada novo; outro conjunto → 409 daily_report_conflict', async () => {
+      const [o1, , o3] = ids(estado.opcoesP as never);
+      estado.reportId = uuidv4();
+      kms.zerar();
+      const r = await put(gP, estado.reportId, corpoPut(gP, estado.pti as string, [respSn(), respOm('LISTA', [o1, o3])]));
+      expect([r.status, r.body]).toEqual([201, { id: estado.reportId }]);
+      expect(kms.decrypts).toBe(0);
+      expect(await respostasDe(gP.workerId)).toEqual([{ scale_code: 'OM', option_code: 'LISTA', picks: 2 }, { scale_code: 'SN', option_code: 'si', picks: 0 }]);
+      const picks = await pool.query(`SELECT p.om_option_id FROM daily_report_answer_picks p JOIN daily_report_answers a ON a.answer_id = p.answer_id WHERE a.report_id = $1 ORDER BY 1`, [estado.reportId]);
+      expect(picks.rows.map((x) => x.om_option_id).sort()).toEqual([o1, o3].sort());
+
+      const replay = await put(gP, estado.reportId, corpoPut(gP, estado.pti as string, [respOm('LISTA', [o3, o1]), respSn()]));
+      expect([replay.status, replay.body]).toEqual([200, { id: estado.reportId }]);
+      expect(await informesDe(gP.workerId)).toBe(1);
+      expect((await respostasDe(gP.workerId)).reduce((n, x) => n + x.picks, 0)).toBe(2);
+      const outro = await put(gP, estado.reportId, corpoPut(gP, estado.pti as string, [respSn(), respOm('LISTA', [o1])]));
+      expect([outro.status, outro.body.code]).toEqual([409, 'daily_report_conflict']);
+      const outraOpcao = await put(gP, estado.reportId, corpoPut(gP, estado.pti as string, [respSn(), respOm('NINGUNA')]));
+      expect([outraOpcao.status, outraOpcao.body.code]).toEqual([409, 'daily_report_conflict']);
+    });
+
+    it('PUT NINGUNA → 201 (pai sem pick), mesmo com o KMS fora: o envio não depende de decifrar a lista', async () => {
+      const r0 = await criaPti(gN, { omSignals: [sinais('objective', item.omObj, A, B)] });
+      expect(r0.status).toBe(201);
+      kms.zerar();
+      kms.falhaDecrypt = true;
+      const r = await put(gN, uuidv4(), corpoPut(gN, r0.body.data.id, [respSn(), respOm('NINGUNA')]));
+      expect(r.status).toBe(201);
+      expect(kms.decrypts).toBe(0);
+      expect(await respostasDe(gN.workerId)).toEqual([{ scale_code: 'OM', option_code: 'NINGUNA', picks: 0 }, { scale_code: 'SN', option_code: 'si', picks: 0 }]);
+    });
+
+    it('ATOMICIDADE: falha ao gravar uma pick ⇒ NADA gravado (informe, respostas e picks); sem a falha, o MESMO corpo grava (controle positivo)', async () => {
+      const r0 = await criaPti(gT, { omSignals: [sinais('objective', item.omObj, A, B)] });
+      expect(r0.status).toBe(201);
+      const [o1, o2] = ids(await opcoesDe(r0.body.data.id, 'objective_id', item.omObj));
+      const corpo = corpoPut(gT, r0.body.data.id, [respSn(), respOm('LISTA', [o1, o2])]);
+      const id = uuidv4();
+      await pool.query(`CREATE OR REPLACE FUNCTION fn_zz_falha_pick() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'falha_injetada_no_teste' USING ERRCODE = '23514'; END; $$ LANGUAGE plpgsql`);
+      await pool.query(`CREATE TRIGGER zz_falha_pick BEFORE INSERT ON daily_report_answer_picks FOR EACH ROW EXECUTE FUNCTION fn_zz_falha_pick()`);
+      try {
+        const falha = await put(gT, id, corpo);
+        expect(falha.status).toBe(500);
+        expect(falha.texto).not.toMatch(/Señal|NARRATIVA-ESPIA-4B|CIFRADO|falha_injetada/);
+        const n = await um(`SELECT (SELECT count(*) FROM daily_reports WHERE worker_id = $1)::int AS r,
+                                   (SELECT count(*) FROM daily_report_answers a JOIN daily_reports r ON r.id = a.report_id WHERE r.worker_id = $1)::int AS a`, [gT.workerId]);
+        expect(n).toEqual({ r: 0, a: 0 });
+      } finally {
+        await pool.query(`DROP TRIGGER IF EXISTS zz_falha_pick ON daily_report_answer_picks`);
+        await pool.query(`DROP FUNCTION IF EXISTS fn_zz_falha_pick()`);
+      }
+      const ok = await put(gT, id, corpo);
+      expect(ok.status).toBe(201);
+      expect(await respostasDe(gT.workerId)).toEqual([{ scale_code: 'OM', option_code: 'LISTA', picks: 2 }, { scale_code: 'SN', option_code: 'si', picks: 0 }]);
+    });
+
+    it('painel SEM daily_report_narrative:read: `picksCount` sempre, `picksRedacted: true`, nenhum rótulo/relato em byte nenhum e 0 chamadas ao KMS', async () => {
+      kms.zerar();
+      const r = await painel(U.soEstrutura, gP);
+      expect(r.status).toBe(200);
+      const om = r.body.items[0].answers.find((a: { scaleCode: string }) => a.scaleCode === 'OM');
+      expect(om).toMatchObject({ optionCode: 'LISTA', picksCount: 2, picksRedacted: true });
+      expect(om).not.toHaveProperty('picks');
+      expect(r.body.items[0].answers.find((a: { scaleCode: string }) => a.scaleCode === 'SN')).not.toHaveProperty('picksCount');
+      expect(r.texto).not.toMatch(/Señal|NARRATIVA-ESPIA-4B/);
+      expect(kms.decrypts).toBe(0);
+    });
+
+    it('painel COM a célula do texto: `picks[{id,label}]` na ordem da lista com o rótulo decifrado (controle positivo da redação: o rótulo EXISTE)', async () => {
+      const [o1, , o3] = ids(estado.opcoesP as never);
+      kms.zerar();
+      const r = await painel(U.comTexto, gP);
+      expect(r.status).toBe(200);
+      const om = r.body.items[0].answers.find((a: { scaleCode: string }) => a.scaleCode === 'OM');
+      expect(om).toMatchObject({ picksCount: 2, picks: [{ id: o1, label: A }, { id: o3, label: C }] });
+      expect(om).not.toHaveProperty('picksRedacted');
+      expect(kms.decrypts).toBeGreaterThanOrEqual(2);
     });
   });
 });

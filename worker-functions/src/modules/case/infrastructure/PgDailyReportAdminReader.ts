@@ -11,6 +11,7 @@ import { withActorContext } from '@shared/database/actorContext';
 import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
 import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
 import { decryptNarrative } from './PgDailyReportRepository';
+import { NarrativeEncryptionError } from '../application/ports/DailyReportPort';
 import type { AdminReportAnswerRow, AdminReportRow, DailyReportAdminPort } from '../application/ports/DailyReportAdminPort';
 
 /** Teto de linhas por leitura (sem janela informada): o painel pagina por data; ninguém lê o histórico inteiro de uma vez. */
@@ -43,6 +44,14 @@ interface AnswerRow {
   reason_code: string | null;
   score: number | null;
   immediate_alert: boolean;
+  answer_id: string;
+  picks_count: number;
+}
+
+interface PickRow {
+  answer_id: string;
+  id: string;
+  label_encrypted: string;
 }
 
 export class PgDailyReportAdminReader implements DailyReportAdminPort {
@@ -80,7 +89,8 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
       if (reports.rows.length === 0) return [];
       const answers = await client.query<AnswerRow>(
         `SELECT a.report_id, a.objective_id, a.activity_id, COALESCE(o.label, ac.label) AS item_title, a.scale_code, a.option_code, a.count_value,
-                a.reason_code, sc.score, (sg.report_id IS NOT NULL) AS immediate_alert
+                a.reason_code, sc.score, (sg.report_id IS NOT NULL) AS immediate_alert, a.answer_id,
+                (SELECT count(*) FROM daily_report_answer_picks pk WHERE pk.answer_id = a.answer_id)::int AS picks_count
            FROM daily_report_answers a
            LEFT JOIN therapeutic_specific_objectives o ON o.id = a.objective_id
            LEFT JOIN therapeutic_activities ac ON ac.id = a.activity_id
@@ -94,6 +104,25 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
           ORDER BY a.report_id, a.objective_id NULLS LAST, a.activity_id NULLS LAST`,
         [reports.rows.map((r) => r.id)],
       );
+      // Rótulos das picks: SÓ com a célula do texto (sem ela a query nem roda e o KMS não é tocado); mesmo teto de concorrência do relato.
+      const picksByAnswer = new Map<string, Array<{ id: string; label: string }>>();
+      const omAnswerIds = answers.rows.filter((a) => a.picks_count > 0).map((a) => a.answer_id);
+      if (args.withNarrative && omAnswerIds.length > 0) {
+        const picks = await client.query<PickRow>(
+          `SELECT pk.answer_id, o.id, o.label_encrypted
+             FROM daily_report_answer_picks pk JOIN therapeutic_project_om_options o ON o.id = pk.om_option_id
+            WHERE pk.answer_id = ANY($1::uuid[]) ORDER BY pk.answer_id, o.position`,
+          [omAnswerIds],
+        );
+        const labels = await mapWithConcurrency(picks.rows, KMS_DECRYPT_CONCURRENCY_LIMIT, async (p) => {
+          try {
+            return await this.kms.decrypt(p.label_encrypted);
+          } catch {
+            throw new NarrativeEncryptionError('decrypt');
+          }
+        });
+        picks.rows.forEach((p, i) => picksByAnswer.set(p.answer_id, [...(picksByAnswer.get(p.answer_id) ?? []), { id: p.id, label: labels[i] }]));
+      }
       const byReport = new Map<string, AdminReportAnswerRow[]>();
       for (const a of answers.rows) {
         const list = byReport.get(a.report_id) ?? [];
@@ -107,6 +136,8 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
           reasonCode: a.reason_code,
           score: a.score,
           immediateAlert: a.immediate_alert,
+          picksCount: a.picks_count,
+          picks: args.withNarrative ? (picksByAnswer.get(a.answer_id) ?? []) : null,
         });
         byReport.set(a.report_id, list);
       }

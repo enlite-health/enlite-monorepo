@@ -21,7 +21,7 @@ import {
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
 import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
-import { omItemKey, type ActivityRow, type ObjectiveRow, type OmOption, type OmOptionsByItem,
+import { OM_OPTION_CODES, omItemKey, type OmOptionCode, type ScaleAnswer, type ActivityRow, type ObjectiveRow, type OmOption, type OmOptionsByItem,
   type ReportAnswer, type ReportContent, type Scale, type ScaleCatalog, type ScaleOption, type ScaleReason } from '../domain/DailyReport';
 
 interface ItemRef { id: string }
@@ -81,6 +81,26 @@ function versionRefOf(r: VersionRow): ProjectVersionRef {
     activityIds: uniqueIds(plan.activities),
   };
 }
+
+interface AnswerDbRow {
+  objective_id: string | null; activity_id: string | null; scale_code: string; option_code: string | null; count_value: number | null; reason_code: string | null;
+  pick_ids: string[];
+}
+
+/** Leitura: o tipo da resposta vem da FORMA da linha (contagem = sem opção; OM = opção-pai reservada; senão botões). Tabela, não cadeia de if. */
+const ANSWER_OF_ROW: ReadonlyArray<readonly [(r: AnswerDbRow) => boolean, (r: AnswerDbRow) => ScaleAnswer]> = [
+  [(r) => r.option_code === null, (r) => ({ kind: 'count', value: r.count_value as number })],
+  [(r) => (OM_OPTION_CODES as readonly string[]).includes(r.option_code as string),
+    (r) => ({ kind: 'multi', optionCode: r.option_code as OmOptionCode, pickIds: r.pick_ids })],
+  [() => true, (r) => ({ kind: 'choice', optionCode: r.option_code as string, reasonCode: r.reason_code })],
+];
+
+/** Escrita: colunas de `daily_report_answers` por tipo de resposta; `pickIds` vão para a tabela filha. */
+const VALUE_COLUMNS: { [K in ScaleAnswer['kind']]: (a: Extract<ScaleAnswer, { kind: K }>) => { optionCode: string | null; countValue: number | null; reasonCode: string | null; pickIds: readonly string[] } } = {
+  choice: (a) => ({ optionCode: a.optionCode, countValue: null, reasonCode: a.reasonCode, pickIds: [] }),
+  count: (a) => ({ optionCode: null, countValue: a.value, reasonCode: null, pickIds: [] }),
+  multi: (a) => ({ optionCode: a.optionCode, countValue: null, reasonCode: null, pickIds: a.pickIds }),
+};
 
 class PgDailyReportTx implements DailyReportTx {
   constructor(private readonly client: PoolClient, private readonly kms: KMSEncryptionService) {}
@@ -189,17 +209,19 @@ class PgDailyReportTx implements DailyReportTx {
     );
     const r = head.rows[0];
     if (!r) return null;
-    const rows = await this.client.query<{ objective_id: string | null; activity_id: string | null; scale_code: string; option_code: string | null; count_value: number | null; reason_code: string | null }>(
-      'SELECT objective_id, activity_id, scale_code, option_code, count_value, reason_code FROM daily_report_answers WHERE report_id = $1',
+    const rows = await this.client.query<AnswerDbRow>(
+      `SELECT a.objective_id, a.activity_id, a.scale_code, a.option_code, a.count_value, a.reason_code,
+              COALESCE(array_agg(p.om_option_id::text ORDER BY p.om_option_id) FILTER (WHERE p.om_option_id IS NOT NULL), '{}') AS pick_ids
+         FROM daily_report_answers a LEFT JOIN daily_report_answer_picks p ON p.answer_id = a.answer_id
+        WHERE a.report_id = $1
+        GROUP BY a.answer_id, a.objective_id, a.activity_id, a.scale_code, a.option_code, a.count_value, a.reason_code`,
       [id],
     );
     const answers: ReportAnswer[] = rows.rows.map((a) => ({
       itemKind: a.objective_id ? 'objective' : 'activity',
       itemId: (a.objective_id ?? a.activity_id) as string,
       scaleCode: a.scale_code,
-      answer: a.option_code !== null
-        ? { kind: 'choice', optionCode: a.option_code, reasonCode: a.reason_code }
-        : { kind: 'count', value: a.count_value as number },
+      answer: (ANSWER_OF_ROW.find(([matches]) => matches(a)) as readonly [unknown, (r: AnswerDbRow) => ScaleAnswer])[1](a),
     }));
     return {
       workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: await decryptNarrative(r, this.kms),
@@ -219,14 +241,20 @@ class PgDailyReportTx implements DailyReportTx {
          VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9)`,
         [id, c.workerId, c.slotId, c.onDate, c.ptiVersionId, narrativeEncrypted, c.narrativeSource, c.deviceSubmittedAt, c.appVersion],
       );
+      // MESMA transação (o `client` da `withActorContext`): o pai e as picks entram juntos ou nada entra. Sem COALESCE, sem DELETE+INSERT.
       for (const a of c.answers) {
-        const choice = a.answer.kind === 'choice' ? a.answer : null;
-        await this.client.query(
+        const col = VALUE_COLUMNS[a.answer.kind](a.answer as never);
+        const inserted = await this.client.query<{ answer_id: string }>(
           `INSERT INTO daily_report_answers (report_id, objective_id, activity_id, scale_code, option_code, count_value, reason_code)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [id, a.itemKind === 'objective' ? a.itemId : null, a.itemKind === 'activity' ? a.itemId : null, a.scaleCode,
-            choice?.optionCode ?? null, a.answer.kind === 'count' ? a.answer.value : null, choice?.reasonCode ?? null],
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING answer_id`,
+          [id, a.itemKind === 'objective' ? a.itemId : null, a.itemKind === 'activity' ? a.itemId : null, a.scaleCode, col.optionCode, col.countValue, col.reasonCode],
         );
+        if (col.pickIds.length > 0) {
+          await this.client.query(
+            `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) SELECT $1, unnest($2::uuid[])`,
+            [inserted.rows[0].answer_id, [...col.pickIds]],
+          );
+        }
       }
     } catch (err) {
       if ((err as { code?: string }).code === '23505') throw new DuplicateReportError();
