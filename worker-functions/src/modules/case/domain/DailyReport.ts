@@ -126,6 +126,37 @@ export class ReportDue {
   }
 }
 
+// ── Situação do informe (DC-2): pendente = saída + 4 h sem informe, até o fim da janela de aceite ────────────────────────
+
+/** Horas depois da SAÍDA (fechamento da presença) em que o informe não enviado vira pendente (D840). Constante de domínio, sem env. */
+export const PENDING_AFTER_CLOSE_HOURS = 4;
+
+export type ReportStatus = 'SUBMITTED' | 'NOT_CLOSED' | 'EXPIRED' | 'PENDING' | 'WITHIN_GRACE';
+
+export interface ReportStatusInput {
+  /** Instante da saída (presença fechada); `null` = guarda ainda não fechada. NUNCA o fim da guarda no lugar dele. */
+  closedAt: Date | null;
+  /** Fim programado da guarda (instante): só dá a janela de aceite (`ReportDue`). */
+  guardEndsAt: Date;
+  now: Date;
+  submitted: boolean;
+}
+
+/** Tabela ORDENADA: a 1ª regra que casa decide. Fronteiras: saída + 4 h exata ⇒ PENDING; exatamente `acceptUntil` ⇒ ainda PENDING (`isWindowClosed` usa `>`). */
+const REPORT_STATUS_RULES: ReadonlyArray<readonly [ReportStatus, (i: ReportStatusInput) => boolean]> = [
+  ['SUBMITTED', (i) => i.submitted],
+  ['NOT_CLOSED', (i) => i.closedAt === null],
+  ['EXPIRED', (i) => ReportDue.of(i.guardEndsAt).isWindowClosed(i.now)],
+  ['PENDING', (i) => i.now.getTime() >= (i.closedAt as Date).getTime() + PENDING_AFTER_CLOSE_HOURS * HOUR_MS],
+  ['WITHIN_GRACE', () => true],
+];
+
+/** Pura: recebe `now`, não lê relógio nem grava estado. Derivado, sem coluna (D514/D516). */
+export function reportStatusOf(input: ReportStatusInput): ReportStatus {
+  const rule = REPORT_STATUS_RULES.find(([, matches]) => matches(input));
+  return (rule as readonly [ReportStatus, unknown])[0];
+}
+
 // ── Molde (DC-4, DC-8, L3) ─────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface ObjectiveRow {
