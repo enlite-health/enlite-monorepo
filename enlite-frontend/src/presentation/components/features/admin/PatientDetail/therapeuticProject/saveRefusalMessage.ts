@@ -10,6 +10,12 @@ const PLAN_REFUSAL: Readonly<Record<string, { key: string; block: boolean }>> = 
   ptp_format_mismatch: { key: 'therapeuticProjectForm.formatMismatch', block: false },
 };
 
+/** D842: recusas da lista de sinais da OM — frase da tela; o servidor nunca ecoa o rótulo e o front também não. */
+const OM_SIGNALS_REFUSAL: Readonly<Record<string, string>> = {
+  om_signals_invalid: 'therapeuticProjectForm.omSignalsRefusedInvalid',
+  om_signals_item_invalid: 'therapeuticProjectForm.omSignalsRefusedItem',
+};
+
 /** O bloco (índice do diagnóstico no corpo enviado) que o servidor apontou, com a frase da tela; `null` se a recusa não é de bloco. */
 export function saveRefusalBlock(err: unknown, t: (k: string) => string): { diagnosisIndex: number; message: string } | null {
   if (!(err instanceof TherapeuticProjectApiError)) return null;
@@ -45,6 +51,8 @@ export function saveRefusalMessage(err: unknown, t: (k: string, o?: Record<strin
     // 091: nunca o texto cru do back, nem o URI/ids do `details`.
     const plan = err.code ? PLAN_REFUSAL[err.code] : undefined;
     if (plan) return t(plan.key);
+    const omKey = err.code ? OM_SIGNALS_REFUSAL[err.code] : undefined;
+    if (omKey) return t(omKey);
   }
   return err instanceof Error ? err.message : String(err);
 }

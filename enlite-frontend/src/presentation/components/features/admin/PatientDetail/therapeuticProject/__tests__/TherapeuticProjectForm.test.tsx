@@ -993,7 +993,7 @@ const PLANO_A: DiagnosisPlanSnapshot = {
 const VERSAO_BY_DIAGNOSIS: TherapeuticProjectVersion = { ...VERSAO, objectivesLayout: 'byDiagnosis', specificObjectives: [], activities: [], diagnosisPlans: [PLANO_A] };
 
 describe('091 — "Editar" nos dois formatos só leitura', () => {
-  it('byDiagnosis: blocos só leitura com título, objetivos e atividades congelados; sem checkbox e sem chamar a cascata', async () => {
+  it('byDiagnosis: blocos só leitura com título, objetivos e atividades congelados; sem checkbox; a cascata roda SÓ para ler o `answerKind` (D842) e não muda a seleção', async () => {
     montar({ from: VERSAO_BY_DIAGNOSIS });
 
     const bloco = screen.getByTestId('tp-block-urn:icd:B');
@@ -1003,7 +1003,8 @@ describe('091 — "Editar" nos dois formatos só leitura', () => {
     expect(within(bloco).queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByTestId('tp-specificObjectives-locked')).not.toBeInTheDocument(); // não é o painel flat
     await new Promise((r) => setTimeout(r, 0));
-    expect(fake.calls).toHaveLength(0);
+    // D842: em "Editar" a cascata é consultada UMA vez (serviço e diagnósticos da origem), só para saber quais itens do plano congelado são OM.
+    expect(fake.calls).toEqual([{ serviceCode: 'CAREGIVER', diagnosisUris: ['urn:icd:B'] }]);
   });
 
   it('byDiagnosis: salvar manda os ids do snapshot de origem em `diagnosisPlans` (a edição copia o MACRO)', () => {

@@ -143,7 +143,20 @@
     "noCatalogAt": "Sem catálogo para este diagnóstico e serviço em {{date}}",
     "catalogChanged": "O catálogo deste diagnóstico mudou. Revise os objetivos e atividades marcados.",
     "formatMismatch": "Esta versão usa outro formato de objetivos. Recarregue a página e tente de novo.",
-    "cascadeError": "Não foi possível carregar o catálogo. Tente de novo."
+    "cascadeError": "Não foi possível carregar o catálogo. Tente de novo.",
+    "omSignalsTitle": "Lista de sinais",
+    "omSignalsHelp": "Escreva sinais de conduta observáveis; não inclua nomes nem dados de identificação.",
+    "omSignalsRowLabel": "Sinal {{n}}",
+    "omSignalsAdd": "Adicionar sinal",
+    "omSignalsRemove": "Remover sinal {{n}}",
+    "omSignalsNone": "Nenhum sinal cadastrado.",
+    "omSignalsReadTitle": "Lista de sinais",
+    "omSignalsErrorEmpty": "Há um sinal vazio. Escreva-o ou remova-o.",
+    "omSignalsErrorRepeated": "Há um sinal repetido. Cada sinal deve ser diferente.",
+    "omSignalsErrorTooMany": "Máximo de 20 sinais por item.",
+    "omSignalsErrorTooLong": "Um sinal passa de 200 caracteres.",
+    "omSignalsRefusedInvalid": "A lista de sinais não é válida: confira que não haja sinais vazios nem repetidos e que não passem de 20.",
+    "omSignalsRefusedItem": "A lista de sinais aponta para um item que já não é de múltipla escolha neste plano. Revise os objetivos e atividades."
   },
   "topNavbar": {
     "greeting": "Olá",

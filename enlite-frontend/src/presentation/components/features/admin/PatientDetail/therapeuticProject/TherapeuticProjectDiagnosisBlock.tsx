@@ -11,12 +11,15 @@
 import { useTranslation } from 'react-i18next';
 import type { TherapeuticCascade } from '@domain/entities/TherapeuticCascade';
 import type {
+  CascadeAnswerKind,
   CascadeBlock,
   CascadeBlockStatus,
   DiagnosisPlanSnapshot,
+  OmItemKind,
 } from '@domain/entities/TherapeuticProject';
 import { Checkbox } from '@presentation/components/atoms/Checkbox';
 import { Text } from '@presentation/components/atoms/Text';
+import type { OmSignalsHandle } from './omSignals';
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -55,6 +58,8 @@ interface BlockProps {
   refusal?: string;
   onToggleObjective: (objectiveId: string) => void;
   onToggleActivity: (activityId: string) => void;
+  /** Lista de sinais da OM (D842): alça do formulário; ausente (ex.: sem `patient_clinical:read`) = o campo não existe. */
+  omSignals?: OmSignalsHandle;
 }
 
 function CatalogBody({ block, cascade, disabled, onToggleObjective, onToggleActivity, tt }: BlockProps & { tt: Translate }): JSX.Element {
@@ -133,6 +138,9 @@ export function TherapeuticProjectDiagnosisBlock(props: BlockProps): JSX.Element
 interface ReadOnlyProps {
   title: string;
   plan: DiagnosisPlanSnapshot;
+  /** D842: alça da lista de sinais (a lista é MICRO: editável mesmo com o plano congelado) e a escala de cada item congelado, lida do catálogo vivo. */
+  omSignals?: OmSignalsHandle;
+  answerKindOf?: (itemKind: OmItemKind, itemId: string) => CascadeAnswerKind | null | undefined;
 }
 
 export function TherapeuticProjectDiagnosisBlockReadOnly({ title, plan }: ReadOnlyProps): JSX.Element {
