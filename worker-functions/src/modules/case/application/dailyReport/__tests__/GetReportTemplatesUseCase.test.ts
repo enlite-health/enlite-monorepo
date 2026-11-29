@@ -29,7 +29,7 @@ describe('GetReportTemplatesUseCase — molde por guarda (DC-2, DC-4, L3)', () =
     });
     const port = fakePort(s);
     const original = port.run.bind(port);
-    const counting: typeof port = { run: (work) => original((tx) => work({ ...tx, projectVersionsOfService: async (id) => { reads += 1; return tx.projectVersionsOfService(id); } })) };
+    const counting: typeof port = { ...port, run: (work) => original((tx) => work({ ...tx, projectVersionsOfService: async (id) => { reads += 1; return tx.projectVersionsOfService(id); } })) };
     const { items } = await new GetReportTemplatesUseCase(counting).execute(ARGS);
     expect(items.map((i) => i.occurrenceId)).toEqual(['a', 'b']);
     expect(reads).toBe(1);

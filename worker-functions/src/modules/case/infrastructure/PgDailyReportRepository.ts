@@ -4,7 +4,7 @@
  * Uma transação por chamada de `run`, SEMPRE por `withActorContext` (conexão crua do pool chega sem contexto e a RLS derruba com 500 em prd).
  * A guarda do prestador vem da expansão do itinerário (`readWorkerWindow`, F-5/DC-10): nada de regra reescrita aqui.
  *
- * Relato (599): cifrado no INSERT (`narrative_encrypted`) e decifrado em `reportById` por `decryptNarrative`; o texto nunca é gravado em claro.
+ * Relato (599): cifrado ANTES de abrir a transação (`encryptNarrative`, DC-20); o INSERT só grava o ciphertext (`narrative_encrypted`) e decifrado em `reportById` por `decryptNarrative`; o texto nunca é gravado em claro.
  * Privacidade: `narrative` e respostas só passam por parâmetro de query (nunca concatenadas) e NUNCA entram em mensagem de erro nem em log.
  * Erro de constraint do `pg` carrega a LINHA no `detail`: o único erro que sai daqui com significado é `DuplicateReportError` (23505);
  * qualquer outro sobe como está e o controller o reduz a `code`/`constraint` (`toSafeError`) antes de logar.
@@ -189,20 +189,7 @@ class PgDailyReportTx implements DailyReportTx {
     return res.rows[0]?.id ?? null;
   }
 
-  /** `encrypt` ×1 por informe. `null` (entrada vazia) ou falha do KMS → `NarrativeEncryptionError`: o texto NUNCA vai em claro como plano B. */
-  private async encryptNarrative(narrative: string): Promise<string> {
-    let encrypted: string | null;
-    try {
-      encrypted = await this.kms.encrypt(narrative);
-    } catch {
-      throw new NarrativeEncryptionError('encrypt');
-    }
-    if (encrypted === null) throw new NarrativeEncryptionError('encrypt');
-    return encrypted;
-  }
-
-  async insertReport(id: string, c: ReportContent): Promise<void> {
-    const narrativeEncrypted = await this.encryptNarrative(c.narrative);
+  async insertReport(id: string, c: ReportContent, narrativeEncrypted: string): Promise<void> {
     try {
       await this.client.query(
         `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version)
@@ -235,6 +222,18 @@ export class PgDailyReportRepository implements DailyReportPort {
   private get pool(): Pool {
     this.poolMemo ??= DatabaseConnection.getInstance().getPool();
     return this.poolMemo;
+  }
+
+  /** `encrypt` ×1 por informe, FORA da transação (DC-20). `null` (entrada vazia) ou falha do KMS → `NarrativeEncryptionError`: o texto NUNCA vai em claro como plano B. */
+  async encryptNarrative(narrative: string): Promise<string> {
+    let encrypted: string | null;
+    try {
+      encrypted = await this.kms.encrypt(narrative);
+    } catch {
+      throw new NarrativeEncryptionError('encrypt');
+    }
+    if (encrypted === null) throw new NarrativeEncryptionError('encrypt');
+    return encrypted;
   }
 
   run<T>(work: (tx: DailyReportTx) => Promise<T>): Promise<T> {

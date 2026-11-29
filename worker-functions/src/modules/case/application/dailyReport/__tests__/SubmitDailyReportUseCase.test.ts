@@ -237,15 +237,18 @@ describe('SubmitDailyReportUseCase — contrato do PUT', () => {
       expect(await codeOf(run(fakeState(), cmd({ ptiVersionId: null, answers: [] }), fakePresence('OPEN')))).toBe('daily_report_presence_open');
     });
 
-    it('o PresenceReader é chamado SEM transação aberta (HTTP nunca segura conexão do pool), e as fases de banco rodam em tx próprias antes e depois', async () => {
+    it('o PresenceReader e o `encrypt` do relato (KMS) são chamados SEM transação aberta (rede nunca segura conexão do pool; DC-20), e as fases de banco rodam em tx próprias antes e depois', async () => {
       const s = fakeState();
       const inner = fakePort(s);
       let active = 0;
       const log: string[] = [];
-      const tracked: DailyReportPort = { run: (work) => { active++; log.push('tx+'); return inner.run(work).finally(() => { active--; log.push('tx-'); }); } };
+      const tracked: DailyReportPort = {
+        encryptNarrative: async (t) => { log.push(active === 0 ? 'encrypt(sem-tx)' : 'encrypt(DENTRO-DE-TX)'); return inner.encryptNarrative(t); },
+        run: (work) => { active++; log.push('tx+'); return inner.run(work).finally(() => { active--; log.push('tx-'); }); },
+      };
       const presence: PresenceReader = { statusOf: async () => { log.push(active === 0 ? 'presence(sem-tx)' : 'presence(DENTRO-DE-TX)'); return 'CLOSED'; } };
       expect(await new SubmitDailyReportUseCase(tracked, presence).execute(cmd())).toBe('created');
-      expect(log).toEqual(['tx+', 'tx-', 'presence(sem-tx)', 'tx+', 'tx-']);
+      expect(log).toEqual(['tx+', 'tx-', 'presence(sem-tx)', 'encrypt(sem-tx)', 'tx+', 'tx-']);
     });
 
     it('outro PUT grava o mesmo id enquanto a presença é consultada → a 2ª tx devolve 200 (replayed) sem gravar de novo', async () => {

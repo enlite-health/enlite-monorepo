@@ -31,12 +31,20 @@ const content: ReportContent = {
 describe('PgDailyReportRepository — relato cifrado (599)', () => {
   beforeEach(() => mockClient.query.mockReset());
 
-  it('INSERT: encrypt ×1 por informe e a coluna gravada É o retorno do espião (≠ texto); a coluna em claro não é citada', async () => {
+  it('encryptNarrative: encrypt ×1 por informe e devolve o retorno do espião (≠ texto)', async () => {
     const kms = kmsSpy();
-    mockClient.query.mockResolvedValue({ rows: [], rowCount: 1 });
-    await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.insertReport('r1', content));
+    const out = await new PgDailyReportRepository({} as never, asKms(kms)).encryptNarrative(TEXTO);
     expect(kms.encrypt).toHaveBeenCalledTimes(1);
     expect(kms.encrypt).toHaveBeenCalledWith(TEXTO);
+    expect(out).toBe(CIFRADO);
+    expect(out).not.toBe(TEXTO);
+  });
+
+  it('INSERT só grava o ciphertext recebido: o KMS NÃO é chamado dentro da transação (encrypt = 0) e a coluna em claro não é citada (DC-20)', async () => {
+    const kms = kmsSpy();
+    mockClient.query.mockResolvedValue({ rows: [], rowCount: 1 });
+    await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.insertReport('r1', content, CIFRADO));
+    expect(kms.encrypt).toHaveBeenCalledTimes(0);
     const [sql, params] = mockClient.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toMatch(/narrative_encrypted/);
     expect(sql).not.toMatch(/\bnarrative\b/);
@@ -44,16 +52,15 @@ describe('PgDailyReportRepository — relato cifrado (599)', () => {
     expect(params).not.toContain(TEXTO);
   });
 
-  it('encrypt devolve null → NarrativeEncryptionError e NENHUM INSERT (nunca grava em claro como plano B)', async () => {
+  it('encrypt devolve null → NarrativeEncryptionError("encrypt") (nunca grava em claro como plano B)', async () => {
     const kms = kmsSpy({ encrypt: jest.fn().mockResolvedValue(null) });
-    const repo = new PgDailyReportRepository({} as never, asKms(kms));
-    await expect(repo.run((tx) => tx.insertReport('r1', content))).rejects.toBeInstanceOf(NarrativeEncryptionError);
+    await expect(new PgDailyReportRepository({} as never, asKms(kms)).encryptNarrative(TEXTO)).rejects.toBeInstanceOf(NarrativeEncryptionError);
     expect(mockClient.query).not.toHaveBeenCalled();
   });
 
   it('encrypt lança → NarrativeEncryptionError("encrypt") sem o texto na mensagem', async () => {
     const kms = kmsSpy({ encrypt: jest.fn().mockRejectedValue(new Error(`KMS caiu ${TEXTO}`)) });
-    const err = await new PgDailyReportRepository({} as never, asKms(kms)).run((tx) => tx.insertReport('r1', content)).catch((e: Error) => e);
+    const err = await new PgDailyReportRepository({} as never, asKms(kms)).encryptNarrative(TEXTO).catch((e: Error) => e);
     expect(err).toBeInstanceOf(NarrativeEncryptionError);
     expect((err as NarrativeEncryptionError).operation).toBe('encrypt');
     expect((err as Error).message).not.toMatch(/NARRATIVA-ESPIA-599/);

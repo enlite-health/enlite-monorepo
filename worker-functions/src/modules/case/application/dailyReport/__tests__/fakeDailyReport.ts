@@ -78,5 +78,5 @@ export function fakePort(s: FakeState): DailyReportPort {
       s.inserted.push({ id, content });
     },
   };
-  return { run: (work) => work(tx) };
+  return { encryptNarrative: async (t) => `CIFRADO-ESPIA|${t}`, run: (work) => work(tx) };
 }

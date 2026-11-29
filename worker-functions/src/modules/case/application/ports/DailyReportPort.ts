@@ -35,11 +35,19 @@ export interface DailyReportTx {
   catalogItems(objectiveIds: readonly string[], activityIds: readonly string[]): Promise<{ objectives: ObjectiveRow[]; activities: ActivityRow[] }>;
   reportById(id: string): Promise<ReportContent | null>;
   reportIdOfGuard(workerId: string, slotId: string, onDate: string): Promise<string | null>;
-  /** Lança `DuplicateReportError` na corrida (UNIQUE da guarda ou do id). Nunca ecoa o conteúdo. */
-  insertReport(id: string, content: ReportContent): Promise<void>;
+  /**
+   * Lança `DuplicateReportError` na corrida (UNIQUE da guarda ou do id). Nunca ecoa o conteúdo.
+   * `narrativeEncrypted` é o relato JÁ cifrado por `DailyReportPort.encryptNarrative`, fora de qualquer transação (DC-20): a transação só insere ciphertext.
+   */
+  insertReport(id: string, content: ReportContent, narrativeEncrypted: string): Promise<void>;
 }
 
 export interface DailyReportPort {
+  /**
+   * Cifra o relato (KMS, chamada de rede) FORA de qualquer transação: segurar conexão do pool durante o KMS esgotaria o pool (DB_POOL_MAX=5).
+   * Lança `NarrativeEncryptionError('encrypt')` se o KMS falhar ou devolver `null`; o texto nunca é gravado em claro como plano B. Único caminho de cifra do relato.
+   */
+  encryptNarrative(narrative: string): Promise<string>;
   run<T>(work: (tx: DailyReportTx) => Promise<T>): Promise<T>;
 }
 

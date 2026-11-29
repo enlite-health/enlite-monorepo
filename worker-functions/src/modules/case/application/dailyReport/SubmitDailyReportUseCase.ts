@@ -47,7 +47,7 @@ type Prepared = { outcome: SubmitOutcome } | { outcome: null; workerId: string; 
 
 /**
  * Três fases, para NUNCA segurar conexão do pool durante chamada de rede (DB_POOL_MAX=5 em prd: attendance lento esgotaria o pool do WF):
- *   A (tx curta) passos 1-5 · presença (HTTP ao attendance, SEM transação aberta) · B (tx curta) 3/4 de novo + 5c-7.
+ *   A (tx curta) passos 1-5 · presença (HTTP ao attendance, SEM transação aberta) · cifra do relato (KMS, SEM transação aberta) · B (tx curta) 3/4 de novo + 5c-7.
  * A 3/4 se repete em B porque outro PUT pode ter gravado enquanto a presença era consultada; o UNIQUE continua sendo a trava final.
  */
 export class SubmitDailyReportUseCase {
@@ -60,12 +60,14 @@ export class SubmitDailyReportUseCase {
 
     if (!isPresenceClosed(await this.presence.statusOf(guard.occurrenceId))) throw new DailyReportConflictError('daily_report_presence_open');
 
+    // KMS fora de qualquer transação (DC-20): a tx B só insere ciphertext. Falha aqui = NarrativeEncryptionError (503), sem abrir conexão.
+    const narrativeEncrypted = await this.port.encryptNarrative(content.narrative);
     try {
-      return await this.port.run((tx) => this.persist(tx, cmd, workerId, guard, content));
+      return await this.port.run((tx) => this.persist(tx, cmd, workerId, guard, content, narrativeEncrypted));
     } catch (err) {
       if (!(err instanceof DuplicateReportError)) throw err;
       // corrida: o outro PUT venceu entre a leitura e o INSERT; relê numa transação nova e decide 200/409.
-      return this.port.run((tx) => this.persist(tx, cmd, workerId, guard, content));
+      return this.port.run((tx) => this.persist(tx, cmd, workerId, guard, content, narrativeEncrypted));
     }
   }
 
@@ -95,13 +97,13 @@ export class SubmitDailyReportUseCase {
   }
 
   /** Passos 3/4 de novo + 5c-7 (só banco). */
-  private async persist(tx: DailyReportTx, cmd: SubmitDailyReportCommand, workerId: string, guard: GuardOccurrence, content: ReportContent): Promise<SubmitOutcome> {
+  private async persist(tx: DailyReportTx, cmd: SubmitDailyReportCommand, workerId: string, guard: GuardOccurrence, content: ReportContent, narrativeEncrypted: string): Promise<SubmitOutcome> {
     const replayed = await this.idempotency(tx, cmd, workerId, guard, content);
     if (replayed) return replayed;
     const catalog = await tx.scaleCatalog();
     const template = await this.templateFor(tx, cmd.ptiVersionId, guard, catalog);
     template.validate(cmd.answers, catalog);
-    await tx.insertReport(cmd.reportId, content);
+    await tx.insertReport(cmd.reportId, content, narrativeEncrypted);
     return 'created';
   }
 
