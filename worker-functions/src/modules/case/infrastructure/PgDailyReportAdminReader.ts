@@ -2,12 +2,15 @@
  * PgDailyReportAdminReader — leitura do painel dos informes de UM paciente (spec 092, CA-4).
  *
  * Sempre por `withActorContext` (RLS de país: paciente de outro país é 404, nunca vazamento). O paciente do informe DERIVA de
- * faixa → serviço → paciente (D514/D516: não é coluna). O texto (`narrative`) só entra no SELECT quando `withNarrative` — sem a célula
- * ele nem é lido do banco (minimização). Nada aqui loga linha nem resposta.
+ * faixa → serviço → paciente (D514/D516: não é coluna). O relato (cifrado desde a 599; legado em claro) só entra no SELECT quando `withNarrative` — sem a célula
+ * a query nem cita as colunas e o KMS não é chamado (minimização); com a célula, `decryptNarrative` (um só caminho) decifra. Nada aqui loga linha nem resposta.
  */
 import type { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
+import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
+import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
+import { decryptNarrative } from './PgDailyReportRepository';
 import type { AdminReportAnswerRow, AdminReportRow, DailyReportAdminPort } from '../application/ports/DailyReportAdminPort';
 
 /** Teto de linhas por leitura (sem janela informada): o painel pagina por data; ninguém lê o histórico inteiro de uma vez. */
@@ -24,7 +27,9 @@ interface ReportRow {
   received_at: Date;
   app_version: string;
   guard_ends_at: Date;
-  narrative: string | null;
+  /** Só existem no SELECT quando `withNarrative` (sem a célula a query nem cita as colunas do texto). */
+  narrative?: string | null;
+  narrative_encrypted?: string | null;
 }
 
 interface AnswerRow {
@@ -43,7 +48,7 @@ interface AnswerRow {
 export class PgDailyReportAdminReader implements DailyReportAdminPort {
   private poolMemo?: Pool;
 
-  constructor(pool?: Pool) {
+  constructor(pool?: Pool, private readonly kms: KMSEncryptionService = new KMSEncryptionService()) {
     this.poolMemo = pool;
   }
 
@@ -56,11 +61,12 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
     return withActorContext(this.pool, async (client) => {
       const exists = await client.query('SELECT 1 FROM patients WHERE id = $1 AND deleted_at IS NULL', [args.patientId]);
       if (exists.rowCount === 0) return null;
+      // Minimização: sem a célula a query NEM CITA as colunas do relato (nenhuma das duas) e o KMS não é chamado.
+      const narrativeColumns = args.withNarrative ? ', r.narrative, r.narrative_encrypted' : '';
       const reports = await client.query<ReportRow>(
         `SELECT r.id, r.worker_id, to_char(r.on_date, 'YYYY-MM-DD') AS on_date, r.pti_version_id, r.narrative_source, r.device_submitted_at,
                 r.received_at, r.app_version,
-                ((r.on_date + s.start_time + make_interval(mins => s.duration_minutes)) AT TIME ZONE '${OPERATION_TZ}') AS guard_ends_at,
-                CASE WHEN $4::boolean THEN r.narrative END AS narrative
+                ((r.on_date + s.start_time + make_interval(mins => s.duration_minutes)) AT TIME ZONE '${OPERATION_TZ}') AS guard_ends_at${narrativeColumns}
            FROM daily_reports r
            JOIN patient_itinerary_slot s ON s.id = r.slot_id
            JOIN patient_contracted_services c ON c.id = s.contracted_service_id
@@ -69,7 +75,7 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
             AND ($3::date IS NULL OR r.on_date <= $3::date)
           ORDER BY r.on_date DESC, r.received_at DESC, r.id
           LIMIT ${ADMIN_REPORTS_LIMIT}`,
-        [args.patientId, args.from, args.to, args.withNarrative],
+        [args.patientId, args.from, args.to],
       );
       if (reports.rows.length === 0) return [];
       const answers = await client.query<AnswerRow>(
@@ -104,7 +110,10 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
         });
         byReport.set(a.report_id, list);
       }
-      return reports.rows.map((r) => ({
+      const narratives = args.withNarrative
+        ? await mapWithConcurrency(reports.rows, KMS_DECRYPT_CONCURRENCY_LIMIT, (r) => decryptNarrative({ narrative: r.narrative ?? null, narrative_encrypted: r.narrative_encrypted ?? null }, this.kms))
+        : null;
+      return reports.rows.map((r, i) => ({
         id: r.id,
         workerId: r.worker_id,
         onDate: r.on_date,
@@ -114,7 +123,7 @@ export class PgDailyReportAdminReader implements DailyReportAdminPort {
         receivedAt: r.received_at,
         appVersion: r.app_version,
         guardEndsAt: r.guard_ends_at,
-        narrative: r.narrative,
+        narrative: narratives ? narratives[i] : null,
         answers: byReport.get(r.id) ?? [],
       }));
     });

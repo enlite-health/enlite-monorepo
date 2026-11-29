@@ -4,16 +4,18 @@
  * Uma transação por chamada de `run`, SEMPRE por `withActorContext` (conexão crua do pool chega sem contexto e a RLS derruba com 500 em prd).
  * A guarda do prestador vem da expansão do itinerário (`readWorkerWindow`, F-5/DC-10): nada de regra reescrita aqui.
  *
+ * Relato (599): cifrado no INSERT (`narrative_encrypted`) e decifrado em `reportById` por `decryptNarrative`; o texto nunca é gravado em claro.
  * Privacidade: `narrative` e respostas só passam por parâmetro de query (nunca concatenadas) e NUNCA entram em mensagem de erro nem em log.
  * Erro de constraint do `pg` carrega a LINHA no `detail`: o único erro que sai daqui com significado é `DuplicateReportError` (23505);
  * qualquer outro sobe como está e o controller o reduz a `code`/`constraint` (`toSafeError`) antes de logar.
  */
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { withActorContext } from '@shared/database/actorContext';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
-  DuplicateReportError,
+  DuplicateReportError, NarrativeEncryptionError,
   type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef,
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
@@ -23,6 +25,22 @@ import type {
 } from '../domain/DailyReport';
 
 interface ItemRef { id: string }
+
+/** Colunas do relato de uma linha de `daily_reports`: exatamente UMA é não nula (CHECK da 599). */
+export interface NarrativeColumns { narrative: string | null; narrative_encrypted: string | null }
+
+/**
+ * ÚNICO caminho de decifra do relato (repositório e leitor do painel): coluna nova decifra pelo KMS; linha LEGADA (anterior à 599) está em claro.
+ * Falha do KMS vira `NarrativeEncryptionError('decrypt')` (sem o texto, sem o ciphertext) — nunca o erro cru do KMS.
+ */
+export async function decryptNarrative(row: NarrativeColumns, kms: KMSEncryptionService): Promise<string> {
+  if (row.narrative_encrypted === null) return row.narrative ?? '';
+  try {
+    return await kms.decrypt(row.narrative_encrypted);
+  } catch {
+    throw new NarrativeEncryptionError('decrypt');
+  }
+}
 
 interface VersionRow {
   id: string;
@@ -65,7 +83,7 @@ function versionRefOf(r: VersionRow): ProjectVersionRef {
 }
 
 class PgDailyReportTx implements DailyReportTx {
-  constructor(private readonly client: PoolClient) {}
+  constructor(private readonly client: PoolClient, private readonly kms: KMSEncryptionService) {}
 
   async workerIdByUid(uid: string): Promise<string | null> {
     const res = await this.client.query<{ id: string; status: string }>('SELECT id, status FROM workers WHERE auth_uid = $1 LIMIT 1', [uid]);
@@ -139,10 +157,10 @@ class PgDailyReportTx implements DailyReportTx {
 
   async reportById(id: string): Promise<ReportContent | null> {
     const head = await this.client.query<{
-      worker_id: string; slot_id: string; on_date: string; pti_version_id: string | null; narrative: string;
+      worker_id: string; slot_id: string; on_date: string; pti_version_id: string | null; narrative: string | null; narrative_encrypted: string | null;
       narrative_source: ReportContent['narrativeSource']; device_submitted_at: Date; app_version: string;
     }>(
-      `SELECT worker_id, slot_id, to_char(on_date, 'YYYY-MM-DD') AS on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version
+      `SELECT worker_id, slot_id, to_char(on_date, 'YYYY-MM-DD') AS on_date, pti_version_id, narrative, narrative_encrypted, narrative_source, device_submitted_at, app_version
          FROM daily_reports WHERE id = $1`,
       [id],
     );
@@ -161,7 +179,7 @@ class PgDailyReportTx implements DailyReportTx {
         : { kind: 'count', value: a.count_value as number },
     }));
     return {
-      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: r.narrative,
+      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: await decryptNarrative(r, this.kms),
       narrativeSource: r.narrative_source, deviceSubmittedAt: r.device_submitted_at, appVersion: r.app_version, answers,
     };
   }
@@ -171,12 +189,25 @@ class PgDailyReportTx implements DailyReportTx {
     return res.rows[0]?.id ?? null;
   }
 
+  /** `encrypt` ×1 por informe. `null` (entrada vazia) ou falha do KMS → `NarrativeEncryptionError`: o texto NUNCA vai em claro como plano B. */
+  private async encryptNarrative(narrative: string): Promise<string> {
+    let encrypted: string | null;
+    try {
+      encrypted = await this.kms.encrypt(narrative);
+    } catch {
+      throw new NarrativeEncryptionError('encrypt');
+    }
+    if (encrypted === null) throw new NarrativeEncryptionError('encrypt');
+    return encrypted;
+  }
+
   async insertReport(id: string, c: ReportContent): Promise<void> {
+    const narrativeEncrypted = await this.encryptNarrative(c.narrative);
     try {
       await this.client.query(
-        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version)
+        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version)
          VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9)`,
-        [id, c.workerId, c.slotId, c.onDate, c.ptiVersionId, c.narrative, c.narrativeSource, c.deviceSubmittedAt, c.appVersion],
+        [id, c.workerId, c.slotId, c.onDate, c.ptiVersionId, narrativeEncrypted, c.narrativeSource, c.deviceSubmittedAt, c.appVersion],
       );
       for (const a of c.answers) {
         const choice = a.answer.kind === 'choice' ? a.answer : null;
@@ -197,7 +228,7 @@ class PgDailyReportTx implements DailyReportTx {
 export class PgDailyReportRepository implements DailyReportPort {
   private poolMemo?: Pool;
 
-  constructor(pool?: Pool) {
+  constructor(pool?: Pool, private readonly kms: KMSEncryptionService = new KMSEncryptionService()) {
     this.poolMemo = pool;
   }
 
@@ -207,6 +238,6 @@ export class PgDailyReportRepository implements DailyReportPort {
   }
 
   run<T>(work: (tx: DailyReportTx) => Promise<T>): Promise<T> {
-    return withActorContext(this.pool, (client) => work(new PgDailyReportTx(client)));
+    return withActorContext(this.pool, (client) => work(new PgDailyReportTx(client, this.kms)));
   }
 }

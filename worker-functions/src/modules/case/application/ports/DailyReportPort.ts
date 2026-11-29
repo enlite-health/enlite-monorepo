@@ -50,3 +50,14 @@ export class DuplicateReportError extends Error {
     this.name = 'DuplicateReportError';
   }
 }
+
+/**
+ * O KMS não cifrou (`encrypt` devolveu `null`/lançou) ou não decifrou o relato (DC-10). Erro TIPADO e SEM texto: o relato nunca entra na mensagem.
+ * É falha de UPSTREAM (retentável): a borda HTTP a reduz a 503, nunca a 500, e o relato nunca é gravado em claro como "plano B".
+ */
+export class NarrativeEncryptionError extends Error {
+  constructor(readonly operation: 'encrypt' | 'decrypt') {
+    super(`narrative_${operation}_failed`);
+    this.name = 'NarrativeEncryptionError';
+  }
+}
