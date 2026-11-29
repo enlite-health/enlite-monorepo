@@ -187,19 +187,22 @@ describe('AdminEnquadresPage', () => {
     const to = screen.getByTestId('enquadres-filter-to');
     await userEvent.clear(to);
     await userEvent.type(to, '2026-10-01');
+    fireEvent.blur(to);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-09-25&to=2026-10-01'));
     await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-09-25', to: '2026-10-01' })));
     expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
     expect((screen.getByTestId('enquadres-filter-from') as HTMLInputElement).value).toBe('2026-09-25');
   });
 
-  it('🔴 mudar Desde para a semana passada SEM clicar em Aplicar já chama a API com o novo período', async () => {
+  it('🔴 mudar Desde para a semana passada SEM clicar em Aplicar chama a API ao sair do campo com o novo período', async () => {
     api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
     mount();
     await screen.findByTestId('enquadres-row');
     const from = screen.getByTestId('enquadres-filter-from');
     await userEvent.clear(from);
     await userEvent.type(from, '2026-10-19');
+    expect(api.listAll).toHaveBeenCalledTimes(1); // digitar não aplica
+    fireEvent.blur(from);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-10-19&to=2026-11-01'));
     await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-11-01' })));
   });
@@ -211,20 +214,24 @@ describe('AdminEnquadresPage', () => {
     const from = screen.getByTestId('enquadres-filter-from');
     const to = screen.getByTestId('enquadres-filter-to');
     fireEvent.change(from, { target: { value: '2026-11-30' } });
+    fireEvent.blur(from, { relatedTarget: to }); // Desde -> Hasta: não aplica no meio
     fireEvent.change(to, { target: { value: '2026-01-06' } }); // mês ainda "01": intermediário
     fireEvent.change(to, { target: { value: '2026-12-06' } });
+    expect(api.listAll).toHaveBeenCalledTimes(1); // nada aplicado no meio da digitação
+    fireEvent.blur(to);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-30&to=2026-12-06'));
     expect(api.listAll).not.toHaveBeenCalledWith(expect.objectContaining({ from: '2026-09-06' }));
   });
 
-  it('🔴 Desde depois de Hasta: Hasta vira Desde + 6, sem alerta', async () => {
+  it('🔴 Desde depois de Hasta: Enter aplica com Hasta = Desde + 6, sem alerta', async () => {
     api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
     mount();
     await screen.findByTestId('enquadres-row');
     const from = screen.getByTestId('enquadres-filter-from');
     await userEvent.clear(from);
     await userEvent.type(from, '2026-11-10');
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-10&to=2026-11-16'));
+    await userEvent.type(screen.getByTestId('enquadres-filter-search'), 'x{Enter}');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-10&to=2026-11-16&q=x'));
     expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
   });
 
