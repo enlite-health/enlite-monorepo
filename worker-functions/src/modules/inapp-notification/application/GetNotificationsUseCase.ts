@@ -129,14 +129,14 @@ const isSystemPtType = (code: NotificationTypeCode): boolean => code === 'THERAP
 
 /** Aviso de sistema sem nome de paciente: o do PT e os 2 de presença (§5.5 — o sino mostra data e hora; nome/caso só na tela da fila, sob a célula dela). */
 const isSystemAlertType = (code: NotificationTypeCode): boolean =>
-  isSystemPtType(code) || code === 'PRESENCE_OPEN_4H' || code === 'CHECK_IN_REFUSED_NO_ENTRY';
+  isSystemPtType(code) || code === 'PRESENCE_OPEN_4H' || code === 'CHECK_IN_REFUSED_NO_ENTRY' || code === 'DAILY_REPORT_PENDING';
 
 /** Payload por tipo: o do PT (4 chaves) ou o da admissão (`reason`); conversa não tem payload. */
 function payloadOf(
   code: NotificationTypeCode,
   raw: Record<string, unknown> | null,
 ): PtContactsPendingPayload | AdmissionTactiqLinkPayload | AdmissionTactiqExtensionPayload | ItineraryUncoveredShiftsPayload | PedidoIaAplicarPayload | AdmissionImportBlockedPayload | TalentumWebhookAlarmPayload | CoordinationAlertPayload | null {
-  if (code === 'PRESENCE_OPEN_4H' || code === 'CHECK_IN_REFUSED_NO_ENTRY') return coordinationAlertPayloadOf(raw);
+  if (code === 'PRESENCE_OPEN_4H' || code === 'CHECK_IN_REFUSED_NO_ENTRY' || code === 'DAILY_REPORT_PENDING') return coordinationAlertPayloadOf(raw);
   if (isSystemPtType(code)) return ptPayloadOf(raw);
   if (code === 'ADMISSION_TACTIQ_LINK_REQUIRED') {
     return tactiqLinkPayloadOf(raw);
