@@ -11,6 +11,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import type { TerminologyPort } from '@modules/terminology/domain/TerminologyPort';
 import { createTerminologyPort } from '@modules/terminology/infrastructure/TerminologyPortFactory';
 import { TherapeuticProjectRepository } from '../../infrastructure/TherapeuticProjectRepository';
+import { TherapeuticProjectOmSignalsStore, type OmSignalsCipher } from '../../infrastructure/TherapeuticProjectOmSignalsStore';
 import { TherapeuticCatalogRepository } from '../../infrastructure/TherapeuticCatalogRepository';
 import { TherapeuticProjectContactsRepository } from '../../infrastructure/TherapeuticProjectContactsRepository';
 import { TherapeuticCatalogLinkRepository } from '../../infrastructure/TherapeuticCatalogLinkRepository';
@@ -23,8 +24,9 @@ import { ResolveTherapeuticCatalogCascade } from '../../application/ResolveThera
  * COMPOSITION ROOT do catálogo por CID (spec 091, §3.1): o ÚNICO lugar que instancia os adaptadores `Pg*` e os
  * injeta nos casos de uso e no controller. Tudo LAZY: o pool só abre na 1ª consulta e `createTerminologyPort`
  * (que lança sem env) só roda na 1ª cascata — então montar o controller no boot não toca banco nem terminologia.
+ * `omSignalsCipher` (opcional): só os testes injetam um espião de KMS; em produção é o `KMSEncryptionService` padrão da store.
  */
-export function buildAdminTherapeuticProjectsController(): AdminTherapeuticProjectsController {
+export function buildAdminTherapeuticProjectsController(omSignalsCipher?: OmSignalsCipher): AdminTherapeuticProjectsController {
   const lazyDb = { query: ((...args: unknown[]) => (DatabaseConnection.getInstance().getPool().query as (...a: unknown[]) => unknown)(...args)) as never };
   let terminology: TerminologyPort | undefined;
   const lazyTerminology: Pick<TerminologyPort, 'getByUri'> = {
@@ -33,7 +35,7 @@ export function buildAdminTherapeuticProjectsController(): AdminTherapeuticProje
   const icdCategories = new PgIcdCategoryLookup(lazyDb);
   const cascade = new ResolveTherapeuticCatalogCascade(new ResolveDiagnosisCategories(lazyTerminology), new PgTherapeuticCatalogCascade(lazyDb));
   return new AdminTherapeuticProjectsController(
-    new TherapeuticProjectRepository(),
+    new TherapeuticProjectRepository(undefined, undefined, undefined, omSignalsCipher ? new TherapeuticProjectOmSignalsStore(omSignalsCipher) : undefined),
     new TherapeuticCatalogRepository(),
     new TherapeuticProjectContactsRepository(),
     undefined, undefined, undefined, undefined,

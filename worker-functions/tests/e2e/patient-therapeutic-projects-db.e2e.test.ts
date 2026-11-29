@@ -12,6 +12,9 @@
  *   8. tetos: clinical_context > 4000 e lista vazia de objetivos são recusados pelo CHECK.
  */
 import { Pool } from 'pg';
+import { montarAppDeFamilia, tokenMock, grupoComCelulas, limparIamFixtures, garantirCelula, TENANT_E2E, type AppDeFamilia } from './helpers/permissionFamilyHarness';
+import { semearCatalogoCid, limparCatalogoPorPrefixo, type CatalogoCid } from './helpers/ptiCatalogoCidSeed';
+import type { OmSignalsCipher } from '../../src/modules/case/infrastructure/TherapeuticProjectOmSignalsStore';
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -272,5 +275,270 @@ describe('416 — projeto terapêutico versionado e imutável (banco real)', () 
       );
       expect(col.rows).toEqual([{ is_nullable: 'YES', data_type: 'jsonb' }]);
     });
+  });
+});
+
+/**
+ * F4A (change reporte-diario-pendente-om-cifra, D842) — a LISTA DE SINAIS da OM no corpo do PTI, pela borda HTTP: Express real com a cadeia de
+ * produção (auth mock → ABAC ligado → rota), controller e repositório REAIS, Postgres real. O KMS é um ESPIÃO injetado
+ * (`buildAdminTherapeuticProjectsController(espiao)`): devolve `CIFRADO-ESPIA:<n>` e decifra pela tabela interna, para provar que a coluna guarda só
+ * ciphertext e que o GET devolve o texto. Catálogo REAL (587/589) numa categoria real (6A23): 1 objetivo OM + 1 atividade OM + 1 objetivo/atividade de botões (SN).
+ * Rótulos 100% sintéticos ("Señal sintética QA n"); o espião de log é `SINAL-ESPIA-4A` (T136).
+ */
+describe('F4A — lista de sinais da OM no PTI (HTTP real, banco real, engine ligado, KMS espião) @integration', () => {
+  let pool: Pool;
+  let app: AppDeFamilia;
+  const PATIENT = 'ee4a0000-0a00-0001-0001-000000000001';
+  const PREFIXO = 'E2E F4A cid ';
+  const U = { completa: 'f4a-completa', semCreate: 'f4a-sem-clinica-create', semUpdate: 'f4a-sem-clinica-update', semRead: 'f4a-sem-clinica-read' };
+  const GRUPOS = { completa: 'F4A Completa', semCreate: 'F4A Sem clínica create', semUpdate: 'F4A Sem clínica update', semRead: 'F4A Sem clínica read' };
+  const PROJETO: Array<[string, string]> = [['patient', 'read'], ['patient_therapeutic_project', 'read'], ['patient_therapeutic_project', 'create'], ['patient_therapeutic_project', 'update']];
+  let serviceId: string;
+  let cat: CatalogoCid;
+  let omUri: string;
+  const item: { omObj: string; omAct: string; snObj: string; snAct: string; omForaDoPlano: string } = {} as never;
+
+  class KmsEspiao implements OmSignalsCipher {
+    encrypts = 0;
+    decrypts = 0;
+    falhar = false;
+    private readonly tabela = new Map<string, string>();
+    async encrypt(texto: string): Promise<string | null> {
+      this.encrypts += 1;
+      if (this.falhar) throw new Error('KMS fora');
+      const cifrado = `CIFRADO-ESPIA:${this.tabela.size}`;
+      this.tabela.set(cifrado, texto);
+      return cifrado;
+    }
+    async decrypt(cifrado: string): Promise<string> {
+      this.decrypts += 1;
+      return this.tabela.get(cifrado) ?? '';
+    }
+  }
+  const kms = new KmsEspiao();
+  const envAnterior: Record<string, string | undefined> = {};
+  const setEnv = (k: string, v: string): void => { envAnterior[k] = process.env[k]; process.env[k] = v; };
+
+  async function chamar(metodo: string, caminho: string, uid: string, body?: unknown): Promise<{ status: number; body: any; texto: string }> {
+    const res = await fetch(`${app.url}${caminho}`, {
+      method: metodo,
+      headers: { Authorization: tokenMock(uid), 'Content-Type': 'application/json' },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const texto = await res.text();
+    let json: any = {};
+    try { json = JSON.parse(texto); } catch { /* corpo vazio */ }
+    return { status: res.status, body: json, texto };
+  }
+  const BASE = () => `/api/admin/patients/${PATIENT}/therapeutic-projects`;
+  const um = async (sql: string, params: unknown[] = []): Promise<any> => (await pool.query(sql, params)).rows[0];
+  const versoes = async (): Promise<number> => Number((await um(`SELECT count(*) AS n FROM patient_therapeutic_projects WHERE patient_id = $1`, [PATIENT])).n);
+  const vigente = async (): Promise<string> => (await um(`SELECT id FROM patient_therapeutic_projects WHERE patient_id = $1 ORDER BY created_at DESC LIMIT 1`, [PATIENT])).id;
+  const linhasDaLista = async (versionId: string) =>
+    (await pool.query(`SELECT id, objective_id, activity_id, position, label_encrypted FROM therapeutic_project_om_options WHERE pti_version_id = $1 ORDER BY objective_id NULLS LAST, activity_id NULLS LAST, position`, [versionId])).rows;
+
+  /** Corpo POR DIAGNÓSTICO com o plano real da 6A23 (objetivo/atividade OM + objetivo/atividade de botões). */
+  const corpo = (over: Record<string, unknown> = {}) => ({
+    contractedServiceId: serviceId,
+    modality: 'IN_PERSON',
+    diagnoses: [{ uri: omUri, code: '6A23', title: 'Diagnóstico sintético e2e' }],
+    clinicalContext: 'Síntesis sintética e2e — texto de teste sin dato real.',
+    generalObjective: 'Objetivo general sintético e2e.',
+    diagnosisPlans: [{ diagnosisUri: omUri, specificObjectiveIds: [item.omObj, item.snObj], activityIds: [item.omAct, item.snAct] }],
+    startDate: '2026-09-01',
+    endDate: '2026-12-31',
+    contactStatus: {},
+    ...over,
+  });
+  const sinais = (...labels: string[]) => ({ itemKind: 'objective', itemId: item.omObj, labels });
+  const novo = (version: Record<string, unknown>, uid = U.completa) => chamar('POST', BASE(), uid, { mode: 'new', version });
+  const edita = async (version: Record<string, unknown>, uid = U.completa) => chamar('POST', BASE(), uid, { mode: 'edit', fromVersionId: await vigente(), version });
+
+  async function limpar(): Promise<void> {
+    await pool.query(`DELETE FROM resource_access_log WHERE operator_uid = ANY($1)`, [Object.values(U)]);
+    await limparIamFixtures(pool, { uids: Object.values(U), grupos: Object.values(GRUPOS) });
+    await pool.query(`DELETE FROM patients WHERE id = $1`, [PATIENT]);
+    await limparCatalogoPorPrefixo(pool, PREFIXO);
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL });
+    await limpar();
+    await pool.query(
+      `INSERT INTO users (firebase_uid, email, display_name, role, status, is_active, tenant_id) VALUES
+         ($1, 'f4a-completa@e2e.local', 'Completa F4A', 'admin', 'ACTIVE', true, $5),
+         ($2, 'f4a-sem-create@e2e.local', 'Sem create F4A', 'admin', 'ACTIVE', true, $5),
+         ($3, 'f4a-sem-update@e2e.local', 'Sem update F4A', 'admin', 'ACTIVE', true, $5),
+         ($4, 'f4a-sem-read@e2e.local', 'Sem read F4A', 'admin', 'ACTIVE', true, $5)`,
+      [U.completa, U.semCreate, U.semUpdate, U.semRead, TENANT_E2E],
+    );
+    for (const [resource, action] of [...PROJETO, ['patient_clinical', 'read'], ['patient_clinical', 'create'], ['patient_clinical', 'update']] as Array<[string, string]>) {
+      await garantirCelula(pool, { resource, action, category: 'Pacientes' });
+    }
+    // Quem pode escrever tudo; quem tem o PROJETO mas falta UMA célula clínica (a prova da T138); quem escreve mas não lê o clínico.
+    await grupoComCelulas(pool, { nome: GRUPOS.completa, uid: U.completa, celulas: [...PROJETO, ['patient_clinical', 'read'], ['patient_clinical', 'create'], ['patient_clinical', 'update']] });
+    await grupoComCelulas(pool, { nome: GRUPOS.semCreate, uid: U.semCreate, celulas: [...PROJETO, ['patient_clinical', 'read'], ['patient_clinical', 'update']] });
+    await grupoComCelulas(pool, { nome: GRUPOS.semUpdate, uid: U.semUpdate, celulas: [...PROJETO, ['patient_clinical', 'read'], ['patient_clinical', 'create']] });
+    await grupoComCelulas(pool, { nome: GRUPOS.semRead, uid: U.semRead, celulas: [...PROJETO, ['patient_clinical', 'create'], ['patient_clinical', 'update']] });
+
+    await pool.query(`INSERT INTO patients (id, clickup_task_id, first_name, last_name, country, is_test) VALUES ($1, 'e2e-f4a-a', 'Paciente', 'Sintético', 'AR', true)`, [PATIENT]);
+    serviceId = (await um(`INSERT INTO patient_contracted_services (patient_id, service_code, created_by, updated_by) VALUES ($1, 'AT', 'e2e', 'e2e') RETURNING id`, [PATIENT])).id;
+
+    // Terminologia sintética (release corrente do teste) + 1 stem com o código REAL 6A23: a cascata lê o catálogo carregado pelas migrations.
+    cat = await semearCatalogoCid(pool, { tag: 'F4A', sufixo: '4A', prefixo: PREFIXO });
+    omUri = 'test://f4a/om';
+    await pool.query(
+      `INSERT INTO terminology.icd_entities (icd_uri, release, code, title_es, title_en, chapter, parent_uri, kind, is_leaf)
+       VALUES ($1, $2, '6A23', 'Categoria real con item OM', NULL, '06', NULL, 'stem', true) ON CONFLICT (icd_uri, release) DO NOTHING`,
+      [omUri, cat.release],
+    );
+    const objetivoDe = async (escala: string): Promise<string> => (await um(
+      `SELECT o.id FROM therapeutic_objective_icd_categories l JOIN therapeutic_specific_objectives o ON o.id = l.objective_id
+        WHERE l.category_code = '6A23' AND o.service_code = 'AT' AND o.active AND o.daily_scale_code = $1 ORDER BY o.id LIMIT 1`, [escala],
+    )).id;
+    const atividadeDe = async (escala: string, objetivo: string): Promise<string> => (await um(
+      `SELECT a.id FROM therapeutic_activity_icd_categories l JOIN therapeutic_activities a ON a.id = l.activity_id
+        WHERE l.category_code = '6A23' AND a.objective_id = $2 AND a.active AND a.daily_scale_code = $1 ORDER BY a.id LIMIT 1`, [escala, objetivo],
+    )).id;
+    item.omObj = await objetivoDe('OM');
+    item.omAct = await atividadeDe('OM', item.omObj);
+    item.snObj = await objetivoDe('SN');
+    item.snAct = await atividadeDe('SN', item.snObj);
+    // objetivo OM de OUTRA categoria (existe e é OM, mas NÃO está no plano gravado)
+    item.omForaDoPlano = (await um(`SELECT id FROM therapeutic_specific_objectives WHERE active AND service_code = 'AT' AND daily_scale_code = 'OM' AND id <> $1 ORDER BY id LIMIT 1`, [item.omObj])).id;
+
+    setEnv('USE_MOCK_AUTH', 'true');
+    setEnv('PERMISSION_ENGINE_ENABLED', 'true');
+    setEnv('PERMISSION_ENFORCED_ROUTES', 'admin.patients');
+    setEnv('PERMISSION_CACHE_TTL_MS', '0');
+    setEnv('DATABASE_URL', DATABASE_URL);
+    const caseModule = await import('@modules/case');
+    app = await montarAppDeFamilia({
+      enforcedRoutes: 'admin.patients',
+      montarRotas: ({ app: express, auth, permissions }) =>
+        express.use('/api/admin', caseModule.createAdminTherapeuticProjectsRoutes(caseModule.buildAdminTherapeuticProjectsController(kms), auth, permissions)),
+    });
+  }, 30000);
+
+  afterAll(async () => {
+    await app?.fechar();
+    const { DatabaseConnection } = await import('@shared/database/DatabaseConnection');
+    await DatabaseConnection.getInstance().close();
+    await limpar();
+    await cat?.limpar();
+    await cat?.restaurar();
+    await pool.end();
+    for (const [k, v] of Object.entries(envAnterior)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  });
+  beforeEach(() => { kms.falhar = false; });
+
+  const origem: { id?: string; linhas?: any[] } = {};
+
+  it('controle de não-vacuidade: os itens do plano real existem (OM e botões), o objetivo OM de fora existe e o KMS espião responde', async () => {
+    for (const id of Object.values(item)) expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(Object.values(item)).size).toBe(5);
+    expect(await kms.encrypt('x')).toMatch(/^CIFRADO-ESPIA/);
+    kms.encrypts = 0;
+  });
+
+  it('(1) new com omSignals de item OM do plano → 201; a coluna guarda só ciphertext (≠ texto); posições 1..N na ordem escrita', async () => {
+    const r = await novo(corpo({ omSignals: [sinais('Señal sintética QA 1', 'Señal sintética QA 2')] }));
+    expect(r.status).toBe(201);
+    expect(kms.encrypts).toBe(2);
+    const linhas = await linhasDaLista(r.body.data.id);
+    expect(linhas.map((l) => [l.position, l.objective_id, l.activity_id])).toEqual([[1, item.omObj, null], [2, item.omObj, null]]);
+    for (const l of linhas) {
+      expect(l.label_encrypted).toMatch(/^CIFRADO-ESPIA:/);
+      expect(l.label_encrypted).not.toMatch(/Señal/);
+    }
+    expect(r.texto).not.toMatch(/Señal sintética QA/); // a resposta do POST (versão) não ecoa a lista
+    origem.id = r.body.data.id;
+    origem.linhas = linhas;
+  });
+
+  it('(2) edit SEM omSignals → a minor nova traz a MESMA lista (ids novos, ciphertext copiado) e 0 chamadas ao encrypt', async () => {
+    const antes = kms.encrypts;
+    const r = await edita(corpo({ modality: 'ONLINE' }));
+    expect(r.status).toBe(201);
+    expect(r.body.data).toMatchObject({ version: 'V.1.1', editedFromVersionId: origem.id });
+    expect(kms.encrypts).toBe(antes);
+    const copia = await linhasDaLista(r.body.data.id);
+    expect(copia.map((l) => [l.position, l.objective_id, l.label_encrypted])).toEqual(origem.linhas!.map((l) => [l.position, l.objective_id, l.label_encrypted]));
+    expect(copia.every((l) => !origem.linhas!.some((o) => o.id === l.id))).toBe(true); // ids novos
+  });
+
+  it('(3) edit COM omSignals → lista nova na minor; a da origem fica intacta', async () => {
+    const origemId = await vigente();
+    const antesOrigem = await linhasDaLista(origemId);
+    const r = await edita(corpo({ omSignals: [sinais('Señal sintética QA 3')] }));
+    expect(r.status).toBe(201);
+    expect(r.body.data).toMatchObject({ version: 'V.1.2', editedFromVersionId: origemId });
+    const nova = await linhasDaLista(r.body.data.id);
+    expect(nova).toHaveLength(1);
+    expect(nova[0].label_encrypted).not.toBe(antesOrigem[0].label_encrypted);
+    expect(await linhasDaLista(origemId)).toEqual(antesOrigem);
+  });
+
+  it('(4) omSignals com labels [] num item = esse item fica sem lista; o outro item do corpo grava a dele', async () => {
+    const r = await edita(corpo({ omSignals: [sinais(), { itemKind: 'activity', itemId: item.omAct, labels: ['Señal sintética QA 4'] }] }));
+    expect(r.status).toBe(201);
+    const linhas = await linhasDaLista(r.body.data.id);
+    expect(linhas.map((l) => [l.objective_id, l.activity_id, l.position])).toEqual([[null, item.omAct, 1]]);
+    // omSignals: [] (conjunto vazio, presente) apaga a lista inteira da nova minor — diferente de ausente (que herda, caso 2)
+    const vazio = await edita(corpo({ omSignals: [] }));
+    expect(vazio.status).toBe(201);
+    expect(await linhasDaLista(vazio.body.data.id)).toEqual([]);
+  });
+
+  describe('(5) recusas: 422/400 nomeados, nada gravado, sem eco do rótulo', () => {
+    const recusa = async (omSignals: unknown, status: number, code?: string) => {
+      const antes = await versoes();
+      const encryptsAntes = kms.encrypts;
+      const r = await novo(corpo({ omSignals }));
+      expect(r.status).toBe(status);
+      if (code) expect(r.body.code).toBe(code);
+      expect(await versoes()).toBe(antes); // nenhuma versão criada
+      expect(r.texto).not.toMatch(/Señal sintética QA|SINAL-ESPIA/);
+      return { r, encryptsGastos: kms.encrypts - encryptsAntes };
+    };
+    it('item que NÃO é OM (objetivo de botões do plano) → 422 om_signals_item_invalid', async () => {
+      const { r } = await recusa([{ itemKind: 'objective', itemId: item.snObj, labels: ['Señal sintética QA 1'] }], 422, 'om_signals_item_invalid');
+      expect(r.body.details).toEqual({ itemKind: 'objective', itemId: item.snObj });
+    });
+    it('item OM que NÃO está no plano gravado → 422 om_signals_item_invalid', async () => {
+      await recusa([{ itemKind: 'objective', itemId: item.omForaDoPlano, labels: ['Señal sintética QA 1'] }], 422, 'om_signals_item_invalid');
+    });
+    it('mais de 20 sinais, sinal vazio, sinal de 201 caracteres e repetido (sem caixa/acento) → 422 om_signals_invalid, sem gastar KMS', async () => {
+      const vinteUm = Array.from({ length: 21 }, (_, i) => `Señal sintética QA ${i + 1}`);
+      for (const labels of [vinteUm, ['Señal sintética QA 1', '   '], ['a'.repeat(201)], ['Señal sintética QA', 'SENAL SINTETICA QA']]) {
+        const { r, encryptsGastos } = await recusa([sinais(...labels)], 422, 'om_signals_invalid');
+        expect(r.body.details).toMatchObject({ itemIndex: 0 });
+        expect(encryptsGastos).toBe(0);
+      }
+    });
+    it('controle positivo das recusas: 20 sinais é aceito (o limite é 21)', async () => {
+      const vinte = Array.from({ length: 20 }, (_, i) => `Señal sintética QA ${i + 1}`);
+      const r = await novo(corpo({ omSignals: [sinais(...vinte)] }));
+      expect(r.status).toBe(201);
+      expect(await linhasDaLista(r.body.data.id)).toHaveLength(20);
+    });
+    it('corpo desconhecido (chave extra no item e no corpo) → 400 (.strict())', async () => {
+      await recusa([{ ...sinais('Señal sintética QA 1'), extra: 1 }], 400);
+      const antes = await versoes();
+      expect((await novo(corpo({ omSignalz: [sinais('Señal sintética QA 1')] }))).status).toBe(400);
+      expect(await versoes()).toBe(antes);
+    });
+  });
+
+  it('(6) KMS lançando ao cifrar → 503 retentável (UPSTREAM_UNAVAILABLE) e 0 versão criada', async () => {
+    const antes = await versoes();
+    kms.falhar = true;
+    const r = await novo(corpo({ omSignals: [sinais('Señal sintética QA 1')] }));
+    expect(r.status).toBe(503);
+    expect(r.body.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(await versoes()).toBe(antes);
+    expect(r.texto).not.toMatch(/Señal sintética QA/);
   });
 });

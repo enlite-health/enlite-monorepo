@@ -67,6 +67,8 @@ import { ServiceExitReasonReader } from '../../infrastructure/ServiceExitReasonR
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { THERAPEUTIC_FIELD_CLASS } from '../../domain/TherapeuticProject';
 import { DiagnosisUnknownError } from '../../application/pathologySegments';
+import { OmSignalsInvalidError, OmSignalsItemInvalidError } from '../../domain/TherapeuticOmSignals';
+import { OmSignalsEncryptionError } from '../../infrastructure/therapeuticProjectErrors';
 import { TerminologyUnavailableError } from '@modules/terminology/domain/UnavailableTerminology';
 
 const patientParamsSchema = z.object({ id: z.string().uuid() });
@@ -323,6 +325,20 @@ export class AdminTherapeuticProjectsController {
       }
       if (err instanceof TerminologyUnavailableError) {
         res.status(503).json({ success: false, error: err.message, code: 'TERMINOLOGY_UNAVAILABLE' });
+        return;
+      }
+      // D842: lista de sinais da OM — texto clínico: o erro leva só a regra, o motivo, o índice e o id/tipo do item; NUNCA o rótulo.
+      if (err instanceof OmSignalsInvalidError) {
+        res.status(422).json({ success: false, error: 'Invalid OM signals', code: err.code, details: { reason: err.reason, itemIndex: err.itemIndex } });
+        return;
+      }
+      if (err instanceof OmSignalsItemInvalidError) {
+        res.status(422).json({ success: false, error: 'OM signals item is not an OM item of the plan', code: err.code, details: { itemKind: err.itemKind, itemId: err.itemId } });
+        return;
+      }
+      // KMS fora ao cifrar a lista: upstream retentável (nada foi gravado), nunca 500.
+      if (err instanceof OmSignalsEncryptionError) {
+        res.status(503).json({ success: false, error: 'Encryption service unavailable', code: 'UPSTREAM_UNAVAILABLE' });
         return;
       }
       const e = err instanceof Error ? err : new Error(String(err));
