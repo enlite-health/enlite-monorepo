@@ -352,7 +352,26 @@ export class WorkerRepository implements IWorkerRepository {
           [candidates],
         );
         const ids: string[] = merged.rows.map((r: { id: string }) => r.id);
-        const first = (merged.rows[0] as Worker | undefined) ?? null;
+        // O merge LIBERA o telefone do casco quando a sobrevivente já tem o dela (phone = NULL no casco): o número só
+        // sobrevive no snapshot do merge (worker_row.phone, capturado antes da mutação). Sem esta 2ª consulta, o
+        // telefone antigo do casco não acha ninguém e o webhook cria um worker duplicado. Só casco vivo, ainda
+        // fundido, sem telefone e com merge não desfeito; sem decifrar nada (phone do snapshot é o valor gravado).
+        const released = await this.pool.query(
+          `SELECT DISTINCT w.id, w.created_at
+             FROM worker_merge_snapshots s
+             JOIN workers w ON w.id = s.absorbed_worker_id
+            WHERE s.payload->'worker_row'->>'phone' = ANY($1::text[])
+              AND s.undone_at IS NULL
+              AND w.merged_into_id IS NOT NULL
+              AND w.phone IS NULL
+              AND w.deleted_at IS NULL
+            ORDER BY w.created_at, w.id LIMIT 10`,
+          [candidates],
+        );
+        for (const r of released.rows as Array<{ id: string }>) {
+          if (!ids.includes(r.id) && ids.length < 10) ids.push(r.id);
+        }
+        const first = ids.length > 0 ? ({ id: ids[0] } as unknown as Worker) : null;
         // Result é congelado (Object.freeze): não dá para anexar `ids`; devolve a forma estrutural equivalente.
         return { isSuccess: true, isFailure: false, getValue: () => first, ids } as unknown as Result<Worker | null> & { ids: string[] };
       }
