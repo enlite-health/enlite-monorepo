@@ -13,6 +13,7 @@ import { AccountInactiveError } from '../../application/GetWorkerItineraryUseCas
 import type { GetScaleCatalogUseCase } from '../../application/dailyReport/GetScaleCatalogUseCase';
 import { InvalidTemplateWindowError, type GetReportTemplatesUseCase } from '../../application/dailyReport/GetReportTemplatesUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
+import { NarrativeEncryptionError } from '../../application/ports/DailyReportPort';
 import type { SubmitDailyReportUseCase } from '../../application/dailyReport/SubmitDailyReportUseCase';
 import { DailyReportConflictError, DailyReportError, type ReportAnswer } from '../../domain/DailyReport';
 import { issuePaths, reportIdParamSchema, submitDailyReportSchema, templatesQuerySchema, type SubmitDailyReportBody } from '../validators/dailyReportSchemas';
@@ -93,6 +94,11 @@ export class WorkerDailyReportMeController {
     if (err instanceof InvalidTemplateWindowError) return void res.status(400).json({ success: false, error: 'invalid_window', code: 'invalid_window' });
     if (err instanceof PresenceUnavailableError) {
       logger.warn({ msg: 'daily_report_presence_unavailable', reason: err.reason, ...(reportId ? { reportId } : {}) });
+      return void res.status(503).json({ code: 'UPSTREAM_UNAVAILABLE' });
+    }
+    if (err instanceof NarrativeEncryptionError) {
+      // KMS fora (cifrar ou decifrar o relato): falha de UPSTREAM retentável, nunca 500. Só a operação e o id; o texto e o ciphertext nunca saem.
+      logger.warn({ msg: 'daily_report_narrative_kms_unavailable', operation: err.operation, ...(reportId ? { reportId } : {}) });
       return void res.status(503).json({ code: 'UPSTREAM_UNAVAILABLE' });
     }
     if (err instanceof DailyReportConflictError) return void res.status(409).json({ success: false, error: err.code, code: err.code });
