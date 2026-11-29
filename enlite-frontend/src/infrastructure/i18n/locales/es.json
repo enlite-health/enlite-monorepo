@@ -3808,6 +3808,8 @@
           "scale": "Escala {{code}}",
           "reason": "Motivo: {{code}}",
           "score": "Nota {{score}}",
+          "picksCount": "Señales marcadas: {{count}}",
+          "picksRedacted": "Las señales marcadas están ocultas: tu perfil no tiene permiso para leerlas.",
           "narrativeLabel": "Relato descriptivo",
           "narrativeRedacted": "El texto del relato está oculto: tu perfil no tiene permiso para leerlo."
         },

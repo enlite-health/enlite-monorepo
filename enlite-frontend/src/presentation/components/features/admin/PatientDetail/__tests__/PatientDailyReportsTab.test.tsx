@@ -159,4 +159,46 @@ describe('PatientDailyReportsTab', () => {
     await Promise.resolve();
     expect(screen.queryByTestId('informe-diario-linha-r1')).not.toBeInTheDocument();
   });
+
+  describe('resposta OM (F4B): contagem sempre, rótulos só com a célula', () => {
+    const omAnswer = (over: Record<string, unknown>) => ({
+      itemKind: 'objective' as const, itemId: 'om1', itemTitle: 'Objetivo OM sintético', scaleCode: 'OM', optionCode: 'LISTA', countValue: null,
+      reasonCode: null, score: null, immediateAlert: true, ...over,
+    });
+    const abre = async (answer: ReturnType<typeof omAnswer>) => {
+      listForPatient.mockResolvedValue({ items: [report({ answers: [answer], answersCount: 1 })] });
+      const view = render(<PatientDailyReportsTab patientId="p1" />);
+      fireEvent.click(await screen.findByTestId('informe-diario-ver-r1'));
+      return view;
+    };
+
+    it('COM a célula: a contagem e cada rótulo (mascarado no replay) aparecem; o aviso de ocultação não', async () => {
+      await abre(omAnswer({ picksCount: 2, picks: [{ id: 'p1', label: 'Señal de prueba A' }, { id: 'p2', label: 'Señal de prueba B' }] }));
+      expect(screen.getByTestId('informe-diario-picks-contagem-om1')).toHaveTextContent('Sinais marcados: 2');
+      const lista = screen.getByTestId('informe-diario-picks-om1');
+      expect(lista).toHaveTextContent('Señal de prueba A');
+      expect(lista).toHaveTextContent('Señal de prueba B');
+      expect(lista).toHaveAttribute('data-clarity-mask', 'True');
+      expect(screen.queryByTestId('informe-diario-picks-ocultas-om1')).not.toBeInTheDocument();
+    });
+
+    it('SEM a célula (`picksRedacted`): só a contagem e o aviso; nenhum rótulo existe na tela', async () => {
+      const { container } = await abre(omAnswer({ picksCount: 3, picksRedacted: true }));
+      expect(screen.getByTestId('informe-diario-picks-contagem-om1')).toHaveTextContent('Sinais marcados: 3');
+      expect(screen.getByTestId('informe-diario-picks-ocultas-om1')).toHaveTextContent('ocultos');
+      expect(screen.queryByTestId('informe-diario-picks-om1')).not.toBeInTheDocument();
+      expect(container.textContent).not.toContain('Señal');
+    });
+
+    it('NINGUNA: contagem 0 aparece; resposta que não é OM não mostra nada de picks', async () => {
+      await abre(omAnswer({ optionCode: 'NINGUNA', picksCount: 0, picksRedacted: true, immediateAlert: false }));
+      expect(screen.getByTestId('informe-diario-picks-contagem-om1')).toHaveTextContent('Sinais marcados: 0');
+      cleanup();
+      listForPatient.mockResolvedValue({ items: [report()] });
+      render(<PatientDailyReportsTab patientId="p1" />);
+      fireEvent.click(await screen.findByTestId('informe-diario-ver-r1'));
+      expect(screen.queryByTestId('informe-diario-picks-contagem-o1')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('informe-diario-picks-ocultas-o1')).not.toBeInTheDocument();
+    });
+  });
 });

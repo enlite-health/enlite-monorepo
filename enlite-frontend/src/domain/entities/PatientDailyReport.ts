@@ -16,6 +16,14 @@ export interface PatientDailyReportAnswer {
   score: number | null;
   /** Aviso IMEDIATO da planilha (DC-5): sinal derivado, nunca ação automática. */
   immediateAlert: boolean;
+  /**
+   * SÓ na resposta OM (múltipla escolha): quantos sinais da lista do paciente foram marcados. O servidor decide quais respostas são OM;
+   * a tela não recalcula regra — presente = é OM. Contagem: sai sempre, nunca é dado clínico.
+   */
+  picksCount?: number;
+  /** Rótulos dos sinais marcados (TEXTO CLÍNICO): só com `daily_report_narrative:read`; sem a célula vem `picksRedacted: true` e nenhum rótulo. */
+  picks?: Array<{ id: string; label: string }>;
+  picksRedacted?: boolean;
 }
 
 export interface PatientDailyReport {
