@@ -1,10 +1,10 @@
 /**
- * EnquadresFilters — filtros da lista global de enquadres (spec 076). Status, entrevistador, país e as datas Desde/Hasta aplicam na
- * hora (data invertida ou acima de 92 dias é ajustada, não trava; data vazia/incompleta não chama a API); só a busca fica em
+ * EnquadresFilters — filtros da lista global de enquadres (spec 076). Status, entrevistador, país e as datas Desde/Hasta aplicam
+ * (as datas, na pausa da digitação ou ao sair do campo; data invertida ou acima de 92 dias é ajustada, não trava; data vazia/incompleta não chama a API); só a busca fica em
  * rascunho até "Aplicar" (ou Enter), que também reaplica as datas e valida o período ANTES de qualquer chamada. O país só aparece quando o
  * escopo do ator tem mais de um. Desde/Hasta mostram o intervalo que o servidor resolveu quando a URL não tem datas.
  */
-import { useState, type JSX, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@presentation/components/atoms/Button';
 import { Combobox } from '@presentation/components/atoms/Combobox';
@@ -12,6 +12,9 @@ import { Input } from '@presentation/components/atoms/Input';
 import { getScopedCountryOptions } from '@presentation/pages/admin/patientsData';
 import type { EnquadreEventStatus } from '@domain/entities/EnquadreEvent';
 import { ENQUADRE_STATUSES, resolveRangeEdit, validateRange, type EnquadresListFilters, type RangeErrorCode } from './enquadresListParams';
+
+/** Pausa de digitação que conta como "terminou" o período. */
+const DATE_APPLY_MS = 500;
 
 interface Props {
   filters: EnquadresListFilters;
@@ -38,6 +41,8 @@ export function EnquadresFilters({ filters, shownRange, hosts, countries, onChan
   const q = draft.q ?? filters.q;
 
   const apply = (): void => {
+    if (timer.current) clearTimeout(timer.current);
+    pending.current = null;
     const err = validateRange(from, to);
     setRangeError(err);
     if (err) return;
@@ -46,13 +51,30 @@ export function EnquadresFilters({ filters, shownRange, hosts, countries, onChan
     onChange({ ...(changed ? { from, to } : {}), q: q.trim(), page: 1 });
     setDraft({});
   };
-  const applyDate = (side: 'from' | 'to', value: string): void => {
-    const next = resolveRangeEdit(side, value, side === 'from' ? to : from);
-    if (!next) { setDraft((d) => ({ ...d, [side]: value })); return; }
+  // O <input type="date"> emite valores intermediários enquanto a pessoa digita segmento a segmento (mês 01, depois 12...):
+  // corrigir/aplicar a cada tecla reescreveria a OUTRA ponta no meio da digitação. Por isso o valor cru vai ao rascunho na hora
+  // e a aplicação (com a correção do intervalo) sai quando a digitação assenta: pausa de DATE_APPLY_MS ou saída do campo.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<'from' | 'to' | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const commitDate = (side: 'from' | 'to', f: string, t: string): void => {
+    if (timer.current) clearTimeout(timer.current);
+    pending.current = null;
+    const next = side === 'from' ? resolveRangeEdit('from', f, t) : resolveRangeEdit('to', t, f);
+    if (!next) return;
     setRangeError(null);
     setDraft((d) => ({ q: d.q }));
     onChange({ ...next, page: 1 });
   };
+  const applyDate = (side: 'from' | 'to', value: string): void => {
+    const f = side === 'from' ? value : from;
+    const t = side === 'to' ? value : to;
+    setDraft((d) => ({ ...d, [side]: value }));
+    pending.current = side;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => commitDate(side, f, t), DATE_APPLY_MS);
+  };
+  const flushDate = (): void => { if (pending.current) commitDate(pending.current, from, to); };
   const onEnter = (ev: KeyboardEvent<HTMLInputElement>): void => { if (ev.key === 'Enter') apply(); };
   const hostOptions = [...new Set([...hosts, ...(filters.host ? [filters.host] : [])])].map((h) => ({ value: h, label: h }));
 
@@ -61,10 +83,10 @@ export function EnquadresFilters({ filters, shownRange, hosts, countries, onChan
       {/* Grupo A (período, estado, país) e grupo B (entrevistador, busca, Aplicar): cada grupo não quebra por dentro; sem espaço lado a lado, o B desce INTEIRO e o Aplicar fica sempre ao lado do Buscar. */}
       <div className="flex items-end gap-1.5 shrink-0">
       <Field id="enq-from" label={t('admin.enquadres.filters.from')} className="shrink-0">
-        <Input id="enq-from" className="!w-[148px]" type="date" inputSize="dense" value={from} onChange={(e) => applyDate('from', e.target.value)} onKeyDown={onEnter} data-testid="enquadres-filter-from" />
+        <Input id="enq-from" className="!w-[148px]" type="date" inputSize="dense" value={from} onChange={(e) => applyDate('from', e.target.value)} onKeyDown={onEnter} onBlur={flushDate} data-testid="enquadres-filter-from" />
       </Field>
       <Field id="enq-to" label={t('admin.enquadres.filters.to')} className="shrink-0">
-        <Input id="enq-to" className="!w-[148px]" type="date" inputSize="dense" value={to} onChange={(e) => applyDate('to', e.target.value)} onKeyDown={onEnter} data-testid="enquadres-filter-to" />
+        <Input id="enq-to" className="!w-[148px]" type="date" inputSize="dense" value={to} onChange={(e) => applyDate('to', e.target.value)} onKeyDown={onEnter} onBlur={flushDate} data-testid="enquadres-filter-to" />
       </Field>
       <Field id="enq-status" label={t('admin.enquadres.filters.status')}>
         <div className="w-[186px] shrink-0">

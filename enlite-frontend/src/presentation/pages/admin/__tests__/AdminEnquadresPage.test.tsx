@@ -4,7 +4,7 @@
  * os fusos reais passaria por coincidência). Idioma: es.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '@infrastructure/i18n/config';
@@ -202,6 +202,19 @@ describe('AdminEnquadresPage', () => {
     await userEvent.type(from, '2026-10-19');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-10-19&to=2026-11-01'));
     await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-11-01' })));
+  });
+
+  it('🔴 digitação segmento a segmento (valores intermediários) não reescreve a outra ponta: só o valor final aplica', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    const to = screen.getByTestId('enquadres-filter-to');
+    fireEvent.change(from, { target: { value: '2026-11-30' } });
+    fireEvent.change(to, { target: { value: '2026-01-06' } }); // mês ainda "01": intermediário
+    fireEvent.change(to, { target: { value: '2026-12-06' } });
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-30&to=2026-12-06'));
+    expect(api.listAll).not.toHaveBeenCalledWith(expect.objectContaining({ from: '2026-09-06' }));
   });
 
   it('🔴 Desde depois de Hasta: Hasta vira Desde + 6, sem alerta', async () => {

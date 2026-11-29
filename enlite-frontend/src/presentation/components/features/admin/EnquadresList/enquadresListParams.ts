@@ -55,7 +55,7 @@ const addDays = (ymd: string, days: number): string => new Date((dayNumber(ymd) 
  * encosta no teto. `null` = valor vazio/incompleto/inválido em qualquer ponta — quem chama não dispara a API.
  */
 export function resolveRangeEdit(edited: 'from' | 'to', value: string, other: string): { from: string; to: string } | null {
-  if (!isDay(value) || !isDay(other) || Number(value.slice(0, 4)) < MIN_TYPED_YEAR) return null;
+  if (!isDay(value) || !isDay(other) || Number(value.slice(0, 4)) < MIN_TYPED_YEAR || Number(other.slice(0, 4)) < MIN_TYPED_YEAR) return null;
   const diff = edited === 'from' ? dayNumber(other) - dayNumber(value) : dayNumber(value) - dayNumber(other);
   if (diff >= 0 && diff <= MAX_RANGE_DAYS - 1) return edited === 'from' ? { from: value, to: other } : { from: other, to: value };
   const span = diff < 0 ? 6 : MAX_RANGE_DAYS - 1;
