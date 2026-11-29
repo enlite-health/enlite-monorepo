@@ -155,6 +155,9 @@ function ctrl(
 }
 const corpoDaResposta = (res: { json: jest.Mock }) => res.json.mock.calls[0][0];
 
+// F4A (D842): com a célula clínica (ou `cells = null`) o controller também lê a lista de sinais da OM; estes testes são do contrato anterior, então o repo devolve "sem lista".
+const OM_SEM_LISTA = async (): Promise<Map<string, never[]>> => new Map();
+
 describe('AdminTherapeuticProjectsController', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -167,7 +170,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
   describe('list', () => {
     it('400 quando :id não é UUID — o repo nem é chamado', async () => {
-      const repo = { listForPatient: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn() };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: 'nao-uuid' } }), res);
       expect(res.status).toHaveBeenCalledWith(400);
@@ -176,7 +179,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 com as versões projetadas; `cells=null` (engine não decidiu, D113) devolve o clínico', async () => {
-      const repo = { listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(200);
@@ -187,7 +190,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 sem `patient_clinical:read` → os três campos clínicos saem null + marcador (lex C7)', async () => {
-      const repo = { listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID }, permissionCells: ['patient_therapeutic_project:read'] }), res);
       const [v] = corpoDaResposta(res).data.versions;
@@ -196,7 +199,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 quando o repo lança — e o log leva só source + patientId', async () => {
-      const repo = { listForPatient: jest.fn().mockRejectedValue(new Error('boom')) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockRejectedValue(new Error('boom')) };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -207,7 +210,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 leva `data.fieldClass` no topo — dono único é THERAPEUTIC_FIELD_CLASS (task 7.7)', async () => {
-      const repo = { listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID } }), res);
       expect(corpoDaResposta(res).data.fieldClass).toEqual({
@@ -217,7 +220,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('`fieldClass` não muda por versão nem por lista vazia — é fixo do domínio, não por paciente', async () => {
-      const repo = { listForPatient: jest.fn().mockResolvedValue([]) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([]) };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID } }), res);
       expect(corpoDaResposta(res).data.versions).toEqual([]);
@@ -225,7 +228,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 quando o repo rejeita com algo que NÃO é Error (String(err) no reportError)', async () => {
-      const repo = { listForPatient: jest.fn().mockRejectedValue('rejeição crua') };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockRejectedValue('rejeição crua') };
       const res = mockRes();
       await ctrl(repo).list(mockReq({ params: { id: PATIENT_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -233,7 +236,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 devolve `contactRefs`/`careTeamIds` CRUS em CADA versão da lista (conserto 14/09)', async () => {
-      const repo = { listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
       const contacts = {
         resolve: jest.fn().mockResolvedValue({
           contacts: [{ kind: 'CARE_TEAM', id: 'prof-1', name: 'Dra. Souza', phone: null }],
@@ -253,7 +256,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
   describe('get', () => {
     it('400 quando :vid não é UUID', async () => {
-      const repo = { findById: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn() };
       const res = mockRes();
       await ctrl(repo).get(mockReq({ params: { id: PATIENT_ID, vid: 'nao-uuid' } }), res);
       expect(res.status).toHaveBeenCalledWith(400);
@@ -261,14 +264,14 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('404 quando a versão não é deste paciente (ou não existe)', async () => {
-      const repo = { findById: jest.fn().mockResolvedValue(null) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockResolvedValue(null) };
       const res = mockRes();
       await ctrl(repo).get(mockReq({ params: { id: PATIENT_ID, vid: VERSION_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(404);
     });
 
     it('200 com a versão projetada pelas células do ator', async () => {
-      const repo = { findById: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockResolvedValue(VERSAO) };
       const res = mockRes();
       await ctrl(repo).get(mockReq({ params: { id: PATIENT_ID, vid: VERSION_ID }, permissionCells: [] }), res);
       expect(res.status).toHaveBeenCalledWith(200);
@@ -277,7 +280,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 anexa `contacts` resolvidos e grava os containers servidos em `req` (lex C6/C9)', async () => {
-      const repo = { findById: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockResolvedValue(VERSAO) };
       const contacts = {
         resolve: jest.fn().mockResolvedValue({
           contacts: [{ kind: 'RESPONSIBLE', id: PAT_ID, name: 'Ana', phone: '+54...' }],
@@ -295,7 +298,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('200 devolve `contactRefs`/`careTeamIds` CRUS ao lado de `contacts` (conserto 14/09 — editar a vigente precisa reconstruir a seleção)', async () => {
-      const repo = { findById: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockResolvedValue(VERSAO) };
       const contacts = {
         resolve: jest.fn().mockResolvedValue({
           contacts: [{ kind: 'RESPONSIBLE', id: PAT_ID, redacted: true }],
@@ -312,7 +315,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('200 numa versão NÃO vigente: a permissão de contatos é a MESMA da vigente (lex C8(a)) — nenhum ramo por status', async () => {
       const versaoAntiga = { ...VERSAO, annulledAt: null, id: '99999999-bbbb-cccc-dddd-eeeeeeeeeeee' };
-      const repo = { findById: jest.fn().mockResolvedValue(versaoAntiga) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockResolvedValue(versaoAntiga) };
       const contacts = stubContacts();
       const res = mockRes();
       await ctrl(repo, {}, contacts).get(
@@ -324,7 +327,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 quando o repo lança', async () => {
-      const repo = { findById: jest.fn().mockRejectedValue(new Error('boom')) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockRejectedValue(new Error('boom')) };
       const res = mockRes();
       await ctrl(repo).get(mockReq({ params: { id: PATIENT_ID, vid: VERSION_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -336,7 +339,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 quando a rejeição não é Error', async () => {
-      const repo = { findById: jest.fn().mockRejectedValue('rejeição crua') };
+      const repo = { omSignalsOf: OM_SEM_LISTA, findById: jest.fn().mockRejectedValue('rejeição crua') };
       const res = mockRes();
       await ctrl(repo).get(mockReq({ params: { id: PATIENT_ID, vid: VERSION_ID } }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -346,7 +349,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
   describe('create', () => {
     it('400 quando :id não é UUID', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: 'nao-uuid' }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(400);
@@ -354,7 +357,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('400 de corpo inválido devolve só NOMES de campo — nunca o valor (lex C6)', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       const corpoRuim = { mode: 'new', version: { ...CORPO_NOVO.version, endDate: '2025-01-01' } };
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: corpoRuim }), res);
@@ -365,7 +368,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('403 sem `patient_clinical:create`: a célula que falta é NOMEADA e o repo nem é chamado (lex C7)', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_therapeutic_project:create'] }),
@@ -377,7 +380,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('403 sem `patient_family:read`: RESPONSIBLE/EXTERNAL selecionado sem a célula de origem (lex-pr7 §alterado)', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'RESPONSIBLE', id: PAT_ID }] } };
       await ctrl(repo).create(
@@ -390,7 +393,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('403 sem `patient_coverage:read`: COVERAGE selecionado sem a célula de origem', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
       await ctrl(repo).create(
@@ -402,7 +405,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('403 sem `patient_care_team:read`: `careTeamIds` sem a célula de origem', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, careTeamIds: [PAT_ID] } };
       await ctrl(repo).create(
@@ -414,7 +417,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('403 sem `patient_care_team:read`: COVERAGE é DIRECT_PROFESSIONAL (contract `therapeutic-project.md:12`, lex C3)', async () => {
-      const repo = { createVersion: jest.fn() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
       const coverageContacts = stubCoverageContacts({ [PAT_ID]: 'DIRECT_PROFESSIONAL' });
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
@@ -429,7 +432,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201: COVERAGE é DIRECT_PROFESSIONAL, mas o ator TEM `patient_care_team:read` — passa', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const coverageContacts = stubCoverageContacts({ [PAT_ID]: 'DIRECT_PROFESSIONAL' });
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
@@ -445,7 +448,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201: COVERAGE não é DIRECT_PROFESSIONAL (kind normal) — não exige `patient_care_team:read`', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const coverageContacts = stubCoverageContacts({ [PAT_ID]: 'PUBLIC_EMERGENCY_SERVICE' });
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
@@ -457,7 +460,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('`cells = null` (D113, engine não decidiu) pula a checagem inteira — o repo de cobertura nem é consultado', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const coverageContacts = stubCoverageContacts({ [PAT_ID]: 'DIRECT_PROFESSIONAL' });
       const res = mockRes();
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
@@ -470,7 +473,7 @@ describe('AdminTherapeuticProjectsController', () => {
       const { PatientCoverageEmergencyContactRepository: RepoMock } = jest.requireMock(
         '../../../infrastructure/PatientCoverageEmergencyContactRepository',
       ) as { PatientCoverageEmergencyContactRepository: jest.Mock };
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const controller = novoController([repo, {}, stubContacts()]);
       const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactRefs: [{ kind: 'COVERAGE', id: PAT_ID }] } };
       // SEM `patient_care_team:read`: força o código a consultar o kind (getKind) — é essa consulta
@@ -483,7 +486,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 com `contactRefs`/`careTeamIds` e as células de origem — nenhuma célula falta', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const res = mockRes();
       const corpo = {
         ...CORPO_NOVO,
@@ -502,7 +505,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('409 `ptp_not_current` quando `fromVersionId` não é mais a vigente (ADR-4/SUP-24) — nunca 422', async () => {
       const { VersionNotCurrentError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new VersionNotCurrentError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new VersionNotCurrentError()) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: { mode: 'edit', fromVersionId: SOURCE_ID, version: VERSAO_DO_EDIT }, permissionCells: ['patient_clinical:write'] }),
@@ -514,7 +517,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('422 `ptp_macro_locked` com SÓ os nomes dos campos — nunca o valor (lex #7 C7/D328)', async () => {
       const { MacroFieldsLockedError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new MacroFieldsLockedError(['clinicalContext', 'diagnoses'])) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new MacroFieldsLockedError(['clinicalContext', 'diagnoses'])) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: { mode: 'edit', fromVersionId: SOURCE_ID, version: VERSAO_DO_EDIT }, permissionCells: ['patient_clinical:write'] }),
@@ -532,7 +535,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('422 `ptp_contact_inactive` com SÓ kind/id — nunca nome/telefone (lex #7 C7)', async () => {
       const { ContactInactiveError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new ContactInactiveError('RESPONSIBLE', PAT_ID)) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new ContactInactiveError('RESPONSIBLE', PAT_ID)) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:write'] }),
@@ -550,7 +553,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('404 `contact_not_found` quando o id não é linha ATIVA deste paciente (FK 23503)', async () => {
       const { ContactNotFoundError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new ContactNotFoundError('COVERAGE', PAT_ID)) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new ContactNotFoundError('COVERAGE', PAT_ID)) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:write'] }),
@@ -566,7 +569,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 anexa `contacts`/`contactRefs`/`careTeamIds` resolvidos pela MESMA `resolveContacts` de `get` — nunca crus (conserto 14/09, contract §POST)', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const contacts = {
         resolve: jest.fn().mockResolvedValue({
           contacts: [{ kind: 'RESPONSIBLE', id: PAT_ID, name: 'Ana', phone: '+54...' }],
@@ -586,7 +589,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 grava os containers de contato SERVIDOS em `req` — a trilha do POST (`writeTrail`) lê o MESMO campo do GET (lex C6/C9)', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const contacts = {
         resolve: jest.fn().mockResolvedValue({
           contacts: [{ kind: 'CARE_TEAM', id: 'prof-1', name: 'Dra. Souza', phone: null }],
@@ -602,7 +605,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 no `new`: manda mode/patientId/actorUid e devolve a versão projetada', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:write'] }),
@@ -616,7 +619,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 no `new` com as células DIVIDIDAS (create), sem `write` — o que o painel de grupos de fato grava', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_therapeutic_project:create', 'patient_clinical:create'] }),
@@ -649,7 +652,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     describe('030 — segmento (lex C3, C7)', () => {
       it('091 — os `diagnosisPlans` do corpo chegam ao repositório no `new` (o snapshot é do repositório, nunca do corpo)', async () => {
-        const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
         const res = mockRes();
         await ctrl(repo).create(
           mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:read', 'patient_clinical:write'] }),
@@ -661,7 +664,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('030 — 403 sem `patient_clinical:create` mesmo com `segmentId` válido: nomeia a célula e o repo nem é chamado', async () => {
-        const repo = { createVersion: jest.fn() };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
         const res = mockRes();
         await ctrl(repo).create(
           mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_therapeutic_project:create'] }),
@@ -674,7 +677,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('030 — sem `patient_clinical:read` a resposta do POST leva `segment: null` + marcador, e o rótulo não aparece na resposta inteira', async () => {
-        const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
         const res = mockRes();
         await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:write'] }), res);
         expect(corpoDaResposta(res).data.segment).toBeNull();
@@ -683,7 +686,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('030 — `logResourceAccess` só UUID: o POST escreve no `req` no máximo o campo de containers (nomes), nada de segmento', async () => {
-        const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
         const req = mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO, permissionCells: ['patient_clinical:read', 'patient_clinical:write'] });
         const antes = Object.keys(req as object);
         await ctrl(repo).create(req, mockRes());
@@ -696,7 +699,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('201 no `edit`: o `fromVersionId` do corpo chega ao repo', async () => {
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       const res = mockRes();
       const corpo = { mode: 'edit', fromVersionId: SOURCE_ID, version: VERSAO_DO_EDIT };
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: corpo }), res);
@@ -708,7 +711,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     describe('spec 048 — "Todavía no hay registro" / "No necesita"', () => {
       it('a LISTA traz as datas dos lembretes que faltam no ciclo aberto (null sem ciclo)', async () => {
-        const repo = { listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: jest.fn().mockResolvedValue([VERSAO]) };
         const reminders = { remainingReminderDates: jest.fn().mockResolvedValue(['2026-10-12', '2026-10-15', '2026-10-22']) };
         const res = mockRes();
         await ctrl(repo, {}, stubContacts(), stubCoverageContacts(), stubStatuses(), reminders).list(mockReq({ params: { id: PATIENT_ID } }), res);
@@ -721,7 +724,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('"No necesita" novo sem a célula: 403 nomeando `patient_therapeutic_project:waive_contact` (só nomes de campo, nada de valor)', async () => {
-        const repo = { createVersion: jest.fn().mockRejectedValue(new WaiveContactForbiddenError(['EXTERNAL'])) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new WaiveContactForbiddenError(['EXTERNAL'])) };
         const res = mockRes();
         const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactStatus: { EXTERNAL: 'NOT_NEEDED' } } };
         await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: corpo, permissionCells: ['patient_clinical:write'] }), res);
@@ -732,7 +735,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('ids + status no mesmo campo: 400 e o repo nem é chamado', async () => {
-        const repo = { createVersion: jest.fn() };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn() };
         const res = mockRes();
         const corpo = { ...CORPO_NOVO, version: { ...CORPO_NOVO.version, contactStatus: { CARE_TEAM: 'PENDING' }, careTeamIds: [OBJ_ID] } };
         await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: corpo, permissionCells: ['patient_clinical:write'] }), res);
@@ -741,7 +744,7 @@ describe('AdminTherapeuticProjectsController', () => {
       });
 
       it('a resposta traz `contactStatus` com o vencimento (pendingSince + 15 dias no fuso) e SEM o uid de quem marcou', async () => {
-        const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+        const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
         const statuses = stubStatuses({
           [VERSION_ID]: [
             { kind: 'CARE_TEAM', status: 'PENDING', pendingSince: new Date('2026-09-08T10:00:00.000Z'), markedByUid: 'uid-secreto' },
@@ -763,13 +766,13 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('sem contexto de auth o ator é `unknown` — a escrita não cai por falta de carimbo', async () => {
       (AuthMiddleware.getAuthContext as jest.Mock).mockReturnValue(undefined);
-      const repo = { createVersion: jest.fn().mockResolvedValue(VERSAO) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockResolvedValue(VERSAO) };
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), mockRes());
       expect(repo.createVersion.mock.calls[0][0].actorUid).toBe('unknown');
     });
 
     it('404 quando a origem do "Editar" sumiu ou foi anulada (SourceVersionNotFoundError)', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new SourceVersionNotFoundError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new SourceVersionNotFoundError()) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: { mode: 'edit', fromVersionId: SOURCE_ID, version: VERSAO_DO_EDIT } }), res);
       expect(res.status).toHaveBeenCalledWith(404);
@@ -778,7 +781,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('404 quando o paciente não existe ou é invisível sob a RLS (PatientNotFoundForProjectError) — nunca 500', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new PatientNotFoundForProjectError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new PatientNotFoundForProjectError()) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(404);
@@ -787,7 +790,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('422 quando o serviço contratado é de OUTRO paciente (ServiceNotOfPatientError)', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new ServiceNotOfPatientError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new ServiceNotOfPatientError()) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(422);
@@ -796,7 +799,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('422 com o kind e os ids quando o catálogo não reconhece as opções (lex C19)', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new CatalogItemsUnknownError('activities', ['x-1', 'x-2'])) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new CatalogItemsUnknownError('activities', ['x-1', 'x-2'])) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(422);
@@ -804,7 +807,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('422 `ptp_diagnosis_unknown` quando um CID-11 não resolve — SEM a URI no corpo (T7: é dado clínico) e sem reportError', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new DiagnosisUnknownError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new DiagnosisUnknownError()) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(422);
@@ -835,7 +838,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('503 `TERMINOLOGY_UNAVAILABLE` quando a porta de terminologia está fora — nunca 500 mudo, sem reportError', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new TerminologyUnavailableError('catálogo indisponível')) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new TerminologyUnavailableError('catálogo indisponível')) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(503);
@@ -844,7 +847,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 no erro genérico — o log leva `mode`, jamais o corpo (lex C6)', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new Error('deadlock')) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new Error('deadlock')) };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -856,7 +859,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('500 quando a rejeição não é Error', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue('rejeição crua') };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue('rejeição crua') };
       const res = mockRes();
       await ctrl(repo).create(mockReq({ params: { id: PATIENT_ID }, body: CORPO_NOVO }), res);
       expect(res.status).toHaveBeenCalledWith(500);
@@ -1376,7 +1379,7 @@ describe('AdminTherapeuticProjectsController', () => {
   describe('lex C6 — `reportError` NUNCA recebe `req.body`', () => {
     it('nenhum contexto de log de nenhuma rota com corpo carrega o corpo', async () => {
       const boom = () => jest.fn().mockRejectedValue(new Error('boom'));
-      const repo = { listForPatient: boom(), findById: boom(), createVersion: boom(), annul: boom() };
+      const repo = { omSignalsOf: OM_SEM_LISTA, listForPatient: boom(), findById: boom(), createVersion: boom(), annul: boom() };
       const catalogs = { list: boom(), create: boom(), update: boom() };
       const c = ctrl(repo, catalogs);
       const corpoClinico = { ...CORPO_NOVO, reason: TEXTO_CLINICO, label: TEXTO_CLINICO };
@@ -1423,7 +1426,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('409 `ptp_not_current`: SENTINELA não aparece no espião nem na resposta', async () => {
       const { VersionNotCurrentError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new VersionNotCurrentError()) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new VersionNotCurrentError()) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: { mode: 'edit', fromVersionId: SOURCE_ID, version: versaoSentinelaEdit }, permissionCells: ['patient_clinical:write'] }),
@@ -1436,7 +1439,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('422 `ptp_macro_locked`: SENTINELA não aparece no espião nem na resposta (só os NOMES dos campos)', async () => {
       const { MacroFieldsLockedError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new MacroFieldsLockedError(['clinicalContext', 'generalObjective'])) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new MacroFieldsLockedError(['clinicalContext', 'generalObjective'])) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: { mode: 'edit', fromVersionId: SOURCE_ID, version: versaoSentinelaEdit }, permissionCells: ['patient_clinical:write'] }),
@@ -1449,7 +1452,7 @@ describe('AdminTherapeuticProjectsController', () => {
 
     it('422 `ptp_contact_inactive`: SENTINELA não aparece no espião nem na resposta (só `kind`/`id`)', async () => {
       const { ContactInactiveError } = await import('../../../infrastructure/TherapeuticProjectRepository');
-      const repo = { createVersion: jest.fn().mockRejectedValue(new ContactInactiveError('RESPONSIBLE', PAT_ID)) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new ContactInactiveError('RESPONSIBLE', PAT_ID)) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: corpoComSentinela, permissionCells: ['patient_clinical:write'] }),
@@ -1461,7 +1464,7 @@ describe('AdminTherapeuticProjectsController', () => {
     });
 
     it('CONTROLE POSITIVO: erro genérico (500) É capturado pelo espião — prova que o espião funciona de verdade', async () => {
-      const repo = { createVersion: jest.fn().mockRejectedValue(new Error('boom genérico')) };
+      const repo = { omSignalsOf: OM_SEM_LISTA, createVersion: jest.fn().mockRejectedValue(new Error('boom genérico')) };
       const res = mockRes();
       await ctrl(repo).create(
         mockReq({ params: { id: PATIENT_ID }, body: corpoComSentinela, permissionCells: ['patient_clinical:write'] }),

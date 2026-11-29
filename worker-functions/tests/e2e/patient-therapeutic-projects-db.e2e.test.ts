@@ -453,7 +453,8 @@ describe('F4A — lista de sinais da OM no PTI (HTTP real, banco real, engine li
       expect(l.label_encrypted).toMatch(/^CIFRADO-ESPIA:/);
       expect(l.label_encrypted).not.toMatch(/Señal/);
     }
-    expect(r.texto).not.toMatch(/Señal sintética QA/); // a resposta do POST (versão) não ecoa a lista
+    // a resposta do POST (com a célula clínica) já traz a lista LIDA do banco e decifrada (T136) — igual ao que foi escrito
+    expect(r.body.data.omSignals).toEqual([{ itemKind: 'objective', itemId: item.omObj, labels: ['Señal sintética QA 1', 'Señal sintética QA 2'] }]);
     origem.id = r.body.data.id;
     origem.linhas = linhas;
   });
@@ -540,5 +541,62 @@ describe('F4A — lista de sinais da OM no PTI (HTTP real, banco real, engine li
     expect(r.body.code).toBe('UPSTREAM_UNAVAILABLE');
     expect(await versoes()).toBe(antes);
     expect(r.texto).not.toMatch(/Señal sintética QA/);
+  });
+  describe('(T136) leitura decifrada só com patient_clinical:read', () => {
+    let versaoComLista: string;
+    let versaoSemLista: string;
+    beforeAll(async () => {
+      kms.falhar = false; // o `beforeEach` externo só roda DEPOIS deste `beforeAll`; o teste (6) deixa o espião falhando
+      const comLista = await novo(corpo({ omSignals: [sinais('Señal sintética QA 7', 'Señal sintética QA 8'), { itemKind: 'activity', itemId: item.omAct, labels: ['Señal sintética QA 9'] }] }));
+      expect(comLista.status).toBe(201);
+      versaoComLista = comLista.body.data.id;
+      const semLista = await novo(corpo());
+      expect(semLista.status).toBe(201);
+      versaoSemLista = semLista.body.data.id;
+    });
+
+    it('GET da versão COM a célula devolve os rótulos como foram escritos (relê o que gravou); versão sem lista → [] (apurei), nunca null', async () => {
+      const r = await chamar('GET', `${BASE()}/${versaoComLista}`, U.completa);
+      expect(r.status).toBe(200);
+      expect(r.body.data.omSignals).toEqual([
+        { itemKind: 'objective', itemId: item.omObj, labels: ['Señal sintética QA 7', 'Señal sintética QA 8'] },
+        { itemKind: 'activity', itemId: item.omAct, labels: ['Señal sintética QA 9'] },
+      ]);
+      expect(r.body.data.redacted?.clinical).toBeUndefined(); // (o marcador de `services` pode existir: o grupo não tem patient_services:read)
+      const vazia = await chamar('GET', `${BASE()}/${versaoSemLista}`, U.completa);
+      expect(vazia.body.data.omSignals).toEqual([]);
+    });
+
+    it('a LISTA de versões com a célula traz a lista de cada versão (o painel pré-preenche a edição por ela)', async () => {
+      const r = await chamar('GET', BASE(), U.completa);
+      expect(r.status).toBe(200);
+      const porId = new Map<string, any>(r.body.data.versions.map((v: any) => [v.id, v]));
+      expect(porId.get(versaoComLista).omSignals).toHaveLength(2);
+      expect(porId.get(versaoSemLista).omSignals).toEqual([]);
+    });
+
+    it('SEM patient_clinical:read: omSignals null + redacted.clinical, 0 chamadas ao decrypt e a leitura da lista NEM RODA (query não selecionada)', async () => {
+      const { TherapeuticProjectRepository } = await import('../../src/modules/case/infrastructure/TherapeuticProjectRepository');
+      const leitura = jest.spyOn(TherapeuticProjectRepository.prototype, 'omSignalsOf');
+      try {
+        const decryptsAntes = kms.decrypts;
+        const get = await chamar('GET', `${BASE()}/${versaoComLista}`, U.semRead);
+        expect(get.status).toBe(200);
+        expect(get.body.data.omSignals).toBeNull();
+        expect(get.body.data.redacted).toMatchObject({ clinical: true });
+        const lista = await chamar('GET', BASE(), U.semRead);
+        expect(lista.status).toBe(200);
+        expect(lista.body.data.versions.every((v: any) => v.omSignals === null && v.redacted?.clinical === true)).toBe(true);
+        expect(get.texto + lista.texto).not.toMatch(/Señal sintética QA/);
+        expect(kms.decrypts).toBe(decryptsAntes);
+        expect(leitura).not.toHaveBeenCalled();
+        // controle positivo do instrumento: COM a célula a mesma leitura é chamada e o decrypt do espião conta
+        await chamar('GET', `${BASE()}/${versaoComLista}`, U.completa);
+        expect(leitura).toHaveBeenCalledTimes(1);
+        expect(kms.decrypts).toBe(decryptsAntes + 3);
+      } finally {
+        leitura.mockRestore();
+      }
+    });
   });
 });

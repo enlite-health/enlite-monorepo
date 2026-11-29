@@ -31,7 +31,7 @@ import { createTerminologyPort } from '@modules/terminology/infrastructure/Termi
 import type { TerminologyPort } from '@modules/terminology/domain/TerminologyPort';
 import { derivePathologySegments } from '../application/pathologySegments';
 import { TherapeuticProjectOmSignalsStore } from './TherapeuticProjectOmSignalsStore';
-import type { OmSignalsItemInput } from '../domain/TherapeuticOmSignals';
+import type { OmSignalsItemInput, OmSignalsView } from '../domain/TherapeuticOmSignals';
 
 interface VersionRow {
   id: string;
@@ -185,6 +185,11 @@ export class TherapeuticProjectRepository {
   async listForPatient(patientId: string, cli: Pool | PoolClient = this.pool): Promise<TherapeuticProjectVersion[]> {
     const res = await cli.query<VersionRow>(`${SELECT_VERSION} WHERE v.patient_id = $1`, [patientId]);
     return sortByCreatedDesc(res.rows.map(toVersion));
+  }
+
+  /** Listas de sinais da OM DECIFRADAS de várias versões (D842). O chamador só invoca com `patient_clinical:read`. */
+  omSignalsOf(versionIds: readonly string[]): Promise<Map<string, OmSignalsView[]>> {
+    return this.omSignals.read(this.pool, versionIds);
   }
 
   async findById(patientId: string, versionId: string): Promise<TherapeuticProjectVersion | null> {

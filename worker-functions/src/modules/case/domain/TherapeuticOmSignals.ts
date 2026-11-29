@@ -32,6 +32,13 @@ export interface OmSignalsItem {
   readonly labels: readonly string[];
 }
 
+/** Lista de um item como a LEITURA a devolve (rótulos já decifrados, na ordem da posição). Só itens com lista existem aqui. */
+export interface OmSignalsView {
+  readonly itemKind: OmItemKind;
+  readonly itemId: string;
+  readonly labels: readonly string[];
+}
+
 export type OmSignalsInvalidReason = 'too_many' | 'label_empty' | 'label_too_long' | 'label_repeated' | 'item_repeated';
 
 /** 422 `om_signals_invalid` — limite, sinal vazio ou repetido. Sem eco de rótulo: só a regra e a posição do item no corpo. */

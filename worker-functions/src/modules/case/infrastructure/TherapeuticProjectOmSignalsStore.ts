@@ -10,7 +10,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
 import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
-import { OmSignals, OmSignalsItemInvalidError, type OmItemKind, type OmSignalsItemInput } from '../domain/TherapeuticOmSignals';
+import { OmSignals, OmSignalsItemInvalidError, type OmItemKind, type OmSignalsItemInput, type OmSignalsView } from '../domain/TherapeuticOmSignals';
 import { OmSignalsEncryptionError } from './therapeuticProjectErrors';
 
 /** O que a store exige do KMS (satisfeito por `KMSEncryptionService`; o e2e injeta um espião). */
@@ -81,6 +81,43 @@ export class TherapeuticProjectOmSignalsStore {
         [args.versionId, item.itemKind === 'objective' ? item.itemId : null, item.itemKind === 'activity' ? item.itemId : null, [...item.ciphertexts]],
       );
     }
+  }
+
+  /**
+   * LEITURA decifrada, em lote: uma query por chamada e uma decifra por rótulo (concorrência limitada). QUEM CHAMA confere `patient_clinical:read`
+   * ANTES — sem a célula esta função nem é chamada (a query não roda, o KMS não é tocado). Toda versão pedida tem entrada no mapa:
+   * `[]` = "apurei: sem lista" (nunca `null`, que é "redigido" e só existe na borda).
+   */
+  async read(db: Pick<Pool | PoolClient, 'query'>, versionIds: readonly string[]): Promise<Map<string, OmSignalsView[]>> {
+    const result = new Map<string, OmSignalsView[]>(versionIds.map((id) => [id, []]));
+    if (versionIds.length === 0) return result;
+    const { rows } = await db.query<{ pti_version_id: string; objective_id: string | null; activity_id: string | null; label_encrypted: string }>(
+      `SELECT pti_version_id, objective_id, activity_id, label_encrypted FROM therapeutic_project_om_options
+        WHERE pti_version_id = ANY($1::uuid[])
+        ORDER BY pti_version_id, objective_id NULLS LAST, activity_id NULLS LAST, position`,
+      [[...versionIds]],
+    );
+    const labels = await mapWithConcurrency(rows, KMS_DECRYPT_CONCURRENCY_LIMIT, async (r) => {
+      try {
+        return await this.cipher.decrypt(r.label_encrypted);
+      } catch {
+        throw new OmSignalsEncryptionError('decrypt');
+      }
+    });
+    const grouped = new Map<string, { itemKind: OmItemKind; itemId: string; labels: string[] }>();
+    rows.forEach((r, i) => {
+      const itemKind: OmItemKind = r.objective_id === null ? 'activity' : 'objective';
+      const itemId = (r.objective_id ?? r.activity_id) as string;
+      const key = `${r.pti_version_id}|${itemKind}|${itemId}`;
+      const known = grouped.get(key);
+      const entry = known ?? { itemKind, itemId, labels: [] };
+      if (known === undefined) {
+        grouped.set(key, entry);
+        result.get(r.pti_version_id)!.push(entry);
+      }
+      entry.labels.push(labels[i]);
+    });
+    return result;
   }
 
   /** `edit` sem `omSignals`: ciphertext, posição e item da origem para a versão nova (linhas novas; imutáveis como a origem). */
