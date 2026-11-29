@@ -32,6 +32,7 @@
     "catalog_therapeutic_objectives:update",
     "daily_report:read",
     "daily_report_narrative:read",
+    "daily_report_pending:receive",
     "dashboard:read",
     "dashboard_funnel:read",
     "dashboard_numbers:read",

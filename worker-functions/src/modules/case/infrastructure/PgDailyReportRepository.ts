@@ -4,25 +4,43 @@
  * Uma transação por chamada de `run`, SEMPRE por `withActorContext` (conexão crua do pool chega sem contexto e a RLS derruba com 500 em prd).
  * A guarda do prestador vem da expansão do itinerário (`readWorkerWindow`, F-5/DC-10): nada de regra reescrita aqui.
  *
+ * Relato (599): cifrado ANTES de abrir a transação (`encryptNarrative`, DC-20); o INSERT só grava o ciphertext (`narrative_encrypted`) e decifrado em `reportById` por `decryptNarrative`; o texto nunca é gravado em claro.
  * Privacidade: `narrative` e respostas só passam por parâmetro de query (nunca concatenadas) e NUNCA entram em mensagem de erro nem em log.
  * Erro de constraint do `pg` carrega a LINHA no `detail`: o único erro que sai daqui com significado é `DuplicateReportError` (23505);
  * qualquer outro sobe como está e o controller o reduz a `code`/`constraint` (`toSafeError`) antes de logar.
  */
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
+import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
 import { withActorContext } from '@shared/database/actorContext';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
-  DuplicateReportError,
-  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef,
+  DuplicateReportError, NarrativeEncryptionError,
+  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef, type SealedNarrative, type SealedOmOption, type SealedOmOptionsByItem, type StoredReport,
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
 import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
-import type {
-  ActivityRow, ObjectiveRow, ReportAnswer, ReportContent, Scale, ScaleCatalog, ScaleOption, ScaleReason,
-} from '../domain/DailyReport';
+import { OM_OPTION_CODES, omItemKey, type OmOptionCode, type ScaleAnswer, type ActivityRow, type ObjectiveRow, type OmOption, type OmOptionsByItem,
+  type ReportAnswer, type ReportContent, type Scale, type ScaleCatalog, type ScaleOption, type ScaleReason } from '../domain/DailyReport';
 
 interface ItemRef { id: string }
+
+/** Colunas do relato de uma linha de `daily_reports`: exatamente UMA é não nula (CHECK da 599). */
+export interface NarrativeColumns { narrative: string | null; narrative_encrypted: string | null }
+
+/**
+ * ÚNICO caminho de decifra do relato (repositório e leitor do painel): coluna nova decifra pelo KMS; linha LEGADA (anterior à 599) está em claro.
+ * Falha do KMS vira `NarrativeEncryptionError('decrypt')` (sem o texto, sem o ciphertext) — nunca o erro cru do KMS.
+ */
+export async function decryptNarrative(row: NarrativeColumns, kms: KMSEncryptionService): Promise<string> {
+  if (row.narrative_encrypted === null) return row.narrative ?? '';
+  try {
+    return await kms.decrypt(row.narrative_encrypted);
+  } catch {
+    throw new NarrativeEncryptionError('decrypt');
+  }
+}
 
 interface VersionRow {
   id: string;
@@ -64,8 +82,28 @@ function versionRefOf(r: VersionRow): ProjectVersionRef {
   };
 }
 
+interface AnswerDbRow {
+  objective_id: string | null; activity_id: string | null; scale_code: string; option_code: string | null; count_value: number | null; reason_code: string | null;
+  pick_ids: string[];
+}
+
+/** Leitura: o tipo da resposta vem da FORMA da linha (contagem = sem opção; OM = opção-pai reservada; senão botões). Tabela, não cadeia de if. */
+const ANSWER_OF_ROW: ReadonlyArray<readonly [(r: AnswerDbRow) => boolean, (r: AnswerDbRow) => ScaleAnswer]> = [
+  [(r) => r.option_code === null, (r) => ({ kind: 'count', value: r.count_value as number })],
+  [(r) => (OM_OPTION_CODES as readonly string[]).includes(r.option_code as string),
+    (r) => ({ kind: 'multi', optionCode: r.option_code as OmOptionCode, pickIds: r.pick_ids })],
+  [() => true, (r) => ({ kind: 'choice', optionCode: r.option_code as string, reasonCode: r.reason_code })],
+];
+
+/** Escrita: colunas de `daily_report_answers` por tipo de resposta; `pickIds` vão para a tabela filha. */
+const VALUE_COLUMNS: { [K in ScaleAnswer['kind']]: (a: Extract<ScaleAnswer, { kind: K }>) => { optionCode: string | null; countValue: number | null; reasonCode: string | null; pickIds: readonly string[] } } = {
+  choice: (a) => ({ optionCode: a.optionCode, countValue: null, reasonCode: a.reasonCode, pickIds: [] }),
+  count: (a) => ({ optionCode: null, countValue: a.value, reasonCode: null, pickIds: [] }),
+  multi: (a) => ({ optionCode: a.optionCode, countValue: null, reasonCode: null, pickIds: a.pickIds }),
+};
+
 class PgDailyReportTx implements DailyReportTx {
-  constructor(private readonly client: PoolClient) {}
+  constructor(private readonly client: PoolClient, private readonly kms: KMSEncryptionService) {}
 
   async workerIdByUid(uid: string): Promise<string | null> {
     const res = await this.client.query<{ id: string; status: string }>('SELECT id, status FROM workers WHERE auth_uid = $1 LIMIT 1', [uid]);
@@ -137,31 +175,47 @@ class PgDailyReportTx implements DailyReportTx {
     };
   }
 
-  async reportById(id: string): Promise<ReportContent | null> {
+  /** Lista da OM da versão (`therapeutic_project_om_options`, 601): leitor, nunca escritor (o escritor é `TherapeuticProjectOmSignalsStore`). Rótulo CIFRADO: quem abre é `openOmLabels`, fora da transação. */
+  async omOptionsOf(ptiVersionId: string): Promise<SealedOmOptionsByItem> {
+    const res = await this.client.query<{ id: string; objective_id: string | null; activity_id: string | null; position: number; label_encrypted: string }>(
+      `SELECT id, objective_id, activity_id, position, label_encrypted FROM therapeutic_project_om_options WHERE pti_version_id = $1 ORDER BY position, id`,
+      [ptiVersionId],
+    );
+    const byItem = new Map<string, SealedOmOption[]>();
+    for (const r of res.rows) {
+      const key = r.objective_id !== null ? omItemKey('objective', r.objective_id) : omItemKey('activity', r.activity_id as string);
+      byItem.set(key, [...(byItem.get(key) ?? []), { id: r.id, position: r.position, labelEncrypted: r.label_encrypted }]);
+    }
+    return byItem;
+  }
+
+  async reportById(id: string): Promise<StoredReport | null> {
     const head = await this.client.query<{
-      worker_id: string; slot_id: string; on_date: string; pti_version_id: string | null; narrative: string;
+      worker_id: string; slot_id: string; on_date: string; pti_version_id: string | null; narrative: string | null; narrative_encrypted: string | null;
       narrative_source: ReportContent['narrativeSource']; device_submitted_at: Date; app_version: string;
     }>(
-      `SELECT worker_id, slot_id, to_char(on_date, 'YYYY-MM-DD') AS on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version
+      `SELECT worker_id, slot_id, to_char(on_date, 'YYYY-MM-DD') AS on_date, pti_version_id, narrative, narrative_encrypted, narrative_source, device_submitted_at, app_version
          FROM daily_reports WHERE id = $1`,
       [id],
     );
     const r = head.rows[0];
     if (!r) return null;
-    const rows = await this.client.query<{ objective_id: string | null; activity_id: string | null; scale_code: string; option_code: string | null; count_value: number | null; reason_code: string | null }>(
-      'SELECT objective_id, activity_id, scale_code, option_code, count_value, reason_code FROM daily_report_answers WHERE report_id = $1',
+    const rows = await this.client.query<AnswerDbRow>(
+      `SELECT a.objective_id, a.activity_id, a.scale_code, a.option_code, a.count_value, a.reason_code,
+              COALESCE(array_agg(p.om_option_id::text ORDER BY p.om_option_id) FILTER (WHERE p.om_option_id IS NOT NULL), '{}') AS pick_ids
+         FROM daily_report_answers a LEFT JOIN daily_report_answer_picks p ON p.answer_id = a.answer_id
+        WHERE a.report_id = $1
+        GROUP BY a.answer_id, a.objective_id, a.activity_id, a.scale_code, a.option_code, a.count_value, a.reason_code`,
       [id],
     );
     const answers: ReportAnswer[] = rows.rows.map((a) => ({
       itemKind: a.objective_id ? 'objective' : 'activity',
       itemId: (a.objective_id ?? a.activity_id) as string,
       scaleCode: a.scale_code,
-      answer: a.option_code !== null
-        ? { kind: 'choice', optionCode: a.option_code, reasonCode: a.reason_code }
-        : { kind: 'count', value: a.count_value as number },
+      answer: (ANSWER_OF_ROW.find(([matches]) => matches(a)) as readonly [unknown, (r: AnswerDbRow) => ScaleAnswer])[1](a),
     }));
     return {
-      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: r.narrative,
+      workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, ptiVersionId: r.pti_version_id, narrative: { plain: r.narrative, encrypted: r.narrative_encrypted },
       narrativeSource: r.narrative_source, deviceSubmittedAt: r.device_submitted_at, appVersion: r.app_version, answers,
     };
   }
@@ -171,21 +225,27 @@ class PgDailyReportTx implements DailyReportTx {
     return res.rows[0]?.id ?? null;
   }
 
-  async insertReport(id: string, c: ReportContent): Promise<void> {
+  async insertReport(id: string, c: ReportContent, narrativeEncrypted: string): Promise<void> {
     try {
       await this.client.query(
-        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version)
+        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version)
          VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9)`,
-        [id, c.workerId, c.slotId, c.onDate, c.ptiVersionId, c.narrative, c.narrativeSource, c.deviceSubmittedAt, c.appVersion],
+        [id, c.workerId, c.slotId, c.onDate, c.ptiVersionId, narrativeEncrypted, c.narrativeSource, c.deviceSubmittedAt, c.appVersion],
       );
+      // MESMA transação (o `client` da `withActorContext`): o pai e as picks entram juntos ou nada entra. Sem COALESCE, sem DELETE+INSERT.
       for (const a of c.answers) {
-        const choice = a.answer.kind === 'choice' ? a.answer : null;
-        await this.client.query(
+        const col = VALUE_COLUMNS[a.answer.kind](a.answer as never);
+        const inserted = await this.client.query<{ answer_id: string }>(
           `INSERT INTO daily_report_answers (report_id, objective_id, activity_id, scale_code, option_code, count_value, reason_code)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [id, a.itemKind === 'objective' ? a.itemId : null, a.itemKind === 'activity' ? a.itemId : null, a.scaleCode,
-            choice?.optionCode ?? null, a.answer.kind === 'count' ? a.answer.value : null, choice?.reasonCode ?? null],
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING answer_id`,
+          [id, a.itemKind === 'objective' ? a.itemId : null, a.itemKind === 'activity' ? a.itemId : null, a.scaleCode, col.optionCode, col.countValue, col.reasonCode],
         );
+        if (col.pickIds.length > 0) {
+          await this.client.query(
+            `INSERT INTO daily_report_answer_picks (answer_id, om_option_id) SELECT $1, unnest($2::uuid[])`,
+            [inserted.rows[0].answer_id, [...col.pickIds]],
+          );
+        }
       }
     } catch (err) {
       if ((err as { code?: string }).code === '23505') throw new DuplicateReportError();
@@ -197,7 +257,7 @@ class PgDailyReportTx implements DailyReportTx {
 export class PgDailyReportRepository implements DailyReportPort {
   private poolMemo?: Pool;
 
-  constructor(pool?: Pool) {
+  constructor(pool?: Pool, private readonly kms: KMSEncryptionService = new KMSEncryptionService()) {
     this.poolMemo = pool;
   }
 
@@ -206,7 +266,39 @@ export class PgDailyReportRepository implements DailyReportPort {
     return this.poolMemo;
   }
 
+  /** `encrypt` ×1 por informe, FORA da transação (DC-20). `null` (entrada vazia) ou falha do KMS → `NarrativeEncryptionError`: o texto NUNCA vai em claro como plano B. */
+  async encryptNarrative(narrative: string): Promise<string> {
+    let encrypted: string | null;
+    try {
+      encrypted = await this.kms.encrypt(narrative);
+    } catch {
+      throw new NarrativeEncryptionError('encrypt');
+    }
+    if (encrypted === null) throw new NarrativeEncryptionError('encrypt');
+    return encrypted;
+  }
+
+  /** `decrypt` do relato lido por `reportById`, FORA da transação (DC-20). Um só caminho: `decryptNarrative`. */
+  openNarrative(sealed: SealedNarrative): Promise<string> {
+    return decryptNarrative({ narrative: sealed.plain, narrative_encrypted: sealed.encrypted }, this.kms);
+  }
+
+  /** `decrypt` dos rótulos da lista da OM, FORA da transação, com o teto de concorrência. Falha do KMS → `NarrativeEncryptionError('decrypt')`, sem o rótulo. */
+  async openOmLabels(sealed: SealedOmOptionsByItem): Promise<OmOptionsByItem> {
+    const flat = [...sealed].flatMap(([key, options]) => options.map((o) => ({ key, o })));
+    const labels = await mapWithConcurrency(flat, KMS_DECRYPT_CONCURRENCY_LIMIT, async ({ o }) => {
+      try {
+        return await this.kms.decrypt(o.labelEncrypted);
+      } catch {
+        throw new NarrativeEncryptionError('decrypt');
+      }
+    });
+    const byItem = new Map<string, OmOption[]>();
+    flat.forEach(({ key, o }, i) => byItem.set(key, [...(byItem.get(key) ?? []), { id: o.id, position: o.position, label: labels[i] }]));
+    return byItem;
+  }
+
   run<T>(work: (tx: DailyReportTx) => Promise<T>): Promise<T> {
-    return withActorContext(this.pool, (client) => work(new PgDailyReportTx(client)));
+    return withActorContext(this.pool, (client) => work(new PgDailyReportTx(client, this.kms)));
   }
 }

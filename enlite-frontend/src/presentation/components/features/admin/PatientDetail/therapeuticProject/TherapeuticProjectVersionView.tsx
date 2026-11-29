@@ -5,7 +5,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import type { PatientContractedServiceDetail } from '@domain/entities/PatientDetail';
-import type { DiagnosisPlanSnapshot, ObjectivesLayoutName, TherapeuticProjectVersion } from '@domain/entities/TherapeuticProject';
+import type { DiagnosisPlanSnapshot, ObjectivesLayoutName, OmSignalsItem, TherapeuticProjectVersion } from '@domain/entities/TherapeuticProject';
 import { Text } from '@presentation/components/atoms/Text';
 import { formatIsoDateEsAr } from './pdf/therapeuticProjectPdfInput';
 import { sortAlphabeticallyEs } from './alphabeticalOrder';
@@ -189,6 +189,29 @@ class ByDiagnosisLayoutView implements LayoutView {
   }
 }
 
+/**
+ * Lista de sinais da OM (D842) — só na leitura completa e só com a lista presente: `null` = redigido (sem `patient_clinical:read`) e `[]` = sem lista
+ * não desenham nada. O rótulo do item vem das listas planas derivadas da versão; o texto de cada sinal é clínico (`data-clarity-mask`).
+ */
+function OmSignalsView({ v, title }: { v: TherapeuticProjectVersion; title: string }): JSX.Element | null {
+  const items: readonly OmSignalsItem[] = v.omSignals ?? [];
+  const labelOf = (i: OmSignalsItem): string => (i.itemKind === 'objective' ? v.specificObjectives : v.activities).find((x) => x.id === i.itemId)?.label ?? '';
+  return items.length === 0 ? null : (
+    <Row label={title} testId="tpv-om-signals">
+      <div className="flex flex-col gap-2" data-clarity-mask="True">
+        {items.map((i) => (
+          <div key={`${i.itemKind}:${i.itemId}`} data-testid={`tpv-om-item-${i.itemId}`}>
+            <Text as="span" size="xs" color="muted">{labelOf(i)}</Text>
+            <ul className="list-disc pl-5">
+              {i.labels.map((label) => <li key={label}><Text as="span" size="sm" color="primary">{label}</Text></li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Row>
+  );
+}
+
 const LAYOUT_VIEWS: Record<ObjectivesLayoutName, LayoutView> = {
   flat: new FlatLayoutView(),
   byDiagnosis: new ByDiagnosisLayoutView(),
@@ -234,6 +257,7 @@ export function TherapeuticProjectVersionView({ version: v, services, compact = 
       </div>
       <div className="flex flex-col gap-4">
         <Row label={tc('activitiesPlan')} testId="tpv-activities">{layout.activities(ctx)}</Row>
+        {!compact && !redacted && <OmSignalsView v={v} title={t('therapeuticProjectForm.omSignalsReadTitle')} />}
         {/* "Tipo de patología" não aparece na tela: é máscara derivada do CID-11 para o Ana Care (DEC-09) — sai só no PDF. */}
         {!compact && (
           <Row label={tc('contacts')} testId="tpv-contacts">

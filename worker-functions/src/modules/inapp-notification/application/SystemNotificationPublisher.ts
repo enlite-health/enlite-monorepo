@@ -353,7 +353,7 @@ export class SystemNotificationPublisher {
    */
   async publishCoordinationAlert(
     client: PoolClient,
-    input: { typeCode: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY'; recipientUid: string; patientId: string; payload: Parameters<typeof buildCoordinationAlertPayload>[0] },
+    input: { typeCode: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY' | 'DAILY_REPORT_PENDING'; recipientUid: string; patientId: string; payload: Parameters<typeof buildCoordinationAlertPayload>[0] },
   ): Promise<string> {
     const eventId = await this.repository.insertEvent(
       {

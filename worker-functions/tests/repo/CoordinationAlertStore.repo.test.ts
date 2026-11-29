@@ -52,4 +52,13 @@ describe('PgCoordinationAlertStore (Postgres real)', () => {
     await expect(store.inTransaction(async (tx) => { await tx.insertAlertIfAbsent('PRESENCE_OPEN_4H', occ2); throw new Error('falha do in-app'); })).rejects.toThrow('falha do in-app');
     expect(Number((await pool.query(`SELECT count(*) AS n FROM coordination_alert WHERE occurrence_id = $1`, [occ2])).rows[0].n)).toBe(0);
   });
+
+  it('600: o kind DAILY_REPORT_PENDING é aceito (e vale a idempotência por turno); kind fora da lista → 23514; notification_types tem a linha', async () => {
+    const occ = newOccurrence();
+    const insert = () => pool.query(`INSERT INTO coordination_alert (kind, occurrence_id) VALUES ('DAILY_REPORT_PENDING', $1) ON CONFLICT (kind, occurrence_id) DO NOTHING RETURNING alert_id`, [occ]);
+    expect((await insert()).rowCount).toBe(1);
+    expect((await insert()).rowCount).toBe(0);
+    await expect(pool.query(`INSERT INTO coordination_alert (kind, occurrence_id) VALUES ('XYZ', $1)`, [newOccurrence()])).rejects.toMatchObject({ code: '23514', constraint: 'coordination_alert_kind_check' });
+    expect((await pool.query(`SELECT code FROM notification_types WHERE code = 'DAILY_REPORT_PENDING'`)).rows).toEqual([{ code: 'DAILY_REPORT_PENDING' }]);
+  });
 });

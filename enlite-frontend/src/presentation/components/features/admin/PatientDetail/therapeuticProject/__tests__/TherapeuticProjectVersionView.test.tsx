@@ -10,7 +10,7 @@
  */
 import { CONTRACT_058_DEFAULTS } from '@domain/entities/__tests__/fixtures/contractedService058';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import ptBR from '@infrastructure/i18n/locales/pt-BR.json';
 import type { PatientContractedServiceDetail } from '@domain/entities/PatientDetail';
 import type { TherapeuticProjectVersion } from '@domain/entities/TherapeuticProject';
@@ -503,3 +503,37 @@ describe('091 — `byDiagnosis`: objetivos e atividades agrupados por diagnósti
   });
 });
 
+
+// ── F4A (D842) — lista de sinais da OM na leitura da versão ─────────────────
+
+describe('lista de sinais da OM na leitura (D842)', () => {
+  const OM = [
+    { itemKind: 'objective' as const, itemId: 'so1', labels: ['Señal sintética QA 1', 'Señal sintética QA 2'] },
+    { itemKind: 'activity' as const, itemId: 'ac2', labels: ['Señal sintética QA 3'] },
+  ];
+
+  it('lista os sinais por item (com o rótulo do item) e cada texto sob `data-clarity-mask`', () => {
+    montar({ omSignals: OM });
+
+    const bloco = screen.getByTestId('tpv-om-signals');
+    expect(bloco).toHaveTextContent(ptBR.therapeuticProjectForm.omSignalsReadTitle);
+    expect(within(screen.getByTestId('tpv-om-item-so1')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Señal sintética QA 1', 'Señal sintética QA 2']);
+    expect(screen.getByTestId('tpv-om-item-so1')).toHaveTextContent('Objetivo 1');
+    expect(screen.getByTestId('tpv-om-item-ac2')).toHaveTextContent('Atividade 2');
+    expect(bloco.querySelector('[data-clarity-mask="True"]')).not.toBeNull();
+  });
+
+  it('🔒 sem a célula clínica (`omSignals: null` + `redacted.clinical`) o bloco NÃO aparece e nenhum sinal vaza; `[]` e o card compacto também não desenham', () => {
+    montar({ omSignals: null, redacted: { clinical: true } });
+    expect(screen.queryByTestId('tpv-om-signals')).not.toBeInTheDocument();
+    cleanup();
+    montar({ omSignals: OM, redacted: { clinical: true } }); // defesa: mesmo que a lista viesse, redigido não desenha
+    expect(screen.queryByText('Señal sintética QA 1')).not.toBeInTheDocument();
+    cleanup();
+    montar({ omSignals: [] });
+    expect(screen.queryByTestId('tpv-om-signals')).not.toBeInTheDocument();
+    cleanup();
+    montar({ omSignals: OM }, { compact: true });
+    expect(screen.queryByTestId('tpv-om-signals')).not.toBeInTheDocument();
+  });
+});

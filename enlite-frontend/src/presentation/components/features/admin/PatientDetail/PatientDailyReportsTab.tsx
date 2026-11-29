@@ -5,6 +5,9 @@
  * Detalhe (clique em "Ver"): cada resposta com o item (objetivo/atividade), a escala, a opção marcada (ou a contagem), o motivo e a
  * nota quando a planilha a define; e o relatório descritivo.
  *
+ * Resposta OM (o servidor manda `picksCount`): mostra a CONTAGEM de sinais marcados sempre e os RÓTULOS só quando o servidor os manda (`picks`,
+ * com `daily_report_narrative:read`); com `picksRedacted` mostra o aviso e nenhum rótulo. A tela não decide a célula nem recalcula a regra.
+ *
  * 🔒 O TEXTO é dado clínico: só chega do servidor com `daily_report_narrative:read` (sem a célula a API manda `narrative: null` +
  * `narrativeRedacted: true`, e nem lê o texto do banco). A tela NÃO decide isso — obedece ao servidor: `narrativeRedacted` mostra o
  * aviso de redação, `narrative` presente mostra o texto (mascarado no session replay, `data-clarity-mask`).
@@ -126,9 +129,22 @@ export function PatientDailyReportsTab({ patientId }: Props): JSX.Element {
                   </Text>
                   <Text as="span" size="sm" color="secondary">{td('scale', { code: a.scaleCode })}</Text>
                   <Text as="span" size="sm" weight="semibold"><AnswerValue answer={a} /></Text>
+                  {a.picksCount !== undefined && (
+                    <Text as="span" size="sm" color="secondary" data-testid={`informe-diario-picks-contagem-${a.itemId}`}>{td('picksCount', { count: a.picksCount })}</Text>
+                  )}
                   {a.reasonCode && <Text as="span" size="sm" color="secondary">{td('reason', { code: a.reasonCode })}</Text>}
                   {a.score !== null && <Text as="span" size="sm" color="secondary">{td('score', { score: a.score })}</Text>}
                   {a.immediateAlert && <Text as="span" size="sm" weight="semibold" className="text-red-800">{td('signalImmediate')}</Text>}
+                  {a.picksRedacted && (
+                    <Text as="p" size="xs" color="secondary" className="basis-full" data-testid={`informe-diario-picks-ocultas-${a.itemId}`}>{td('picksRedacted')}</Text>
+                  )}
+                  {a.picks && a.picks.length > 0 && (
+                    <ul className="basis-full list-disc pl-5" data-clarity-mask="True" data-testid={`informe-diario-picks-${a.itemId}`}>
+                      {a.picks.map((p) => (
+                        <li key={p.id}><Text as="span" size="sm">{p.label}</Text></li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>

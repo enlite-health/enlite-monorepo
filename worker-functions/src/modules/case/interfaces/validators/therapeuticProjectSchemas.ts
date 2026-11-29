@@ -5,6 +5,7 @@ import { ICD_CATEGORY_CODE_PATTERN } from '../../domain/icdCategory';
 import type { AdminCatalogKind } from '../../domain/serviceExitReason';
 import { SHIFT_TEMPLATE_MAX_ITEMS } from '../../domain/serviceShiftTemplate';
 import { CONTACT_STATUS_VALUES } from '../../domain/TherapeuticContactStatus';
+import { OM_ITEM_KINDS, type OmItemKind } from '../../domain/TherapeuticOmSignals';
 
 /** Teto de contatos/equipe por versão — espelha o `.max(20)` do contrato (lex #7, migration 429). */
 export const THERAPEUTIC_CONTACT_REFS_MAX = 20;
@@ -50,6 +51,23 @@ export const ANNUL_REASON_MAX = 200;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * Lista de sinais da OM (D842, DC-19): o zod confere só a FORMA (`.strict()`, tipo do item, uuid, strings). Os limites de negócio
+ * (≤ 20 sinais, 1..200 caracteres, sem repetição) são do domínio `OmSignals` e saem como 422 nomeado (`om_signals_invalid`), não
+ * 400 — por isso os tetos daqui são só de sanidade (corpo gigante), bem acima dos do domínio. Ausente = herdar (só `edit`); `[]` = nenhuma lista.
+ */
+const OM_SIGNALS_SANITY_MAX_ITEMS = 100;
+const OM_SIGNALS_SANITY_MAX_LABELS = 200;
+const OM_SIGNALS_SANITY_MAX_LABEL_CHARS = 2000;
+const omSignalsItemSchema = z
+  .object({
+    itemKind: z.enum(OM_ITEM_KINDS as [OmItemKind, ...OmItemKind[]]),
+    itemId: z.string().uuid(),
+    labels: z.array(z.string().max(OM_SIGNALS_SANITY_MAX_LABEL_CHARS)).max(OM_SIGNALS_SANITY_MAX_LABELS),
+  })
+  .strict();
+const omSignalsField = z.array(omSignalsItemSchema).max(OM_SIGNALS_SANITY_MAX_ITEMS);
+
+/**
  * O que o operador ESCOLHEU no combobox de CID-11 — snapshot (lex C19: `.strict()`, nada além
  * dos três campos entra congelado na versão). Só CID, sem texto livre (Gabriel, 08/09, Q5).
  */
@@ -80,6 +98,8 @@ const versionBodyShape = {
   contactRefs: z.array(contactRefSchema).max(THERAPEUTIC_CONTACT_REFS_MAX).optional().default([]),
   careTeamIds: z.array(z.string().uuid()).max(THERAPEUTIC_CARE_TEAM_IDS_MAX).optional().default([]),
   contactStatus: contactStatusSchema,
+  // MICRO (DC-19): a lista de sinais da OM é editável numa minor; ausente ≠ [] (herdar × nenhuma).
+  omSignals: omSignalsField.optional(),
 };
 
 /** Um campo ou tem contatos escolhidos ou tem status — nunca os dois (spec 048). */

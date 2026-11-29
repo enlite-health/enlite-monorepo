@@ -12,15 +12,15 @@ const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 describe('PgTherapeuticCatalogCascade', () => {
   const objRows = {
     rows: [
-      { category_code: '6A02', id: 'o2', label: 'B', description: null },
-      { category_code: '6A02', id: 'o1', label: 'A', description: 'd' },
-      { category_code: '6A05', id: 'o1', label: 'A', description: 'd' },
+      { category_code: '6A02', id: 'o2', label: 'B', description: null, answer_kind: null },
+      { category_code: '6A02', id: 'o1', label: 'A', description: 'd', answer_kind: 'MULTI_CHOICE' },
+      { category_code: '6A05', id: 'o1', label: 'A', description: 'd', answer_kind: 'MULTI_CHOICE' },
     ],
   };
   const actRows = {
     rows: [
-      { category_code: '6A02', objective_id: 'o1', id: 'a1', label: 'x', description: null, suggested_frequency: '2x' },
-      { category_code: '6A05', objective_id: 'o1', id: 'a2', label: 'y', description: 'dd', suggested_frequency: null },
+      { category_code: '6A02', objective_id: 'o1', id: 'a1', label: 'x', description: null, suggested_frequency: '2x', answer_kind: 'SINGLE_CHOICE' },
+      { category_code: '6A05', objective_id: 'o1', id: 'a2', label: 'y', description: 'dd', suggested_frequency: null, answer_kind: null },
     ],
   };
 
@@ -33,6 +33,8 @@ describe('PgTherapeuticCatalogCascade', () => {
     const o = norm(objSql);
     const a = norm(actSql);
     expect(o).toContain(`FROM ${OBJ}`);
+    expect(o).toContain('LEFT JOIN daily_report_scales scale ON scale.code = item.daily_scale_code');
+    expect(a).toContain('LEFT JOIN daily_report_scales scale ON scale.code = item.daily_scale_code');
     expect(o).toContain('item.active');
     expect(o).toContain('item.service_code = $1');
     expect(o).toContain('link.category_code = ANY($2::text[])');
@@ -51,8 +53,9 @@ describe('PgTherapeuticCatalogCascade', () => {
     const map = await new PgTherapeuticCatalogCascade(pool).catalogFor('AT', ['6A02', '6A05', 'XXXX']);
     expect(map.get('6A02')!.map((o) => o.id)).toEqual(['o2', 'o1']);
     expect(map.get('6A02')![1].activities).toEqual([
-      { id: 'a1', label: 'x', description: null, suggestedFrequency: '2x' },
+      { id: 'a1', label: 'x', description: null, suggestedFrequency: '2x', answerKind: 'SINGLE_CHOICE' },
     ]);
+    expect(map.get('6A02')!.map((o) => o.answerKind)).toEqual([null, 'MULTI_CHOICE']);
     expect(map.get('6A05')![0].activities.map((x) => x.id)).toEqual(['a2']);
     expect(map.get('XXXX')).toEqual([]);
   });

@@ -217,20 +217,22 @@ describe('escalas do registro diário — fidelidade à planilha (banco real) @i
     expect(m.divergencias).toEqual([]);
     expect({ escalas: m.escalas, opcoes: m.opcoes, motivos: m.motivos, objetivos: m.objetivos, atividades: m.atividades })
       .toEqual({ escalas: 18, opcoes: 61, motivos: 8, objetivos: 128, atividades: 254 });
-    expect(m.noBanco).toEqual({ escalas: 18, opcoes: 61, motivos: 8, objetivosComPergunta: 128, atividadesComEscala: 254 });
+    // 601 (F4A): +2 opções da OM (NINGUNA, LISTA), que não são da planilha: 61 + 2 no banco
+    expect(m.noBanco).toEqual({ escalas: 18, opcoes: 63, motivos: 8, objetivosComPergunta: 128, atividadesComEscala: 254 });
   });
 
   it('avisos: IMMEDIATE só nas 5 de DC-5; REPEAT/CHANGE/CONDITIONAL nas demais; NULL onde a planilha não tem aviso', async () => {
     const { rows } = await pool.query<{ k: string | null; n: string }>(`SELECT alert_kind AS k, count(*) AS n FROM daily_report_scale_options GROUP BY 1`);
     const por = Object.fromEntries(rows.map((r) => [r.k ?? 'NULL', Number(r.n)]));
-    expect(por).toEqual({ IMMEDIATE: 5, REPEAT: 5, CHANGE: 1, CONDITIONAL: 3, NULL: 47 });
+    // 601: OM/LISTA é IMMEDIATE (+1) e OM/NINGUNA não tem aviso (+1 NULL)
+    expect(por).toEqual({ IMMEDIATE: 6, REPEAT: 5, CHANGE: 1, CONDITIONAL: 3, NULL: 48 });
     const im = await pool.query<{ id: string }>(`SELECT scale_code || '/' || option_code AS id FROM daily_report_scale_options WHERE alert_kind = 'IMMEDIATE' ORDER BY 1`);
-    expect(im.rows.map((r) => r.id)).toEqual([...IMEDIATAS].sort());
+    expect(im.rows.map((r) => r.id)).toEqual([...IMEDIATAS, 'OM/LISTA'].sort());
   });
 
   it('nota só onde a própria opção é número: 33 com nota, 28 sem (L1: a planilha não define)', async () => {
     const { rows } = await pool.query<{ com: string; sem: string }>(`SELECT count(score) AS com, count(*) - count(score) AS sem FROM daily_report_scale_options`);
-    expect({ com: Number(rows[0].com), sem: Number(rows[0].sem) }).toEqual({ com: 33, sem: 28 });
+    expect({ com: Number(rows[0].com), sem: Number(rows[0].sem) }).toEqual({ com: 33, sem: 30 }); // 601: +2 opções OM sem nota
   });
 
   describe('o medidor enxerga defeito (controles positivos, transação desfeita)', () => {

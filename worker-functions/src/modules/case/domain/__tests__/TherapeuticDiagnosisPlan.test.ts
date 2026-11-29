@@ -13,11 +13,12 @@ import {
   validateDiagnosisPlans,
 } from '../TherapeuticDiagnosisPlan';
 
-const act = (id: string) => ({ id, label: `atv ${id}`, description: null, suggestedFrequency: null });
+const act = (id: string) => ({ id, label: `atv ${id}`, description: null, suggestedFrequency: null, answerKind: null });
 const obj = (id: string, activities: string[]): CascadeObjective => ({
   id,
   label: `obj ${id}`,
   description: null,
+  answerKind: null,
   activities: activities.map(act),
 });
 const OBJS = [obj('o1', ['a1', 'a2']), obj('o2', ['a3']), obj('o3', ['a2', 'a4'])];

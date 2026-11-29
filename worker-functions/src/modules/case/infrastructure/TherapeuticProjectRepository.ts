@@ -30,6 +30,8 @@ import { canWaiveContact } from '../application/therapeuticProjectAccess';
 import { createTerminologyPort } from '@modules/terminology/infrastructure/TerminologyPortFactory';
 import type { TerminologyPort } from '@modules/terminology/domain/TerminologyPort';
 import { derivePathologySegments } from '../application/pathologySegments';
+import { TherapeuticProjectOmSignalsStore } from './TherapeuticProjectOmSignalsStore';
+import type { OmSignalsItemInput, OmSignalsView } from '../domain/TherapeuticOmSignals';
 
 interface VersionRow {
   id: string;
@@ -75,6 +77,8 @@ export interface TherapeuticProjectBaseInput {
   careTeamIds: string[];
   /** spec 048: estado explícito por campo ("Todavía no hay registro" / "No necesita"); `{}` = nenhum. */
   contactStatus: ContactStatusMap;
+  /** Lista de sinais da OM (D842, DC-19): ausente = herdar da origem (só `edit`; em `new` = nenhuma); presente = exatamente esse conjunto. */
+  omSignals?: readonly OmSignalsItemInput[];
 }
 
 /** `mode:'edit'` (091, §9.4): a forma-base + ids planos OU blocos por diagnóstico, no formato da origem (senão 422 `ptp_format_mismatch`). */
@@ -114,6 +118,12 @@ const SELECT_VERSION = `
          (SELECT u.display_name FROM users u WHERE u.firebase_uid = v.created_by) AS created_by_name,
          (SELECT u.display_name FROM users u WHERE u.firebase_uid = v.annulled_by) AS annulled_by_name
     FROM patient_therapeutic_projects v`;
+
+/** Ids do plano GRAVADO (derivados pela Strategy do formato: por diagnóstico ou plano) — o que a lista de sinais pode referenciar. */
+function planItemIdsOf(columns: SnapshotColumns): { objectiveIds: Set<string>; activityIds: Set<string> } {
+  const flat = objectivesLayoutFor(layoutNameOf(columns.diagnosisPlans)).project(columns);
+  return { objectiveIds: new Set(flat.specificObjectives.map((o) => o.id)), activityIds: new Set(flat.activities.map((a) => a.id)) };
+}
 
 function toVersion(r: VersionRow): TherapeuticProjectVersion {
   return {
@@ -162,6 +172,8 @@ export class TherapeuticProjectRepository {
     private readonly terminology: TerminologyPort = createTerminologyPort(process.env),
     private readonly statuses: TherapeuticProjectContactStatusRepository = new TherapeuticProjectContactStatusRepository(),
     private readonly reminders: TherapeuticContactReminderRepository = new TherapeuticContactReminderRepository(),
+    /** Lista de sinais da OM (cifrada, migration 601): a store cifra FORA da transação e grava DENTRO dela (DC-20). */
+    private readonly omSignals: TherapeuticProjectOmSignalsStore = new TherapeuticProjectOmSignalsStore(),
   ) {}
 
   private get pool(): Pool {
@@ -175,12 +187,19 @@ export class TherapeuticProjectRepository {
     return sortByCreatedDesc(res.rows.map(toVersion));
   }
 
+  /** Listas de sinais da OM DECIFRADAS de várias versões (D842). O chamador só invoca com `patient_clinical:read`. */
+  omSignalsOf(versionIds: readonly string[]): Promise<Map<string, OmSignalsView[]>> {
+    return this.omSignals.read(this.pool, versionIds);
+  }
+
   async findById(patientId: string, versionId: string): Promise<TherapeuticProjectVersion | null> {
     const res = await this.pool.query<VersionRow>(`${SELECT_VERSION} WHERE v.patient_id = $1 AND v.id = $2`, [patientId, versionId]);
     return res.rows[0] ? toVersion(res.rows[0]) : null;
   }
 
   async createVersion(cmd: CreateVersionCommand): Promise<TherapeuticProjectVersion> {
+    // DC-20: KMS (rede) ANTES de qualquer transação — dentro dela seguraria `SELECT … FOR UPDATE` e uma das 5 conexões do pool.
+    const omEncrypted = await this.omSignals.encrypt(cmd.version.omSignals);
     try {
       const row = await withActorContext(this.pool, async (cli) => {
         // As 4 FKs de contato da 429 (`ptpc_resp_fk`/`ptpc_ext_fk`/`ptpc_cov_fk`/`ptpc_pro_fk`) são
@@ -253,6 +272,10 @@ export class TherapeuticProjectRepository {
         );
         // SUP-26: a ligação só nasce NESTA transação, com a versão já gravada — nunca "adicionar
         // depois" numa versão antiga. Erro daqui vira 422/404 (lex #7 C7: nunca nome/telefone).
+        await this.omSignals.write(cli, {
+          versionId: ins.rows[0].id, editedFrom, encrypted: omEncrypted,
+          plan: planItemIdsOf(columns),
+        });
         await this.insertContacts(cli, ins.rows[0].id, cmd.patientId, cmd.version.contactRefs, cmd.version.careTeamIds);
         // Ordem fixa: o trigger do status recusa status + contato no MESMO campo, então os contatos entram ANTES.
         await this.statuses.insertStatuses(cli, ins.rows[0].id, cmd.patientId, statusPlan.rows);

@@ -13,21 +13,30 @@ import { AccountInactiveError } from '../../application/GetWorkerItineraryUseCas
 import type { GetScaleCatalogUseCase } from '../../application/dailyReport/GetScaleCatalogUseCase';
 import { InvalidTemplateWindowError, type GetReportTemplatesUseCase } from '../../application/dailyReport/GetReportTemplatesUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
+import { NarrativeEncryptionError } from '../../application/ports/DailyReportPort';
 import type { SubmitDailyReportUseCase } from '../../application/dailyReport/SubmitDailyReportUseCase';
-import { DailyReportConflictError, DailyReportError, type ReportAnswer } from '../../domain/DailyReport';
+import { DailyReportConflictError, DailyReportError, OM_OPTION_CODES, type OmOptionCode, type ReportAnswer } from '../../domain/DailyReport';
 import { issuePaths, reportIdParamSchema, submitDailyReportSchema, templatesQuerySchema, type SubmitDailyReportBody } from '../validators/dailyReportSchemas';
 
 /** Mesma zona do "hoje" do itinerário do prestador (UTC−3, Buenos Aires). */
 const TODAY_ZONE = 'America/Argentina/Buenos_Aires';
+
+type AnswerBody = SubmitDailyReportBody['answers'][number];
+
+/** A FORMA do fio decide o tipo: contagem (`countValue`), OM (`pickIds` presente ou opção-pai reservada) ou botões. Quem julga é o domínio. */
+const ANSWER_OF: ReadonlyArray<readonly [(a: AnswerBody) => boolean, (a: AnswerBody) => ReportAnswer['answer']]> = [
+  [(a) => a.optionCode === undefined, (a) => ({ kind: 'count', value: a.countValue as number })],
+  [(a) => a.pickIds !== undefined || (OM_OPTION_CODES as readonly string[]).includes(a.optionCode as string),
+    (a) => ({ kind: 'multi', optionCode: a.optionCode as OmOptionCode, pickIds: a.pickIds ?? [] })],
+  [() => true, (a) => ({ kind: 'choice', optionCode: a.optionCode as string, reasonCode: a.reasonCode ?? null })],
+];
 
 function answersOf(body: SubmitDailyReportBody): ReportAnswer[] {
   return body.answers.map((a) => ({
     itemKind: a.objectiveId !== undefined ? 'objective' : 'activity',
     itemId: (a.objectiveId ?? a.activityId) as string,
     scaleCode: a.scaleCode,
-    answer: a.optionCode !== undefined
-      ? { kind: 'choice', optionCode: a.optionCode, reasonCode: a.reasonCode ?? null }
-      : { kind: 'count', value: a.countValue as number },
+    answer: (ANSWER_OF.find(([matches]) => matches(a)) as readonly [unknown, (a: AnswerBody) => ReportAnswer['answer']])[1](a),
   }));
 }
 
@@ -93,6 +102,11 @@ export class WorkerDailyReportMeController {
     if (err instanceof InvalidTemplateWindowError) return void res.status(400).json({ success: false, error: 'invalid_window', code: 'invalid_window' });
     if (err instanceof PresenceUnavailableError) {
       logger.warn({ msg: 'daily_report_presence_unavailable', reason: err.reason, ...(reportId ? { reportId } : {}) });
+      return void res.status(503).json({ code: 'UPSTREAM_UNAVAILABLE' });
+    }
+    if (err instanceof NarrativeEncryptionError) {
+      // KMS fora (cifrar ou decifrar o relato): falha de UPSTREAM retentável, nunca 500. Só a operação e o id; o texto e o ciphertext nunca saem.
+      logger.warn({ msg: 'daily_report_narrative_kms_unavailable', operation: err.operation, ...(reportId ? { reportId } : {}) });
       return void res.status(503).json({ code: 'UPSTREAM_UNAVAILABLE' });
     }
     if (err instanceof DailyReportConflictError) return void res.status(409).json({ success: false, error: err.code, code: err.code });

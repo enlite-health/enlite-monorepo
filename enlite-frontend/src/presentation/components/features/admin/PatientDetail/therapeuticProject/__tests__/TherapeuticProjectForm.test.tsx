@@ -993,7 +993,7 @@ const PLANO_A: DiagnosisPlanSnapshot = {
 const VERSAO_BY_DIAGNOSIS: TherapeuticProjectVersion = { ...VERSAO, objectivesLayout: 'byDiagnosis', specificObjectives: [], activities: [], diagnosisPlans: [PLANO_A] };
 
 describe('091 — "Editar" nos dois formatos só leitura', () => {
-  it('byDiagnosis: blocos só leitura com título, objetivos e atividades congelados; sem checkbox e sem chamar a cascata', async () => {
+  it('byDiagnosis: blocos só leitura com título, objetivos e atividades congelados; sem checkbox; a cascata roda SÓ para ler o `answerKind` (D842) e não muda a seleção', async () => {
     montar({ from: VERSAO_BY_DIAGNOSIS });
 
     const bloco = screen.getByTestId('tp-block-urn:icd:B');
@@ -1003,7 +1003,8 @@ describe('091 — "Editar" nos dois formatos só leitura', () => {
     expect(within(bloco).queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByTestId('tp-specificObjectives-locked')).not.toBeInTheDocument(); // não é o painel flat
     await new Promise((r) => setTimeout(r, 0));
-    expect(fake.calls).toHaveLength(0);
+    // D842: em "Editar" a cascata é consultada UMA vez (serviço e diagnósticos da origem), só para saber quais itens do plano congelado são OM.
+    expect(fake.calls).toEqual([{ serviceCode: 'CAREGIVER', diagnosisUris: ['urn:icd:B'] }]);
   });
 
   it('byDiagnosis: salvar manda os ids do snapshot de origem em `diagnosisPlans` (a edição copia o MACRO)', () => {
@@ -1152,5 +1153,159 @@ describe('campo de atividades de "Editar" flat: A–Z e busca (spec 060)', () =>
     fireEvent.click(salvar());
 
     expect(onSubmit.mock.calls[0][0].activityIds).toEqual(['ac1', 'ac2']);
+  });
+});
+
+// ── F4A (D842) — lista de sinais da OM no formulário ─────────────────────────
+
+describe('lista de sinais da OM no formulário (D842)', () => {
+  const OBJ_OM = 'urn:icd:A-om';
+  const ACT_OM = 'urn:icd:A-om-a';
+  const OBJ_BOTOES = objA(A_URI); // 'urn:icd:A-o1' (botões)
+  const ACT_BOTOES = `${A_URI}-a1`;
+
+  /** Bloco `ok` com um objetivo OM (e uma atividade OM) ao lado dos de botões — `answerKind` vem do servidor. */
+  const blocoComOm = (uri: string): CascadeBlock => ({
+    diagnosisUri: uri,
+    categoryCode: 'AB12',
+    status: 'ok',
+    objectives: [
+      { id: OBJ_BOTOES, label: 'Objetivo de botões', description: null, answerKind: 'SINGLE_CHOICE', activities: [{ id: ACT_BOTOES, label: 'Atividade de botões', description: null, suggestedFrequency: null, answerKind: 'SINGLE_CHOICE' }] },
+      { id: OBJ_OM, label: 'Objetivo OM', description: null, answerKind: 'MULTI_CHOICE', activities: [{ id: ACT_OM, label: 'Atividade OM', description: null, suggestedFrequency: null, answerKind: 'MULTI_CHOICE' }] },
+    ],
+  });
+  const clicar = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+  /** Os campos de lista de sinais presentes na tela (sem contar as mensagens `om-signals-none-*`/`om-signals-error-*`). */
+  const camposOm = (): Element[] => [...document.querySelectorAll('[data-testid^="om-signals-"]')].filter((e) => !/^om-signals-(none|error)-/.test(e.getAttribute('data-testid') ?? ''));
+  const campo = (prefix: string, i: number) => screen.getByTestId(`om-signal-${prefix}-${i}`) as HTMLInputElement;
+
+  beforeEach(() => {
+    fake.respond = async (body) => ({ serviceCode: body.serviceCode, serviceHasCatalog: true, blocks: body.diagnosisUris.map((u) => (u === C_URI ? blocoSemCatalogo(u) : blocoComOm(u))) });
+  });
+
+  /** "Nuevo" até o plano: objetivo de botões + atividade de botões já marcados (válido); o OM fica a cargo de cada teste. */
+  async function novoComPlanoDeBotoes(): Promise<void> {
+    montar();
+    escolherNoCombo('tp-modality', 'Híbrida');
+    clicar('icd-pick-a');
+    fireEvent.change(screen.getByTestId('tp-clinicalContext'), { target: { value: 'contexto clínico' } });
+    fireEvent.change(screen.getByTestId('tp-generalObjective'), { target: { value: 'objetivo geral' } });
+    fireEvent.click(await screen.findByTestId(`tp-obj-${A_URI}-${OBJ_BOTOES}`));
+    clicar(`tp-act-${A_URI}-${OBJ_BOTOES}-${ACT_BOTOES}`);
+    fireEvent.change(screen.getByTestId('tp-startDate'), { target: { value: '2026-09-01' } });
+    fireEvent.change(screen.getByTestId('tp-endDate'), { target: { value: '2026-12-01' } });
+  }
+  const prefixoObj = `objective-${A_URI}-${OBJ_OM}`.replace(/[^A-Za-z0-9_-]/g, '_');
+  const prefixoAct = `activity-${A_URI}-${ACT_OM}`.replace(/[^A-Za-z0-9_-]/g, '_');
+
+  it('o campo aparece SÓ sob objetivo/atividade `MULTI_CHOICE` JÁ MARCADO (nunca sob o de botões nem antes de marcar)', async () => {
+    await novoComPlanoDeBotoes();
+
+    expect(screen.queryByTestId(`om-signals-${prefixoObj}`)).not.toBeInTheDocument(); // OM ainda desmarcado
+    expect(camposOm()).toHaveLength(0); // o de botões marcado não ganha campo
+    clicar(`tp-obj-${A_URI}-${OBJ_OM}`);
+    expect(screen.getByTestId(`om-signals-${prefixoObj}`)).toBeInTheDocument();
+    expect(await screen.findByTestId(`tp-act-${A_URI}-${OBJ_OM}-${ACT_OM}`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`om-signals-${prefixoAct}`)).not.toBeInTheDocument(); // atividade OM ainda desmarcada
+    clicar(`tp-act-${A_URI}-${OBJ_OM}-${ACT_OM}`);
+    expect(screen.getByTestId(`om-signals-${prefixoAct}`)).toBeInTheDocument();
+    clicar(`tp-obj-${A_URI}-${OBJ_OM}`); // desmarcar o objetivo tira o campo dele (e a atividade OM sai junto)
+    expect(screen.queryByTestId(`om-signals-${prefixoObj}`)).not.toBeInTheDocument();
+  });
+
+  it('digitar 2 sinais num objetivo OM e salvar: o corpo leva `omSignals` (com trim) só do item marcado, junto do plano', async () => {
+    await novoComPlanoDeBotoes();
+    clicar(`tp-obj-${A_URI}-${OBJ_OM}`);
+    fireEvent.click(screen.getByTestId(`om-signal-add-${prefixoObj}`));
+    fireEvent.change(campo(prefixoObj, 0), { target: { value: '  Señal sintética QA 1 ' } });
+    fireEvent.click(screen.getByTestId(`om-signal-add-${prefixoObj}`));
+    fireEvent.change(campo(prefixoObj, 1), { target: { value: 'Señal sintética QA 2' } });
+    clicar(`tp-act-${A_URI}-${OBJ_OM}-${ACT_OM}`); // atividade OM marcada, SEM sinais escritos → não vira item do corpo
+
+    expect(salvar().disabled).toBe(false);
+    fireEvent.click(salvar());
+    const body = onSubmit.mock.calls[0][0];
+    expect(body.omSignals).toEqual([{ itemKind: 'objective', itemId: OBJ_OM, labels: ['Señal sintética QA 1', 'Señal sintética QA 2'] }]);
+    expect(body.diagnosisPlans[0].specificObjectiveIds).toContain(OBJ_OM);
+  });
+
+  it('"Nuevo" sem nenhum sinal escrito: o corpo NÃO leva a chave `omSignals` (ausente = nenhuma lista)', async () => {
+    await novoComPlanoDeBotoes();
+    fireEvent.click(salvar());
+    expect('omSignals' in onSubmit.mock.calls[0][0]).toBe(false);
+  });
+
+  it('sinal vazio ou repetido BLOQUEIA o envio com a mensagem visível; corrigir libera', async () => {
+    await novoComPlanoDeBotoes();
+    clicar(`tp-obj-${A_URI}-${OBJ_OM}`);
+    fireEvent.click(screen.getByTestId(`om-signal-add-${prefixoObj}`));
+    expect(screen.getByTestId(`om-signals-error-${prefixoObj}`)).toHaveTextContent(ptBR.therapeuticProjectForm.omSignalsErrorEmpty);
+    expect(salvar().disabled).toBe(true);
+    fireEvent.change(campo(prefixoObj, 0), { target: { value: 'Señal sintética QA 1' } });
+    fireEvent.click(screen.getByTestId(`om-signal-add-${prefixoObj}`));
+    fireEvent.change(campo(prefixoObj, 1), { target: { value: 'SEÑAL SINTÉTICA QA 1' } });
+    expect(screen.getByTestId(`om-signals-error-${prefixoObj}`)).toHaveTextContent(ptBR.therapeuticProjectForm.omSignalsErrorRepeated);
+    expect(salvar().disabled).toBe(true);
+    fireEvent.change(campo(prefixoObj, 1), { target: { value: 'Señal sintética QA 2' } });
+    expect(salvar().disabled).toBe(false);
+  });
+
+  it('o 21º sinal bloqueia o envio com a mensagem do limite', async () => {
+    await novoComPlanoDeBotoes();
+    clicar(`tp-obj-${A_URI}-${OBJ_OM}`);
+    for (let i = 0; i < 21; i += 1) {
+      fireEvent.click(screen.getByTestId(`om-signal-add-${prefixoObj}`));
+      fireEvent.change(campo(prefixoObj, i), { target: { value: `Señal sintética QA ${i + 1}` } });
+    }
+    expect(screen.getByTestId(`om-signals-error-${prefixoObj}`)).toHaveTextContent(ptBR.therapeuticProjectForm.omSignalsErrorTooMany);
+    expect(salvar().disabled).toBe(true);
+  });
+
+  // "Editar" de versão por diagnóstico: o plano é congelado; a lista é MICRO. A escala de cada item vem da cascata do servidor.
+  const PLANO_OM: DiagnosisPlanSnapshot = {
+    diagnosisUri: 'urn:icd:B',
+    categoryCode: 'AB12',
+    objectives: [{ id: OBJ_OM, label: 'Objetivo OM', description: null }, { id: OBJ_BOTOES, label: 'Objetivo de botões', description: null }],
+    activities: [{ id: ACT_OM, label: 'Atividade OM', description: null, suggestedFrequency: null }],
+  };
+  const DA_ORIGEM = [{ itemKind: 'objective' as const, itemId: OBJ_OM, labels: ['Señal sintética QA 1', 'Señal sintética QA 2'] }];
+  const VERSAO_OM: TherapeuticProjectVersion = { ...VERSAO, contractedServiceId: 'svc-1', objectivesLayout: 'byDiagnosis', specificObjectives: [], activities: [], diagnosisPlans: [PLANO_OM], omSignals: DA_ORIGEM };
+  const prefixoEdicao = `objective-urn:icd:B-${OBJ_OM}`.replace(/[^A-Za-z0-9_-]/g, '_');
+
+  it('"Editar": pré-preenche a lista da origem só nos itens OM; sem tocar, o corpo OMITE `omSignals` (herda a da origem)', async () => {
+    fake.respond = async (body) => ({ serviceCode: body.serviceCode, serviceHasCatalog: true, blocks: body.diagnosisUris.map((u) => blocoComOm(u)) });
+    montar({ from: VERSAO_OM });
+
+    expect(await screen.findByTestId(`om-signals-${prefixoEdicao}`)).toBeInTheDocument();
+    expect([campo(prefixoEdicao, 0).value, campo(prefixoEdicao, 1).value]).toEqual(['Señal sintética QA 1', 'Señal sintética QA 2']);
+    // só os itens OM do plano congelado ganham campo (objetivo OM e atividade OM); o objetivo de botões não
+    expect(camposOm().map((e) => e.getAttribute('data-testid'))).toEqual([`om-signals-${prefixoEdicao}`, `om-signals-activity-urn_icd_B-${ACT_OM.replace(/[^A-Za-z0-9_-]/g, '_')}`]);
+    expect(screen.queryByTestId(`om-signals-objective-urn_icd_B-${OBJ_BOTOES.replace(/[^A-Za-z0-9_-]/g, '_')}`)).not.toBeInTheDocument();
+    fireEvent.click(salvar());
+    expect('omSignals' in onSubmit.mock.calls[0][0]).toBe(false);
+  });
+
+  it('"Editar": trocar a lista manda `omSignals` com o conjunto NOVO; esvaziar tudo manda `omSignals: []` (≠ omitir)', async () => {
+    fake.respond = async (body) => ({ serviceCode: body.serviceCode, serviceHasCatalog: true, blocks: body.diagnosisUris.map((u) => blocoComOm(u)) });
+    montar({ from: VERSAO_OM });
+    await screen.findByTestId(`om-signals-${prefixoEdicao}`);
+
+    fireEvent.change(campo(prefixoEdicao, 0), { target: { value: 'Señal sintética QA 9' } });
+    fireEvent.click(salvar());
+    expect(onSubmit.mock.calls[0][0].omSignals).toEqual([{ itemKind: 'objective', itemId: OBJ_OM, labels: ['Señal sintética QA 9', 'Señal sintética QA 2'] }]);
+
+    fireEvent.click(screen.getByTestId(`om-signal-remove-${prefixoEdicao}-1`));
+    fireEvent.click(screen.getByTestId(`om-signal-remove-${prefixoEdicao}-0`));
+    fireEvent.click(salvar());
+    expect(onSubmit.mock.calls[1][0].omSignals).toEqual([]);
+  });
+
+  it('🔒 sem `patient_clinical:read` (redigido): nenhum campo, nenhum sinal, e o salvar segue travado', async () => {
+    fake.respond = async (body) => ({ serviceCode: body.serviceCode, serviceHasCatalog: true, blocks: body.diagnosisUris.map((u) => blocoComOm(u)) });
+    montar({ from: { ...VERSAO_OM, omSignals: null, diagnoses: null, clinicalContext: null, generalObjective: null, diagnosisPlans: null, redacted: { clinical: true } } });
+
+    expect(camposOm()).toHaveLength(0);
+    expect(screen.queryByText('Señal sintética QA 1')).not.toBeInTheDocument();
+    expect(salvar().disabled).toBe(true);
   });
 });

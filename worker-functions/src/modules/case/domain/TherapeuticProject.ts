@@ -11,6 +11,7 @@
  * versão guarda — renomear/desativar uma opção depois não reescreve o passado (lex C19).
  */
 import { DiagnosisPlans, flattenDiagnosisPlans, type DiagnosisPlanInput, type DiagnosisPlanSnapshot } from './TherapeuticDiagnosisPlan';
+import type { OmSignalsItemInput } from './TherapeuticOmSignals';
 
 export interface TherapeuticDiagnosis {
   uri: string;
@@ -151,6 +152,11 @@ export interface VersionObjectivesBody {
   readonly specificObjectiveIds?: readonly string[];
   readonly activityIds?: readonly string[];
   readonly diagnosisPlans?: readonly DiagnosisPlanInput[];
+  /**
+   * Lista de sinais da OM (D842, DC-19). MICRO: NÃO entra em `macroChanged` — editável numa minor. Ausente = herdar da origem
+   * (só `edit`; em `new` = nenhuma); presente = exatamente esse conjunto (`labels: []` = item sem lista).
+   */
+  readonly omSignals?: readonly OmSignalsItemInput[];
 }
 
 /** O que a edição compara com a origem: a forma-base MACRO + o corpo de objetivos do formato. */

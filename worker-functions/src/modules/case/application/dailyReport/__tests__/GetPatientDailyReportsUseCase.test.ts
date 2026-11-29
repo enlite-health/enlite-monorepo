@@ -10,8 +10,8 @@ const row = (over: Partial<AdminReportRow> = {}): AdminReportRow => ({
   deviceSubmittedAt: new Date('2026-11-17T12:00:00.000Z'), receivedAt: new Date('2026-11-17T12:00:05.000Z'), appVersion: '1.0.0',
   guardEndsAt: new Date('2026-11-16T15:00:00.000Z'), narrative: ESPIA,
   answers: [
-    { itemKind: 'objective', itemId: 'o-1', itemTitle: 'Objetivo', scaleCode: 'GEN', optionCode: '1', countValue: null, reasonCode: null, score: 1, immediateAlert: true },
-    { itemKind: 'activity', itemId: 'a-1', itemTitle: 'Atividade', scaleCode: 'SN', optionCode: 'si', countValue: null, reasonCode: null, score: null, immediateAlert: false },
+    { itemKind: 'objective', itemId: 'o-1', itemTitle: 'Objetivo', scaleCode: 'GEN', optionCode: '1', countValue: null, reasonCode: null, score: 1, immediateAlert: true, picksCount: 0, picks: null },
+    { itemKind: 'activity', itemId: 'a-1', itemTitle: 'Atividade', scaleCode: 'SN', optionCode: 'si', countValue: null, reasonCode: null, score: null, immediateAlert: false, picksCount: 0, picks: null },
   ], ...over,
 });
 
@@ -67,5 +67,35 @@ describe('GetPatientDailyReportsUseCase — redação por célula (CA-4)', () =>
   it('paciente inexistente/fora do escopo → null; paciente sem informe → lista vazia', async () => {
     expect(await run(port(null).port, [])).toBeNull();
     expect(await run(port([]).port, [])).toEqual({ items: [] });
+  });
+});
+
+describe('GetPatientDailyReportsUseCase — resposta OM (F4B): contagem sempre, rótulos só com a célula', () => {
+  const om = (): AdminReportRow['answers'][number] => ({
+    itemKind: 'objective', itemId: 'o-om', itemTitle: 'Objetivo OM', scaleCode: 'OM', optionCode: 'LISTA', countValue: null, reasonCode: null, score: null,
+    immediateAlert: true, picksCount: 2, picks: [{ id: 'p1', label: 'Señal de prueba A' }, { id: 'p2', label: 'Señal de prueba B' }],
+  });
+  const linha = () => row({ answers: [om(), row().answers[1]] });
+  const omDe = (out: Awaited<ReturnType<typeof run>>) => out?.items[0].answers.find((a) => a.scaleCode === 'OM');
+
+  it('COM a célula do texto: picksCount e picks[{id,label}]; sem `picksRedacted`', async () => {
+    const out = await run(port([linha()]).port, ['daily_report:read', NARRATIVE_CELL]);
+    expect(omDe(out)).toMatchObject({ picksCount: 2, picks: [{ id: 'p1', label: 'Señal de prueba A' }, { id: 'p2', label: 'Señal de prueba B' }] });
+    expect(omDe(out)).not.toHaveProperty('picksRedacted');
+  });
+  it('SEM a célula: picksCount sai, `picksRedacted: true`, e NENHUM rótulo em byte nenhum da resposta', async () => {
+    const out = await run(port([linha()]).port, ['daily_report:read']);
+    expect(omDe(out)).toMatchObject({ picksCount: 2, picksRedacted: true });
+    expect(omDe(out)).not.toHaveProperty('picks');
+    expect(JSON.stringify(out)).not.toContain('Señal');
+  });
+  it('resposta que NÃO é OM não carrega os campos de picks (nem com a célula)', async () => {
+    const out = await run(port([linha()]).port, ['daily_report:read', NARRATIVE_CELL]);
+    const sn = out?.items[0].answers.find((a) => a.scaleCode === 'SN');
+    for (const campo of ['picksCount', 'picks', 'picksRedacted']) expect(sn).not.toHaveProperty(campo);
+  });
+  it('NINGUNA é OM: picksCount 0 sai sempre', async () => {
+    const ninguna = { ...om(), optionCode: 'NINGUNA', picksCount: 0, picks: [], immediateAlert: false };
+    expect(omDe(await run(port([row({ answers: [ninguna] })]).port, ['daily_report:read']))).toMatchObject({ picksCount: 0, picksRedacted: true });
   });
 });

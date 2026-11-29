@@ -28,7 +28,8 @@ const obj = (id: string): CascadeObjective => ({
   id,
   label: `obj-${id}`,
   description: null,
-  activities: [{ id: `${id}-a1`, label: `act-${id}`, description: null, suggestedFrequency: null }],
+  answerKind: null,
+  activities: [{ id: `${id}-a1`, label: `act-${id}`, description: null, suggestedFrequency: null, answerKind: null }],
 });
 
 class FakeCatalog implements TherapeuticCatalogCascadePort {

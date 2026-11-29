@@ -289,5 +289,7 @@ export { ServiceHoursSummaryReader } from './infrastructure/ServiceHoursSummaryR
 export { countVigenteForVacancy } from './infrastructure/VacancyAllocationProbe';
 export { PresenceAlertsInternalController } from './interfaces/controllers/PresenceAlertsInternalController';
 export { createPresenceAlertsInternalRoutes } from './interfaces/routes/presenceAlertsInternalRoutes';
+export { DailyReportPendingAlertsInternalController } from './interfaces/controllers/DailyReportPendingAlertsInternalController';
+export { createDailyReportPendingAlertsInternalRoutes, mountDailyReportPendingAlertsInternal } from './interfaces/routes/dailyReportPendingAlertsInternalRoutes';
 export { PresenceReviewController } from './interfaces/controllers/PresenceReviewController';
 export { createAdminPresenceReviewRoutes } from './interfaces/routes/adminPresenceReviewRoutes';

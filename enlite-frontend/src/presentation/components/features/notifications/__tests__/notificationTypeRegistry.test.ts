@@ -552,3 +552,47 @@ describe('PRESENCE_OPEN_4H / CHECK_IN_REFUSED_NO_ENTRY (emenda 077 §5.5)', () =
     expect(h.detailLine).toBeUndefined();
   });
 });
+
+// Change reporte-diario-pendente-om-cifra (D840): o aviso do informe pendente à coordenação — payload só-ids, texto montado no cliente, link para a aba do paciente.
+describe('DAILY_REPORT_PENDING (informe da guarda pendente)', () => {
+  const PAYLOAD = { occurrence_id: 'o1', slot_id: 's1', on_date: '2026-11-25', worker_id: 'w1', service_id: 'sv1', start_time: '2026-11-25T12:00:00.000Z', end_time: '2026-11-25T21:30:00.000Z' };
+  const aviso = (payload: unknown = PAYLOAD, patientId: string | null = 'pac-1') =>
+    notif({ typeCode: 'DAILY_REPORT_PENDING', actorUid: 'system:presence-alert', actorDisplayName: null, patientDisplayName: null, patientId, messageId: null, payload: payload as never });
+  const realT = async (lng: 'es' | 'pt-BR') => {
+    const json = lng === 'es' ? esJson : ptBRJson;
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng, resources: { [lng]: { translation: { admin: { notifications: json.admin.notifications } } } }, interpolation: { escapeValue: false } });
+    return i18n.t.bind(i18n) as never;
+  };
+
+  it.each([
+    ['es', 'Informe de guardia pendiente: sin enviar 4 h después de la salida (25/11/2026, 18:30).'],
+    ['pt-BR', 'Informe da guarda pendente: sem envio 4 h depois da saída (25/11/2026, 18:30).'],
+  ] as const)('texto em %s: data e hora (fuso do país, -03) do payload', async (lng, esperado) => {
+    expect(getNotificationTypeHandler('DAILY_REPORT_PENDING').buildText(aviso(), await realT(lng))).toBe(esperado);
+  });
+
+  it('sem hora → só a data; payload ausente/estranho → variante sem data, nunca "undefined"', async () => {
+    const h = getNotificationTypeHandler('DAILY_REPORT_PENDING');
+    expect(h.buildText(aviso({ ...PAYLOAD, end_time: null }), await realT('es'))).toBe('Informe de guardia pendiente: sin enviar 4 h después de la salida (25/11/2026).');
+    for (const payload of [null, {}, { on_date: '25/11/2026' }]) {
+      expect(h.buildText(aviso(payload), await realT('es'))).toBe('Informe de guardia pendiente: sin enviar 4 h después de la salida.');
+    }
+  });
+
+  it('o deep link abre a aba "Informes diarios" do paciente da coluna do evento; sem paciente, sem link', () => {
+    const h = getNotificationTypeHandler('DAILY_REPORT_PENDING');
+    expect(h.getDeepLink(aviso())).toEqual({ path: '/admin/patients/pac-1?tab=dailyReports' });
+    expect(h.getDeepLink(aviso(PAYLOAD, null))).toBeNull();
+  });
+
+  it('o cartão não mostra nome de ninguém (ator e contexto fixos) e as chaves existem em es e pt-BR (paridade)', () => {
+    const h = getNotificationTypeHandler('DAILY_REPORT_PENDING');
+    expect(h.actorLabel?.(aviso(), t)).toBe('admin.notifications.dailyReportPendingActor:{}');
+    expect(h.contextLine?.(aviso(), t)).toBe('admin.notifications.dailyReportPendingContext:{}');
+    expect(h.detailLine).toBeUndefined();
+    const chaves = (j: { admin: { notifications: Record<string, unknown> } }) => Object.keys(j.admin.notifications).filter((k) => k.startsWith('dailyReportPending')).sort();
+    expect(chaves(esJson)).toEqual(['dailyReportPending', 'dailyReportPendingActor', 'dailyReportPendingContext', 'dailyReportPendingNoDate', 'dailyReportPendingWithTime']);
+    expect(chaves(ptBRJson)).toEqual(chaves(esJson));
+  });
+});

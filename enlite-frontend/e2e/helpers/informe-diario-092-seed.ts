@@ -41,8 +41,9 @@ export function seedInformesDiarios(serviceId: string, workerId: string): Inform
   );
   const insertReport = (onDate: string, narrative: string, submittedSql: string): string =>
     scalar(
-      `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
-       VALUES (gen_random_uuid(), '${workerId}', '${slotId}', '${onDate}', '${narrative}', 'TYPED', ${submittedSql}, '1.0.0') RETURNING id`,
+      // Relato novo só entra cifrado (trigger 599): KMS em modo teste = base64 do texto; `narrative` fica NULL.
+      `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version)
+       VALUES (gen_random_uuid(), '${workerId}', '${slotId}', '${onDate}', replace(encode(convert_to('${narrative}', 'UTF8'), 'base64'), E'\\n', ''), 'TYPED', ${submittedSql}, '1.0.0') RETURNING id`,
     );
   const recent = segundaAnterior(0);
   const old = segundaAnterior(1);

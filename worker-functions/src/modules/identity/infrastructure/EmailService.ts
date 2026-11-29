@@ -151,16 +151,23 @@ export class EmailService {
   }
 
   /**
-   * Emenda 077 §5.5 — aviso de presença à coordenação. Corpo: SÓ a data, a hora e o link da fila de revisão. NUNCA nome de prestador ou paciente,
+   * Emenda 077 §5.5 (+ informe pendente, DC-13) — aviso à coordenação. Corpo: SÓ a data, a hora e o link da fila de revisão. NUNCA nome de prestador ou paciente,
    * endereço ou dado clínico (a assinatura nem recebe esses dados). Passa por `assertCanSend` (via `send`): teste/sem chave NUNCA envia.
    * Idioma pelo país da ocorrência: BR = pt-BR; AR ou desconhecido = es (a operação é argentina, D664).
    */
-  async sendCoordinationAlert(to: string, input: { kind: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY'; onDate: string; time: string; country?: string }): Promise<void> {
-    const link = 'https://app.enlite.health/admin/presencia/revision';
+  async sendCoordinationAlert(to: string, input: { kind: 'PRESENCE_OPEN_4H' | 'CHECK_IN_REFUSED_NO_ENTRY' | 'DAILY_REPORT_PENDING'; onDate: string; time: string; country?: string }): Promise<void> {
+    const pending = input.kind === 'DAILY_REPORT_PENDING';
+    // Informe pendente (DC-13): só a URL BASE do painel, nunca um link com id de paciente.
+    const link = pending ? 'https://app.enlite.health' : 'https://app.enlite.health/admin/presencia/revision';
     const open = input.kind === 'PRESENCE_OPEN_4H';
     const date = escapeHtml(input.onDate);
     const time = escapeHtml(input.time);
-    const t = input.country?.toUpperCase() === 'BR'
+    const br = input.country?.toUpperCase() === 'BR';
+    const t = pending
+      ? (br
+        ? { title: 'Informe da guarda pendente', lead: `O informe de uma guarda (${date}, ${time}) segue sem envio 4 horas depois da saída do prestador.`, cta: 'Abrir o painel' }
+        : { title: 'Informe de guardia pendiente', lead: `El informe de una guardia (${date}, ${time}) sigue sin enviarse 4 horas después de la salida del prestador.`, cta: 'Abrir el panel' })
+      : br
       ? {
           title: open ? 'Turno sem saída registrada' : 'Entrada recusada em um turno',
           lead: open

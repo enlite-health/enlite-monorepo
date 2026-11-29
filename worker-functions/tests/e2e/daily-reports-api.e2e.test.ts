@@ -8,12 +8,20 @@
  * Log da API: `E2E_API_LOG_FILE` (stack local rodando em processo) ou `docker logs` do container `api` (CI). Dado 100% sintético.
  */
 import axios, { AxiosResponse } from 'axios';
+import express from 'express';
+import request from 'supertest';
 import { readFileSync } from 'fs';
 import { Pool } from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { apiContainerLogs } from './helpers/apiContainer';
 import { catalogoItens, inserirPti, semearGuarda, limparGuarda, segundaAnterior, hojeAr, type CatalogoItens, type Guarda } from './helpers/seedDailyReport092';
 import { occurrenceIdOf } from '../../src/modules/case/infrastructure/WorkerItineraryReader';
+import { PgDailyReportRepository } from '../../src/modules/case/infrastructure/PgDailyReportRepository';
+import { SubmitDailyReportUseCase } from '../../src/modules/case/application/dailyReport/SubmitDailyReportUseCase';
+import { WorkerDailyReportMeController } from '../../src/modules/case/interfaces/controllers/WorkerDailyReportMeController';
+import { buildOpenApiDocument } from '../../src/shared/openapi/document';
+import { KMSEncryptionService } from '../../src/shared/security/KMSEncryptionService';
+import { GetReportTemplatesUseCase } from '../../src/modules/case/application/dailyReport/GetReportTemplatesUseCase';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -130,8 +138,14 @@ describe('informe da guarda — rotas do prestador pela borda HTTP (spec 092) @i
       expect(t.objectives.map((o: { id: string }) => o.id).sort()).toEqual([cat.objAut, cat.objSn, cat.objCnt].sort());
       expect(t.activities.map((x: { id: string; scaleCode: string }) => [x.id, x.scaleCode]).sort()).toEqual([[cat.actSemEscala, 'SN'], [cat.actSn, 'SN']].sort());
       expect(Date.parse(t.dueAt)).toBeGreaterThan(Date.parse(`${a.onDate}T00:00:00Z`));
+      expect(Date.parse(t.acceptUntil) - Date.parse(t.dueAt)).toBe(7 * 24 * 3_600_000); // DC-7: o servidor manda a janela; o app não soma 7 dias
       const wire = JSON.stringify(r.data);
       for (const proibido of ['patient_id', 'patientId', 'diagnos', 'clinical_context', 'general_objective', a.patientId]) expect(wire).not.toContain(proibido);
+    });
+    it('a OpenAPI registra `acceptUntil` no item do molde (e `dueAt` segue lá)', () => {
+      const doc = buildOpenApiDocument() as unknown as { paths: Record<string, { get: { responses: Record<string, { content: Record<string, { schema: { properties: { items: { items: { properties: Record<string, unknown> } } } } }> }> } }> };
+      const props = doc.paths['/api/workers/me/daily-report-templates'].get.responses['200'].content['application/json'].schema.properties.items.items.properties;
+      expect(Object.keys(props)).toEqual(expect.arrayContaining(['dueAt', 'acceptUntil']));
     });
     it('400 em janela inválida (from > to, mais de 9 dias, formato); outro prestador não vê a guarda dele', async () => {
       expect((await http.get(`/api/workers/me/daily-report-templates?from=${a.onDate}&to=2020-01-01`, as(a.authUid))).status).toBe(400);
@@ -285,3 +299,288 @@ describe('informe da guarda — rotas do prestador pela borda HTTP (spec 092) @i
     });
   });
 });
+
+/**
+ * 599 (change reporte-diario-pendente-om-cifra, T014) — relato CIFRADO, replay e KMS fora, pela borda HTTP: Express real + controller e repositório REAIS
+ * + supertest + Postgres da stack; só o KMS é um espião controlável (o resto do processo da API não deixa o teste fazer o KMS falhar) e a presença é fixada em CLOSED.
+ * Texto de teste: "Prueba automática QA, sin datos reales." + marcador `NARRATIVA-ESPIA-599`; marcador do ciphertext: `CIFRADO-ESPIA`.
+ */
+describe('informe — relato cifrado, replay e KMS fora (599) @integration', () => {
+  const TAG_K = `${TAG}-kms`;
+  const TEXTO = 'Prueba automática QA, sin datos reales. NARRATIVA-ESPIA-599';
+  const FIXO_EM = '2026-11-20T20:00:00.000Z';
+
+  /** KMS espião: cifra com o marcador `CIFRADO-ESPIA|` (≠ texto), conta chamadas e falha sob comando. */
+  class KmsEspiao extends KMSEncryptionService {
+    encrypts = 0;
+    decrypts = 0;
+    modo: 'ok' | 'encrypt_lanca' | 'encrypt_null' | 'decrypt_lanca' = 'ok';
+    async encrypt(t: string | null | undefined): Promise<string | null> {
+      this.encrypts += 1;
+      if (this.modo === 'encrypt_lanca') throw new Error(`KMS fora ${TEXTO}`);
+      if (this.modo === 'encrypt_null') return null;
+      return t ? `CIFRADO-ESPIA|${Buffer.from(t, 'utf8').toString('base64')}` : null;
+    }
+    async decrypt(c: string | null | undefined): Promise<string> {
+      this.decrypts += 1;
+      if (this.modo === 'decrypt_lanca') throw new Error(`KMS fora ${c}`);
+      return c ? Buffer.from(c.split('|')[1], 'base64').toString('utf8') : '';
+    }
+  }
+
+  let pool: Pool;
+  let cat: CatalogoItens;
+  let kms: KmsEspiao;
+  let app: express.Express;
+  let k: Guarda;
+  let ptiK: string;
+  let occK: string;
+  let l: Guarda;
+  let ptiL: string;
+  let occL: string;
+
+  const answers = () => [
+    { objectiveId: cat.objAut, scaleCode: 'AUT', optionCode: 'no_lo_hizo', reasonCode: 'rechazo' },
+    { objectiveId: cat.objSn, scaleCode: 'SN', optionCode: 'si' },
+    { objectiveId: cat.objCnt, scaleCode: 'CNT', countValue: 3 },
+    { activityId: cat.actSn, scaleCode: 'SN', optionCode: 'no' },
+  ];
+  const corpo = (occurrenceId: string, ptiVersionId: string, over: Record<string, unknown> = {}) => ({
+    occurrenceId, ptiVersionId, narrative: TEXTO, narrativeSource: 'TYPED', deviceSubmittedAt: FIXO_EM, appVersion: '1.0.0', answers: answers(), ...over,
+  });
+  const putK = (uid: string, id: string, b: unknown) => request(app).put(`/api/workers/me/daily-reports/${id}`).set('x-uid', uid).send(b as object);
+  const linhas = async (workerId: string) => (await pool.query(`SELECT id, narrative, narrative_encrypted FROM daily_reports WHERE worker_id = $1`, [workerId])).rows;
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
+    await limparGuarda(pool, TAG_K);
+    cat = await catalogoItens(pool);
+    const itens = { objectiveIds: [cat.objAut, cat.objSn, cat.objCnt], activityIds: [cat.actSn] };
+    k = await semearGuarda(pool, `${TAG_K}-k`);
+    ptiK = await inserirPti(pool, { patientId: k.patientId, serviceId: k.serviceId, start: '2026-01-01', end: '2027-12-31', ...itens });
+    occK = occurrenceIdOf(k.slotSegId, k.onDate, k.workerId);
+    l = await semearGuarda(pool, `${TAG_K}-l`);
+    ptiL = await inserirPti(pool, { patientId: l.patientId, serviceId: l.serviceId, start: '2026-01-01', end: '2027-12-31', ...itens });
+    occL = occurrenceIdOf(l.slotSegId, l.onDate, l.workerId);
+
+    kms = new KmsEspiao();
+    const submit = new SubmitDailyReportUseCase(new PgDailyReportRepository(pool, kms), { statusOf: async () => 'CLOSED' });
+    const ctrl = new WorkerDailyReportMeController({} as never, {} as never, submit);
+    app = express();
+    app.use(express.json());
+    app.put('/api/workers/me/daily-reports/:reportId', (req, res) => {
+      (req as unknown as { user: { uid: string } }).user = { uid: String(req.headers['x-uid']) };
+      void ctrl.put(req, res);
+    });
+  });
+  afterAll(async () => {
+    await limparGuarda(pool, TAG_K);
+    await pool.end();
+  });
+  beforeEach(() => { kms.modo = 'ok'; kms.encrypts = 0; kms.decrypts = 0; });
+
+  it.each(['encrypt_lanca', 'encrypt_null'] as const)('KMS fora no PUT novo (%s) → 503 UPSTREAM_UNAVAILABLE (retentável, nunca 500), nada gravado, sem texto no corpo', async (modo) => {
+    kms.modo = modo;
+    const r = await putK(k.authUid, uuidv4(), corpo(occK, ptiK));
+    expect([r.status, r.body]).toEqual([503, { code: 'UPSTREAM_UNAVAILABLE' }]);
+    expect(JSON.stringify(r.body)).not.toContain('NARRATIVA-ESPIA-599');
+    expect(await linhas(k.workerId)).toHaveLength(0);
+  });
+
+  const idK = uuidv4();
+  it('PUT novo → 201: encrypt ×1, a coluna gravada é o retorno do espião (≠ texto) e a coluna em claro fica NULL', async () => {
+    const r = await putK(k.authUid, idK, corpo(occK, ptiK));
+    expect(r.status).toBe(201);
+    expect(kms.encrypts).toBe(1);
+    const [row] = await linhas(k.workerId);
+    expect(row.narrative).toBeNull();
+    expect(row.narrative_encrypted).toMatch(/^CIFRADO-ESPIA\|/);
+    expect(row.narrative_encrypted).not.toContain('NARRATIVA-ESPIA-599');
+  });
+
+  it('replay: mesmo `id` e mesmo corpo → 200 (o texto decifrado é o recebido; decrypt ≥ 1) e nada novo é gravado', async () => {
+    const r = await putK(k.authUid, idK, corpo(occK, ptiK));
+    expect(r.status).toBe(200);
+    expect(kms.decrypts).toBeGreaterThanOrEqual(1);
+    expect(await linhas(k.workerId)).toHaveLength(1);
+  });
+
+  it('mesmo `id` e texto diferente → 409 daily_report_conflict, sem eco do texto', async () => {
+    const r = await putK(k.authUid, idK, corpo(occK, ptiK, { narrative: `${TEXTO} outra` }));
+    expect([r.status, r.body.code]).toEqual([409, 'daily_report_conflict']);
+    expect(JSON.stringify(r.body)).not.toContain('NARRATIVA-ESPIA-599');
+  });
+
+  it('KMS lançando na decifra do replay → 503 UPSTREAM_UNAVAILABLE (retentável), nunca 500; o corpo não carrega texto nem ciphertext', async () => {
+    kms.modo = 'decrypt_lanca';
+    const r = await putK(k.authUid, idK, corpo(occK, ptiK));
+    expect([r.status, r.body]).toEqual([503, { code: 'UPSTREAM_UNAVAILABLE' }]);
+    expect(JSON.stringify(r.body)).not.toMatch(/NARRATIVA-ESPIA-599|CIFRADO-ESPIA/);
+  });
+
+  describe('linha LEGADA (em claro, inserida com o trigger 599 desabilitado pelo dono do teste)', () => {
+    const idL = uuidv4();
+    beforeAll(async () => {
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query(`ALTER TABLE daily_reports DISABLE TRIGGER trg_599_narrative_so_cifrada`);
+        await c.query(
+          `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version)
+           VALUES ($1, $2, $3, $4, $5, $6, 'TYPED', $7, '1.0.0')`, [idL, l.workerId, l.slotSegId, l.onDate, ptiL, TEXTO, FIXO_EM]);
+        await c.query(`ALTER TABLE daily_reports ENABLE TRIGGER trg_599_narrative_so_cifrada`);
+        for (const a of answers()) {
+          await c.query(
+            `INSERT INTO daily_report_answers (report_id, objective_id, activity_id, scale_code, option_code, count_value, reason_code) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [idL, a.objectiveId ?? null, a.activityId ?? null, a.scaleCode, (a as { optionCode?: string }).optionCode ?? null, (a as { countValue?: number }).countValue ?? null, (a as { reasonCode?: string }).reasonCode ?? null]);
+        }
+        await c.query('COMMIT');
+      } catch (e) {
+        await c.query('ROLLBACK');
+        throw e;
+      } finally {
+        c.release();
+      }
+    });
+
+    it('replay do legado: mesmo corpo → 200 (lido em claro, KMS não é chamado); texto diferente → 409', async () => {
+      const ok = await putK(l.authUid, idL, corpo(occL, ptiL));
+      expect(ok.status).toBe(200);
+      expect(kms.decrypts).toBe(0);
+      const outro = await putK(l.authUid, idL, corpo(occL, ptiL, { narrative: `${TEXTO} outra` }));
+      expect([outro.status, outro.body.code]).toEqual([409, 'daily_report_conflict']);
+    });
+  });
+});
+
+/**
+ * F4B (T064) — "lista menor" do servidor pela borda HTTP: Express real + controller, use cases e repositório REAIS + supertest + Postgres da stack;
+ * só a presença é fixada em CLOSED (o attendance é de outro serviço) e o KMS é o do processo de teste (NODE_ENV=test: passthrough base64).
+ *   1. `asksReason`: "No lo hizo" com motivo ⇒ 201; sem ⇒ 422 reason_required; motivo em opção que não pede (ou motivo que a escala não tem) ⇒ 422 reason_not_allowed.
+ *   2. `narrativeSource` DICTATED e MIXED ⇒ 201, e o que foi relido (fonte + relato decifrado + replay idêntico = 200) é igual ao enviado.
+ *   3. PTI por CID com `diagnosis_plans` SEM item (Passo 0, `evidencias/f4b-passo0.txt`): o `[]` literal o banco recusa; o bloco vazio dá molde "só relato"
+ *      (ptiVersionId preenchido, 0 perguntas, DC-4) e o PUT com `answers: []` é 201. Nenhum código de produção mudou por causa deste caso.
+ */
+describe('informe — lista menor do servidor: asksReason, DICTATED/MIXED e plano por CID vazio (F4B) @integration', () => {
+  const TAG_L = `${TAG}-lm`;
+  const TEXTO_L = 'Prueba automática QA, sin datos reales. NARRATIVA-ESPIA-4B-LM';
+  const FIXO_EM = '2026-11-20T20:00:00.000Z';
+  let pool: Pool;
+  let cat: CatalogoItens;
+  let app: express.Express;
+  const guardas: Record<string, { g: Guarda; pti: string; occ: string }> = {};
+
+  const answersL = (over: Record<string, unknown> = {}) => [
+    { objectiveId: cat.objAut, scaleCode: 'AUT', optionCode: 'no_lo_hizo', reasonCode: 'rechazo', ...over },
+    { objectiveId: cat.objSn, scaleCode: 'SN', optionCode: 'si' },
+    { objectiveId: cat.objCnt, scaleCode: 'CNT', countValue: 3 },
+  ];
+  const corpoL = (k: string, over: Record<string, unknown> = {}) => ({
+    occurrenceId: guardas[k].occ, ptiVersionId: guardas[k].pti, narrative: TEXTO_L, narrativeSource: 'TYPED', deviceSubmittedAt: FIXO_EM, appVersion: '1.0.0', answers: answersL(), ...over,
+  });
+  const putL = (k: string, id: string, b: unknown) => request(app).put(`/api/workers/me/daily-reports/${id}`).set('x-uid', guardas[k].g.authUid).send(b as object);
+  const moldeL = (k: string) => request(app).get(`/api/workers/me/daily-report-templates?from=${guardas[k].g.onDate}&to=${guardas[k].g.onDate}`).set('x-uid', guardas[k].g.authUid);
+  const informes = async (k: string): Promise<number> => Number((await pool.query(`SELECT count(*) AS n FROM daily_reports WHERE worker_id = $1`, [guardas[k].g.workerId])).rows[0].n);
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
+    await limparGuarda(pool, TAG_L);
+    cat = await catalogoItens(pool);
+    const itens = { objectiveIds: [cat.objAut, cat.objSn, cat.objCnt], activityIds: [cat.actSn] };
+    for (const k of ['motivo422', 'motivo201', 'ditado', 'misto', 'vazio']) {
+      const g = await semearGuarda(pool, `${TAG_L}-${k}`);
+      const pti = k === 'vazio'
+        ? (await pool.query<{ id: string }>(
+          `INSERT INTO patient_therapeutic_projects (patient_id, major, minor, contracted_service_id, diagnoses, clinical_context, general_objective, specific_objectives, activities,
+             diagnosis_plans, pathology_types, start_date, end_date, created_by)
+           VALUES ($1, 1, 0, $2, '[{"uri":"u1","code":"6A23","title":"Sintético"}]', 'contexto sintético', 'objetivo sintético', '[]', '[]',
+             '[{"diagnosisUri":"u1","categoryCode":null,"objectives":[],"activities":[]}]', '[{"id":"x","label":"sintético"}]', '2026-01-01', '2027-12-31', 'e2e-4b') RETURNING id`,
+          [g.patientId, g.serviceId])).rows[0].id
+        : await inserirPti(pool, { patientId: g.patientId, serviceId: g.serviceId, start: '2026-01-01', end: '2027-12-31', ...itens });
+      guardas[k] = { g, pti, occ: occurrenceIdOf(g.slotSegId, g.onDate, g.workerId) };
+    }
+    const repo = new PgDailyReportRepository(pool, new KMSEncryptionService());
+    const ctrl = new WorkerDailyReportMeController({} as never, new GetReportTemplatesUseCase(repo), new SubmitDailyReportUseCase(repo, { statusOf: async () => 'CLOSED' }));
+    app = express();
+    app.use(express.json());
+    const comUsuario = (h: (req: express.Request, res: express.Response) => Promise<void>) => (req: express.Request, res: express.Response): void => {
+      (req as unknown as { user: { uid: string } }).user = { uid: String(req.headers['x-uid']) };
+      void h(req, res);
+    };
+    app.put('/api/workers/me/daily-reports/:reportId', comUsuario((q, r) => ctrl.put(q, r)));
+    app.get('/api/workers/me/daily-report-templates', comUsuario((q, r) => ctrl.getTemplates(q, r)));
+  });
+  afterAll(async () => {
+    await limparGuarda(pool, TAG_L);
+    await pool.end();
+  });
+
+  describe('asksReason', () => {
+    it('"No lo hizo" SEM motivo → 422 reason_required; nada gravado', async () => {
+      const r = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ reasonCode: undefined }) }));
+      expect([r.status, r.body.code]).toEqual([422, 'reason_required']);
+      expect(JSON.stringify(r.body)).not.toContain('NARRATIVA-ESPIA-4B-LM');
+      expect(await informes('motivo422')).toBe(0);
+    });
+    it('motivo em opção que NÃO pede ("solo") → 422 reason_not_allowed; motivo que a escala não tem, em "No lo hizo" → 422 reason_not_allowed', async () => {
+      const comSolo = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ optionCode: 'solo' }) }));
+      expect([comSolo.status, comSolo.body.code]).toEqual([422, 'reason_not_allowed']);
+      const inexistente = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ reasonCode: 'motivo_que_nao_existe' }) }));
+      expect([inexistente.status, inexistente.body.code]).toEqual([422, 'reason_not_allowed']);
+      expect(await informes('motivo422')).toBe(0);
+    });
+    it('"No lo hizo" COM motivo da escala → 201 (controle positivo dos 422 acima) e o banco guarda opção e motivo', async () => {
+      const r = await putL('motivo201', uuidv4(), corpoL('motivo201'));
+      expect(r.status).toBe(201);
+      const row = (await pool.query(`SELECT option_code, reason_code FROM daily_report_answers a JOIN daily_reports r ON r.id = a.report_id WHERE r.worker_id = $1 AND a.scale_code = 'AUT'`, [guardas.motivo201.g.workerId])).rows[0];
+      expect(row).toEqual({ option_code: 'no_lo_hizo', reason_code: 'rechazo' });
+    });
+  });
+
+  describe('narrativeSource DICTATED e MIXED', () => {
+    it.each([['ditado', 'DICTATED'], ['misto', 'MIXED']] as const)('%s: %s ⇒ 201, a fonte e o relato relidos são os enviados e o replay idêntico dá 200 (nada duplica)', async (k, fonte) => {
+      const id = uuidv4();
+      const corpo = corpoL(k, { narrativeSource: fonte });
+      const r = await putL(k, id, corpo);
+      expect([r.status, r.body]).toEqual([201, { id }]);
+      const row = (await pool.query(`SELECT narrative_source, narrative, narrative_encrypted FROM daily_reports WHERE id = $1`, [id])).rows[0];
+      expect(row.narrative_source).toBe(fonte);
+      expect(row.narrative).toBeNull();
+      expect(Buffer.from(row.narrative_encrypted, 'base64').toString('utf8')).toBe(TEXTO_L);
+      const replay = await putL(k, id, corpo);
+      expect([replay.status, replay.body]).toEqual([200, { id }]);
+      expect(await informes(k)).toBe(1);
+      const outraFonte = await putL(k, id, corpoL(k, { narrativeSource: fonte === 'MIXED' ? 'DICTATED' : 'MIXED' }));
+      expect([outraFonte.status, outraFonte.body.code]).toEqual([409, 'daily_report_conflict']);
+    });
+    it('fonte fora da lista → 400 com só o caminho', async () => {
+      const r = await putL('motivo422', uuidv4(), corpoL('motivo422', { narrativeSource: 'AUDIO' }));
+      expect([r.status, r.body.details]).toEqual([400, ['narrativeSource']]);
+    });
+  });
+
+  describe('PTI por CID com `diagnosis_plans` sem item (Passo 0)', () => {
+    it('o `[]` literal é recusado pelo banco (diagnoses exige ≥ 1 e um plano por diagnóstico): o estado é inalcançável', async () => {
+      const g = guardas.vazio.g;
+      await expect(pool.query(
+        `INSERT INTO patient_therapeutic_projects (patient_id, major, minor, contracted_service_id, diagnoses, clinical_context, general_objective, specific_objectives, activities,
+           diagnosis_plans, pathology_types, start_date, end_date, created_by)
+         VALUES ($1, 9, 0, $2, '[]', 'c', 'o', '[]', '[]', '[]', '[{"id":"x","label":"s"}]', '2026-01-01', '2027-12-31', 'e2e-4b')`, [g.patientId, g.serviceId],
+      )).rejects.toMatchObject({ constraint: 'ptp_diagnoses_lista' });
+    });
+    it('bloco sem objetivo nem atividade → molde "só relato": 200, ptiVersionId PREENCHIDO, 0 perguntas (DC-4); sem erro nem pergunta inventada', async () => {
+      const r = await moldeL('vazio');
+      expect(r.status).toBe(200);
+      expect(r.body.items).toHaveLength(1);
+      expect(r.body.items[0]).toMatchObject({ occurrenceId: guardas.vazio.occ, ptiVersionId: guardas.vazio.pti, objectives: [], activities: [] });
+    });
+    it('PUT só com relato nessa versão → 201 (e um item inventado → 422 item_not_in_pti)', async () => {
+      const inventado = await putL('vazio', uuidv4(), corpoL('vazio', { answers: [{ objectiveId: cat.objSn, scaleCode: 'SN', optionCode: 'si' }] }));
+      expect([inventado.status, inventado.body.code]).toEqual([422, 'item_not_in_pti']);
+      const r = await putL('vazio', uuidv4(), corpoL('vazio', { answers: [] }));
+      expect(r.status).toBe(201);
+      expect((await pool.query(`SELECT pti_version_id FROM daily_reports WHERE worker_id = $1`, [guardas.vazio.g.workerId])).rows[0].pti_version_id).toBe(guardas.vazio.pti);
+    });
+  });
+});
+

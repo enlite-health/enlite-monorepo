@@ -24,7 +24,8 @@ export type NotificationTypeCode =
   | 'PEDIDO_IA_APLICAR'
   | 'TALENTUM_WEBHOOK_ALARM'
   | 'PRESENCE_OPEN_4H'
-  | 'CHECK_IN_REFUSED_NO_ENTRY';
+  | 'CHECK_IN_REFUSED_NO_ENTRY'
+  | 'DAILY_REPORT_PENDING';
 
 /** spec 049: SÓ o motivo (nunca e-mail nem token) — o TEXTO vive no cliente (ES/PT na i18n). */
 export type AdmissionTactiqLinkReason = 'missing' | 'broken' | 'wrong_account' | 'seat_missing' | 'seat_pending' | 'seat_ready';

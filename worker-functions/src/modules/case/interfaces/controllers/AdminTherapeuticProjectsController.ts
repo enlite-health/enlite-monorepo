@@ -37,6 +37,7 @@ import {
 } from '../../domain/TherapeuticCatalogLinkErrors';
 import { PatientCoverageEmergencyContactRepository } from '../../infrastructure/PatientCoverageEmergencyContactRepository';
 import {
+  canReadTherapeuticClinical,
   missingTherapeuticClinicalWriteCell,
   projectTherapeuticVersionForActor,
   missingContactOriginCell,
@@ -67,6 +68,8 @@ import { ServiceExitReasonReader } from '../../infrastructure/ServiceExitReasonR
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { THERAPEUTIC_FIELD_CLASS } from '../../domain/TherapeuticProject';
 import { DiagnosisUnknownError } from '../../application/pathologySegments';
+import { OmSignalsInvalidError, OmSignalsItemInvalidError, type OmSignalsView } from '../../domain/TherapeuticOmSignals';
+import { OmSignalsEncryptionError } from '../../infrastructure/therapeuticProjectErrors';
 import { TerminologyUnavailableError } from '@modules/terminology/domain/UnavailableTerminology';
 
 const patientParamsSchema = z.object({ id: z.string().uuid() });
@@ -156,6 +159,14 @@ export class AdminTherapeuticProjectsController {
     return { contacts, contactRefs, careTeamIds };
   }
 
+  /**
+   * Listas de sinais da OM decifradas por versão (D842) — SÓ com `patient_clinical:read`: sem a célula nem a query roda, nem o KMS é tocado
+   * (`null` = redigido; a projeção devolve `omSignals: null` + `redacted.clinical`). Com a célula, toda versão tem entrada (`[]` = sem lista).
+   */
+  private async omSignalsByVersion(cells: readonly string[] | null | undefined, versionIds: readonly string[]): Promise<Map<string, OmSignalsView[]> | null> {
+    return canReadTherapeuticClinical(cells) ? this.repo.omSignalsOf(versionIds) : null;
+  }
+
   /** GET /patients/:id/therapeutic-projects */
   async list(req: Request, res: Response): Promise<void> {
     const params = patientParamsSchema.safeParse(req.params);
@@ -167,10 +178,11 @@ export class AdminTherapeuticProjectsController {
       const versions = await this.repo.listForPatient(params.data.id);
       const cells = cellsOfRequest(req);
       const [statusByVersion, contactReminderDates] = await Promise.all([this.contactStatusOf(versions), this.reminders.remainingReminderDates(params.data.id)]);
+      const omByVersion = await this.omSignalsByVersion(cells, versions.map((v) => v.id));
       const projected = await Promise.all(
         versions.map(async (v) => {
           const { contacts, contactRefs, careTeamIds } = await this.resolveContacts(req, v.id, cells);
-          return { ...projectTherapeuticVersionForActor(v, cells), contactRefs, careTeamIds, contacts, contactStatus: statusByVersion.get(v.id) ?? [] };
+          return { ...projectTherapeuticVersionForActor(v, cells, omByVersion?.get(v.id) ?? null), contactRefs, careTeamIds, contacts, contactStatus: statusByVersion.get(v.id) ?? [] };
         }),
       );
       res.status(200).json({
@@ -187,6 +199,10 @@ export class AdminTherapeuticProjectsController {
     } catch (err: unknown) {
       const e = err instanceof Error ? err : new Error(String(err));
       reportError(e, { source: 'AdminTherapeuticProjectsController:list', patientId: params.data.id });
+      if (err instanceof OmSignalsEncryptionError) {
+        res.status(503).json({ success: false, error: 'Encryption service unavailable', code: 'UPSTREAM_UNAVAILABLE' });
+        return;
+      }
       res.status(500).json({ success: false, error: 'Failed to list therapeutic projects' });
     }
   }
@@ -210,8 +226,13 @@ export class AdminTherapeuticProjectsController {
       // por CÉLULA, sempre, nunca por status da versão.
       const { contacts, contactRefs, careTeamIds } = await this.resolveContacts(req, version.id, cells);
       const contactStatus = (await this.contactStatusOf([version])).get(version.id) ?? [];
-      res.status(200).json({ success: true, data: { ...projectTherapeuticVersionForActor(version, cells), contactRefs, careTeamIds, contacts, contactStatus } });
+      const omByVersion = await this.omSignalsByVersion(cells, [version.id]);
+      res.status(200).json({ success: true, data: { ...projectTherapeuticVersionForActor(version, cells, omByVersion?.get(version.id) ?? null), contactRefs, careTeamIds, contacts, contactStatus } });
     } catch (err: unknown) {
+      if (err instanceof OmSignalsEncryptionError) {
+        res.status(503).json({ success: false, error: 'Encryption service unavailable', code: 'UPSTREAM_UNAVAILABLE' });
+        return;
+      }
       const e = err instanceof Error ? err : new Error(String(err));
       reportError(e, { source: 'AdminTherapeuticProjectsController:get', patientId: params.data.id, versionId: params.data.vid });
       res.status(500).json({ success: false, error: 'Failed to load therapeutic project version' });
@@ -267,7 +288,11 @@ export class AdminTherapeuticProjectsController {
       // igual ao GET (contract `therapeutic-project.md` §POST).
       const { contacts, contactRefs, careTeamIds } = await this.resolveContacts(req, created.id, cells);
       const contactStatus = (await this.contactStatusOf([created])).get(created.id) ?? [];
-      res.status(201).json({ success: true, data: { ...projectTherapeuticVersionForActor(created, cells), contactRefs, careTeamIds, contacts, contactStatus } });
+      // A versão JÁ foi gravada: KMS fora na LEITURA da resposta não vira 503 (o cliente repetiria o POST e duplicaria a versão) — a lista sai
+      // ausente e o painel a relê no refetch.
+      const omByVersion = await this.omSignalsByVersion(cells, [created.id]).catch((e: unknown) => (e instanceof OmSignalsEncryptionError ? undefined : Promise.reject(e)));
+      const createdOm = omByVersion === undefined ? undefined : omByVersion?.get(created.id) ?? null;
+      res.status(201).json({ success: true, data: { ...projectTherapeuticVersionForActor(created, cells, createdOm), contactRefs, careTeamIds, contacts, contactStatus } });
     } catch (err: unknown) {
       if (err instanceof PatientNotFoundForProjectError) {
         res.status(404).json({ success: false, error: 'Patient not found', code: err.code });
@@ -323,6 +348,20 @@ export class AdminTherapeuticProjectsController {
       }
       if (err instanceof TerminologyUnavailableError) {
         res.status(503).json({ success: false, error: err.message, code: 'TERMINOLOGY_UNAVAILABLE' });
+        return;
+      }
+      // D842: lista de sinais da OM — texto clínico: o erro leva só a regra, o motivo, o índice e o id/tipo do item; NUNCA o rótulo.
+      if (err instanceof OmSignalsInvalidError) {
+        res.status(422).json({ success: false, error: 'Invalid OM signals', code: err.code, details: { reason: err.reason, itemIndex: err.itemIndex } });
+        return;
+      }
+      if (err instanceof OmSignalsItemInvalidError) {
+        res.status(422).json({ success: false, error: 'OM signals item is not an OM item of the plan', code: err.code, details: { itemKind: err.itemKind, itemId: err.itemId } });
+        return;
+      }
+      // KMS fora ao cifrar a lista: upstream retentável (nada foi gravado), nunca 500.
+      if (err instanceof OmSignalsEncryptionError) {
+        res.status(503).json({ success: false, error: 'Encryption service unavailable', code: 'UPSTREAM_UNAVAILABLE' });
         return;
       }
       const e = err instanceof Error ? err : new Error(String(err));

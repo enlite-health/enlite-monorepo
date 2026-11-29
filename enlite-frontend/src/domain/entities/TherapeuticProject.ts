@@ -114,6 +114,11 @@ export interface TherapeuticProjectVersion {
   objectivesLayout: ObjectivesLayoutName;
   /** Blocos congelados por diagnóstico (091); `null` em versão `flat` ou sem `patient_clinical:read` (`redacted.clinical`). */
   diagnosisPlans: DiagnosisPlanSnapshot[] | null;
+  /**
+   * Lista de sinais da OM por item (D842). `null` = REDIGIDO (sem `patient_clinical:read`, vem com `redacted.clinical`); `[]` = apurado, sem lista;
+   * ausente = o servidor não a carregou (ex.: resposta da anulação). Nunca tratar `null` como "sem lista".
+   */
+  omSignals?: OmSignalsItem[] | null;
   startDate: string;
   endDate: string;
   annulledAt: string | null;
@@ -146,6 +151,8 @@ export interface TherapeuticProjectVersionBaseBody {
   careTeamIds: string[];
   /** spec 048: SEMPRE no corpo (`{}` = nenhum) — o servidor recusa corpo sem a chave, para cliente velho não apagar pendência. */
   contactStatus: ContactStatusMap;
+  /** Lista de sinais da OM (D842). OMITIDO em "Editar" = herda a da origem; `[]` = nenhuma; presente = exatamente este conjunto. */
+  omSignals?: OmSignalsItem[];
 }
 
 /** O que foi marcado num bloco por diagnóstico (091, §9.4): ids de objetivos e de atividades daquele CID. */
@@ -280,19 +287,38 @@ export interface IcdCategory {
 /** Status de um bloco da cascata — o front habilita o "salvar" por ele (DD-21). */
 export type CascadeBlockStatus = 'ok' | 'no_category' | 'no_catalog';
 
+/** Tipo de resposta da escala do item (DC-21): o catálogo do servidor decide; o front só LÊ (`MULTI_CHOICE` = escala OM) e nunca recalcula "é OM". `null` = item sem escala. */
+export type CascadeAnswerKind = 'SINGLE_CHOICE' | 'COUNT' | 'MULTI_CHOICE';
+
 export interface CascadeActivity {
   id: string;
   label: string;
   description: string | null;
   suggestedFrequency: string | null;
+  answerKind?: CascadeAnswerKind | null;
 }
 
 export interface CascadeObjective {
   id: string;
   label: string;
   description: string | null;
+  answerKind?: CascadeAnswerKind | null;
   activities: CascadeActivity[];
 }
+
+/**
+ * Lista de sinais da OM de UM item do plano (D842, DC-19) — texto clínico (`data-clarity-mask`). Espelho do corpo e da leitura do servidor.
+ * No corpo: `omSignals` AUSENTE = herdar da versão de origem (só edição; em "Nuevo" = nenhuma), presente = exatamente este conjunto, `labels: []` = item sem lista.
+ */
+export type OmItemKind = 'objective' | 'activity';
+export interface OmSignalsItem {
+  itemKind: OmItemKind;
+  itemId: string;
+  labels: string[];
+}
+/** Limites que o servidor impõe (422 `om_signals_invalid`); o front só os ESPELHA para bloquear o envio com mensagem (UX), o juiz é o servidor. */
+export const OM_SIGNALS_MAX_PER_ITEM = 20;
+export const OM_SIGNAL_LABEL_MAX = 200;
 
 export interface CascadeBlock {
   diagnosisUri: string;

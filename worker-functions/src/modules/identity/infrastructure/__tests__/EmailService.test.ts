@@ -290,6 +290,26 @@ describe('EmailService — guard de envio (teste nunca toca canal real)', () => 
       expect(open.html).toContain('https://app.enlite.health/admin/presencia/revision');
     });
 
+    it('DAILY_REPORT_PENDING: espanhol (AR) e português (BR), só tipo + data + hora + URL BASE do painel; sem nome, sem id de paciente, sem link da fila', async () => {
+      envDeProducao();
+      const PACIENTE = '55555555-5555-4555-8555-555555555555';
+      await new EmailService().sendCoordinationAlert('c@enlite.test', { kind: 'DAILY_REPORT_PENDING', country: 'AR', ...base });
+      await new EmailService().sendCoordinationAlert('c@enlite.test', { kind: 'DAILY_REPORT_PENDING', country: 'BR', ...base });
+      const [ar, br] = mockSend.mock.calls.map((c) => c[0]);
+      expect(ar.subject).toBe('Informe de guardia pendiente');
+      expect(ar.html).toContain('(2026-11-02, 18:00) sigue sin enviarse 4 horas después de la salida del prestador');
+      expect(br.subject).toBe('Informe da guarda pendente');
+      expect(br.html).toContain('segue sem envio 4 horas depois da saída do prestador');
+      for (const m of [ar, br]) {
+        expect(m.html).toContain('href="https://app.enlite.health"');
+        expect(m.html).not.toContain('/admin/');
+        expect(m.html).not.toMatch(/patient|paciente\/|[0-9a-f]{8}-[0-9a-f]{4}-/i);
+        expect(m.html).not.toContain(PACIENTE);
+        expect(m.html).not.toMatch(PROIBIDOS);
+      }
+      expect((ar.html.match(/patient/gi) ?? []).length).toBe(0); // `grep -c -i patient` do corpo = 0
+    });
+
     it('país ausente ou desconhecido cai em espanhol', async () => {
       envDeProducao();
       await new EmailService().sendCoordinationAlert('c@enlite.test', { kind: 'PRESENCE_OPEN_4H', ...base });

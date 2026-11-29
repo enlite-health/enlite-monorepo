@@ -231,6 +231,8 @@ describe('canais (adapters) — nenhum envio real', () => {
       payload: { occurrence_id: OCC, slot_id: SLOT, on_date: '2026-11-25', worker_id: WORKER, service_id: SERVICE, start_time: expect.any(String), end_time: expect.any(String) },
     });
     await expect(ch.deliver(alert('PRESENCE_OPEN_4H'), recipient)).rejects.toThrow('transação do alerta');
+    await ch.deliver(alert('DAILY_REPORT_PENDING'), recipient, tx); // kind novo: mesmo payload só-ids, patient_id na coluna
+    expect(publishCoordinationAlert).toHaveBeenLastCalledWith(tx, expect.objectContaining({ typeCode: 'DAILY_REPORT_PENDING', patientId: PATIENT }));
   });
 
   it('e-mail: só tipo, data e hora (fim no PRESENCE_OPEN_4H, início na recusa); sem endereço → NO_ADDRESS; canal indisponível → SKIPPED_*; erro → FAILED sem mensagem', async () => {
@@ -241,6 +243,8 @@ describe('canais (adapters) — nenhum envio real', () => {
     await ch.deliver(alert('CHECK_IN_REFUSED_NO_ENTRY'), recipient);
     expect(send).toHaveBeenLastCalledWith('u1@example.test', { kind: 'CHECK_IN_REFUSED_NO_ENTRY', onDate: '2026-11-25', time: '08:00', country: 'AR' });
     expect(await ch.deliver(alert('PRESENCE_OPEN_4H'), { ...recipient, email: null })).toEqual({ status: 'NO_ADDRESS' });
+    await ch.deliver(alert('DAILY_REPORT_PENDING'), recipient); // informe pendente: o aviso mostra o fim previsto da guarda
+    expect(send).toHaveBeenLastCalledWith('u1@example.test', { kind: 'DAILY_REPORT_PENDING', onDate: '2026-11-25', time: '16:00', country: 'AR' });
 
     const { EmailChannelUnavailableError } = jest.requireActual('@modules/identity/infrastructure/EmailService');
     send.mockRejectedValueOnce(new EmailChannelUnavailableError('ambiente de teste'));

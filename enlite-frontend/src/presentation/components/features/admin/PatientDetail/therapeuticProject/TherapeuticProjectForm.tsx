@@ -38,7 +38,9 @@ import {
   type ContactStatusMap,
   type ContactStatusValue,
   type DiagnosisPlanInput,
+  type CascadeAnswerKind,
   type ObjectivesLayoutName,
+  type OmItemKind,
   type ResolvedTherapeuticContactKind,
   type TherapeuticDiagnosis,
   type TherapeuticFieldClass,
@@ -61,6 +63,7 @@ import { TherapeuticProjectDiagnosisBlock, TherapeuticProjectDiagnosisBlockReadO
 import { sortAlphabeticallyEs } from './alphabeticalOrder';
 import { keptCareTeamIds, keptIdsOfKind, removedInactiveByKind } from './contactSelection';
 import { todayInOperationZone } from '@presentation/utils/dateTimeFormat';
+import { omItemKey, omSignalsBlocked, omSignalsPayload, omSignalsStateOf, selectedItemKeys, type OmSignalsState } from './omSignals';
 
 interface Props {
   services: PatientContractedServiceDetail[];
@@ -168,6 +171,23 @@ export function TherapeuticProjectForm({
   const serviceCode = isEditing ? null : services.find((s) => s.id === contractedServiceId)?.serviceCode ?? null;
   const cascadeApi = useTherapeuticCascade(serviceCode, isEditing ? [] : diagnoses.map((d) => d.uri), catalogGateway);
   const { cascade } = cascadeApi;
+  // D842: lista de sinais da OM. Em "Editar" o front precisa saber QUAIS itens do plano congelado são OM (o snapshot não grava a escala): lê `answerKind`
+  // da cascata do servidor, só para isso. Sem `patient_services:read` o serviço não é conhecido → sem cascata → sem campo (a lista da origem é HERDADA).
+  const editServiceCode = isEditing && layout === 'byDiagnosis' ? services.find((s) => s.id === contractedServiceId)?.serviceCode ?? null : null;
+  const omCascade = useTherapeuticCascade(editServiceCode, editServiceCode ? (from?.diagnoses ?? []).map((d) => d.uri) : [], catalogGateway);
+  const [omState, setOmState] = useState<OmSignalsState>(() => omSignalsStateOf(from?.omSignals));
+  const [omTouched, setOmTouched] = useState(false);
+  const setOmRows = (itemKind: OmItemKind, itemId: string, rows: readonly string[]): void => {
+    setOmState((cur) => ({ ...cur, [omItemKey(itemKind, itemId)]: rows }));
+    setOmTouched(true);
+    onDirty();
+  };
+  /** `answerKind` de um item do plano congelado (só "Editar"): do catálogo vivo; item que saiu do catálogo ativo → `undefined` (sem campo). */
+  const answerKindOfFrozen = (itemKind: OmItemKind, itemId: string): CascadeAnswerKind | null | undefined => {
+    const objectives = omCascade.blocks.flatMap((b) => b.objectives);
+    const items: Array<{ id: string; answerKind?: CascadeAnswerKind | null }> = itemKind === 'objective' ? objectives : objectives.flatMap((o) => o.activities);
+    return items.find((i) => i.id === itemId)?.answerKind;
+  };
   const [touchedBlocks, setTouchedBlocks] = useState<readonly string[]>([]);
   const touchBlock = (uri: string): void => setTouchedBlocks((cur) => (cur.includes(uri) ? cur : [...cur, uri]));
   const originPlans: DiagnosisPlanInput[] = (from?.diagnosisPlans ?? []).map((p) => ({
@@ -188,6 +208,8 @@ export function TherapeuticProjectForm({
   };
 
   const clinicalRedacted = from?.redacted?.clinical === true;
+  const planForBody = planFields[layout]();
+  const selectedItems = selectedItemKeys('diagnosisPlans' in planForBody ? planForBody.diagnosisPlans : []);
   /** Paso 2 só habilita com o Paso 1 (DF-6); em "Editar" o serviço é MACRO e a cascata não roda. */
   const diagnosesBlocked = !isEditing && !cascade.canChooseDiagnoses();
   const errors: string[] = [];
@@ -198,6 +220,7 @@ export function TherapeuticProjectForm({
   if (generalObjective.trim().length === 0) errors.push('generalObjective');
   errors.push(...planErrors[layout]());
   if (!startDate || !endDate || endDate < startDate) errors.push('dates');
+  if (omSignalsBlocked(omState, selectedItems)) errors.push('omSignals');
   const canSave = errors.length === 0 && !saving && !clinicalRedacted;
 
   const addDiagnosis = (c: { uri: string; title: string }): void => {
@@ -270,12 +293,21 @@ export function TherapeuticProjectForm({
     </>
   );
 
+  /** Alça da lista de sinais que os blocos usam: linhas atuais de um item e a troca (D842). */
+  const omEditing = { rowsOf: (itemKind: OmItemKind, itemId: string): readonly string[] => omState[omItemKey(itemKind, itemId)] ?? [], onChange: setOmRows };
+
   /** "Editar" de versão `byDiagnosis`: blocos só leitura (MACRO); "Nuevo": blocos da cascata (Paso 3 e 4). */
   const byDiagnosisPanel = (): JSX.Element => (
     <div className="flex flex-col gap-4" data-testid="tp-diagnosis-blocks">
       {isEditing
         ? (from?.diagnosisPlans ?? []).map((plan) => (
-          <TherapeuticProjectDiagnosisBlockReadOnly key={plan.diagnosisUri} title={diagnosisTitleOf(plan.diagnosisUri)} plan={plan} />
+          <TherapeuticProjectDiagnosisBlockReadOnly
+            key={plan.diagnosisUri}
+            title={diagnosisTitleOf(plan.diagnosisUri)}
+            plan={plan}
+            omSignals={clinicalRedacted ? undefined : omEditing}
+            answerKindOf={answerKindOfFrozen}
+          />
         ))
         : (
           <>
@@ -288,6 +320,7 @@ export function TherapeuticProjectForm({
                 cascade={cascade}
                 showIncomplete={touchedBlocks.includes(block.diagnosisUri) && !cascade.isBlockComplete(block.diagnosisUri)}
                 disabled={saving}
+                omSignals={clinicalRedacted ? undefined : omEditing}
                 refusal={saveBlockError?.diagnosisIndex === index ? saveBlockError.message : undefined}
                 onToggleObjective={(id) => { touchBlock(block.diagnosisUri); cascadeApi.toggleObjective(block.diagnosisUri, id); onDirty(); }}
                 onToggleActivity={(id) => { touchBlock(block.diagnosisUri); cascadeApi.toggleActivity(block.diagnosisUri, id); onDirty(); }}
@@ -320,7 +353,9 @@ export function TherapeuticProjectForm({
           diagnoses,
           clinicalContext: clinicalContext.trim(),
           generalObjective: generalObjective.trim(),
-          ...planFields[layout](),
+          ...planForBody,
+          // D842 (DC-19): "Nuevo" manda a lista só se houver; "Editar" só se o operador mexeu (omitido = herda a da origem; `[]` = nenhuma).
+          ...(isEditing ? (omTouched ? { omSignals: omSignalsPayload(omState, selectedItems) } : {}) : (omSignalsPayload(omState, selectedItems).length > 0 ? { omSignals: omSignalsPayload(omState, selectedItems) } : {})),
           startDate,
           endDate,
           contactRefs,

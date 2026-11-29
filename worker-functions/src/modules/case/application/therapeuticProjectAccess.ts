@@ -23,6 +23,7 @@
  */
 import { objectivesLayoutFor } from '../domain/TherapeuticProject';
 import type { ContactRef, TherapeuticCatalogSnapshotItem, TherapeuticProjectVersion } from '../domain/TherapeuticProject';
+import type { OmSignalsView } from '../domain/TherapeuticOmSignals';
 import { patientContainerCell, canReadPatientContainer } from './patientContainerAccess';
 
 export const THERAPEUTIC_PROJECT_RESOURCE = 'patient_therapeutic_project';
@@ -60,6 +61,11 @@ export type ProjectedTherapeuticVersion = Omit<TherapeuticProjectVersion, 'clini
   diagnosisPlans: TherapeuticProjectVersion['diagnosisPlans'];
   /** `null` sem `patient_services:read` (lex A1) — e o marcador `redacted.services` é CONSTANTE, nunca "tem valor?". */
   contractedServiceCode: string | null;
+  /**
+   * Lista de sinais da OM (D842), texto clínico: só com `patient_clinical:read`. `null` = REDIGIDO (sem a célula; sempre junto de `redacted.clinical`);
+   * `[]` = apurei, sem lista. Ausente = o chamador não carregou a lista (ex.: anulação).
+   */
+  omSignals?: readonly OmSignalsView[] | null;
   redacted?: { clinical?: true; services?: true };
 };
 
@@ -105,12 +111,18 @@ export function canReadTherapeuticServices(cells: readonly string[] | null | und
 export function projectTherapeuticVersionForActor(
   version: TherapeuticProjectVersion,
   cells: readonly string[] | null | undefined,
+  /** Listas decifradas que o chamador carregou (só com a célula clínica); `undefined` = não carregou. Sem a célula sai `null`, MESMO se vier preenchida. */
+  omSignals?: readonly OmSignalsView[] | null,
 ): ProjectedTherapeuticVersion {
   // Nenhum uid de colaborador sai: nem o autor, nem quem anulou (só os nomes resolvidos).
   const { createdBy: _uid, annulledBy: _uidAnulou, ...row } = version;
   // DD-8: a lista plana sai SEMPRE (calculada antes da redação de `diagnosisPlans`); o formato antigo devolve a gravada.
-  const rest = { ...row, ...objectivesLayoutFor(row.objectivesLayout).project(row) };
   const clinica = canReadTherapeuticClinical(cells);
+  const rest = {
+    ...row,
+    ...objectivesLayoutFor(row.objectivesLayout).project(row),
+    ...(omSignals === undefined ? {} : { omSignals: clinica ? omSignals : null }),
+  };
   const servicos = canReadTherapeuticServices(cells);
   if (clinica && servicos) return rest;
   const redacted: { clinical?: true; services?: true } = {};

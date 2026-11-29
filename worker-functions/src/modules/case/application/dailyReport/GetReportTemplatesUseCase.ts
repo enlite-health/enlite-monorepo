@@ -10,7 +10,8 @@ import { ReportDue, type TemplateActivity, type TemplateObjective } from '../../
 import { projectInForceFor } from '../../domain/TherapeuticProjectVigencia';
 import { addDaysToDateString } from '../../domain/itineraryEvents';
 import { AccountInactiveError } from '../GetWorkerItineraryUseCase';
-import { templateOf } from './templateAssembler';
+import { templateFrom, templateInputsOf, type TemplateInputs } from './templateAssembler';
+import type { ScaleCatalog } from '../../domain/DailyReport';
 
 /** Janela máxima do contrato: 9 dias corridos (ontem..hoje+7). */
 export const MAX_TEMPLATE_WINDOW_DAYS = 9;
@@ -26,6 +27,8 @@ export interface ReportTemplateItem {
   occurrenceId: string;
   ptiVersionId: string | null;
   dueAt: string;
+  /** Último instante em que o servidor aceita o informe (`ReportDue.acceptUntil`): o app não soma 7 dias por conta própria (DC-7). */
+  acceptUntil: string;
   objectives: readonly TemplateObjective[];
   activities: readonly TemplateActivity[];
 }
@@ -35,27 +38,38 @@ export class GetReportTemplatesUseCase {
 
   async execute(args: { uid: string; from: string; to: string; today: string }): Promise<{ items: ReportTemplateItem[] }> {
     if (args.from > args.to || addDaysToDateString(args.from, MAX_TEMPLATE_WINDOW_DAYS - 1) < args.to) throw new InvalidTemplateWindowError();
-    return this.port.run(async (tx) => {
+    // Transação só LÊ (inclui o rótulo da OM ainda cifrado); o KMS roda depois dela, sem conexão aberta (DC-20).
+    const read = await this.port.run(async (tx) => {
       const workerId = await tx.workerIdByUid(args.uid);
       if (workerId === null) throw new AccountInactiveError();
       const guards = (await tx.guardsOf(workerId, args.today)).filter((g) => g.onDate >= args.from && g.onDate <= args.to);
       const catalog = await tx.scaleCatalog();
       const versionsByService = new Map<string, ProjectVersionRef[]>();
-      const items: ReportTemplateItem[] = [];
+      const perGuard: Array<{ guard: GuardOccurrence; inputs: TemplateInputs | null }> = [];
       for (const g of guards) {
         const versions = await this.versionsOf(tx, versionsByService, g);
-        const version = projectInForceFor(versions, g.serviceId, g.onDate);
-        const template = await templateOf(tx, catalog, version);
-        items.push({
-          occurrenceId: g.occurrenceId,
-          ptiVersionId: template.ptiVersionId,
-          dueAt: ReportDue.of(g.endsAt).dueAt.toISOString(),
-          objectives: template.objectives,
-          activities: template.activities,
-        });
+        perGuard.push({ guard: g, inputs: await templateInputsOf(tx, projectInForceFor(versions, g.serviceId, g.onDate)) });
       }
-      return { items };
+      return { catalog, perGuard };
     });
+    return { items: await this.assemble(read.catalog, read.perGuard) };
+  }
+
+  private async assemble(catalog: ScaleCatalog, perGuard: ReadonlyArray<{ guard: GuardOccurrence; inputs: TemplateInputs | null }>): Promise<ReportTemplateItem[]> {
+    const items: ReportTemplateItem[] = [];
+    for (const { guard: g, inputs } of perGuard) {
+      const template = templateFrom(inputs, catalog, inputs ? await this.port.openOmLabels(inputs.omOptions) : new Map());
+      const due = ReportDue.of(g.endsAt);
+      items.push({
+        occurrenceId: g.occurrenceId,
+        ptiVersionId: template.ptiVersionId,
+        dueAt: due.dueAt.toISOString(),
+        acceptUntil: due.acceptUntil.toISOString(),
+        objectives: template.objectives,
+        activities: template.activities,
+      });
+    }
+    return items;
   }
 
   private async versionsOf(
