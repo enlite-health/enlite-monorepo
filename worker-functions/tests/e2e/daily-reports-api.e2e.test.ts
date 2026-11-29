@@ -21,6 +21,7 @@ import { SubmitDailyReportUseCase } from '../../src/modules/case/application/dai
 import { WorkerDailyReportMeController } from '../../src/modules/case/interfaces/controllers/WorkerDailyReportMeController';
 import { buildOpenApiDocument } from '../../src/shared/openapi/document';
 import { KMSEncryptionService } from '../../src/shared/security/KMSEncryptionService';
+import { GetReportTemplatesUseCase } from '../../src/modules/case/application/dailyReport/GetReportTemplatesUseCase';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -451,3 +452,135 @@ describe('informe — relato cifrado, replay e KMS fora (599) @integration', () 
     });
   });
 });
+
+/**
+ * F4B (T064) — "lista menor" do servidor pela borda HTTP: Express real + controller, use cases e repositório REAIS + supertest + Postgres da stack;
+ * só a presença é fixada em CLOSED (o attendance é de outro serviço) e o KMS é o do processo de teste (NODE_ENV=test: passthrough base64).
+ *   1. `asksReason`: "No lo hizo" com motivo ⇒ 201; sem ⇒ 422 reason_required; motivo em opção que não pede (ou motivo que a escala não tem) ⇒ 422 reason_not_allowed.
+ *   2. `narrativeSource` DICTATED e MIXED ⇒ 201, e o que foi relido (fonte + relato decifrado + replay idêntico = 200) é igual ao enviado.
+ *   3. PTI por CID com `diagnosis_plans` SEM item (Passo 0, `evidencias/f4b-passo0.txt`): o `[]` literal o banco recusa; o bloco vazio dá molde "só relato"
+ *      (ptiVersionId preenchido, 0 perguntas, DC-4) e o PUT com `answers: []` é 201. Nenhum código de produção mudou por causa deste caso.
+ */
+describe('informe — lista menor do servidor: asksReason, DICTATED/MIXED e plano por CID vazio (F4B) @integration', () => {
+  const TAG_L = `${TAG}-lm`;
+  const TEXTO_L = 'Prueba automática QA, sin datos reales. NARRATIVA-ESPIA-4B-LM';
+  const FIXO_EM = '2026-11-20T20:00:00.000Z';
+  let pool: Pool;
+  let cat: CatalogoItens;
+  let app: express.Express;
+  const guardas: Record<string, { g: Guarda; pti: string; occ: string }> = {};
+
+  const answersL = (over: Record<string, unknown> = {}) => [
+    { objectiveId: cat.objAut, scaleCode: 'AUT', optionCode: 'no_lo_hizo', reasonCode: 'rechazo', ...over },
+    { objectiveId: cat.objSn, scaleCode: 'SN', optionCode: 'si' },
+    { objectiveId: cat.objCnt, scaleCode: 'CNT', countValue: 3 },
+  ];
+  const corpoL = (k: string, over: Record<string, unknown> = {}) => ({
+    occurrenceId: guardas[k].occ, ptiVersionId: guardas[k].pti, narrative: TEXTO_L, narrativeSource: 'TYPED', deviceSubmittedAt: FIXO_EM, appVersion: '1.0.0', answers: answersL(), ...over,
+  });
+  const putL = (k: string, id: string, b: unknown) => request(app).put(`/api/workers/me/daily-reports/${id}`).set('x-uid', guardas[k].g.authUid).send(b as object);
+  const moldeL = (k: string) => request(app).get(`/api/workers/me/daily-report-templates?from=${guardas[k].g.onDate}&to=${guardas[k].g.onDate}`).set('x-uid', guardas[k].g.authUid);
+  const informes = async (k: string): Promise<number> => Number((await pool.query(`SELECT count(*) AS n FROM daily_reports WHERE worker_id = $1`, [guardas[k].g.workerId])).rows[0].n);
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
+    await limparGuarda(pool, TAG_L);
+    cat = await catalogoItens(pool);
+    const itens = { objectiveIds: [cat.objAut, cat.objSn, cat.objCnt], activityIds: [cat.actSn] };
+    for (const k of ['motivo422', 'motivo201', 'ditado', 'misto', 'vazio']) {
+      const g = await semearGuarda(pool, `${TAG_L}-${k}`);
+      const pti = k === 'vazio'
+        ? (await pool.query<{ id: string }>(
+          `INSERT INTO patient_therapeutic_projects (patient_id, major, minor, contracted_service_id, diagnoses, clinical_context, general_objective, specific_objectives, activities,
+             diagnosis_plans, pathology_types, start_date, end_date, created_by)
+           VALUES ($1, 1, 0, $2, '[{"uri":"u1","code":"6A23","title":"Sintético"}]', 'contexto sintético', 'objetivo sintético', '[]', '[]',
+             '[{"diagnosisUri":"u1","categoryCode":null,"objectives":[],"activities":[]}]', '[{"id":"x","label":"sintético"}]', '2026-01-01', '2027-12-31', 'e2e-4b') RETURNING id`,
+          [g.patientId, g.serviceId])).rows[0].id
+        : await inserirPti(pool, { patientId: g.patientId, serviceId: g.serviceId, start: '2026-01-01', end: '2027-12-31', ...itens });
+      guardas[k] = { g, pti, occ: occurrenceIdOf(g.slotSegId, g.onDate, g.workerId) };
+    }
+    const repo = new PgDailyReportRepository(pool, new KMSEncryptionService());
+    const ctrl = new WorkerDailyReportMeController({} as never, new GetReportTemplatesUseCase(repo), new SubmitDailyReportUseCase(repo, { statusOf: async () => 'CLOSED' }));
+    app = express();
+    app.use(express.json());
+    const comUsuario = (h: (req: express.Request, res: express.Response) => Promise<void>) => (req: express.Request, res: express.Response): void => {
+      (req as unknown as { user: { uid: string } }).user = { uid: String(req.headers['x-uid']) };
+      void h(req, res);
+    };
+    app.put('/api/workers/me/daily-reports/:reportId', comUsuario((q, r) => ctrl.put(q, r)));
+    app.get('/api/workers/me/daily-report-templates', comUsuario((q, r) => ctrl.getTemplates(q, r)));
+  });
+  afterAll(async () => {
+    await limparGuarda(pool, TAG_L);
+    await pool.end();
+  });
+
+  describe('asksReason', () => {
+    it('"No lo hizo" SEM motivo → 422 reason_required; nada gravado', async () => {
+      const r = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ reasonCode: undefined }) }));
+      expect([r.status, r.body.code]).toEqual([422, 'reason_required']);
+      expect(JSON.stringify(r.body)).not.toContain('NARRATIVA-ESPIA-4B-LM');
+      expect(await informes('motivo422')).toBe(0);
+    });
+    it('motivo em opção que NÃO pede ("solo") → 422 reason_not_allowed; motivo que a escala não tem, em "No lo hizo" → 422 reason_not_allowed', async () => {
+      const comSolo = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ optionCode: 'solo' }) }));
+      expect([comSolo.status, comSolo.body.code]).toEqual([422, 'reason_not_allowed']);
+      const inexistente = await putL('motivo422', uuidv4(), corpoL('motivo422', { answers: answersL({ reasonCode: 'motivo_que_nao_existe' }) }));
+      expect([inexistente.status, inexistente.body.code]).toEqual([422, 'reason_not_allowed']);
+      expect(await informes('motivo422')).toBe(0);
+    });
+    it('"No lo hizo" COM motivo da escala → 201 (controle positivo dos 422 acima) e o banco guarda opção e motivo', async () => {
+      const r = await putL('motivo201', uuidv4(), corpoL('motivo201'));
+      expect(r.status).toBe(201);
+      const row = (await pool.query(`SELECT option_code, reason_code FROM daily_report_answers a JOIN daily_reports r ON r.id = a.report_id WHERE r.worker_id = $1 AND a.scale_code = 'AUT'`, [guardas.motivo201.g.workerId])).rows[0];
+      expect(row).toEqual({ option_code: 'no_lo_hizo', reason_code: 'rechazo' });
+    });
+  });
+
+  describe('narrativeSource DICTATED e MIXED', () => {
+    it.each([['ditado', 'DICTATED'], ['misto', 'MIXED']] as const)('%s: %s ⇒ 201, a fonte e o relato relidos são os enviados e o replay idêntico dá 200 (nada duplica)', async (k, fonte) => {
+      const id = uuidv4();
+      const corpo = corpoL(k, { narrativeSource: fonte });
+      const r = await putL(k, id, corpo);
+      expect([r.status, r.body]).toEqual([201, { id }]);
+      const row = (await pool.query(`SELECT narrative_source, narrative, narrative_encrypted FROM daily_reports WHERE id = $1`, [id])).rows[0];
+      expect(row.narrative_source).toBe(fonte);
+      expect(row.narrative).toBeNull();
+      expect(Buffer.from(row.narrative_encrypted, 'base64').toString('utf8')).toBe(TEXTO_L);
+      const replay = await putL(k, id, corpo);
+      expect([replay.status, replay.body]).toEqual([200, { id }]);
+      expect(await informes(k)).toBe(1);
+      const outraFonte = await putL(k, id, corpoL(k, { narrativeSource: fonte === 'MIXED' ? 'DICTATED' : 'MIXED' }));
+      expect([outraFonte.status, outraFonte.body.code]).toEqual([409, 'daily_report_conflict']);
+    });
+    it('fonte fora da lista → 400 com só o caminho', async () => {
+      const r = await putL('motivo422', uuidv4(), corpoL('motivo422', { narrativeSource: 'AUDIO' }));
+      expect([r.status, r.body.details]).toEqual([400, ['narrativeSource']]);
+    });
+  });
+
+  describe('PTI por CID com `diagnosis_plans` sem item (Passo 0)', () => {
+    it('o `[]` literal é recusado pelo banco (diagnoses exige ≥ 1 e um plano por diagnóstico): o estado é inalcançável', async () => {
+      const g = guardas.vazio.g;
+      await expect(pool.query(
+        `INSERT INTO patient_therapeutic_projects (patient_id, major, minor, contracted_service_id, diagnoses, clinical_context, general_objective, specific_objectives, activities,
+           diagnosis_plans, pathology_types, start_date, end_date, created_by)
+         VALUES ($1, 9, 0, $2, '[]', 'c', 'o', '[]', '[]', '[]', '[{"id":"x","label":"s"}]', '2026-01-01', '2027-12-31', 'e2e-4b')`, [g.patientId, g.serviceId],
+      )).rejects.toMatchObject({ constraint: 'ptp_diagnoses_lista' });
+    });
+    it('bloco sem objetivo nem atividade → molde "só relato": 200, ptiVersionId PREENCHIDO, 0 perguntas (DC-4); sem erro nem pergunta inventada', async () => {
+      const r = await moldeL('vazio');
+      expect(r.status).toBe(200);
+      expect(r.body.items).toHaveLength(1);
+      expect(r.body.items[0]).toMatchObject({ occurrenceId: guardas.vazio.occ, ptiVersionId: guardas.vazio.pti, objectives: [], activities: [] });
+    });
+    it('PUT só com relato nessa versão → 201 (e um item inventado → 422 item_not_in_pti)', async () => {
+      const inventado = await putL('vazio', uuidv4(), corpoL('vazio', { answers: [{ objectiveId: cat.objSn, scaleCode: 'SN', optionCode: 'si' }] }));
+      expect([inventado.status, inventado.body.code]).toEqual([422, 'item_not_in_pti']);
+      const r = await putL('vazio', uuidv4(), corpoL('vazio', { answers: [] }));
+      expect(r.status).toBe(201);
+      expect((await pool.query(`SELECT pti_version_id FROM daily_reports WHERE worker_id = $1`, [guardas.vazio.g.workerId])).rows[0].pti_version_id).toBe(guardas.vazio.pti);
+    });
+  });
+});
+
