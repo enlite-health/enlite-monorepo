@@ -4,7 +4,7 @@
  * os fusos reais passaria por coincidência). Idioma: es.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import i18n from '@infrastructure/i18n/config';
@@ -180,16 +180,59 @@ describe('AdminEnquadresPage', () => {
     expect(screen.queryByTestId('enquadres-filter-country')).toBeNull();
   });
 
-  it('🔴 Hasta anterior a Desde: mostra o erro e NÃO chama a API de novo', async () => {
+  it('🔴 Hasta anterior a Desde: Desde se ajusta para Hasta - 6, a API é chamada e NÃO há alerta de erro', async () => {
     api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
     mount();
     await screen.findByTestId('enquadres-row');
     const to = screen.getByTestId('enquadres-filter-to');
     await userEvent.clear(to);
     await userEvent.type(to, '2026-10-01');
-    await userEvent.click(screen.getByTestId('enquadres-filter-apply'));
-    expect((await screen.findByTestId('enquadres-range-error')).textContent).toBe('La fecha Hasta no puede ser anterior a Desde.');
-    expect(api.listAll).toHaveBeenCalledTimes(1);
+    fireEvent.blur(to);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-09-25&to=2026-10-01'));
+    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-09-25', to: '2026-10-01' })));
+    expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
+    expect((screen.getByTestId('enquadres-filter-from') as HTMLInputElement).value).toBe('2026-09-25');
+  });
+
+  it('🔴 mudar Desde para a semana passada SEM clicar em Aplicar chama a API ao sair do campo com o novo período', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    await userEvent.clear(from);
+    await userEvent.type(from, '2026-10-19');
+    expect(api.listAll).toHaveBeenCalledTimes(1); // digitar não aplica
+    fireEvent.blur(from);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-10-19&to=2026-11-01'));
+    await waitFor(() => expect(api.listAll).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-11-01' })));
+  });
+
+  it('🔴 digitação segmento a segmento (valores intermediários) não reescreve a outra ponta: só o valor final aplica', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    const to = screen.getByTestId('enquadres-filter-to');
+    fireEvent.change(from, { target: { value: '2026-11-30' } });
+    fireEvent.blur(from, { relatedTarget: to }); // Desde -> Hasta: não aplica no meio
+    fireEvent.change(to, { target: { value: '2026-01-06' } }); // mês ainda "01": intermediário
+    fireEvent.change(to, { target: { value: '2026-12-06' } });
+    expect(api.listAll).toHaveBeenCalledTimes(1); // nada aplicado no meio da digitação
+    fireEvent.blur(to);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-30&to=2026-12-06'));
+    expect(api.listAll).not.toHaveBeenCalledWith(expect.objectContaining({ from: '2026-09-06' }));
+  });
+
+  it('🔴 Desde depois de Hasta: Enter aplica com Hasta = Desde + 6, sem alerta', async () => {
+    api.listAll.mockResolvedValue(list([item({ id: 'a' })]));
+    mount();
+    await screen.findByTestId('enquadres-row');
+    const from = screen.getByTestId('enquadres-filter-from');
+    await userEvent.clear(from);
+    await userEvent.type(from, '2026-11-10');
+    await userEvent.type(screen.getByTestId('enquadres-filter-search'), 'x{Enter}');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/admin/enquadres?from=2026-11-10&to=2026-11-16&q=x'));
+    expect(screen.queryByTestId('enquadres-range-error')).toBeNull();
   });
 
   it('🔴 Aplicar só com busca/status NÃO grava as datas da semana na URL; mudando uma data, grava as DUAS', async () => {
