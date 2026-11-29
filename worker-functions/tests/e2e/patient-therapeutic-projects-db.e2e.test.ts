@@ -11,6 +11,9 @@
  *   7. RLS: role do app SEM identidade não vê nem escreve (policy follow_patient, molde 413);
  *   8. tetos: clinical_context > 4000 e lista vazia de objetivos são recusados pelo CHECK.
  */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { Pool } from 'pg';
 import { montarAppDeFamilia, tokenMock, grupoComCelulas, limparIamFixtures, garantirCelula, TENANT_E2E, type AppDeFamilia } from './helpers/permissionFamilyHarness';
 import { semearCatalogoCid, limparCatalogoPorPrefixo, type CatalogoCid } from './helpers/ptiCatalogoCidSeed';
@@ -596,6 +599,99 @@ describe('F4A — lista de sinais da OM no PTI (HTTP real, banco real, engine li
         expect(kms.decrypts).toBe(decryptsAntes + 3);
       } finally {
         leitura.mockRestore();
+      }
+    });
+  });
+  describe('(T138) células de escrita e leitura — SEM célula nova: 403 nomeado, 0 linha gravada, KMS intocado', () => {
+    const linhasTotais = async (): Promise<number> =>
+      Number((await um(`SELECT count(*) AS n FROM therapeutic_project_om_options o JOIN patient_therapeutic_projects v ON v.id = o.pti_version_id WHERE v.patient_id = $1`, [PATIENT])).n);
+
+    it('new com omSignals por quem tem patient_therapeutic_project:create mas NÃO patient_clinical:create → 403 nomeando patient_clinical:create; nada gravado', async () => {
+      const [v0, l0, e0] = [await versoes(), await linhasTotais(), kms.encrypts];
+      const r = await novo(corpo({ omSignals: [sinais('Señal sintética QA 1')] }), U.semCreate);
+      expect(r.status).toBe(403);
+      expect(r.body.details).toEqual({ cell: 'patient_clinical:create' });
+      expect([await versoes(), await linhasTotais(), kms.encrypts]).toEqual([v0, l0, e0]);
+      // controle positivo: o MESMO corpo com a célula (U.completa) é aceito — a recusa acima é pela célula, não pelo corpo
+      expect((await novo(corpo({ omSignals: [sinais('Señal sintética QA 1')] }))).status).toBe(201);
+      expect(await linhasTotais()).toBe(l0 + 1);
+    });
+
+    it('edit com omSignals por quem NÃO tem patient_clinical:update → 403 nomeando patient_clinical:update; nada gravado', async () => {
+      const [v0, l0, e0] = [await versoes(), await linhasTotais(), kms.encrypts];
+      const r = await edita(corpo({ omSignals: [sinais('Señal sintética QA 2')] }), U.semUpdate);
+      expect(r.status).toBe(403);
+      expect(r.body.details).toEqual({ cell: 'patient_clinical:update' });
+      expect([await versoes(), await linhasTotais(), kms.encrypts]).toEqual([v0, l0, e0]);
+      expect((await edita(corpo({ omSignals: [sinais('Señal sintética QA 2')] }))).status).toBe(201); // controle positivo (quem tem update)
+    });
+
+    it('GET sem patient_clinical:read → omSignals null + redacted.clinical = true e 0 chamadas ao KMS (o espião não conta nenhum decrypt)', async () => {
+      const id = await vigente();
+      const d0 = kms.decrypts;
+      const r = await chamar('GET', `${BASE()}/${id}`, U.semRead);
+      expect(r.status).toBe(200);
+      expect(r.body.data.omSignals).toBeNull();
+      expect(r.body.data.redacted).toMatchObject({ clinical: true });
+      expect(kms.decrypts).toBe(d0);
+      expect((await chamar('GET', `${BASE()}/${id}`, U.completa)).body.data.omSignals).not.toBeNull(); // controle positivo
+    });
+  });
+  describe('(log) o rótulo da lista de sinais NUNCA chega ao log — POST, GET e falha do KMS (espião SINAL-ESPIA-4A)', () => {
+    const ESPIA = 'SINAL-ESPIA-4A';
+    const capturado: string[] = [];
+    const contar = (haystack: string): number => haystack.split(ESPIA).length - 1;
+    /** Captura o que o processo escreve (pino via `fs.writeSync`, `process.std*.write`, `console.*`) enquanto `fn` roda. */
+    async function capturar(fn: () => Promise<void>): Promise<string> {
+      const out: string[] = [];
+      const realWriteSync = fs.writeSync;
+      const ws = jest.spyOn(fs, 'writeSync').mockImplementation(((fd: number, data: unknown, ...rest: unknown[]) => {
+        if (fd === 1 || fd === 2) out.push(String(data));
+        return (realWriteSync as (...a: unknown[]) => number)(fd, data, ...rest);
+      }) as never);
+      const so = jest.spyOn(process.stdout, 'write').mockImplementation(((d: unknown) => { out.push(String(d)); return true; }) as never);
+      const se = jest.spyOn(process.stderr, 'write').mockImplementation(((d: unknown) => { out.push(String(d)); return true; }) as never);
+      const con = (['log', 'info', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(((...a: unknown[]) => { out.push(a.map(String).join(' ')); }) as never));
+      try { await fn(); } finally { [ws, so, se, ...con].forEach((s) => s.mockRestore()); }
+      const texto = out.join('\n');
+      capturado.push(texto);
+      return texto;
+    }
+    afterAll(() => { fs.writeFileSync(process.env.PTI_OM_LOG_CAPTURE || path.join(os.tmpdir(), 'pti-om-signals-log-capture.log'), capturado.join('\n')); });
+
+    it('controle positivo do captador: o que a API escreve é visto (≥ 1 linha) e o marcador, quando É logado, é contado (≥ 1)', async () => {
+      const { logger } = await import('../../src/shared/logging');
+      const log = await capturar(async () => { logger.warn({ msg: `controle ${ESPIA}` }); await chamar('GET', BASE(), U.completa); });
+      expect(contar(log)).toBeGreaterThanOrEqual(1);
+      expect(log.length).toBeGreaterThan(0);
+    });
+    it('POST (new com o rótulo-espião), GET da versão e GET da lista: 0 ocorrências do marcador no log e nas respostas', async () => {
+      let criada = '';
+      const log = await capturar(async () => {
+        const r = await novo(corpo({ omSignals: [sinais(ESPIA)] }));
+        expect(r.status).toBe(201);
+        criada = r.body.data.id;
+        const g = await chamar('GET', `${BASE()}/${criada}`, U.completa);
+        expect(g.body.data.omSignals[0].labels).toEqual([ESPIA]); // controle: o GET devolve o texto (o dado existe e é lido)
+        expect((await chamar('GET', BASE(), U.completa)).status).toBe(200);
+      });
+      expect(contar(log)).toBe(0);
+      expect(log).toMatch(/abac|traceId|severity/i); // o captador viu tráfego real da API nesse passo
+    });
+    it('falha do KMS (a mensagem do erro do KMS carrega o rótulo): 503 e 0 ocorrências do marcador no log e no corpo', async () => {
+      const original = kms.encrypt.bind(kms);
+      kms.encrypt = async (t: string) => { throw new Error(`KMS fora ${t}`); };
+      try {
+        let corpoResposta = '';
+        const log = await capturar(async () => {
+          const r = await novo(corpo({ omSignals: [sinais(ESPIA)] }));
+          expect(r.status).toBe(503);
+          corpoResposta = r.texto;
+        });
+        expect(contar(log)).toBe(0);
+        expect(contar(corpoResposta)).toBe(0);
+      } finally {
+        kms.encrypt = original;
       }
     });
   });
