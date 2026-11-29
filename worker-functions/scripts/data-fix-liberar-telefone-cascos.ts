@@ -7,7 +7,8 @@
  *
  * Alvo (fechado): casco (merged_into_id NOT NULL, deleted_at NULL) com phone não vazio, cuja raiz ativa tem OUTRO
  * telefone normalizado. FICAM FORA: casco com o mesmo número normalizado da sobrevivente (formato diferente), casco
- * cuja sobrevivente não tem telefone, raiz apagada/mesclada, e `ana_care_id` (Q3).
+ * cuja sobrevivente não tem telefone, raiz apagada/mesclada, `ana_care_id` (Q3) e casco SEM snapshot de merge com o
+ * telefone (rastro que o torna achável pelo webhook do Talentum; sem ele a limpeza criaria duplicata).
  *
  * Segurança:
  *   - DRY-RUN POR PADRÃO: sem `--apply` só LÊ e imprime CONTAGENS (nenhum id, nenhum telefone, nada de PII).
@@ -33,8 +34,18 @@ import { systemActor } from '@shared/audit/actorSource';
 
 const ACTOR = systemActor('data-fix-liberar-telefone-cascos');
 
+/**
+ * Rastro que mantém o casco ACHÁVEL depois de limpo: o webhook do Talentum acha o casco pelo telefone antigo no
+ * snapshot do merge (WorkerRepository.findByPhoneCandidates, includeMerged). Limpar um casco SEM esse snapshot (merge
+ * legado, sem auditoria) o tornaria invisível e o webhook criaria worker duplicado: fica fora do alvo (falha fechada).
+ */
+const TRACE_SQL = `EXISTS (
+       SELECT 1 FROM worker_merge_snapshots s
+        WHERE s.absorbed_worker_id = w.id AND s.undone_at IS NULL
+          AND s.payload->'worker_row'->>'phone' = w.phone)`;
+
 /** Casco -> raiz ativa (segue merged_into_id, teto de 10 saltos) e filtra os que seguram número que a raiz não tem. */
-const EXPOSED_IDS_SQL = `
+const EXPOSED_BASE_SQL = `
   WITH RECURSIVE chain AS (
     SELECT w.id AS casco_id, w.merged_into_id AS cur, 1 AS depth
       FROM workers w
@@ -51,6 +62,10 @@ const EXPOSED_IDS_SQL = `
    WHERE r.phone IS NOT NULL AND r.phone <> ''
      AND r.phone_normalized IS NOT NULL AND w.phone_normalized IS NOT NULL
      AND r.phone_normalized <> w.phone_normalized`;
+
+/** Alvo do --apply: exposto E com rastro (achável depois de limpo). */
+const EXPOSED_IDS_SQL = `${EXPOSED_BASE_SQL}
+     AND ${TRACE_SQL}`;
 
 interface Args {
   apply: boolean;
@@ -78,16 +93,24 @@ export async function countExposed(client: Pick<PoolClient, 'query'>): Promise<n
   return Number(rows[0].n);
 }
 
+/** Casco exposto (mesma regra de alvo) que NÃO tem o rastro: fica de fora do --apply. Só contagem. */
+export async function countExposedWithoutTrace(client: Pick<PoolClient, 'query'>): Promise<number> {
+  const { rows } = await client.query<{ n: string }>(
+    `SELECT count(*) AS n FROM (${EXPOSED_BASE_SQL}) x JOIN workers w ON w.id = x.id WHERE NOT ${TRACE_SQL}`,
+  );
+  return Number(rows[0].n);
+}
+
 async function countCascos(client: Pick<PoolClient, 'query'>): Promise<number> {
   const { rows } = await client.query<{ n: string }>(`SELECT count(*) AS n FROM workers WHERE merged_into_id IS NOT NULL`);
   return Number(rows[0].n);
 }
 
-export async function liberar(pool: Pool, args: Args): Promise<{ exposedBefore: number; updated: number; exposedAfter: number; cascosTotal: number }> {
+export async function liberar(pool: Pool, args: Args): Promise<{ exposedBefore: number; updated: number; exposedAfter: number; cascosTotal: number; semRastro: number }> {
   const { expected, backupFile } = args;
   if (!args.apply) {
     const exposedBefore = await countExposed(pool);
-    return { exposedBefore, updated: 0, exposedAfter: exposedBefore, cascosTotal: await countCascos(pool) };
+    return { exposedBefore, updated: 0, exposedAfter: exposedBefore, cascosTotal: await countCascos(pool), semRastro: await countExposedWithoutTrace(pool) };
   }
   if (expected === null || !Number.isInteger(expected) || expected < 0) throw new Error('--apply exige --expected <N> (contagem aprovada)');
   if (!backupFile) throw new Error('--apply exige --backup-file <caminho> (fora do repo)');
@@ -120,7 +143,7 @@ export async function liberar(pool: Pool, args: Args): Promise<{ exposedBefore: 
       const exposedAfter = await countExposed(client);
       if (exposedAfter !== 0) throw new Error(`exposição restante ${exposedAfter} != 0: ROLLBACK`);
       if ((await countCascos(client)) !== cascosTotal) throw new Error('total de cascos mudou: ROLLBACK');
-      return { exposedBefore, updated: upd.rowCount ?? 0, exposedAfter, cascosTotal };
+      return { exposedBefore, updated: upd.rowCount ?? 0, exposedAfter, cascosTotal, semRastro: await countExposedWithoutTrace(client) };
     },
     ACTOR,
   );
@@ -163,7 +186,7 @@ async function main(): Promise<void> {
       return;
     }
     const r = await liberar(pool, args);
-    console.log(`[data-fix] modo=${args.apply ? 'APPLY' : 'DRY-RUN'} cascos_total=${r.cascosTotal} expostos_antes=${r.exposedBefore} atualizados=${r.updated} expostos_depois=${r.exposedAfter}`);
+    console.log(`[data-fix] modo=${args.apply ? 'APPLY' : 'DRY-RUN'} cascos_total=${r.cascosTotal} expostos_antes=${r.exposedBefore} atualizados=${r.updated} expostos_depois=${r.exposedAfter} expostos_sem_rastro_fora_do_alvo=${r.semRastro}`);
     if (!args.apply) console.log('[data-fix] nada foi escrito. Para aplicar: --apply --expected <N> --backup-file <caminho fora do repo>');
   } finally {
     await pool.end();
