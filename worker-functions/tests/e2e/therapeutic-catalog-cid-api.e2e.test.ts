@@ -31,6 +31,7 @@ const CAT_OUTRA = 'ZY94'; // 2ª categoria do objetivo 1: só a atividade 2 se v
 const CAT_EXT = 'ZY95'; // kind='extension' (4 caracteres): não é categoria
 const CAT_SUB = 'ZY96.1'; // stem com 6 caracteres: não é categoria
 const CAT_AUSENTE = 'ZY99'; // não existe na terminologia semeada
+const CAT_REAL_OM = '6A23'; // categoria REAL da planilha: o catálogo carregado (587/589) liga a ela 1 objetivo OM do serviço AT e 4 de botões (T130)
 const CODE_SEM_CATEGORIA = '06'; // código de capítulo (forma válida do IcdCode, sem 4 caracteres): URI resolvida, mas sem categoria → `no_category`
 
 const ENTIDADES: Array<{ n: number; code: string; kind: string; title: string }> = [
@@ -40,6 +41,7 @@ const ENTIDADES: Array<{ n: number; code: string; kind: string; title: string }>
   { n: 4, code: CAT_OUTRA, kind: 'stem', title: `${PROBE} categoria outra` },
   { n: 5, code: CAT_EXT, kind: 'extension', title: `${PROBE} extensao` },
   { n: 6, code: CAT_SUB, kind: 'stem', title: `${PROBE} subcodigo` },
+  { n: 7, code: CAT_REAL_OM, kind: 'stem', title: 'e2e130 categoria real com item OM' }, // sem o PROBE: fora da busca dos vínculos
 ];
 const uriDe = (n: number): string => `${URI}${n}`;
 
@@ -197,11 +199,36 @@ describe('spec 091 — catálogo por categoria CID-11 pela API (HTTP real, banco
       // o1 e o2 (a ordem é a do rótulo: sem sort_order); o3 (outra categoria) e o inativo ficam de fora
       expect(bloco.objectives.map((o: { id: string }) => o.id)).toEqual([ids.o1, ids.o2]);
       expect(bloco.objectives[0]).toEqual({
-        id: ids.o1, label: `${ACTOR_LABEL}obj a`, description: null,
+        id: ids.o1, label: `${ACTOR_LABEL}obj a`, description: null, answerKind: null, // sem escala (legado) → null (DC-21)
         // a2 é do objetivo o1, mas só se vincula à OUTRA categoria: não pode aparecer aqui
-        activities: [{ id: ids.a1, label: `${ACTOR_LABEL}ativ 1`, description: null, suggestedFrequency: 'semanal' }],
+        activities: [{ id: ids.a1, label: `${ACTOR_LABEL}ativ 1`, description: null, suggestedFrequency: 'semanal', answerKind: null }],
       });
       expect(bloco.objectives[1].activities).toEqual([]);
+    });
+
+    it('cascata (T130, DC-21): answerKind vem da escala do item — OM → MULTI_CHOICE (controle positivo), botões → SINGLE_CHOICE, sem escala → null', async () => {
+      const r = await cascata(SERVICE, [uriDe(7)]);
+      expect(r.status).toBe(200);
+      const [bloco] = r.body.data.blocks;
+      expect(bloco).toMatchObject({ categoryCode: CAT_REAL_OM, status: 'ok' });
+      type Item = { id: string; answerKind: string | null; activities: Array<{ id: string; answerKind: string | null }> };
+      const objetivos: Item[] = bloco.objectives;
+      // a escala de cada item é lida do banco por código (não do mesmo JOIN): a esperada vem literal do código da escala
+      const escalaDe = async (tabela: string, id: string): Promise<string | null> =>
+        (await pool.query<{ c: string | null }>(`SELECT daily_scale_code AS c FROM ${tabela} WHERE id = $1`, [id])).rows[0].c;
+      const esperado = (codigo: string | null): string | null => (codigo === null ? null : codigo === 'OM' ? 'MULTI_CHOICE' : codigo === 'CNT' ? 'COUNT' : 'SINGLE_CHOICE');
+      const omObjetivos = objetivos.filter((o) => o.answerKind === 'MULTI_CHOICE');
+      expect(omObjetivos).toHaveLength(1); // controle positivo: o objetivo OM aparece e é um só
+      expect(await escalaDe('therapeutic_specific_objectives', omObjetivos[0].id)).toBe('OM');
+      expect(omObjetivos[0].activities.map((a) => a.answerKind)).toEqual(['MULTI_CHOICE']);
+      for (const o of objetivos) {
+        expect(o.answerKind).toBe(esperado(await escalaDe('therapeutic_specific_objectives', o.id)));
+        for (const a of o.activities) expect(a.answerKind).toBe(esperado(await escalaDe('therapeutic_activities', a.id)));
+      }
+      expect(objetivos.filter((o) => o.answerKind === 'SINGLE_CHOICE').length).toBeGreaterThanOrEqual(1);
+      // a atividade legada sem escala (fixture da categoria OK) segue null no mesmo contrato
+      const legado = await cascata(SERVICE, [uriDe(1)]);
+      expect(legado.body.data.blocks[0].objectives[0].activities[0].answerKind).toBeNull();
     });
 
     it('cascata: a outra categoria do mesmo objetivo devolve a OUTRA atividade (a seleção vem do vínculo da atividade)', async () => {
@@ -210,7 +237,7 @@ describe('spec 091 — catálogo por categoria CID-11 pela API (HTTP real, banco
       const [bloco] = r.body.data.blocks;
       expect(bloco).toMatchObject({ categoryCode: CAT_OUTRA, status: 'ok' });
       expect(bloco.objectives.map((o: { id: string }) => o.id)).toEqual([ids.o1, ids.o3]);
-      expect(bloco.objectives[0].activities).toEqual([{ id: ids.a2, label: `${ACTOR_LABEL}ativ 2`, description: null, suggestedFrequency: null }]);
+      expect(bloco.objectives[0].activities).toEqual([{ id: ids.a2, label: `${ACTOR_LABEL}ativ 2`, description: null, suggestedFrequency: null, answerKind: null }]);
       expect(bloco.objectives[1].activities).toEqual([]);
     });
 
