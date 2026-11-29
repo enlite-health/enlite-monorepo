@@ -15,20 +15,28 @@ import { InvalidTemplateWindowError, type GetReportTemplatesUseCase } from '../.
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
 import { NarrativeEncryptionError } from '../../application/ports/DailyReportPort';
 import type { SubmitDailyReportUseCase } from '../../application/dailyReport/SubmitDailyReportUseCase';
-import { DailyReportConflictError, DailyReportError, type ReportAnswer } from '../../domain/DailyReport';
+import { DailyReportConflictError, DailyReportError, OM_OPTION_CODES, type OmOptionCode, type ReportAnswer } from '../../domain/DailyReport';
 import { issuePaths, reportIdParamSchema, submitDailyReportSchema, templatesQuerySchema, type SubmitDailyReportBody } from '../validators/dailyReportSchemas';
 
 /** Mesma zona do "hoje" do itinerário do prestador (UTC−3, Buenos Aires). */
 const TODAY_ZONE = 'America/Argentina/Buenos_Aires';
+
+type AnswerBody = SubmitDailyReportBody['answers'][number];
+
+/** A FORMA do fio decide o tipo: contagem (`countValue`), OM (`pickIds` presente ou opção-pai reservada) ou botões. Quem julga é o domínio. */
+const ANSWER_OF: ReadonlyArray<readonly [(a: AnswerBody) => boolean, (a: AnswerBody) => ReportAnswer['answer']]> = [
+  [(a) => a.optionCode === undefined, (a) => ({ kind: 'count', value: a.countValue as number })],
+  [(a) => a.pickIds !== undefined || (OM_OPTION_CODES as readonly string[]).includes(a.optionCode as string),
+    (a) => ({ kind: 'multi', optionCode: a.optionCode as OmOptionCode, pickIds: a.pickIds ?? [] })],
+  [() => true, (a) => ({ kind: 'choice', optionCode: a.optionCode as string, reasonCode: a.reasonCode ?? null })],
+];
 
 function answersOf(body: SubmitDailyReportBody): ReportAnswer[] {
   return body.answers.map((a) => ({
     itemKind: a.objectiveId !== undefined ? 'objective' : 'activity',
     itemId: (a.objectiveId ?? a.activityId) as string,
     scaleCode: a.scaleCode,
-    answer: a.optionCode !== undefined
-      ? { kind: 'choice', optionCode: a.optionCode, reasonCode: a.reasonCode ?? null }
-      : { kind: 'count', value: a.countValue as number },
+    answer: (ANSWER_OF.find(([matches]) => matches(a)) as readonly [unknown, (a: AnswerBody) => ReportAnswer['answer']])[1](a),
   }));
 }
 

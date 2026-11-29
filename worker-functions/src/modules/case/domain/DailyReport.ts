@@ -5,7 +5,8 @@
  * Regras que moram SÓ aqui (um dono):
  *   DC-2  prazo = fim da guarda + 24 h; o servidor ainda aceita até +7 dias; o atraso é DERIVADO (nunca gravado).
  *   DC-4  sem PTI vigente → molde vazio (só relatório); objetivo sem pergunta (legado) NÃO é perguntado; atividade sem escala vira `SN`.
- *   L3    escala `MULTI_CHOICE` (OM) fica fora da V1: objetivo e atividade OM não entram no molde.
+ *   L3    escala `MULTI_CHOICE` (OM) só entra no molde quando o item tem a lista de sinais do PTI (DC-9): sem opção, o item NÃO é perguntado.
+ *   OM    uma resposta-pai (`NINGUNA` | `LISTA`) + as `pickIds` escolhidas na lista do item; as regras moram em `MULTI_OPTION_RULES`.
  *   DC-8  objetivos obrigatórios, atividades opcionais (linha ausente = "não registrada").
  *   DC-6  a nota NÃO é copiada: o catálogo a devolve por opção; a resposta guarda só (escala, opção).
  *
@@ -50,9 +51,16 @@ export const FALLBACK_ACTIVITY_SCALE = 'SN';
 
 // ── Resposta (sealed) ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Opções-pai da escala OM (multi): "nenhum sinal" ou "algum da lista do PTI". Reservadas: nenhuma escala de botões as usa. */
+export const OM_OPTION_CODES = ['NINGUNA', 'LISTA'] as const;
+export type OmOptionCode = (typeof OM_OPTION_CODES)[number];
+/** Teto de sinais marcados numa resposta (a lista do PTI tem no máximo 20, DC-19). */
+export const MAX_OM_PICKS = 20;
+
 export type ScaleAnswer =
   | { readonly kind: 'choice'; readonly optionCode: string; readonly reasonCode: string | null }
-  | { readonly kind: 'count'; readonly value: number };
+  | { readonly kind: 'count'; readonly value: number }
+  | { readonly kind: 'multi'; readonly optionCode: OmOptionCode; readonly pickIds: readonly string[] };
 
 export interface ReportAnswer {
   readonly itemKind: 'objective' | 'activity';
@@ -73,6 +81,8 @@ export const DAILY_REPORT_ERROR_CODES = [
   'reason_required',
   'reason_not_allowed',
   'objective_answer_missing',
+  'om_selection_invalid',
+  'om_option_unknown',
 ] as const;
 export type DailyReportErrorCode = (typeof DAILY_REPORT_ERROR_CODES)[number];
 
@@ -174,11 +184,25 @@ export interface ActivityRow {
   frequency: string | null;
 }
 
+/** Sinal da lista da OM do item (rótulo já decifrado pelo leitor; nunca logado). */
+export interface OmOption {
+  id: string;
+  position: number;
+  label: string;
+}
+
+/** Listas de sinais por item do molde, chave `omItemKey(kind, id)`. Item ausente (ou lista vazia) = item OM não perguntado. */
+export type OmOptionsByItem = ReadonlyMap<string, readonly OmOption[]>;
+export const omItemKey = (kind: 'objective' | 'activity', id: string): string => `${kind}:${id}`;
+const NO_OM_OPTIONS: OmOptionsByItem = new Map();
+
 export interface TemplateObjective {
   id: string;
   title: string;
   question: string;
   scaleCode: string;
+  /** Só em item de escala `MULTI_CHOICE`: a lista de sinais, sempre não vazia, ordenada por `position`. */
+  options?: readonly OmOption[];
 }
 
 export interface TemplateActivity {
@@ -187,10 +211,15 @@ export interface TemplateActivity {
   description: string | null;
   scaleCode: string;
   frequency: string | null;
+  options?: readonly OmOption[];
 }
 
-/** Tipos de escala que a V1 pergunta: botões e contagem. `MULTI_CHOICE` (OM) fica fora (L3). */
-const ASKABLE_KINDS: ReadonlySet<AnswerKind> = new Set<AnswerKind>(['SINGLE_CHOICE', 'COUNT']);
+/** O que cada tipo de escala exige para ser perguntado: botões e contagem sempre; `MULTI_CHOICE` (OM) só com a lista de sinais do item (DC-9). */
+const ASKABLE_KIND: Readonly<Record<AnswerKind, (itemHasOptions: boolean) => boolean>> = {
+  SINGLE_CHOICE: () => true,
+  COUNT: () => true,
+  MULTI_CHOICE: (itemHasOptions) => itemHasOptions,
+};
 
 export class DailyReportTemplate {
   private constructor(
@@ -209,37 +238,45 @@ export class DailyReportTemplate {
     objectives: readonly ObjectiveRow[],
     activities: readonly ActivityRow[],
     catalog: ScaleCatalog,
+    omOptions: OmOptionsByItem = NO_OM_OPTIONS,
   ): DailyReportTemplate {
-    const askable = (code: string): boolean => ASKABLE_KINDS.has(catalog.get(code)?.answerKind as AnswerKind);
+    const optionsOf = (kind: 'objective' | 'activity', id: string): readonly OmOption[] =>
+      [...(omOptions.get(omItemKey(kind, id)) ?? [])].sort((x, y) => x.position - y.position);
+    const askable = (code: string, options: readonly OmOption[]): boolean =>
+      ASKABLE_KIND[catalog.get(code)?.answerKind as AnswerKind]?.(options.length > 0) ?? false;
+    const withOptions = (code: string, options: readonly OmOption[]): { options?: readonly OmOption[] } =>
+      catalog.get(code)?.answerKind === 'MULTI_CHOICE' ? { options } : {};
     const objs: TemplateObjective[] = [];
     for (const o of objectives) {
-      // objetivo legado/manual (sem pergunta) e OM ficam de fora (DC-4, L3)
-      if (o.question !== null && o.scaleCode !== null && askable(o.scaleCode)) {
-        objs.push({ id: o.id, title: o.title, question: o.question, scaleCode: o.scaleCode });
+      // objetivo legado/manual (sem pergunta) fica de fora (DC-4); OM só entra com a lista de sinais do item (DC-9)
+      const options = optionsOf('objective', o.id);
+      if (o.question !== null && o.scaleCode !== null && askable(o.scaleCode, options)) {
+        objs.push({ id: o.id, title: o.title, question: o.question, scaleCode: o.scaleCode, ...withOptions(o.scaleCode, options) });
       }
     }
     const acts: TemplateActivity[] = [];
     for (const a of activities) {
       const scaleCode = a.scaleCode ?? FALLBACK_ACTIVITY_SCALE;
-      if (askable(scaleCode)) acts.push({ id: a.id, title: a.title, description: a.description, scaleCode, frequency: a.frequency });
+      const options = optionsOf('activity', a.id);
+      if (askable(scaleCode, options)) acts.push({ id: a.id, title: a.title, description: a.description, scaleCode, frequency: a.frequency, ...withOptions(scaleCode, options) });
     }
     return new DailyReportTemplate(ptiVersionId, objs, acts);
   }
 
-  private itemScale(kind: 'objective' | 'activity', id: string): string | null {
-    const list: readonly { id: string; scaleCode: string }[] = kind === 'objective' ? this.objectives : this.activities;
-    return list.find((i) => i.id === id)?.scaleCode ?? null;
+  private item(kind: 'objective' | 'activity', id: string): TemplateObjective | TemplateActivity | undefined {
+    const list: readonly (TemplateObjective | TemplateActivity)[] = kind === 'objective' ? this.objectives : this.activities;
+    return list.find((i) => i.id === id);
   }
 
   /** Valida o envio contra o molde (design §Contrato). Lança `DailyReportError`; devolve nada. */
   validate(answers: readonly ReportAnswer[], catalog: ScaleCatalog): void {
     for (const a of answers) {
-      const expected = this.itemScale(a.itemKind, a.itemId);
-      if (expected === null) throw new DailyReportError('item_not_in_pti');
-      if (a.scaleCode !== expected) throw new DailyReportError('scale_mismatch');
-      const scale = catalog.get(expected);
+      const item = this.item(a.itemKind, a.itemId);
+      if (item === undefined) throw new DailyReportError('item_not_in_pti');
+      if (a.scaleCode !== item.scaleCode) throw new DailyReportError('scale_mismatch');
+      const scale = catalog.get(item.scaleCode);
       if (!scale) throw new DailyReportError('scale_mismatch');
-      ANSWER_RULES[a.answer.kind](a.answer as never, scale);
+      ANSWER_RULES[a.answer.kind](a.answer as never, scale, item.options ?? []);
     }
     const answered = new Set(answers.filter((a) => a.itemKind === 'objective').map((a) => a.itemId));
     if (this.objectives.some((o) => !answered.has(o.id))) throw new DailyReportError('objective_answer_missing');
@@ -248,8 +285,20 @@ export class DailyReportTemplate {
 
 // ── Regras por tipo de resposta (tabela, não cadeia de if) ──────────────────────────────────────────────────────────
 
+/** OM (multi): o que cada opção-pai exige das picks. Tabela, não cadeia de if. */
+const MULTI_OPTION_RULES: ReadonlyMap<string, (pickIds: readonly string[], options: readonly OmOption[]) => void> = new Map([
+  ['NINGUNA', (pickIds: readonly string[]) => {
+    if (pickIds.length > 0) throw new DailyReportError('om_selection_invalid');
+  }],
+  ['LISTA', (pickIds: readonly string[], options: readonly OmOption[]) => {
+    if (pickIds.length < 1 || pickIds.length > MAX_OM_PICKS || new Set(pickIds).size !== pickIds.length) throw new DailyReportError('om_selection_invalid');
+    const known = new Set(options.map((o) => o.id));
+    if (pickIds.some((id) => !known.has(id))) throw new DailyReportError('om_option_unknown');
+  }],
+]);
+
 const ANSWER_RULES: {
-  [K in ScaleAnswer['kind']]: (answer: Extract<ScaleAnswer, { kind: K }>, scale: Scale) => void;
+  [K in ScaleAnswer['kind']]: (answer: Extract<ScaleAnswer, { kind: K }>, scale: Scale, itemOptions: readonly OmOption[]) => void;
 } = {
   choice: (answer, scale) => {
     if (scale.answerKind !== 'SINGLE_CHOICE') throw new DailyReportError('scale_mismatch');
@@ -263,6 +312,12 @@ const ANSWER_RULES: {
   count: (answer, scale) => {
     if (scale.answerKind !== 'COUNT') throw new DailyReportError('scale_mismatch');
     if (!Number.isInteger(answer.value) || answer.value < 0 || answer.value > 999) throw new DailyReportError('option_unknown');
+  },
+  multi: (answer, scale, itemOptions) => {
+    if (scale.answerKind !== 'MULTI_CHOICE') throw new DailyReportError('scale_mismatch');
+    const rule = MULTI_OPTION_RULES.get(answer.optionCode);
+    if (!rule) throw new DailyReportError('option_unknown');
+    rule(answer.pickIds, itemOptions);
   },
 };
 
@@ -280,10 +335,17 @@ export interface ReportContent {
   answers: readonly ReportAnswer[];
 }
 
-const answerKey = (a: ReportAnswer): string =>
-  `${a.itemKind}|${a.itemId}|${a.scaleCode}|${a.answer.kind === 'choice' ? `c:${a.answer.optionCode}:${a.answer.reasonCode ?? ''}` : `n:${a.answer.value}`}`;
+/** Chave do valor da resposta por tipo (tabela); as picks da OM entram ORDENADAS: a ordem em que o app as mandou não é conteúdo. */
+const ANSWER_VALUE_KEY: { [K in ScaleAnswer['kind']]: (answer: Extract<ScaleAnswer, { kind: K }>) => string } = {
+  choice: (a) => `c:${a.optionCode}:${a.reasonCode ?? ''}`,
+  count: (a) => `n:${a.value}`,
+  multi: (a) => `m:${a.optionCode}:${[...a.pickIds].sort().join(',')}`,
+};
 
-/** Mesmo conteúdo (ordem das respostas não importa; instante comparado em ms). Pura. */
+const answerKey = (a: ReportAnswer): string =>
+  `${a.itemKind}|${a.itemId}|${a.scaleCode}|${(ANSWER_VALUE_KEY[a.answer.kind] as (x: ScaleAnswer) => string)(a.answer)}`;
+
+/** Mesmo conteúdo (ordem das respostas e das picks não importa; instante comparado em ms). Pura. */
 export function sameReportContent(a: ReportContent, b: ReportContent): boolean {
   const scalar =
     a.workerId === b.workerId && a.slotId === b.slotId && a.onDate === b.onDate && a.ptiVersionId === b.ptiVersionId &&
