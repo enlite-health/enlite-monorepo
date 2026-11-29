@@ -5528,6 +5528,7 @@
             "ai_prompt": "Prompts de IA",
             "pedidos_ia": "Pedidos de IA",
             "presence_alert": "Aviso de presencia a coordinación",
+            "daily_report_pending": "Aviso de informe diario pendiente a coordinación",
             "presence_exception": "Revisión de presencia (excepciones de lugar)",
             "platform_costs": "Costos de la plataforma",
             "luz_prueba": "Luz (prueba)",

@@ -65,6 +65,8 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       'assistant_lucero:chat',
       'assistant_maria:chat',
       'assistant_scoreboard:read',
+      // Alerta do informe diário pendente (change reporte-diario-pendente-om-cifra): `daily_report_pending:receive` decide só quem RECEBE o aviso à coordenação; sem tela, sem rota.
+      'daily_report_pending:receive',
       'funnel:write',
       // Spec 078 (M2) — célula do AGENTE (grupo `AGENT`), sem tela: consumida só pela porta MCP da Luz (AGENT_CAPABILITY_CELLS).
       'handover:create',
