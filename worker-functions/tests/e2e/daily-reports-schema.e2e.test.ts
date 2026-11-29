@@ -9,6 +9,7 @@
  * + CHECKs (item um, valor um, narrativa 1..8000, count 0..999), nota por join, sinal imediato, trava de opção referenciada da 588 que
  *   AGORA bloqueia (sem resposta → passa; com resposta → 55000), purge do paciente por CASCADE, privilégios (app_runtime: INSERT sim, UPDATE/DELETE não).
  * Dado 100% sintético; narrativa = `NARRATIVA-ESPIA-092`.
+ * Spec 599 (change reporte-diario-pendente-om-cifra, T010): o relato novo é cifrado (`narrative_encrypted`, marcador `CIFRADO-ESPIA`); em claro só o legado.
  */
 import { Pool, PoolClient } from 'pg';
 import { v4 as uuidv7 } from 'uuid';
@@ -45,10 +46,12 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
     await c.query('RELEASE SAVEPOINT s');
     throw new Error(`esperava falha, mas o SQL passou: ${sql}`);
   }
+  /** Linha LEGADA (anterior à 599): só o dono do teste desabilita o trigger, e o ROLLBACK da `tx` o restaura. */
+  const legadoLiberado = (c: PoolClient) => c.query(`ALTER TABLE daily_reports DISABLE TRIGGER trg_599_narrative_so_cifrada`);
   const informe = async (c: PoolClient, over: Record<string, unknown> = {}): Promise<string> => {
     const cols: Record<string, unknown> = {
       id: uuidv7(), worker_id: g.workerId, slot_id: g.slotSegId, on_date: g.onDate, pti_version_id: ptiId,
-      narrative: 'NARRATIVA-ESPIA-092', narrative_source: 'TYPED', device_submitted_at: new Date().toISOString(), app_version: '1.0.0', ...over,
+      narrative: null, narrative_encrypted: 'CIFRADO-ESPIA', narrative_source: 'TYPED', device_submitted_at: new Date().toISOString(), app_version: '1.0.0', ...over,
     };
     const keys = Object.keys(cols);
     await c.query(`INSERT INTO daily_reports (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})`, keys.map((k) => cols[k]));
@@ -85,8 +88,8 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
     it('1. segundo informe da mesma guarda → 23505 (UNIQUE worker × faixa × dia), mesmo com id diferente', async () => {
       const r = await tx(async (c) => {
         await informe(c);
-        return falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
-                         VALUES ($1, $2, $3, $4, 'x', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]);
+        return falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version)
+                         VALUES ($1, $2, $3, $4, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]);
       });
       expect(r).toMatchObject({ code: '23505', constraint: 'daily_reports_guarda_unica' });
     });
@@ -128,18 +131,62 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
     });
   });
 
+  describe('599 — relato cifrado por campo (DC-10)', () => {
+    it('INSERT com `narrative` em claro → 23514 (trigger trg_599_narrative_so_cifrada); a mensagem não carrega o texto', async () => {
+      const r = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, 'NARRATIVA-ESPIA-599', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+      expect(r.code).toBe('23514');
+      expect(r.message).toMatch(/daily_report_narrative_em_claro/);
+      expect(r.message).not.toMatch(/NARRATIVA-ESPIA-599/);
+    });
+    it('INSERT com `narrative_encrypted` → ok, e a coluna em claro fica NULL', async () => {
+      const row = await tx(async (c) => {
+        const id = await informe(c, { narrative_encrypted: 'CIFRADO-ESPIA' });
+        return (await c.query(`SELECT narrative, narrative_encrypted FROM daily_reports WHERE id = $1`, [id])).rows[0];
+      });
+      expect(row).toEqual({ narrative: null, narrative_encrypted: 'CIFRADO-ESPIA' });
+    });
+    it('os dois nulos → 23514 daily_reports_narrative_um', async () => {
+      const r = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+      expect(r).toMatchObject({ code: '23514', constraint: 'daily_reports_narrative_um' });
+    });
+    it('os dois preenchidos → falha: pelo trigger e, com o trigger desabilitado, pelo XOR (daily_reports_narrative_um)', async () => {
+      const sql = `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_encrypted, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, 'NARRATIVA-ESPIA-599', 'CIFRADO-ESPIA', 'TYPED', now(), '1')`;
+      const comTrigger = await tx(async (c) => falha(c, sql, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+      expect(comTrigger.code).toBe('23514');
+      const soXor = await tx(async (c) => { await legadoLiberado(c); return falha(c, sql, [uuidv7(), g.workerId, g.slotSegId, g.onDate]); });
+      expect(soXor).toMatchObject({ code: '23514', constraint: 'daily_reports_narrative_um' });
+    });
+    it('UPDATE de informe cifrado → 55000 (a imutabilidade da 590 segue valendo)', async () => {
+      await tx(async (c) => {
+        const id = await informe(c, { narrative_encrypted: 'CIFRADO-ESPIA' });
+        expect(await falha(c, `UPDATE daily_reports SET narrative_encrypted = 'OUTRO' WHERE id = $1`, [id])).toMatchObject({ code: '55000' });
+      });
+    });
+    it('linha LEGADA (em claro, XOR satisfeito, trigger desabilitado pelo dono do teste) continua entrando e legível', async () => {
+      const row = await tx(async (c) => {
+        await legadoLiberado(c);
+        const id = await informe(c, { narrative: 'Prueba automática QA, sin datos reales.', narrative_encrypted: null });
+        return (await c.query(`SELECT narrative IS NOT NULL AS claro, narrative_encrypted FROM daily_reports WHERE id = $1`, [id])).rows[0];
+      });
+      expect(row).toEqual({ claro: true, narrative_encrypted: null });
+    });
+  });
+
   describe('CHECKs', () => {
-    it('narrativa vazia/só espaços e > 8000 → 23514; fonte fora da lista → 23514', async () => {
-      const vazia = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
-        VALUES ($1, $2, $3, $4, '   ', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+    it('narrativa LEGADA (em claro, trigger 599 desabilitado pelo dono do teste) vazia/só espaços e > 8000 → 23514; fonte fora da lista → 23514', async () => {
+      const vazia = await tx(async (c) => { await legadoLiberado(c); return falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, '   ', 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]); });
       expect(vazia.constraint).toBe('daily_reports_narrative_len');
-      const longa = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
-        VALUES ($1, $2, $3, $4, repeat('a', 8001), 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+      const longa = await tx(async (c) => { await legadoLiberado(c); return falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, repeat('a', 8001), 'TYPED', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]); });
       expect(longa.constraint).toBe('daily_reports_narrative_len');
-      const fonte = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version)
-        VALUES ($1, $2, $3, $4, 'x', 'AUDIO', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
+      const fonte = await tx(async (c) => falha(c, `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version)
+        VALUES ($1, $2, $3, $4, 'CIFRADO-ESPIA', 'AUDIO', now(), '1')`, [uuidv7(), g.workerId, g.slotSegId, g.onDate]));
       expect(fonte.constraint).toBe('daily_reports_narrative_source');
-      await expect(tx((c) => informe(c, { narrative: 'a'.repeat(8000) }))).resolves.toBeDefined();
+      await expect(tx(async (c) => { await legadoLiberado(c); return informe(c, { narrative: 'a'.repeat(8000), narrative_encrypted: null }); })).resolves.toBeDefined();
     });
     it('resposta: item (objetivo XOR atividade), valor (opção XOR contagem) e faixa da contagem', async () => {
       await tx(async (c) => {
@@ -205,7 +252,7 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
       // com pti_version_id preenchido: na cascata do purge o PTI pode sair ANTES do informe (achado do e2e da API)
       const pti2 = await inserirPti(pool, { patientId: g2.patientId, serviceId: g2.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objSn], activityIds: [cat.actSn] });
       await pool.query(
-        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, $5, 'NARRATIVA-ESPIA-092', 'TYPED', now(), '1')`,
+        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, $5, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`,
         [id, g2.workerId, g2.slotSegId, g2.onDate, pti2],
       );
       await pool.query(`INSERT INTO daily_report_answers (report_id, objective_id, scale_code, option_code) SELECT $1, id, 'SN', 'si' FROM therapeutic_specific_objectives WHERE daily_scale_code = 'SN' LIMIT 1`, [id]);
@@ -224,7 +271,7 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
         await c.query(`SET LOCAL ROLE app_system`);
         await c.query(`SELECT set_config('app.system_context', 'e2e092', true)`);
         const id = uuidv7();
-        await c.query(`INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, 'x', 'TYPED', now(), '1')`, [id, g.workerId, g.slotSegId, g.onDate]);
+        await c.query(`INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`, [id, g.workerId, g.slotSegId, g.onDate]);
         expect(Number((await c.query(`SELECT count(*) AS n FROM daily_reports WHERE id = $1`, [id])).rows[0].n)).toBe(1);
         expect((await falha(c, `UPDATE daily_reports SET app_version = '2' WHERE id = $1`, [id])).code).toBe('42501');
         expect((await falha(c, `DELETE FROM daily_reports WHERE id = $1`, [id])).code).toBe('42501');
@@ -234,7 +281,7 @@ describe('590 — informe da guarda: constraints, imutabilidade e privilégios (
     });
     it('RLS: app_runtime SEM identidade/contexto não lê informe (fail-closed: a sessão é recusada, nunca devolve linha)', async () => {
       const id = uuidv7();
-      await pool.query(`INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, 'x', 'TYPED', now(), '1')`, [id, g.workerId, g.slotSegId, g.onDate]);
+      await pool.query(`INSERT INTO daily_reports (id, worker_id, slot_id, on_date, narrative_encrypted, narrative_source, device_submitted_at, app_version) VALUES ($1, $2, $3, $4, 'CIFRADO-ESPIA', 'TYPED', now(), '1')`, [id, g.workerId, g.slotSegId, g.onDate]);
       try {
         await expect(tx(async (c) => {
           await c.query(`SET LOCAL ROLE app_runtime`);
