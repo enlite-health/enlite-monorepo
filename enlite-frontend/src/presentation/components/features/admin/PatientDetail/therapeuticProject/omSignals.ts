@@ -11,14 +11,13 @@ import {
   type OmItemKind,
   type OmSignalsItem,
 } from '@domain/entities/TherapeuticProject';
+import { normalizeText } from '@presentation/utils/normalizeText';
 
 /** `rows` = o que está nos campos de texto de UM item (pode conter linha vazia: o problema aparece, o envio bloqueia). */
 export type OmSignalsState = Readonly<Record<string, readonly string[]>>;
 export type OmSignalsProblem = 'empty' | 'repeated' | 'tooMany' | 'tooLong';
 
 export const omItemKey = (kind: OmItemKind, id: string): string => `${kind}:${id}`;
-
-const comparable = (label: string): string => label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** O primeiro problema da lista de um item, ou `null`. Uma linha a mais que o limite (21) É representável: a tela mostra o aviso e bloqueia. */
 export function omSignalsProblem(rows: readonly string[]): OmSignalsProblem | null {
@@ -28,7 +27,7 @@ export function omSignalsProblem(rows: readonly string[]): OmSignalsProblem | nu
     const label = raw.trim();
     if (label.length === 0) return 'empty';
     if (label.length > OM_SIGNAL_LABEL_MAX) return 'tooLong';
-    const key = comparable(label);
+    const key = normalizeText(label);
     if (seen.has(key)) return 'repeated';
     seen.add(key);
   }
