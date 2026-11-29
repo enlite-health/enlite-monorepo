@@ -75,7 +75,7 @@ const ehListaDoPainel = (r: { request(): { method(): string }; url(): string }):
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-test.describe('lista de sinais da OM no PTI (F4A): um HUMANO escreve os sinais no editor e o painel os lê @integration', () => {
+test.describe('lista de sinais da OM no PTI (F4A, job group-simulation: engine ABAC ligado): um HUMANO escreve os sinais no editor e o painel os lê @integration', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(300_000);
 
