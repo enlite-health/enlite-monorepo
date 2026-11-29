@@ -171,10 +171,15 @@ export async function restoreSnapshot(
   //     (que não filtram merged_into_id). Só limpa quando o valor atual do
   //     sobrevivente é exatamente o que o snapshot guarda para o absorvido
   //     (i.e., veio do move — valor próprio do sobrevivente nunca é tocado).
-  await clearMovedFieldsFromSurvivor(client, survivorId, payload.worker_row);
+  await clearMovedFieldsFromSurvivor(client, survivorId, payload.worker_row, mergeAuditId);
+
+  // 2c. O merge libera o phone do casco quando a sobrevivente já tem o dela (o snapshot ainda guarda T). Se, desde então,
+  //     outra ficha passou a ter T (ex.: a sobrevivente verificou T), restaurar T violaria idx_workers_phone_unique:
+  //     o casco volta com phone NULL e o fato é registrado. O T da outra ficha NUNCA é tocado.
+  const workerRow = await withoutHeldPhone(client, absorbedId, payload.worker_row);
 
   // 3. Restaura a linha completa de workers para o estado do snapshot
-  await restoreWorkerRow(client, absorbedId, payload.worker_row);
+  await restoreWorkerRow(client, absorbedId, workerRow);
 
   // 4. Restaura linhas FK
   for (const [tableKey, rows] of Object.entries(payload.fk_rows)) {
@@ -229,16 +234,23 @@ async function clearMovedFieldsFromSurvivor(
   client: PoolClient,
   survivorId: string,
   absorbedSnapshotRow: Record<string, unknown>,
+  mergeAuditId: bigint | number,
 ): Promise<void> {
+  // `fields_moved` da auditoria é a prova do que o merge MOVEU. Valor igual ao do snapshot não basta: se o merge
+  // liberou o casco (sobrevivente já tinha phone) e depois a sobrevivente verificou o MESMO T, o T é dela, não do move.
   const survivorRes = await client.query<Record<string, unknown>>(
-    `SELECT ${MOVABLE_IDENTITY_COLS.join(', ')} FROM workers WHERE id = $1::uuid FOR UPDATE`,
-    [survivorId],
+    `SELECT ${MOVABLE_IDENTITY_COLS.join(', ')},
+            (SELECT fields_moved FROM worker_merge_audit WHERE id = $2) AS fields_moved
+     FROM workers WHERE id = $1::uuid FOR UPDATE`,
+    [survivorId, mergeAuditId],
   );
   if (survivorRes.rows.length === 0) return;
   const survivorRow = survivorRes.rows[0];
+  const movedByMerge = Array.isArray(survivorRow.fields_moved) ? (survivorRow.fields_moved as string[]) : null;
 
   const colsToClear = MOVABLE_IDENTITY_COLS.filter(col => {
     const snapVal = absorbedSnapshotRow[col];
+    if (movedByMerge && !movedByMerge.includes(col)) return false;
     return snapVal != null && survivorRow[col] === snapVal;
   });
   if (colsToClear.length === 0) return;
@@ -251,6 +263,26 @@ async function clearMovedFieldsFromSurvivor(
   );
 
   log.info({ msg: 'undo_moved_fields_cleared', survivorId, cols: colsToClear });
+}
+
+/**
+ * Se outra ficha tem hoje o phone que o snapshot guarda, devolve a linha do snapshot com phone e phone_encrypted
+ * NULL (restaurar colidiria com idx_workers_phone_unique). Sem PII no log: só ids e o fato.
+ */
+async function withoutHeldPhone(
+  client: PoolClient,
+  absorbedId: string,
+  workerRow: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const snapPhone = workerRow.phone;
+  if (snapPhone == null || snapPhone === '') return workerRow;
+  const held = await client.query(
+    `SELECT 1 FROM workers WHERE phone = $1 AND id <> $2::uuid LIMIT 1`,
+    [snapPhone, absorbedId],
+  );
+  if (held.rows.length === 0) return workerRow;
+  log.warn({ msg: 'undo_phone_not_restored', absorbedId, reason: 'phone_held_by_other_worker' });
+  return { ...workerRow, phone: null, phone_encrypted: null };
 }
 
 /**
