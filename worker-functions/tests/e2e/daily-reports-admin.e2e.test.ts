@@ -17,12 +17,15 @@ const DATABASE_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL |
 const ESPIA = 'NARRATIVA-ESPIA-092';
 const TAG = 'e2e092-adm';
 const U = { a: 'dr092-a-sem-texto', b: 'dr092-b-com-texto', c: 'dr092-c-sem-grupo', d: 'dr092-d-so-texto' };
+/** KMS em modo teste (NODE_ENV=test) é base64 passthrough: o ciphertext da fixture é o base64 do texto. */
+const cifrar = (t: string): string => Buffer.from(t, 'utf8').toString('base64');
 const GRUPOS = { a: 'Dr092 A', b: 'Dr092 B', d: 'Dr092 D' };
 
 describe('redação — informes da guarda no painel (spec 092, CA-4) @integration', () => {
   let admin: Pool;
   let app: AppDeFamilia;
   let g: Guarda;
+  let gLegado: Guarda;
   let cat: CatalogoItens;
   let reportId: string;
   let celulasCriadas: string[] = [];
@@ -58,10 +61,30 @@ describe('redação — informes da guarda no painel (spec 092, CA-4) @integrati
     const pti = await inserirPti(admin, { patientId: g.patientId, serviceId: g.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objSn], activityIds: [cat.actSn] });
     reportId = uuidv4();
     await admin.query(
-      `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version)
+      `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative_encrypted, narrative_source, device_submitted_at, app_version)
        VALUES ($1, $2, $3, $4, $5, $6, 'DICTATED', now(), '1.0.0')`,
-      [reportId, g.workerId, g.slotSegId, g.onDate, pti, `${ESPIA} texto do relatório`],
+      [reportId, g.workerId, g.slotSegId, g.onDate, pti, cifrar(`${ESPIA} texto do relatório`)],
     );
+    // 599: UMA linha LEGADA (em claro, anterior à migration) em outro paciente; o trigger só é desabilitado aqui, pelo dono do teste, na mesma transação.
+    gLegado = await semearGuarda(admin, `${TAG}-leg`);
+    const ptiLegado = await inserirPti(admin, { patientId: gLegado.patientId, serviceId: gLegado.serviceId, start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objSn], activityIds: [cat.actSn] });
+    const c = await admin.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('ALTER TABLE daily_reports DISABLE TRIGGER trg_599_narrative_so_cifrada');
+      await c.query(
+        `INSERT INTO daily_reports (id, worker_id, slot_id, on_date, pti_version_id, narrative, narrative_source, device_submitted_at, app_version)
+         VALUES ($1, $2, $3, $4, $5, $6, 'TYPED', now(), '1.0.0')`,
+        [uuidv4(), gLegado.workerId, gLegado.slotSegId, gLegado.onDate, ptiLegado, `${ESPIA} texto legado`],
+      );
+      await c.query('ALTER TABLE daily_reports ENABLE TRIGGER trg_599_narrative_so_cifrada');
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
     const objGen = (await admin.query<{ id: string }>(`SELECT id FROM therapeutic_specific_objectives WHERE daily_scale_code = 'GEN' ORDER BY id LIMIT 1`)).rows[0].id;
     await admin.query(
       `INSERT INTO daily_report_answers (report_id, objective_id, activity_id, scale_code, option_code) VALUES ($1, $2, NULL, 'GEN', '1'), ($1, NULL, $3, 'SN', 'si')`,
@@ -121,6 +144,14 @@ describe('redação — informes da guarda no painel (spec 092, CA-4) @integrati
       const r = await lista(U.b);
       expect(r.status).toBe(200);
       expect(r.body.items[0]).toMatchObject({ narrative: `${ESPIA} texto do relatório`, narrativeRedacted: false });
+    });
+    it('B lê também a linha LEGADA (em claro): o texto vem sem decifra; o informe cifrado e o legado são os dois leitores da 599', async () => {
+      const r = await lista(U.b, gLegado.patientId);
+      expect(r.status).toBe(200);
+      expect(r.body.items[0]).toMatchObject({ narrative: `${ESPIA} texto legado`, narrativeRedacted: false });
+      const a = await lista(U.a, gLegado.patientId);
+      expect(a.body.items[0]).toMatchObject({ narrative: null, narrativeRedacted: true });
+      expect(a.text).not.toContain(ESPIA);
     });
     it('sem daily_report:read → 403: staff sem grupo e quem só tem a célula do texto (a do texto não substitui a da estrutura)', async () => {
       expect((await lista(U.c)).status).toBe(403);
