@@ -71,6 +71,21 @@ describe('assertVacancyInviteAllowed', () => {
     expect(mockQuery).toHaveBeenCalledTimes(2);
   });
 
+  it('(c2) DF-8: o ramo outbox da idempotência conta sending e failed "unknown outcome" (falha ambígua continua barrando)', async () => {
+    mockQuery
+      .mockResolvedValueOnce(existsRow(false))
+      .mockResolvedValueOnce(existsRow(false))
+      .mockResolvedValueOnce(existsRow(true));
+
+    const result = await assertVacancyInviteAllowed(makeDb(mockQuery), WORKER_ID, JOB_ID);
+
+    expect(result).toMatchObject({ allowed: false, code: 'ALREADY_INVITED' });
+    const sql = String(mockQuery.mock.calls[2][0]);
+    expect(sql).toContain("'pending', 'sending', 'sent'");
+    expect(sql).toContain("status = 'failed' AND error LIKE 'unknown outcome:%'");
+    expect(sql).not.toContain('undefined');
+  });
+
   it('(c) idempotência 7d bloqueia → ALREADY_INVITED', async () => {
     mockQuery
       .mockResolvedValueOnce(existsRow(false)) // opt-out
