@@ -131,7 +131,7 @@ test.describe('patient-itinerary-linha-unica-069: nomes e labels longos não que
         await expect(page.locator('[data-testid="sustituciones-dia"]').first()).toBeVisible();
         const sust = await expectLinhaUnica(page, 'Sustituciones', 20);
         expect(sust.truncados, 'Sustituciones: nome longo cortado de verdade').toBeGreaterThan(0);
-        // O nome de 44 caracteres aparece com largura útil (Sale/Entra EMPILHADOS na coluna "Cambio"): ocupa ≥ 70% da largura da COLUNA, e o chip "salvo …" existe e não é cortado.
+        // O nome de 44 caracteres aparece com largura útil (Sale/Entra EMPILHADOS na coluna "Cambio"): ocupa ≥ 50% da largura da COLUNA (piso baixado de 70% em 30/11: o rótulo do período depende da data) e Entra fica ABAIXO de Sale, e o chip "salvo …" existe e não é cortado.
         // Razão e não px: a coluna "Cuándo" é `max-content` e o rótulo do período muda com o mês de `desde..desde+11` (a data é a de hoje), então o piso fixo de 280 px falhava por
         // calendário. A própria razão também varia com o rótulo (a coluna Cambio cresce quando o rótulo encolhe e o "· motivo" absorve o espaço extra antes do nome): medido
         // 30/11 (período "7 al 18 de diciembre", 1440×900) = 410/616 = 0,67; com período que cruza o mês ("30 de nov al 11 de dic") ficava ≥ 0,70. Por isso o piso é 0,5 (o lado a
