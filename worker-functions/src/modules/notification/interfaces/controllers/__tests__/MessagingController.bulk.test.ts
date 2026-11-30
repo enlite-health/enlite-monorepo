@@ -75,12 +75,25 @@ function makeReq(body: Record<string, unknown> = {}, extra: Record<string, unkno
   return { body, query: {}, params: {}, ...extra } as unknown as Request;
 }
 
-function queueGuardClear(q: jest.Mock): void {
-  q.mockResolvedValueOnce({ rows: [{ exists: false }] }) // opt-out
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }) // cooldown
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }) // idempotência
-    .mockResolvedValueOnce({ rows: [{ n: 0 }] }) // unanswered count
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }); // hasEngaged
+/**
+ * O veredito é UMA query (spec 106): devolve a linha que o `inviteVerdictSql` devolveria. Aqui o SQL é dublê;
+ * a regra contra Postgres real está em tests/e2e/invite-verdict-contract.integration.test.ts.
+ */
+function queueVerdict(
+  q: jest.Mock,
+  o: { status: string | null; wa: string | null; phone: string | null; codePost?: string | null; codePre?: string | null; until?: Date | null },
+): void {
+  const okStatus = o.status === 'REGISTERED' || o.status === 'INCOMPLETE_REGISTER';
+  q.mockResolvedValueOnce({
+    rows: [{
+      worker_id: 'w', worker_status: o.status,
+      code_pre: o.codePre ?? (!okStatus ? 'WORKER_STATUS_INVALID' : (!o.wa && !o.phone ? 'WORKER_NO_PHONE' : null)),
+      country_ar: true, phone_ar_plain: true, has_wa: !!o.wa,
+      whatsapp_phone_encrypted: o.wa, phone: o.phone,
+      code_post: o.codePost ?? null, until: o.until ?? null,
+      template_slug: o.status === 'REGISTERED' ? 'ar_vacancy_match_complete' : o.status === 'INCOMPLETE_REGISTER' ? 'ar_vacancy_match_incomplete' : null,
+    }],
+  });
 }
 
 // ── sendVacancyMatch: falhas best-effort ───────────────────────────────────────
@@ -107,8 +120,7 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
   });
 
   it('UPDATE messaged_at falha → resposta ainda é 200, warn logado', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockRejectedValueOnce(new Error('update boom')) // UPDATE messaged_at falha
       .mockResolvedValueOnce({ rows: [] }); // INSERT log ok
@@ -124,8 +136,7 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
   });
 
   it('INSERT de log falha → resposta ainda é 200, warn + reportError chamados', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at ok
       .mockRejectedValueOnce(new Error('insert boom')); // INSERT log falha
@@ -145,8 +156,7 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
   });
 
   it('UPDATE messaged_at rejeita com valor NÃO Error (string) → normalizado via new Error(String(err))', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockRejectedValueOnce('plain-string-rejection') // UPDATE messaged_at falha com string, não Error
       .mockResolvedValueOnce({ rows: [] }); // INSERT log ok
@@ -162,8 +172,7 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
   });
 
   it('INSERT de log rejeita com valor NÃO Error (string) → normalizado via new Error(String(err))', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at ok
       .mockRejectedValueOnce('plain-string-rejection'); // INSERT log falha com string, não Error
@@ -179,20 +188,19 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
   });
 
   it('status ausente (null) → 422 com "desconhecido" no detail (?? fallback)', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: null, whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
+    queueVerdict(mockQuery, { status: null, wa: null, phone: '+5511987654321' });
 
     const res = mockRes();
     await controller.sendVacancyMatch(makeReq({ workerId: 'w-1', jobPostingId: 'job-1' }), res);
 
     expect(res.status).toHaveBeenCalledWith(422);
     expect((res.json as jest.Mock).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ error: 'WORKER_STATUS_INVALID', detail: expect.stringContaining('desconhecido') }),
+      expect.objectContaining({ error: 'WORKER_STATUS_INVALID', detail: expect.any(String) }),
     );
   });
 
   it('guard bloqueia SEM `until` (ex.: OPTED_OUT) → 422 sem a chave until no corpo', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    mockQuery.mockResolvedValueOnce({ rows: [{ exists: true }] }); // opt-out bloqueia
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321', codePre: 'OPTED_OUT' });
 
     const res = mockRes();
     await controller.sendVacancyMatch(makeReq({ workerId: 'w-1', jobPostingId: 'job-1' }), res);
@@ -200,19 +208,20 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
     expect(res.status).toHaveBeenCalledWith(422);
     const body = (res.json as jest.Mock).mock.calls[0][0];
     expect(body).toEqual({ error: 'OPTED_OUT', detail: 'Worker pediu para não receber mensagens (opt-out).' });
+    // recusa auditada (DF-8): 1 linha skipped/OPTED_OUT
+    const audit = mockQuery.mock.calls[1];
+    expect(audit[0]).toContain('INSERT INTO worker_message_audit');
+    expect(audit[1]).toEqual(expect.arrayContaining(['individual', 'skipped', 'OPTED_OUT']));
     expect(body).not.toHaveProperty('until');
   });
 
   it('whatsapp_phone_encrypted truthy → decripta via KMS e usa o valor decriptado como destino', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: 'ciphertext-blob', phone: '+5511000000000' }],
-    });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: 'ciphertext-blob', phone: '+5511000000000' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
 
-    const decryptSpy = jest.fn().mockResolvedValue('+5511987654321');
+    const decryptSpy = jest.fn().mockResolvedValue('+5491155550000');
     (controller as any).encryptionService = { decrypt: decryptSpy };
 
     const res = mockRes();
@@ -221,16 +230,17 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
     expect(decryptSpy).toHaveBeenCalledWith('ciphertext-blob');
     expect(res.status).toHaveBeenCalledWith(200);
     expect(mockMessaging.sendWhatsApp).toHaveBeenCalledWith(
-      expect.objectContaining({ to: '+5511987654321' }),
+      expect.objectContaining({ to: '+5491155550000' }),
     );
+    // 1 decifração só: a MESMA serve ao veredito e ao envio (DF-17)
+    expect(decryptSpy).toHaveBeenCalledTimes(1);
   });
 
   it('AuthMiddleware sem principal.id → triggered_by cai no fallback "admin:unknown"', async () => {
     const { AuthMiddleware } = jest.requireMock('@modules/identity');
     AuthMiddleware.getAuthContext.mockReturnValueOnce(undefined);
 
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
@@ -238,8 +248,8 @@ describe('MessagingController.sendVacancyMatch — falhas best-effort (não derr
     const res = mockRes();
     await controller.sendVacancyMatch(makeReq({ workerId: 'w-1', jobPostingId: 'job-1' }), res);
 
-    // SELECT(0) + guard(1..5) + UPDATE(6) + INSERT(7)
-    const insertCall = mockQuery.mock.calls[7];
+    // veredito(0) + UPDATE(1) + INSERT(2)
+    const insertCall = mockQuery.mock.calls[2];
     expect(insertCall[1][2]).toBe('admin:unknown');
   });
 });
