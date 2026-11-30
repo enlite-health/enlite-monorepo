@@ -5230,7 +5230,12 @@
         "ALREADY_INVITED": "El trabajador ya fue invitado a esta vacante en los últimos 7 días.",
         "UNANSWERED_THROTTLE": "El trabajador recibió varias invitaciones sin responder nunca. Envío en pausa hasta que interactúe.",
         "WORKER_STATUS_INVALID": "El estado del trabajador no permite enviar la invitación de match.",
-        "WORKER_NO_PHONE": "El trabajador no tiene teléfono registrado."
+        "WORKER_NO_PHONE": "El trabajador no tiene teléfono registrado.",
+        "NOT_AR_CONTACT": "No se pudo confirmar que su país y su teléfono sean de Argentina.",
+        "NO_VERIFIABLE_LINK": "Sin vínculo verificable con Enlite: no hay aceptación de términos registrada o la ficha viene de una importación.",
+        "INVITE_IN_PROGRESS": "Tiene una invitación en curso; se podrá invitar cuando termine.",
+        "PHONE_UNREADABLE": "No se pudo leer el teléfono registrado.",
+        "VERDICT_UNAVAILABLE": "No se pudo verificar ahora; probá de nuevo en unos minutos."
       }
     },
     "interviews": {

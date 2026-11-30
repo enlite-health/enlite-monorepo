@@ -4,11 +4,9 @@ import { MatchmakingService } from '../../../modules/matching/infrastructure/Mat
 import { TokenService } from '../../../modules/notification/infrastructure/TokenService';
 import { logger, reportError, loggingAls } from '../../logging';
 import { getRequiredColumns, getRequiredSlugs } from '../../../modules/worker/application/workerDocumentPolicy';
-import { assertVacancyInviteAllowed } from '../../../modules/notification/application/VacancyInviteGuard';
-import { WorkerMessageAuditRepository } from '../../messaging/WorkerMessageAuditRepository';
-
-const TEMPLATE_SLUG_COMPLETE   = 'ar_vacancy_match_complete';
-const TEMPLATE_SLUG_INCOMPLETE = 'ar_vacancy_match_incomplete';
+import { assertVacancyInviteAllowed, INVITE_SLUG_COMPLETE } from '../../../modules/notification/application/VacancyInviteGuard';
+import { KMSEncryptionService } from '../../security/KMSEncryptionService';
+import { isWorkerStatusAtDispatch, WorkerMessageAuditRepository } from '../../messaging/WorkerMessageAuditRepository';
 
 // Queue dedicada com rate limit 0.5 msg/sec (config GCP) — paced pra
 // evitar burst que Meta classificaria como spam. Veja:
@@ -125,6 +123,7 @@ export function createVacancyAutoInviteHandler(
     // 4. TokenService para PII (worker_name)
     const tokenService = new TokenService(db);
     const auditRepo = new WorkerMessageAuditRepository();
+    const enc = new KMSEncryptionService();
 
     const vacancyUrl = `https://app.enlite.health/vacantes/${jobPostingId}`;
 
@@ -133,26 +132,31 @@ export function createVacancyAutoInviteHandler(
 
     for (const candidate of newlyInvited) {
       try {
-        // Decide template baseado em workerStatus
-        const workerStatus = candidate.workerStatus;
-        if (workerStatus !== 'REGISTERED' && workerStatus !== 'INCOMPLETE_REGISTER') {
-          // DISABLED ou status desconhecido — skip
+        // UM veredito (spec 106): status, telefone, D217, opt-out, janelas e template. O handler não decide nada.
+        const verdict = await assertVacancyInviteAllowed(db, candidate.workerId, jobPostingId, { enc });
+        if (!verdict.allowed) {
           skipped++;
+          log.info({ workerId: candidate.workerId, code: verdict.code }, 'Convite bloqueado pelo guard');
+          log.info({ code: verdict.code, source: 'system' }, 'vacancy_invite.refused');
+          // `template_slug` é NOT NULL na auditoria: sem template (status inválido) só o log acima (DF-8).
+          if (verdict.templateSlug) {
+            await auditRepo.record(db, {
+              workerId: candidate.workerId,
+              jobPostingId,
+              templateSlug: verdict.templateSlug,
+              channel: null,
+              source: 'system',
+              traceId: loggingAls.getStore()?.traceId ?? null,
+              workerStatusAtDispatch: isWorkerStatusAtDispatch(verdict.workerStatus) ? verdict.workerStatus : null,
+              outcome: 'skipped',
+              skipReason: verdict.code,
+            });
+          }
           continue;
         }
-
-        const isComplete     = workerStatus === 'REGISTERED';
-        const templateSlug   = isComplete ? TEMPLATE_SLUG_COMPLETE : TEMPLATE_SLUG_INCOMPLETE;
-
-        // Guard compartilhado (mesmas travas do disparo manual): opt-out,
-        // cooldown 3d, idempotência 7d (outbox + bulk logs) e throttle de
-        // não-resposta. Fonte única de verdade — auto e manual não divergem.
-        const guard = await assertVacancyInviteAllowed(db, candidate.workerId, jobPostingId);
-        if (!guard.allowed) {
-          skipped++;
-          log.info({ workerId: candidate.workerId, code: guard.code }, 'Convite bloqueado pelo guard');
-          continue;
-        }
+        const templateSlug = verdict.templateSlug;
+        const isComplete = templateSlug === INVITE_SLUG_COMPLETE;
+        const workerStatus = isWorkerStatusAtDispatch(verdict.workerStatus) ? verdict.workerStatus : null;
 
         // Token PII via TokenService (NÃO plaintext no JSONB)
         const workerNameToken = await tokenService.generate(candidate.workerId, 'worker_name');
@@ -253,7 +257,7 @@ const COLUMN_TO_LABEL: Record<string, string> = {
  * são obrigatórias conforme workerDocumentPolicy.getRequiredColumns(profession).
  * Lista apenas as obrigatórias que estiverem NULL.
  *
- * Se TUDO está preenchido (caso raro com status='INCOMPLETE_REGISTER'), retorna
+ * Se TUDO está preenchido (caso raro com status INCOMPLETE_REGISTER), retorna
  * o fallback "completar tu perfil".
  */
 export async function formatPendingDocuments(db: Pool, workerId: string): Promise<string> {

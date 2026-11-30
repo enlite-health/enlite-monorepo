@@ -5,8 +5,8 @@
  * API real + Postgres real, login `loginComoStaffMock`, seed do canvas por SQL (`invitar-prestadores-089-helper.ts`),
  * clique humano (`click`/`hover`/`keyboard`/`toBeFocused`), sem preencher campo por atalho, sem script na página e sem interceptar resposta de dado.
  *
- * REGRA SUPREMA: nenhum canal real. Todo prestador nasce com `messaging_channel='periskope'`; o backend envia ao stub da
- * porta 9911 (`startPeriskopeStub`), que GRAVA cada POST. Prova DUPLA de envio: o stub recebeu E `messaged_at` está no banco.
+ * REGRA SUPREMA: nenhum canal real. Todo prestador nasce com `messaging_channel='periskope'` (ignorado: convite sai pela Twilio); o backend envia ao stub do Twilio da
+ * porta 9916 (`startTwilioStub`), que GRAVA cada POST. Prova DUPLA de envio: o stub recebeu E `messaged_at` está no banco.
  * Contagem de requests = `page.on('request')` (observação, nunca interceptação).
  *
  * Mapa Google: o status (`data-map-status`) é lido da tela e anotado; com `ready` o caso 4 também clica no pino real
@@ -20,7 +20,7 @@ import { loginComoStaffMock } from '../helpers/login-mock-staff';
 import { loginAs, seedStaffInGroup, grantCell, cleanupStaffAndGroup, meAuthz, type MockUser } from '../helpers/abac-stack-helper';
 import {
   seedInvitar089,
-  startPeriskopeStub,
+  startTwilioStub,
   seedCooldownDispatch,
   inviteViaApi,
   countMessagedAt,
@@ -32,7 +32,7 @@ import {
   SERVICE_LNG,
   type Invitar089Seed,
   type InvitarWorker,
-  type PeriskopeStub,
+  type TwilioStub,
 } from '../helpers/invitar-prestadores-089-helper';
 
 const MOCK_STAFF: MockUser = {
@@ -153,12 +153,12 @@ test.describe('funil da vacante — Invitar prestadores, pela borda (089 T043) @
   test.setTimeout(180_000);
   test.describe.configure({ mode: 'default' });
 
-  let stub: PeriskopeStub;
+  let stub: TwilioStub;
   let seed: Invitar089Seed;
 
   test.beforeAll(() => {
     seedMockStaff(MOCK_STAFF, 'E2E Invitar 089');
-    stub = startPeriskopeStub();
+    stub = startTwilioStub('accept');
   });
   test.afterAll(() => {
     stub.server.close();
@@ -464,13 +464,13 @@ test.describe('funil da vacante — Invitar prestadores, pela borda (089 T043) @
   });
 
   // 7 ───────────────────────────────────────────────────────────────────────────────────────────
-  test('7 alternativo: servidor recusa (COOLDOWN) — "no se enviaron", linha sem "Invitado hoy"', async ({ page }) => {
+  test('7 alternativo: servidor recusa (ALREADY_INVITED desde a DF-2 da spec 106; era COOLDOWN) — "no se enviaron", linha sem "Invitado hoy"', async ({ page }) => {
     await loginComoStaffMock(page, MOCK_STAFF, 'E2E Invitar 089');
     await openInvite(page, idA());
     await page.getByTestId('invite-step-5').click();
     await stepIs(page, '5');
     const target = pendingBand(0)[0];
-    seedCooldownDispatch(target.workerId, idA(), 1); // despacho há 1 dia → guard 422 COOLDOWN (3 dias)
+    seedCooldownDispatch(target.workerId, idA(), 1); // despacho há 1 dia NESTA vaga → veredito 422 ALREADY_INVITED (spec 106 DF-2: o que libera mais tarde vence)
     await tick(page, 'invite-select-all');
     await toggleRow(page, target);
     await expect(counter(page)).toHaveText('1 de 4 elegidos');

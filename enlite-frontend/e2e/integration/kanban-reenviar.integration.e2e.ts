@@ -4,10 +4,11 @@
  * PONTA A PONTA SEM MOCK DE API: navegador real → worker-functions real (Docker)
  * → Postgres real → Firebase Auth EMULATOR real. Nenhum `page.route`.
  *
- * O único dublê é o FORNECEDOR de WhatsApp, na fronteira HTTP: o worker de teste
- * usa o canal Periskope e a API do Docker aponta para o stub da casa
- * (host.docker.internal:9911 — docker-compose.test.yml). Mensagem real NUNCA
- * sai daqui (regra dura: teste nunca toca canal real).
+ * O único dublê é o FORNECEDOR de WhatsApp, na fronteira HTTP: o convite de vaga sai SEMPRE
+ * pela Twilio (spec 106) e a API do Docker (NODE_ENV=test) aponta o dublê do Twilio para o stub
+ * da casa (host.docker.internal:9916 — docker-compose.test.yml). O worker de teste fica com o canal
+ * `periskope` DE PROPÓSITO: prova que o campo é ignorado (0 chamadas no Periskope). Mensagem real
+ * NUNCA sai daqui (regra dura: teste nunca toca canal real).
  *
  * O que prova (REQ-08 / DEC-19b, planning 26/08):
  *   - a tarjeta tem o botão "Reenviar" e mostra "Último envío" (nunca → "Sin envíos");
@@ -19,15 +20,14 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { execSync } from 'child_process';
-import http from 'http';
 import { insertTestPatient, insertBaseVacancy, insertTestWorker, cleanupTestWorker, cleanupTestPatient } from '../helpers/db-test-helper';
 import { insertWJA, cleanupWJAAndEncuadre } from '../helpers/wja-test-helper';
+import { startTwilioStub, type TwilioStub } from '../helpers/twilio-stub';
 
 const EMULATOR = 'http://127.0.0.1:9099';
 const EMULATOR_PROJECT = 'demo-no-project';
 const STAFF_EMAIL = `e2e.req08.${Date.now()}@enlite.health`;
 const STAFF_PASSWORD = 'TestAdmin123!';
-const STUB_PORT = Number(process.env.PERISKOPE_STUB_PORT ?? 9911);
 const WORKER_LAST = `Reenviar${Date.now().toString().slice(-5)}`;
 
 function runSQL(sql: string): string {
@@ -35,26 +35,6 @@ function runSQL(sql: string): string {
     `docker exec enlite-postgres psql -U enlite_admin -d enlite_e2e -tAc "${sql.replace(/"/g, '\\"')}"`,
     { encoding: 'utf-8' },
   ).trim();
-}
-
-/** Stub do Periskope: aceita POST /v1/message/send e conta as chamadas. */
-function startPeriskopeStub(): { server: http.Server; calls: { path: string; body: string }[] } {
-  const calls: { path: string; body: string }[] = [];
-  const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', () => {
-      if (req.method === 'POST' && req.url?.endsWith('/message/send')) {
-        calls.push({ path: req.url, body });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'queued', unique_id: `stub-${calls.length}`, queue_id: 'q-1' }));
-        return;
-      }
-      res.writeHead(405); res.end();
-    });
-  });
-  server.listen(STUB_PORT, '0.0.0.0');
-  return { server, calls };
 }
 
 async function loginAsRealStaff(page: Page): Promise<void> {
@@ -91,10 +71,11 @@ test.describe('Tarjeta: "Reenviar" de um clique + último envio (REQ-08) @integr
   let patientId = '';
   let vacancyId = '';
   let workerId = '';
-  let stub: ReturnType<typeof startPeriskopeStub>;
+  let stub: TwilioStub;
+  const workerPhone = `+549116${Date.now().toString().slice(-7)}`;
 
   test.beforeAll(() => {
-    stub = startPeriskopeStub();
+    stub = startTwilioStub('accept');
     // O setup do e2e do backend TRUNCA message_templates: semeia os 2 templates do convite.
     runSQL(`INSERT INTO message_templates (slug, name, body, category, is_active) VALUES
       ('ar_vacancy_match_complete', 'E2E match completo', 'Hola {{worker_name}}, hay una vacante para vos.', 'vacancy', true),
@@ -103,8 +84,8 @@ test.describe('Tarjeta: "Reenviar" de um clique + último envio (REQ-08) @integr
     const { patientId: pid, addressId } = insertTestPatient({ withAddress: true, firstName: 'Paciente', lastName: 'Req08' });
     patientId = pid;
     vacancyId = insertBaseVacancy({ patientId, patientAddressId: addressId!, caseNumber: 90800 + Math.floor(Math.random() * 150), status: 'SEARCHING', isDraft: false });
-    workerId = insertTestWorker({ firstName: 'Prestador', lastName: WORKER_LAST, occupation: 'AT', phone: `+549116${Date.now().toString().slice(-7)}` });
-    // Canal Periskope → vai para o stub, nunca para o Twilio.
+    workerId = insertTestWorker({ firstName: 'Prestador', lastName: WORKER_LAST, occupation: 'AT', phone: workerPhone });
+    // Canal Periskope no cadastro: o convite o IGNORA e sai pela Twilio (dublê) — spec 106.
     runSQL(`UPDATE workers SET messaging_channel = 'periskope' WHERE id = '${workerId}'`);
     insertWJA({ workerId, jobPostingId: vacancyId, funnelStage: 'INVITED', source: 'manual' });
   });
@@ -135,8 +116,8 @@ test.describe('Tarjeta: "Reenviar" de um clique + último envio (REQ-08) @integr
     await card.getByTestId('resend-button').click();
     await expect(card.getByTestId('resend-feedback')).toHaveText('Enviado ✓', { timeout: 30_000 });
     await expect(card.getByTestId('resend-last-sent')).toContainText('Último envío:');
-    expect(stub.calls).toHaveLength(1);
-    expect(stub.calls[0].body).toContain('vacante');
+    expect(stub.callsFor(workerPhone)).toHaveLength(1); // 1 chamada no stub do Twilio (envio real = 0)
+    expect(stub.callsFor(workerPhone)[0].templateSlug).toBe('ar_vacancy_match_complete');
     const logRow = runSQL(`SELECT status || '|' || template_slug || '|' || source || '|' || triggered_by FROM whatsapp_bulk_dispatch_logs WHERE worker_id = '${workerId}' AND job_posting_id = '${vacancyId}'`);
     expect(logRow).toMatch(/^sent\|ar_vacancy_match_complete\|individual\|admin:/);
     expect(runSQL(`SELECT messaged_at IS NOT NULL FROM worker_job_applications WHERE worker_id = '${workerId}' AND job_posting_id = '${vacancyId}'`)).toBe('t');
@@ -151,7 +132,7 @@ test.describe('Tarjeta: "Reenviar" de um clique + último envio (REQ-08) @integr
     // O que a tela diz bate com o guard: o funil devolve `until` = último envio + 24 h.
     const untilRow = runSQL(`SELECT (MAX(dispatched_at) + INTERVAL '24 hours') > NOW() FROM whatsapp_bulk_dispatch_logs WHERE worker_id = '${workerId}' AND job_posting_id = '${vacancyId}' AND status = 'sent'`);
     expect(untilRow).toBe('t');
-    expect(stub.calls).toHaveLength(1); // desabilitado = nenhum novo envio
+    expect(stub.callsFor(workerPhone)).toHaveLength(1); // desabilitado = nenhum novo envio
     await page.screenshot({ path: testInfo.outputPath('03-card-cooldown.png'), fullPage: true });
     await expect(page).toHaveScreenshot('req08-card-cooldown.png', { fullPage: true, maxDiffPixelRatio: 0.05 });
     // Só o card: a página inteira corta o rodapé da tarjeta (o Kanban rola por dentro).

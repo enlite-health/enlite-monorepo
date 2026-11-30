@@ -75,17 +75,24 @@ function makeReq(body: Record<string, unknown>): Request {
 }
 
 /**
- * Enfileira as 5 respostas do assertVacancyInviteAllowed no cenário "tudo
- * liberado" (opt-out=false, cooldown=false, idempotência=false, unanswered=0,
- * hasEngaged=false), na ordem em que o guard as consulta. Deve ser chamado
- * logo APÓS o mock do SELECT do worker e ANTES dos mocks de UPDATE/INSERT.
+ * O veredito é UMA query (spec 106): devolve a linha que o `inviteVerdictSql` devolveria. Aqui o SQL é dublê;
+ * a regra contra Postgres real está em tests/e2e/invite-verdict-contract.integration.test.ts.
  */
-function queueGuardClear(q: jest.Mock): void {
-  q.mockResolvedValueOnce({ rows: [{ exists: false }] }) // opt-out
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }) // cooldown
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }) // idempotência
-    .mockResolvedValueOnce({ rows: [{ n: 0 }] }) // unanswered count
-    .mockResolvedValueOnce({ rows: [{ exists: false }] }); // hasEngaged
+function queueVerdict(
+  q: jest.Mock,
+  o: { status: string | null; wa: string | null; phone: string | null; codePost?: string | null; codePre?: string | null; until?: Date | null },
+): void {
+  const okStatus = o.status === 'REGISTERED' || o.status === 'INCOMPLETE_REGISTER';
+  q.mockResolvedValueOnce({
+    rows: [{
+      worker_id: 'w', worker_status: o.status,
+      code_pre: o.codePre ?? (!okStatus ? 'WORKER_STATUS_INVALID' : (!o.wa && !o.phone ? 'WORKER_NO_PHONE' : null)),
+      country_ar: true, phone_ar_plain: true, has_wa: !!o.wa,
+      whatsapp_phone_encrypted: o.wa, phone: o.phone,
+      code_post: o.codePost ?? null, until: o.until ?? null,
+      template_slug: o.status === 'REGISTERED' ? 'ar_vacancy_match_complete' : o.status === 'INCOMPLETE_REGISTER' ? 'ar_vacancy_match_incomplete' : null,
+    }],
+  });
 }
 
 // ── sendVacancyMatch tests ────────────────────────────────────────────────────
@@ -129,8 +136,7 @@ describe('MessagingController.sendVacancyMatch', () => {
 
   it('REGISTERED worker → envia ar_vacancy_match_complete, retorna 200 com templateSlug', async () => {
     // SELECT status + phone
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] })
@@ -153,8 +159,7 @@ describe('MessagingController.sendVacancyMatch', () => {
   });
 
   it('INCOMPLETE_REGISTER worker → envia ar_vacancy_match_incomplete, retorna 200 com templateSlug', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'INCOMPLETE_REGISTER', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'INCOMPLETE_REGISTER', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
@@ -169,10 +174,8 @@ describe('MessagingController.sendVacancyMatch', () => {
     expect(jsonArg.data.templateSlug).toBe('ar_vacancy_match_incomplete');
   });
 
-  it('DISABLED worker → 422 com error=WORKER_STATUS_INVALID', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ status: 'DISABLED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }],
-    });
+  it('DISABLED worker → 422 com error=WORKER_STATUS_INVALID (sem auditoria: não há template, DF-8)', async () => {
+    queueVerdict(mockQuery, { status: 'DISABLED', wa: null, phone: '+5511987654321' });
 
     const req = makeReq({ workerId: 'w-3', jobPostingId: 'job-1' });
     const res = mockRes();
@@ -182,8 +185,8 @@ describe('MessagingController.sendVacancyMatch', () => {
     expect(res.status).toHaveBeenCalledWith(422);
     const jsonArg = (res.json as jest.Mock).mock.calls[0][0];
     expect(jsonArg.error).toBe('WORKER_STATUS_INVALID');
-    expect(jsonArg.detail).toContain('DISABLED');
     expect(mockMessaging.sendWhatsApp).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1); // só o veredito: 0 linhas de auditoria
   });
 
   it('Worker inexistente → 404', async () => {
@@ -200,10 +203,7 @@ describe('MessagingController.sendVacancyMatch', () => {
   });
 
   it('Worker sem telefone → 422', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: null }],
-    });
-    queueGuardClear(mockQuery); // guard passa; a barreira aqui é a falta de telefone
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: null });
 
     // Decrypt returns null for encrypted phone (simulate no whatsapp_phone_encrypted either)
     const { KMSEncryptionService } = jest.requireMock('@shared/security/KMSEncryptionService');
@@ -224,8 +224,7 @@ describe('MessagingController.sendVacancyMatch', () => {
   });
 
   it('messaged_at atualizado em worker_job_applications após envio com sucesso', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
@@ -237,35 +236,25 @@ describe('MessagingController.sendVacancyMatch', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
 
-    // SELECT(0) + guard(1..5) + UPDATE(6) + INSERT(7)
-    const updateCall = mockQuery.mock.calls[6];
+    // veredito(0) + UPDATE(1) + INSERT(2)
+    const updateCall = mockQuery.mock.calls[1];
     expect(updateCall[0]).toContain('worker_job_applications');
     expect(updateCall[0]).toContain('messaged_at');
     expect(updateCall[1]).toEqual(['w-1', 'job-1']);
   });
 
-  it('worker com messaging_channel=periskope → sendWhatsApp recebe channel=periskope', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321', messaging_channel: 'periskope' }],
-    });
-    queueGuardClear(mockQuery);
-    mockQuery
-      .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
-      .mockResolvedValueOnce({ rows: [] }); // INSERT log
-
-    const req = makeReq({ workerId: 'w-periskope', jobPostingId: 'job-1' });
-    const res = mockRes();
-
-    await controller.sendVacancyMatch(req, res);
-
-    expect(mockMessaging.sendWhatsApp).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'periskope' }),
-    );
+  it('CA-6: convite sempre pela Twilio nos dois modos, qualquer que seja o canal do prestador', async () => {
+    for (const resend of [false, true]) {
+      mockMessaging.sendWhatsApp.mockClear();
+      queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5491155550000' });
+      mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+      await controller.sendVacancyMatch(makeReq({ workerId: 'w-periskope', jobPostingId: 'job-1', resend }), mockRes());
+      expect(mockMessaging.sendWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ channel: 'twilio' }));
+    }
   });
 
   it('worker sem messaging_channel na row (default) → sendWhatsApp recebe channel=twilio', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
@@ -280,24 +269,15 @@ describe('MessagingController.sendVacancyMatch', () => {
     );
   });
 
-  it('SELECT de sendVacancyMatch inclui messaging_channel', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
-    mockQuery
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
-
-    const req = makeReq({ workerId: 'w-1', jobPostingId: 'job-1' });
-    const res = mockRes();
-    await controller.sendVacancyMatch(req, res);
-
-    const selectSql = mockQuery.mock.calls[0][0] as string;
-    expect(selectSql).toContain('messaging_channel');
+  it('o veredito não lê messaging_channel (o canal do convite é constante)', async () => {
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5491155550000' });
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+    await controller.sendVacancyMatch(makeReq({ workerId: 'w-1', jobPostingId: 'job-1' }), mockRes());
+    expect(mockQuery.mock.calls[0][0] as string).not.toContain('messaging_channel');
   });
 
   it('log inserido em whatsapp_bulk_dispatch_logs com source=individual', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }] });
-    queueGuardClear(mockQuery);
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
     mockQuery
       .mockResolvedValueOnce({ rows: [] }) // UPDATE messaged_at
       .mockResolvedValueOnce({ rows: [] }); // INSERT log
@@ -307,8 +287,8 @@ describe('MessagingController.sendVacancyMatch', () => {
 
     await controller.sendVacancyMatch(req, res);
 
-    // SELECT(0) + guard(1..5) + UPDATE(6) + INSERT(7)
-    const insertCall = mockQuery.mock.calls[7];
+    // veredito(0) + UPDATE(1) + INSERT(2)
+    const insertCall = mockQuery.mock.calls[2];
     expect(insertCall[0]).toContain('whatsapp_bulk_dispatch_logs');
     expect(insertCall[0]).toContain("'individual'");
     // phone = NULL sempre (migration 475, mensageria-pii-e-retencao) — o SQL grava NULL
@@ -329,10 +309,7 @@ describe('MessagingController.sendVacancyMatch', () => {
       error: 'Twilio not configured',
     });
 
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321' }],
-    });
-    queueGuardClear(mockQuery); // guard passa; a falha aqui é do Twilio
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5511987654321' });
 
     const req = makeReq({ workerId: 'w-1', jobPostingId: 'job-1' });
     const res = mockRes();
@@ -340,8 +317,8 @@ describe('MessagingController.sendVacancyMatch', () => {
     await controller.sendVacancyMatch(req, res);
 
     expect(res.status).toHaveBeenCalledWith(502);
-    // SELECT(1) + guard(5) = 6 queries; sem UPDATE nem INSERT após falha do Twilio
-    expect(mockQuery).toHaveBeenCalledTimes(6);
+    // só o veredito (1 query); sem UPDATE nem INSERT após falha do Twilio
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it('body incompleto (sem jobPostingId) → 400', async () => {
@@ -442,29 +419,20 @@ describe('MessagingController.sendVacancyMatch — resend: true', () => {
 
   const req = (body: Record<string, unknown>) => ({ body } as unknown as Request);
 
-  it('resend=true roda o guard em modo resend (opt-out → janela de reenvio → throttle) e envia', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321', messaging_channel: 'twilio' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] }) // opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] }) // janela de reenvio (worker×vaga)
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })          // unanswered
-      .mockResolvedValueOnce({ rows: [{ exists: false }] }) // engaged
-      .mockResolvedValueOnce({ rows: [] })                  // UPDATE messaged_at
-      .mockResolvedValueOnce({ rows: [] });                 // INSERT log
+  it('resend=true roda o veredito em modo resend e envia pela Twilio', async () => {
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5491155550000' });
+    mockQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
 
     await controller.sendVacancyMatch(req({ workerId: 'w-1', jobPostingId: 'job-1', resend: true }), res as unknown as Response);
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(mockMessaging.sendWhatsApp).toHaveBeenCalledTimes(1);
-    // 2ª query do guard é a janela de reenvio por worker×vaga, não o cooldown global de 3 dias
-    expect(String(mockQuery.mock.calls[2][0])).toMatch(/INTERVAL '1 hour'/);
+    // o modo `resend` entra na própria expressão do veredito (janela em horas, não o cooldown global)
+    expect(String(mockQuery.mock.calls[0][0])).toContain("'resend' = 'resend'");
   });
 
   it('resend=true dentro da janela → 422 RESEND_COOLDOWN e não envia', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ status: 'REGISTERED', whatsapp_phone_encrypted: null, phone: '+5511987654321', messaging_channel: 'twilio' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] }) // opt-out
-      .mockResolvedValueOnce({ rows: [{ until: new Date('2026-08-29T15:00:00Z') }] }); // reenvio recente: janela abre em `until`
+    queueVerdict(mockQuery, { status: 'REGISTERED', wa: null, phone: '+5491155550000', codePost: 'RESEND_COOLDOWN', until: new Date('2026-08-29T15:00:00Z') });
 
     await controller.sendVacancyMatch(req({ workerId: 'w-1', jobPostingId: 'job-1', resend: true }), res as unknown as Response);
 

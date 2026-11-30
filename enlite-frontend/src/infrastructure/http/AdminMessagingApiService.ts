@@ -29,6 +29,12 @@ export const INVITE_BLOCKED_CODES = [
   'RESEND_COOLDOWN',
   'WORKER_STATUS_INVALID',
   'WORKER_NO_PHONE',
+  // spec 106: códigos novos do veredito (a reescrita dos textos dos ANTIGOS é da 107)
+  'NOT_AR_CONTACT',
+  'NO_VERIFIABLE_LINK',
+  'INVITE_IN_PROGRESS',
+  'PHONE_UNREADABLE',
+  'VERDICT_UNAVAILABLE',
 ] as const;
 export type InviteBlockedCode = (typeof INVITE_BLOCKED_CODES)[number];
 

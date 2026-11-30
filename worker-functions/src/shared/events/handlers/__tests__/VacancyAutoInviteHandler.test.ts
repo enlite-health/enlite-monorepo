@@ -37,6 +37,22 @@ jest.mock('../../../../modules/notification/infrastructure/TokenService', () => 
 import { MatchmakingService } from '../../../../modules/matching/infrastructure/MatchmakingService';
 import { TokenService } from '../../../../modules/notification/infrastructure/TokenService';
 
+// O veredito é UMA query: devolve a linha que o `inviteVerdictSql` devolveria (SQL real em
+// tests/e2e/invite-verdict-contract.integration.test.ts). O KMS aqui é dublê (nunca o real).
+const verdictRow = (o: { status?: string | null; codePre?: string | null; codePost?: string | null } = {}) => {
+  const status = o.status === undefined ? 'REGISTERED' : o.status;
+  const ok = status === 'REGISTERED' || status === 'INCOMPLETE_REGISTER';
+  return {
+    rows: [{
+      worker_id: 'w', worker_status: status,
+      code_pre: o.codePre ?? (ok ? null : 'WORKER_STATUS_INVALID'),
+      country_ar: true, phone_ar_plain: true, has_wa: false, whatsapp_phone_encrypted: null, phone: '+5491100000000',
+      code_post: o.codePost ?? null, until: null,
+      template_slug: status === 'REGISTERED' ? 'ar_vacancy_match_complete' : status === 'INCOMPLETE_REGISTER' ? 'ar_vacancy_match_incomplete' : null,
+    }],
+  };
+};
+
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
 const makeScoredCandidate = (overrides: Partial<{
@@ -135,11 +151,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('vaga TEST com worker TEST elegível na zona → convida o worker TEST normalmente', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })           // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: engaged
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-test-realm-1' }] });
 
     const testCandidate = makeScoredCandidate({ workerId: 'worker-test-1', workerStatus: 'REGISTERED' });
@@ -175,11 +187,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('vaga LIVE → comportamento inalterado (matchmaking roda normalmente)', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })           // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: engaged
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-normal-1' }] });
 
     const candidate = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
@@ -211,12 +219,11 @@ describe('VacancyAutoInviteHandler', () => {
   });
 
   // 4
-  it('candidato com EXISTS=true no outbox é skippado (idempotência)', async () => {
+  it('candidato barrado pelo veredito (ALREADY_INVITED) é skippado e a recusa é auditada (DF-8)', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Villa Crespo' }] }) // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })                // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })                // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: true }] });                // guard: idempotência → bloqueia (early return)
+      .mockResolvedValueOnce(verdictRow({ codePost: 'ALREADY_INVITED' }))   // veredito
+      .mockResolvedValueOnce({ rows: [] });                                  // INSERT worker_message_audit
 
     const candidate = makeScoredCandidate();
     mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
@@ -226,17 +233,16 @@ describe('VacancyAutoInviteHandler', () => {
 
     expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
     expect(mockGenerate).not.toHaveBeenCalled();
+    const audit = mockQuery.mock.calls[2];
+    expect(audit[0]).toContain('INSERT INTO worker_message_audit');
+    expect(audit[1]).toEqual(expect.arrayContaining(['system', 'skipped', 'ALREADY_INVITED']));
   });
 
   // 5a
   it('worker REGISTERED → INSERT outbox com slug=ar_vacancy_match_complete e 3 vars (sem pending_documents)', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })    // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                        // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: engaged
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-99' }] });            // INSERT outbox RETURNING id
 
     const candidate = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
@@ -245,7 +251,7 @@ describe('VacancyAutoInviteHandler', () => {
     const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
     await handler({ jobPostingId: 'job-1' });
 
-    const insertCall = mockQuery.mock.calls[6];
+    const insertCall = mockQuery.mock.calls[2];
     expect(insertCall[0]).toContain('INSERT INTO messaging_outbox');
     expect(insertCall[1][0]).toBe('worker-1');                     // $1 worker_id
     expect(insertCall[1][1]).toBe('job-1');                        // $2 job_posting_id
@@ -268,11 +274,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('worker INCOMPLETE_REGISTER → slug=ar_vacancy_match_incomplete com 4 vars incluindo pending_documents (sem seguro/matrícula)', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Flores' }] })    // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                       // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: engaged
+      .mockResolvedValueOnce(verdictRow({ status: 'INCOMPLETE_REGISTER' })) // veredito (1 query, spec 106)
       // formatPendingDocuments: JOIN workers + worker_documents (AT sem CV e sem at_certificate)
       .mockResolvedValueOnce({ rows: [{
         profession: 'AT',
@@ -291,7 +293,7 @@ describe('VacancyAutoInviteHandler', () => {
     const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
     await handler({ jobPostingId: 'job-1' });
 
-    const insertCall = mockQuery.mock.calls[7];
+    const insertCall = mockQuery.mock.calls[3];
     expect(insertCall[1][2]).toBe('ar_vacancy_match_incomplete'); // $3 template_slug
 
     const vars = JSON.parse(insertCall[1][3]);
@@ -314,8 +316,10 @@ describe('VacancyAutoInviteHandler', () => {
   });
 
   // 6
-  it('worker com status=null/desconhecido → skip sem enfileirar', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ patient_zone: 'Caballito' }] }); // SELECT patient_zone
+  it('worker com status=null/desconhecido → veredito WORKER_STATUS_INVALID, não enfileira e não audita (sem template)', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Caballito' }] }) // SELECT patient_zone
+      .mockResolvedValueOnce(verdictRow({ status: null }));             // veredito
 
     const candidate = makeScoredCandidate({ workerStatus: null });
     mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
@@ -323,8 +327,8 @@ describe('VacancyAutoInviteHandler', () => {
     const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
     await handler({ jobPostingId: 'job-1' });
 
-    // Apenas a query inicial — sem SELECT EXISTS, sem INSERT
-    expect(mockQuery).toHaveBeenCalledTimes(1);
+    // query inicial + veredito; nenhuma auditoria (template_slug NOT NULL, DF-8), nenhum INSERT
+    expect(mockQuery).toHaveBeenCalledTimes(2);
     expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
   });
 
@@ -334,11 +338,7 @@ describe('VacancyAutoInviteHandler', () => {
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })    // SELECT patient_zone
       .mockRejectedValueOnce(new Error('DB error on candidate 1'))        // guard opt-out falha no candidato 1
       // candidato 2 segue normalmente:
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: opt-out c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: cooldown c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: idempotência c2
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                        // guard: count não-resposta c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: engaged c2
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-2' }] });             // INSERT c2
 
     const c1 = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
@@ -360,11 +360,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('patient_zone null no DB → usa fallback "tu zona"', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: null }] })  // SELECT patient_zone retorna null
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                 // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: engaged
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-1' }] });     // INSERT outbox
 
     const candidate = makeScoredCandidate({ workerStatus: 'REGISTERED' });
@@ -373,7 +369,7 @@ describe('VacancyAutoInviteHandler', () => {
     const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
     await handler({ jobPostingId: 'job-1' });
 
-    const vars = JSON.parse(mockQuery.mock.calls[6][1][3]);
+    const vars = JSON.parse(mockQuery.mock.calls[2][1][3]);
     expect(vars.patient_zone).toBe('tu zona');
   });
 
@@ -381,11 +377,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('usa TokenService.generate para worker_name (não plaintext)', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Recoleta' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                 // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: engaged
+      .mockResolvedValueOnce(verdictRow()) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{ id: 'outbox-1' }] });     // INSERT outbox
 
     const candidate = makeScoredCandidate({ workerId: 'worker-xyz', workerStatus: 'REGISTERED' });
@@ -395,7 +387,7 @@ describe('VacancyAutoInviteHandler', () => {
     await handler({ jobPostingId: 'job-1' });
 
     expect(mockGenerate).toHaveBeenCalledWith('worker-xyz', 'worker_name');
-    const vars = JSON.parse(mockQuery.mock.calls[6][1][3]);
+    const vars = JSON.parse(mockQuery.mock.calls[2][1][3]);
     expect(vars.worker_name).toBe('tk_abc123def456');
     expect(vars.worker_name).toMatch(/^tk_/);
   });
@@ -409,11 +401,7 @@ describe('VacancyAutoInviteHandler', () => {
   it('snapshot de status não muda com o worker depois', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ patient_zone: 'Once' }] })       // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                       // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: engaged
+      .mockResolvedValueOnce(verdictRow({ status: 'INCOMPLETE_REGISTER' })) // veredito (1 query, spec 106)
       .mockResolvedValueOnce({ rows: [{                                  // formatPendingDocuments
         profession: 'CUIDADOR', has_documents: true,
         identity_document_url: 'x', identity_document_back_url: 'x',

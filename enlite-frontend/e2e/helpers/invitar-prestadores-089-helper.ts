@@ -6,15 +6,16 @@
  * ângulo `i × 137,508°`), 3 já convidados em 03/11, 3 "ya en la vacante" (INVITED/manual, sem WhatsApp) e os
  * casos F6 (serviço sem coordenada; ninguém até 50 km com N sem ubicación).
  *
- * REGRA SUPREMA: nenhum canal real. Todo prestador nasce com `messaging_channel='periskope'`: o envio
- * (`MessagingController.sendVacancyMatch`, `:112`) vai ao Periskope, cuja base é `PERISKOPE_BASE_URL`
- * = `host.docker.internal:9911` no stack de teste (`docker-compose.test.yml:120-129`) — o stub da 9911
- * (`startPeriskopeStub`, reusado de `compativeis-e2e-helper.ts`, que GRAVA path + corpo de cada POST).
+ * REGRA SUPREMA: nenhum canal real. Todo prestador nasce com `messaging_channel='periskope'` (ignorado: o convite de
+ * vaga sai SEMPRE pela Twilio, spec 106) e `terms_accepted_at` (vínculo verificável, D217). O envio
+ * (`MessagingController.sendVacancyMatch`) vai ao dublê do Twilio, cuja base é `TWILIO_MESSAGING_DOUBLE_URL`
+ * = `host.docker.internal:9916` no stack de teste (`docker-compose.test.yml`) — o stub da 9916
+ * (`startTwilioStub`, `twilio-stub.ts`, que GRAVA o telefone de destino de cada POST).
  * Telefones sintéticos `+549110…`, nomes "Prestadora QA NN"; nenhum dado real, nenhum texto clínico.
  *
  * Reusa sem copiar: `insertTestPatient`/`insertBaseVacancy`/`cleanupTestPatient` (db-test-helper),
- * `nameTrgmBidxSql` (patient-detail-c-helper — busca por nome é blind index), `startPeriskopeStub`/
- * `seedVacancyMatchTemplates` (compativeis-e2e-helper), `tokenFor` (abac-stack-helper), `runSQL`.
+ * `nameTrgmBidxSql` (patient-detail-c-helper — busca por nome é blind index), `seedVacancyMatchTemplates`
+ * (compativeis-e2e-helper), `tokenFor` (abac-stack-helper), `runSQL`.
  * Só a escrita em LOTE é daqui: um `psql -1` por stdin (35 prestadores em 1 round-trip, não 140).
  */
 import { execSync } from 'child_process';
@@ -24,9 +25,10 @@ import { insertTestPatient, insertBaseVacancy, cleanupTestPatient } from './db-t
 import { nameTrgmBidxSql } from './patient-detail-c-helper';
 import { runSQL } from './patient-detail-a-helper';
 import { tokenFor, type MockUser } from './abac-stack-helper';
-import { startPeriskopeStub, seedVacancyMatchTemplates, type PeriskopeStub } from './compativeis-e2e-helper';
+import { seedVacancyMatchTemplates } from './compativeis-e2e-helper';
+import { startTwilioStub, type TwilioStub } from './twilio-stub';
 
-export { startPeriskopeStub, seedVacancyMatchTemplates, type PeriskopeStub };
+export { startTwilioStub, seedVacancyMatchTemplates, type TwilioStub };
 
 const BACKEND_URL = process.env.E2E_BACKEND_URL ?? 'http://localhost:8080';
 const CONTAINER = process.env.E2E_PG_CONTAINER || 'enlite-postgres';
@@ -136,9 +138,9 @@ function workersInsertSql(specs: WorkerSpec[], runTag: string): string {
   const rows = specs.map((s, k) => {
     const [first, last] = s.name;
     const phone = `+549110${runTag}${String(k).padStart(2, '0')}`;
-    return `('${s.id}', 'e2e089-${s.id}', 'e2e089.${s.id}@test.local', '${phone}', 'REGISTERED', 'AR', 'AT', '${b64(first)}', '${b64(last)}', '${b64('F')}', ${nameTrgmBidxSql(first, last)}, 'periskope')`;
+    return `('${s.id}', 'e2e089-${s.id}', 'e2e089.${s.id}@test.local', '${phone}', 'REGISTERED', 'AR', 'AT', '${b64(first)}', '${b64(last)}', '${b64('F')}', ${nameTrgmBidxSql(first, last)}, 'periskope', NOW())`;
   });
-  return `INSERT INTO workers (id, auth_uid, email, phone, status, country, occupation, first_name_encrypted, last_name_encrypted, sex_encrypted, name_trgm_bidx, messaging_channel) VALUES\n${rows.join(',\n')};\n`;
+  return `INSERT INTO workers (id, auth_uid, email, phone, status, country, occupation, first_name_encrypted, last_name_encrypted, sex_encrypted, name_trgm_bidx, messaging_channel, terms_accepted_at) VALUES\n${rows.join(',\n')};\n`;
 }
 
 function areasInsertSql(specs: WorkerSpec[]): { sql: string; points: Map<string, { lat: number; lng: number }> } {
@@ -294,7 +296,238 @@ function cleanupInvitar089Ids(workerIds: string[], vacancies: InvitarVacancy[]):
 
 /**
  * Alternativo "servidor recusa": grava um despacho `sent` de `daysAgo` dias atrás para o worker → o guard em modo
- * `invite` (`VacancyInviteGuard.ts:100-116`) responde 422 `COOLDOWN` (qualquer envio nos últimos 3 dias).
+ * `invite` (`VacancyInviteGuard.ts:100-116`) responde 422 (spec 106: `ALREADY_INVITED` se o envio foi NESTA vaga, `COOLDOWN` se noutra; ambos barram).
+ */
+export function seedCooldownDispatch(workerId: string, vacancyId: string, daysAgo = 1): void {
+  runSQL(
+    `INSERT INTO whatsapp_bulk_dispatch_logs (worker_id, job_posting_id, triggered_by, phone, template_slug, status, source, dispatched_at) ` +
+      `VALUES ('${workerId}', '${vacancyId}', 'admin:e2e-089-seed', NULL, 'ar_vacancy_match_complete', 'sent', 'individual', now() - interval '${daysAgo} day')`,
+  );
+}
+
+/**
+ * Alternativo "estado muda por fora": convida alguém por POST direto da API (a mesma rota da tela, pelo stub 9911) enquanto
+ * a página está aberta. `resend` só para quem já tem `messaged_at`.
+ */
+export async function inviteViaApi(
+  request: APIRequestContext,
+  user: MockUser,
+  workerId: string,
+  vacancyId: string,
+  opts: { resend?: boolean } = {},
+): Promise<{ status: number; body: unknown }> {
+  const res = await request.post(`${BACKEND_URL}/api/admin/messaging/whatsapp/vacancy-match`, {
+    headers: { Authorization: `Bearer ${tokenFor(user)}` },
+    data: { workerId, jobPostingId: vacancyId, ...(opts.resend ? { resend: true } : {}) },
+  });
+  return { status: res.status(), body: await res.json().catch(() => null) };
+}
+
+// ── Leituras do banco e do stub ────────────────────────────────────────────────────────────────
+
+/** `SELECT count(*) … messaged_at IS NOT NULL` da vacante (CA-11). */
+export function countMessagedAt(vacancyId: string): number {
+  return Number(runSQL(`SELECT count(*) FROM worker_job_applications WHERE job_posting_id = '${vacancyId}' AND messaged_at IS NOT NULL`));
+}
+
+/** `messaged_at` de UM prestador na vacante, ISO ou `null`. */
+export function readMessagedAt(workerId: string, vacancyId: string): string | null {
+  const out = runSQL(`SELECT messaged_at FROM worker_job_applications WHERE worker_id = '${workerId}' AND job_posting_id = '${vacancyId}'`);
+  return out === '' ? null : out;
+}
+
+/** Quantos envios o stub do Twilio recebeu (desde `fromIndex`, para medir o DELTA entre ações). */
+export function stubSendCount(stub: TwilioStub, fromIndex = 0): number {
+  return stub.calls.slice(fromIndex).length;
+}
+
+/** Destinatários (telefone E.164 sintético) dos envios recebidos pelo stub do Twilio, na ordem. */
+export function stubRecipients(stub: TwilioStub, fromIndex = 0): string[] {
+  return stub.calls.slice(fromIndex).map((c) => c.to);
+}
+
+/** Telefone do worker, como o dublê do Twilio o recebe (`to`). Nome mantido (era o chat_id do Periskope). */
+export function chatIdOfWorker(workerId: string): string {
+  return runSQL(`SELECT phone FROM workers WHERE id = '${workerId}'`);
+}
+
+// ── Seed ──────────────────────────────────────────────────────────────────────────────────────
+
+interface WorkerSpec {
+  id: string;
+  name: [string, string];
+  index: number;
+  distKm: number | null;
+  bearing: number;
+  docsComplete: boolean;
+  /** Origem das coordenadas (serviço da vacante A). */
+  originLat: number;
+  originLng: number;
+}
+
+function workersInsertSql(specs: WorkerSpec[], runTag: string): string {
+  const rows = specs.map((s, k) => {
+    const [first, last] = s.name;
+    const phone = `+549110${runTag}${String(k).padStart(2, '0')}`;
+    return `('${s.id}', 'e2e089-${s.id}', 'e2e089.${s.id}@test.local', '${phone}', 'REGISTERED', 'AR', 'AT', '${b64(first)}', '${b64(last)}', '${b64('F')}', ${nameTrgmBidxSql(first, last)}, 'periskope', NOW())`;
+  });
+  return `INSERT INTO workers (id, auth_uid, email, phone, status, country, occupation, first_name_encrypted, last_name_encrypted, sex_encrypted, name_trgm_bidx, messaging_channel, terms_accepted_at) VALUES\n${rows.join(',\n')};\n`;
+}
+
+function areasInsertSql(specs: WorkerSpec[]): { sql: string; points: Map<string, { lat: number; lng: number }> } {
+  const points = new Map<string, { lat: number; lng: number }>();
+  const rows: string[] = [];
+  for (const s of specs) {
+    if (s.distKm === null) continue;
+    const p = destinationPoint(s.originLat, s.originLng, s.distKm, s.bearing);
+    points.set(s.id, p);
+    rows.push(`('${s.id}', 'AR', ${p.lat}, ${p.lng}, 20, 'Zona QA')`);
+  }
+  const sql = rows.length
+    ? `INSERT INTO worker_service_areas (worker_id, country, latitude, longitude, radius_km, work_zone) VALUES\n${rows.join(',\n')};\n`
+    : '';
+  return { sql, points };
+}
+
+function documentsInsertSql(specs: WorkerSpec[]): string {
+  const rows = specs.map((s) =>
+    s.docsComplete
+      ? `('${s.id}', 'https://storage.example.com/resume.pdf', 'https://storage.example.com/identity.pdf', 'https://storage.example.com/criminal.pdf', 'https://storage.example.com/at_cert.pdf', 'submitted')`
+      : `('${s.id}', NULL, NULL, NULL, NULL, 'incomplete')`,
+  );
+  return `INSERT INTO worker_documents (worker_id, resume_cv_url, identity_document_url, criminal_record_url, at_certificate_url, documents_status) VALUES\n${rows.join(',\n')};\n`;
+}
+
+function toWorker(s: WorkerSpec, points: Map<string, { lat: number; lng: number }>): InvitarWorker {
+  const p = points.get(s.id) ?? null;
+  return {
+    workerId: s.id,
+    name: `${s.name[0]} ${s.name[1]}`,
+    index: s.index,
+    distKm: s.distKm,
+    lat: p?.lat ?? null,
+    lng: p?.lng ?? null,
+    docsComplete: s.docsComplete,
+    band: s.distKm === null ? -1 : bandOf(s.distKm),
+  };
+}
+
+function seedVacancy(opts: { lat: number | null; lng: number | null; caseNumber: number; professions: string[]; sex: 'F' | 'M'; label: string }): InvitarVacancy {
+  const { patientId, addressId } = insertTestPatient({
+    withAddress: true,
+    firstName: 'Paciente',
+    lastName: `QA089-${Date.now()}`,
+    addressLat: opts.lat ?? SERVICE_LAT,
+    addressLng: opts.lng ?? SERVICE_LNG,
+  });
+  if (!addressId) throw new Error('seedInvitar089: insertTestPatient não devolveu addressId');
+  const coords = opts.lat === null || opts.lng === null ? 'lat = NULL, lng = NULL' : `lat = ${opts.lat}, lng = ${opts.lng}`;
+  runSQL(`UPDATE patient_addresses SET address_formatted = '${opts.label}', address_raw = '${opts.label}', ${coords} WHERE id = '${addressId}'`);
+  const vacancyId = insertBaseVacancy({
+    patientId,
+    patientAddressId: addressId,
+    caseNumber: opts.caseNumber,
+    requiredProfessions: opts.professions,
+    requiredSex: opts.sex,
+    status: 'SEARCHING',
+    isDraft: false,
+  });
+  return { vacancyId, patientId, addressId, caseNumber: opts.caseNumber };
+}
+
+/** Pendente "ya en la vacante": INVITED/manual, sem `messaged_at` (F19). */
+function pendingWjaSql(workerId: string, vacancyId: string): string {
+  return `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ('${workerId}', '${vacancyId}', 'INVITED', 'manual');\n`;
+}
+
+export function seedInvitar089(): Invitar089Seed {
+  seedVacancyMatchTemplates();
+  const runTag = String(Date.now() % 10000).padStart(4, '0');
+
+  const vacancyA = seedVacancy({ lat: SERVICE_LAT, lng: SERVICE_LNG, caseNumber: 817, professions: ['AT'], sex: 'F', label: SERVICE_LABEL });
+  // F6-a: serviço sem coordenada. F6-b: serviço longe de todos, exigindo profissão/sexo que ninguém do seed tem.
+  const vacancyB = seedVacancy({ lat: null, lng: null, caseNumber: 818, professions: ['AT'], sex: 'F', label: 'Calle Sin Coordenada 100, QA' });
+  const vacancyCBase = seedVacancy({ lat: FAR_LAT, lng: FAR_LNG, caseNumber: 819, professions: ['NURSE'], sex: 'M', label: 'Calle Remota 100, Ushuaia QA' });
+
+  const mk = (id: string, name: [string, string], index: number, distKm: number | null, bearing: number, docsComplete: boolean): WorkerSpec =>
+    ({ id, name, index, distKm, bearing, docsComplete, originLat: SERVICE_LAT, originLng: SERVICE_LNG });
+
+  const candidateSpecs = CANVAS_DIST_KM.map((d, i) =>
+    mk(randomUUID(), ['Prestadora', `QA ${String(i + 1).padStart(2, '0')}`], i, d, (i * 137.508) % 360, i % 3 !== 2),
+  );
+  // `PEND` do canvas (`:337-341`): Rosa 23,4 km docs ok · Carla 61,0 km faltan · Nadia sem ubicación docs ok.
+  const pendingSpecs = [
+    mk(randomUUID(), ['Prestadora', 'QA Vacante 01'], -1, 23.4, (0.9 * 180) / Math.PI, true),
+    mk(randomUUID(), ['Prestadora', 'QA Vacante 02'], -1, 61.0, (2.5 * 180) / Math.PI, false),
+    mk(randomUUID(), ['Prestadora', 'QA Vacante 03'], -1, null, 0, true),
+  ];
+  const noAreaSpecs = [
+    mk(randomUUID(), ['Prestadora', 'QA SinUbic 01'], -1, null, 0, true),
+    mk(randomUUID(), ['Prestadora', 'QA SinUbic 02'], -1, null, 0, false),
+  ];
+  const all = [...candidateSpecs, ...pendingSpecs, ...noAreaSpecs];
+
+  const areas = areasInsertSql(all);
+  const preInvitedSql = PRE_INVITED_INDEXES.map(
+    (i) => `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source, messaged_at) VALUES ('${candidateSpecs[i].id}', '${vacancyA.vacancyId}', 'INVITED', 'system', ${PRE_INVITED_AT});\n`,
+  ).join('');
+  const sql =
+    workersInsertSql(all, runTag) +
+    areas.sql +
+    documentsInsertSql(all) +
+    preInvitedSql +
+    pendingSpecs.map((s) => pendingWjaSql(s.id, vacancyA.vacancyId)).join('') +
+    noAreaSpecs.map((s) => pendingWjaSql(s.id, vacancyCBase.vacancyId)).join('');
+  psqlBatch(sql);
+
+  const candidates = candidateSpecs.map((s) => toWorker(s, areas.points));
+  const seed: Invitar089Seed = {
+    vacancyA: { ...vacancyA, serviceLat: SERVICE_LAT, serviceLng: SERVICE_LNG },
+    candidates,
+    preInvited: PRE_INVITED_INDEXES.map((i) => candidates[i]),
+    pending: pendingSpecs.map((s) => toWorker(s, areas.points)),
+    vacancyB,
+    vacancyC: { ...vacancyCBase, pendingNoArea: noAreaSpecs.map((s) => toWorker(s, areas.points)) },
+    cleanup: () => cleanupInvitar089Ids(all.map((s) => s.id), [vacancyA, vacancyB, vacancyCBase]),
+  };
+  return seed;
+}
+
+/** Remove tudo que o seed e o match/envio deixaram: cada DELETE roda sozinho (a falha de um não esconde os seguintes). */
+function cleanupInvitar089Ids(workerIds: string[], vacancies: InvitarVacancy[]): void {
+  const ids = workerIds.map((w) => `'${w}'`).join(',');
+  const jobs = vacancies.map((v) => `'${v.vacancyId}'`).join(',');
+  const stmts = [
+    `DELETE FROM whatsapp_bulk_dispatch_logs WHERE worker_id IN (${ids})`,
+    `DELETE FROM worker_message_audit WHERE worker_id IN (${ids})`,
+    `DELETE FROM messaging_outbox WHERE worker_id IN (${ids})`,
+    `DELETE FROM encuadres WHERE job_posting_id IN (${jobs})`,
+    `DELETE FROM worker_job_applications WHERE job_posting_id IN (${jobs})`,
+    `DELETE FROM worker_documents WHERE worker_id IN (${ids})`,
+    `DELETE FROM worker_service_areas WHERE worker_id IN (${ids})`,
+    `DELETE FROM workers WHERE id IN (${ids})`,
+  ];
+  for (const stmt of stmts) {
+    try {
+      runSQL(stmt);
+    } catch (err) {
+      console.error(`[cleanup 089] falhou (seguindo): ${stmt.slice(0, 60)}… ${(err as Error).message.split('\n')[0]}`);
+    }
+  }
+  for (const v of vacancies) {
+    try {
+      cleanupTestPatient(v.patientId);
+    } catch (err) {
+      console.error(`[cleanup 089] paciente falhou (seguindo): ${(err as Error).message.split('\n')[0]}`);
+    }
+  }
+}
+
+// ── Casos alternativos da §9.8 ─────────────────────────────────────────────────────────────────
+
+/**
+ * Alternativo "servidor recusa": grava um despacho `sent` de `daysAgo` dias atrás para o worker → o guard em modo
+ * `invite` (`VacancyInviteGuard.ts:100-116`) responde 422 (spec 106: `ALREADY_INVITED` se o envio foi NESTA vaga, `COOLDOWN` se noutra; ambos barram).
  */
 export function seedCooldownDispatch(workerId: string, vacancyId: string, daysAgo = 1): void {
   runSQL(
