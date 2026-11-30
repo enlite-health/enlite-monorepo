@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto';
 process.env.DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 
-import { phoneArSql, isArPhone } from '../../src/shared/database/verifiableLinkSql';
+import { phoneArSql, isArPhone, hasLinkSql } from '../../src/shared/database/verifiableLinkSql';
 import { assertVacancyInviteAllowed } from '../../src/modules/notification/application/VacancyInviteGuard';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -130,7 +130,7 @@ const scenarios: Scenario[] = [
     setup: async (j) => { const w = await mkWorker(); await outbox(w, j, { status: 'failed', createdAgo: D, processedAgo: D, error: 'Twilio error: 63016' }); return w; } },
   // CA-5 — D217 e status/telefone
   { name: 'CA-5 ficha importada com +54: NO_VERIFIABLE_LINK', mode: 'invite', today: undefined, now: 'NO_VERIFIABLE_LINK', tag: 'D217',
-    setup: async () => mkWorker({ linked: true, email: 'x@enlite.import' }) },
+    setup: async () => mkWorker({ linked: true, email: `${randomUUID()}@enlite.import` }) },
   { name: 'CA-5 sem nenhum consentimento: NO_VERIFIABLE_LINK (resend)', mode: 'resend', today: undefined, now: 'NO_VERIFIABLE_LINK', tag: 'D217',
     setup: async () => mkWorker({ linked: false }) },
   { name: 'CA-5 country AR com +55: NOT_AR_CONTACT', mode: 'invite', today: undefined, now: 'NOT_AR_CONTACT', tag: 'D217',
@@ -220,5 +220,18 @@ describe('equivalência phoneArSql × isArPhone (CA-21): as MESMAS constantes cl
       const r = await pool.query(`SELECT ${phoneArSql('$1::text')} AS ar`, [t]);
       expect({ t, sql: r.rows[0].ar }).toEqual({ t, sql: isArPhone(t) });
     }
+  });
+});
+
+describe('C1 no fragmento (a MESMA que o convite de apresentação lê)', () => {
+  (BASELINE ? it.skip : it)('ficha importada (@enlite.import) e base1import: sem vínculo; self-cadastro com aceite: com vínculo', async () => {
+    const imported = await mkWorker({ email: `${randomUUID()}@enlite.import` });
+    const base1 = await mkWorker();
+    await pool.query(`UPDATE workers SET auth_uid = 'base1import-' || id WHERE id = $1`, [base1]);
+    const ok = await mkWorker();
+    const q = (id: string) => pool.query(`SELECT ${hasLinkSql('w')} AS l FROM workers w WHERE w.id = $1`, [id]).then((r) => r.rows[0].l);
+    expect(await q(imported)).toBe(false);
+    expect(await q(base1)).toBe(false);
+    expect(await q(ok)).toBe(true);
   });
 });

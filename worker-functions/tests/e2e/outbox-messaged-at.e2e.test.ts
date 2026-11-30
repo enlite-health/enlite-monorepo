@@ -6,46 +6,28 @@
  * como o envio manual já fazia. Sem isto o card do Kanban dizia "Sin envíos"
  * depois do auto-invite — e, desde a D200.1, com o "Reenviar" travado.
  *
- * O fornecedor de WhatsApp é dublado NA FRONTEIRA: o worker usa o canal
- * Periskope e a API aponta para o stub local (host.docker.internal:9911,
- * docker-compose.test.yml). Mensagem real nunca sai daqui.
+ * O fornecedor de WhatsApp é dublado NA FRONTEIRA: o convite de vaga sai SEMPRE pela Twilio
+ * (spec 106) e a API (NODE_ENV=test) aponta o dublê do Twilio para o stub local
+ * (host.docker.internal:9916, docker-compose.test.yml). Mensagem real nunca sai daqui.
  *
  * Roda com a stack de pé: `npm run test:e2e -- outbox-messaged-at`.
  */
-import http from 'http';
 import { Pool } from 'pg';
 import { createApiClient, createPatientFixture, waitForBackend } from './helpers';
+import { startTwilioStub, TwilioStub } from './helpers/twilioStub';
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const INTERNAL_SECRET = process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only';
-const STUB_PORT = Number(process.env.PERISKOPE_STUB_PORT ?? 9911);
+const STUB_PORT = Number(process.env.TWILIO_STUB_PORT ?? 9916);
 const CASE_NUMBER = 99975; // reservado para este teste
 const SLUG = 'ar_vacancy_match_complete';
-
-function startSendStub(): { server: http.Server; calls: string[] } {
-  const calls: string[] = [];
-  const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', () => {
-      if (req.method === 'POST' && req.url?.endsWith('/message/send')) {
-        calls.push(body);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'queued', unique_id: `stub-${calls.length}`, queue_id: 'q-1' }));
-        return;
-      }
-      res.writeHead(405); res.end();
-    });
-  });
-  server.listen(STUB_PORT, '0.0.0.0');
-  return { server, calls };
-}
 
 describe('D200.9 — auto-invite (outbox) grava messaged_at na candidatura', () => {
   const api = createApiClient();
   let pool: Pool;
-  let stub: ReturnType<typeof startSendStub>;
+  let stub: TwilioStub;
+  let workerPhone = '';
   let patientId = '';
   let addressId = '';
   let vacancyId = '';
@@ -55,7 +37,10 @@ describe('D200.9 — auto-invite (outbox) grava messaged_at na candidatura', () 
   beforeAll(async () => {
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL });
-    stub = startSendStub();
+    // Spec 106: o convite de vaga sai SEMPRE pela Twilio (dublê), mesmo com o prestador em `periskope` (a semente abaixo
+    // mantém esse canal de propósito: prova que ele é ignorado). O stub do Twilio responde 200 só neste teste.
+    stub = await startTwilioStub(STUB_PORT);
+    stub.mode = 'accept';
 
     await pool.query(
       `INSERT INTO message_templates (slug, name, body, category, is_active)
@@ -79,11 +64,12 @@ describe('D200.9 — auto-invite (outbox) grava messaged_at na candidatura', () 
     );
     vacancyId = jp.rows[0].id;
     const uniq = Date.now();
+    workerPhone = `+549117${String(uniq).slice(-7)}`;
     const w = await pool.query<{ id: string }>(
       `INSERT INTO workers (auth_uid, email, phone, status, country, occupation, messaging_channel,
          first_name_encrypted, last_name_encrypted, created_at, updated_at)
        VALUES ($1, $2, $3, 'REGISTERED', 'AR', 'AT', 'periskope', $4, $5, NOW(), NOW()) RETURNING id`,
-      [`e2e-outbox-${uniq}`, `e2e.outbox.${uniq}@test.local`, `+549117${String(uniq).slice(-7)}`,
+      [`e2e-outbox-${uniq}`, `e2e.outbox.${uniq}@test.local`, workerPhone,
         Buffer.from('Prestador').toString('base64'), Buffer.from('Outbox').toString('base64')],
     );
     workerId = w.rows[0].id;
@@ -101,7 +87,7 @@ describe('D200.9 — auto-invite (outbox) grava messaged_at na candidatura', () 
   });
 
   afterAll(async () => {
-    await new Promise<void>((r) => stub.server.close(() => r()));
+    await stub.close();
     if (pool) {
       await pool.query(`DELETE FROM whatsapp_bulk_dispatch_logs WHERE worker_id = $1`, [workerId]);
       await pool.query(`DELETE FROM messaging_outbox WHERE id = $1`, [outboxId]);
@@ -125,8 +111,8 @@ describe('D200.9 — auto-invite (outbox) grava messaged_at na candidatura', () 
   it('processar o outbox envia pelo stub e carimba messaged_at (+ log source=outbox)', async () => {
     const res = await api.post('/api/internal/outbox/process-paced', { outboxId }, { headers: { 'X-Internal-Secret': INTERNAL_SECRET } });
     expect(res.status).toBe(200);
-    expect(stub.calls).toHaveLength(1);
-    expect(stub.calls[0]).toContain('vacante');
+    expect(stub.callsFor(workerPhone)).toHaveLength(1); // 1 chamada no stub do Twilio (envio real = 0)
+    expect(stub.callsFor(workerPhone)[0].templateSlug).toBe(SLUG);
 
     const ob = await pool.query<{ status: string }>(`SELECT status FROM messaging_outbox WHERE id = $1`, [outboxId]);
     expect(ob.rows[0].status).toBe('sent');

@@ -116,10 +116,11 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     // 3. Worker REGISTERED com service area próxima (~3km de Palermo)
     const workerRegRes = await pool.query<{ id: string }>(
       `INSERT INTO workers
-         (auth_uid, email, country, timezone, status, occupation)
-       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'AT')
+         (auth_uid, email, phone, country, timezone, status, occupation, terms_accepted_at)
+       VALUES ($1, $2, $3, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'AT', NOW())
        RETURNING id`,
-      [`uid-autoinvite-reg-${Date.now()}`, `worker-reg-${Date.now()}@autoinvite.e2e`],
+      // Spec 106: o automático passa a recusar sem telefone e sem vínculo verificável (D217) — a semente tem os dois.
+      [`uid-autoinvite-reg-${Date.now()}`, `worker-reg-${Date.now()}@autoinvite.e2e`, `+54911${String(Date.now()).slice(-7)}1`],
     );
     workerRegisteredId = workerRegRes.rows[0].id;
 
@@ -133,10 +134,11 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     // 4. Worker INCOMPLETE_REGISTER com service area próxima
     const workerIncRes = await pool.query<{ id: string }>(
       `INSERT INTO workers
-         (auth_uid, email, country, timezone, status, occupation)
-       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'INCOMPLETE_REGISTER', 'AT')
+         (auth_uid, email, phone, country, timezone, status, occupation, terms_accepted_at)
+       VALUES ($1, $2, $3, 'AR', 'America/Argentina/Buenos_Aires', 'INCOMPLETE_REGISTER', 'AT', NOW())
        RETURNING id`,
-      [`uid-autoinvite-inc-${Date.now()}`, `worker-inc-${Date.now()}@autoinvite.e2e`],
+      // Spec 106: o automático passa a recusar sem telefone e sem vínculo verificável (D217) — a semente tem os dois.
+      [`uid-autoinvite-inc-${Date.now()}`, `worker-inc-${Date.now()}@autoinvite.e2e`, `+54911${String(Date.now()).slice(-7)}2`],
     );
     workerIncompleteId = workerIncRes.rows[0].id;
 

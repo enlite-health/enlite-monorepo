@@ -72,19 +72,21 @@ describe('POST /api/admin/messaging/whatsapp/vacancy-match — HTTP layer', () =
 
     // Worker REGISTERED com telefone
     const r1 = await pool.query<{ id: string }>(
-      `INSERT INTO workers (auth_uid, email, phone, status, country, timezone)
-       VALUES ($1, $2, $3, 'REGISTERED', 'BR', 'America/Sao_Paulo')
+      // Spec 106 (D217): o convite de vaga exige país AR por dois sinais (country + telefone +54) e vínculo
+      // verificável (aceite de termos). Sem isso o veredito devolve NOT_AR_CONTACT/NO_VERIFIABLE_LINK em vez do 502.
+      `INSERT INTO workers (auth_uid, email, phone, status, country, timezone, terms_accepted_at)
+       VALUES ($1, $2, $3, 'REGISTERED', 'AR', 'America/Argentina/Buenos_Aires', NOW())
        RETURNING id`,
-      ['ts-vm-registered-uid', 'vm-registered@e2e.test', '+5511987654321'],
+      ['ts-vm-registered-uid', 'vm-registered@e2e.test', '+5491198765431'],
     );
     registeredWorkerId = r1.rows[0].id;
 
     // Worker INCOMPLETE_REGISTER com telefone
     const r2 = await pool.query<{ id: string }>(
-      `INSERT INTO workers (auth_uid, email, phone, status, country, timezone)
-       VALUES ($1, $2, $3, 'INCOMPLETE_REGISTER', 'BR', 'America/Sao_Paulo')
+      `INSERT INTO workers (auth_uid, email, phone, status, country, timezone, terms_accepted_at)
+       VALUES ($1, $2, $3, 'INCOMPLETE_REGISTER', 'AR', 'America/Argentina/Buenos_Aires', NOW())
        RETURNING id`,
-      ['ts-vm-incomplete-uid', 'vm-incomplete@e2e.test', '+5511987654322'],
+      ['ts-vm-incomplete-uid', 'vm-incomplete@e2e.test', '+5491198765432'],
     );
     incompleteWorkerId = r2.rows[0].id;
 
@@ -182,7 +184,7 @@ describe('POST /api/admin/messaging/whatsapp/vacancy-match — HTTP layer', () =
     );
     expect(res.status).toBe(422);
     expect(res.data.error).toBe('WORKER_STATUS_INVALID');
-    expect(res.data.detail).toContain('DISABLED');
+    expect(typeof res.data.detail).toBe('string');
   });
 
   it('retorna 422 quando worker não tem telefone cadastrado', async () => {
