@@ -21,6 +21,7 @@
  * 15. interpolate — mantém placeholder se variável não fornecida
  */
 
+import { PROVIDER_NO_RESPONSE_ERROR } from '../../domain/outboxOutcome';
 import { TwilioMessagingService } from '../TwilioMessagingService';
 import { classifyMessagingFailureReason } from '../../domain/messagingFailureReason';
 
@@ -192,7 +193,7 @@ describe('TwilioMessagingService', () => {
         contentSid: null,
         isActive: true,
       });
-      mockCreate.mockRejectedValueOnce(new Error('Rate limit exceeded'));
+      mockCreate.mockRejectedValueOnce(Object.assign(new Error('Rate limit exceeded'), { status: 429 }));
 
       const result = await service.sendWhatsApp({
         to: '+5491100001111',
@@ -202,6 +203,23 @@ describe('TwilioMessagingService', () => {
 
       expect(result.isFailure).toBe(true);
       expect(result.error).toContain('Rate limit exceeded');
+    });
+
+    // CA-8 (spec 103, DF-6): só a recusa (4xx) é re-tentável; sem resposta ou 5xx = desfecho desconhecido.
+    it.each([
+      ['status 400 (recusa)', { status: 400 }, false],
+      ['status 429 (recusa)', { status: 429 }, false],
+      ['status 504 (gateway: pode ter processado)', { status: 504 }, true],
+      ['sem status (timeout/conexão caída)', {}, true],
+    ])('classifica a falha do Twilio: %s', async (_nome, extra, ambiguo) => {
+      mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 'welcome', body: 'Hola', contentSid: null, isActive: true });
+      mockCreate.mockRejectedValueOnce(Object.assign(new Error('boom'), extra));
+
+      const result = await service.sendWhatsApp({ to: '+5491100001111', templateSlug: 'welcome' });
+
+      expect(result.isFailure).toBe(true);
+      if (ambiguo) expect(result.error).toBe(PROVIDER_NO_RESPONSE_ERROR);
+      else expect(result.error).toBe('Twilio error: boom');
     });
 
     it('inclui statusCallback quando TWILIO_STATUS_CALLBACK_URL configurado', async () => {
@@ -626,7 +644,7 @@ describe('TwilioMessagingService', () => {
     it('erro do SDK que ecoa o telefone → redigido, e a classificação não muda (PROVIDER_ERROR)', async () => {
       const raw = "The 'To' number +5491112345678 is not a valid phone number. (21211)";
       mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 's', body: 'Hola', contentSid: 'HXabc' });
-      mockCreate.mockRejectedValue(new Error(raw));
+      mockCreate.mockRejectedValue(Object.assign(new Error(raw), { status: 400 }));
 
       const result = await service.sendWhatsApp({ to: '+5491155550000', templateSlug: 's' });
       const viaContentSid = await service.sendWithContentSid('+5491155550000', 'HXabc', { '1': 'a' });

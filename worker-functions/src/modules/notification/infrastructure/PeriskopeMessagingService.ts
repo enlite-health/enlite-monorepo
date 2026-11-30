@@ -1,6 +1,7 @@
 import { AxiosInstance } from 'axios';
 import { createPeriskopeHttpClient } from './periskopeHttpClient';
 import { IMessagingService, MessageSentResult, SendWhatsAppOptions } from '../domain/IMessagingService';
+import { isAmbiguousProviderStatus, PROVIDER_NO_RESPONSE_ERROR } from '../domain/outboxOutcome';
 import { Result } from '@shared/utils/Result';
 import { MessageTemplate } from '../domain/MessageTemplate';
 import { renderNumberedOptions } from '../domain/numberedButtonOptions';
@@ -76,8 +77,13 @@ export class PeriskopeMessagingService implements IMessagingService {
         to,
       });
     } catch (error: any) {
-      const detail = error?.response?.data ? ` — ${JSON.stringify(error.response.data)}` : '';
-      return Result.fail<MessageSentResult>(`Periskope error: ${error.message}${detail}`);
+      const status = error?.response?.status;
+      // Sem resposta HTTP ou 5xx: o Periskope pode ter processado. Não re-tentar (spec 103, DF-6).
+      if (isAmbiguousProviderStatus(status)) {
+        return Result.fail<MessageSentResult>(PROVIDER_NO_RESPONSE_ERROR);
+      }
+      // Recusa 4xx: só o status. A mensagem e o corpo da resposta podem ecoar o número (DF-6b).
+      return Result.fail<MessageSentResult>(`Periskope error: ${status}`);
     }
   }
 
