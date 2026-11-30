@@ -86,13 +86,13 @@ describe('veredito de convite — dono único (spec 106, DF-10)', () => {
       expect(janelaForaDoGuard('X.ts', "FROM outra_tabela WHERE d > NOW() - INTERVAL '3 days'").length).toBe(0);
     });
     it('(d) segunda declaração de MAX_PENDING_AGE_DAYS', () => {
-      expect(declaraMaxPending('OutboxProcessor.ts', 'const MAX_PENDING_AGE_DAYS = 7;').length).toBe(1);
+      expect(declaraMaxPending('OutboxProcessor.ts', `const MAX_PENDING_AGE_DAYS${' ='} 7;`).length).toBe(1);
       expect(declaraMaxPending('x.ts', '${MAX_PENDING_AGE_DAYS} * INTERVAL').length).toBe(0);
     });
     it('(e) segunda declaração de liveInviteReservationSql, atribuída a VacancyInviteReservation.ts', () => {
-      const plantado = 'export function liveInviteReservationSql(a: string) { return a; }';
+      const plantado = `export function ${'liveInviteReservationSql'}(a: string) { return a; }`;
       expect(declaraLive('VacancyInviteReservation.ts', plantado).length).toBe(1);
-      expect(declaraLive('x.ts', 'export const liveInviteReservationSql = (a: string) => a;').length).toBe(1);
+      expect(declaraLive('x.ts', `export const ${'liveInviteReservationSql'} = (a: string) => a;`).length).toBe(1);
     });
     it('(f) decifrar o WhatsApp fora do deliveryPhone.ts', () => {
       expect(decifraWhatsapp('MessagingController.ts', 'await enc.decrypt(whatsapp_phone_encrypted)').length).toBe(1);

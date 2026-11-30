@@ -17,10 +17,10 @@ export const staleSendingSql = (a: string): string =>
  * é um placeholder (ex.: '$3') opcional que tira a própria linha (a spec 105 o usa no envio).
  * Vivo = `sending` que não é velha OU `pending` com a Cloud Task ainda dona (devida há menos de 2 h) e dentro da idade máxima.
  */
-export function liveInviteReservationSql(a: string, excludeOutboxId?: string): string {
+export const liveInviteReservationSql = (a: string, excludeOutboxId?: string): string => {
   const excl = excludeOutboxId ? ` AND ${a}.id <> ${excludeOutboxId}` : '';
   return `(((${a}.status = 'sending' AND NOT (${staleSendingSql(a)}))
     OR (${a}.status = 'pending'
         AND ${outboxDueAtSql(a)} >= NOW() - INTERVAL '2 hours'
         AND ${a}.created_at >= NOW() - (${MAX_PENDING_AGE_DAYS} * INTERVAL '1 day')))${excl})`;
-}
+};
