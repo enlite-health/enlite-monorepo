@@ -163,6 +163,9 @@ services:
       # `tryEnsureShortLink` em no-op mudo e nenhum e2e provava o link; agora o e2e que pede sobe o stub (`ShortIoStub`) e lê as chamadas. Sem o stub no
       # ar, a chamada falha rápido (conexão recusada), `tryEnsureShortLink` reporta e segue: nunca sai para a rede real. Chave e domínio FALSOS.
       SHORT_IO_BASE_URL: ${SHORT_IO_BASE_URL:-http://host.docker.internal:9915}
+      # Dublê do Twilio (spec 106, DF-11): a fábrica troca a perna Twilio por um POST a este stub, só com NODE_ENV=test.
+      # NÃO setar TWILIO_ACCOUNT_SID/AUTH_TOKEN aqui (lidos por webhook, OTP e Verify em suítes sem relação com convite).
+      TWILIO_MESSAGING_DOUBLE_URL: ${TWILIO_MESSAGING_DOUBLE_URL:-http://host.docker.internal:9916/twilio-stub}
       SHORT_IO_API_KEY: ${SHORT_IO_API_KEY:-stub-key-e2e-only}
       SHORT_IO_DOMAIN: ${SHORT_IO_DOMAIN:-go.stub-e2e.local}
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).

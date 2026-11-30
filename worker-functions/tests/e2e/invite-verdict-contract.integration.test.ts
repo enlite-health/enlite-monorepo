@@ -13,6 +13,7 @@ import { randomUUID } from 'crypto';
 process.env.DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 
+import { phoneArSql, isArPhone } from '../../src/shared/database/verifiableLinkSql';
 import { assertVacancyInviteAllowed } from '../../src/modules/notification/application/VacancyInviteGuard';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -209,5 +210,15 @@ describe('veredito novo: KMS que lança e inexistente (CA-24)', () => {
   (BASELINE ? it.skip : it)('prestador inexistente → notFound', async () => {
     const r = await assertVacancyInviteAllowed(pool, randomUUID(), await mkJob(), { enc });
     expect(r).toMatchObject({ allowed: false, notFound: true });
+  });
+});
+
+describe('equivalência phoneArSql × isArPhone (CA-21): as MESMAS constantes classificam igual', () => {
+  const telefones = ['+5491155550000', '5491155550000', '+54 9 11 5555-0000', '(+54) 911 5555 0000', '+5511999990000', '+1 202 555 0100', '054911', '', '+55 54 99999-0000'];
+  (BASELINE ? it.skip : it)('mesmo conjunto semeado, mesma classificação', async () => {
+    for (const t of telefones) {
+      const r = await pool.query(`SELECT ${phoneArSql('$1::text')} AS ar`, [t]);
+      expect({ t, sql: r.rows[0].ar }).toEqual({ t, sql: isArPhone(t) });
+    }
   });
 });
