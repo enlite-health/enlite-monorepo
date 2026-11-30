@@ -11,6 +11,12 @@ import axios, { AxiosInstance } from 'axios';
 import { Pool } from 'pg';
 import { grantDefaultCountries } from './helpers/countryGrant';
 
+// Os casos CONTROLE esperam 502 por Twilio NÃO configurado. O docker-compose.dev.yml repassa
+// TWILIO_ACCOUNT_SID do host: com credencial real, esses casos chamariam o Twilio de verdade.
+if (process.env.TWILIO_ACCOUNT_SID) {
+  throw new Error('e2e não pode rodar com credencial Twilio real');
+}
+
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';

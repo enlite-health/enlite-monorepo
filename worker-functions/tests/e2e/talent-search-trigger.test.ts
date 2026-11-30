@@ -261,14 +261,18 @@ describe('Trigger trg_talent_search_welcome', () => {
 // Parte 3 — OutboxProcessor
 // ─────────────────────────────────────────────────────────────────
 
+// O sweep espaça os envios (>= 2 s); aqui o ritmo não é o assunto — sleep instantâneo evita estourar o timeout.
+const instantSleep = async (): Promise<void> => undefined;
+
 describe('OutboxProcessor.processBatch()', () => {
   async function insertOutboxEntry(
     workerId: string,
-    opts: { templateSlug?: string; status?: string; attempts?: number } = {},
+    opts: { templateSlug?: string; status?: string; attempts?: number; ageMinutes?: number } = {},
   ): Promise<string> {
+    // Spec 103 DF-2: o sweep só pega `pending` com mais de 15 min (carência). Semeia envelhecido (16 min).
     const r = await pool.query<{ id: string }>(
-      `INSERT INTO messaging_outbox (worker_id, template_slug, variables, status, attempts)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO messaging_outbox (worker_id, template_slug, variables, status, attempts, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW() - ($6::int * INTERVAL '1 minute'))
        RETURNING id`,
       [
         workerId,
@@ -276,6 +280,7 @@ describe('OutboxProcessor.processBatch()', () => {
         JSON.stringify({ name: 'Test' }),
         opts.status ?? 'pending',
         opts.attempts ?? 0,
+        opts.ageMinutes ?? 16,
       ],
     );
     return r.rows[0].id;
@@ -293,7 +298,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ whatsappPhone: '+5511912345678', dataSources: [] });
     await insertOutboxEntry(workerId);
 
-    const processor = new OutboxProcessor(messaging, pool);
+    const processor = new OutboxProcessor(messaging, pool, instantSleep);
     await processor.processBatch();
 
     expect(calls).toHaveLength(1);
@@ -307,7 +312,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ phone: '+5511999900001', dataSources: [] });
     const outboxId = await insertOutboxEntry(workerId, { attempts: 0 });
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
 
     const row = await getOutboxEntry(outboxId);
     expect(row.status).toBe('sent');
@@ -321,7 +326,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ phone: '+5511999900002', dataSources: [] });
     const outboxId = await insertOutboxEntry(workerId, { attempts: 1 });
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
 
     const row = await getOutboxEntry(outboxId);
     expect(row.status).toBe('pending');
@@ -334,7 +339,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ phone: '+5511999900003', dataSources: [] });
     const outboxId = await insertOutboxEntry(workerId, { attempts: 2 });
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
 
     const row = await getOutboxEntry(outboxId);
     expect(row.status).toBe('failed');
@@ -350,7 +355,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ phone: '+5511999900004', dataSources: [] });
     await insertOutboxEntry(workerId, { attempts: 3, status: 'pending' }); // attempts >= MAX → ignorado
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
 
     expect(calls).toHaveLength(0); // não chamou o serviço
   });
@@ -382,7 +387,7 @@ describe('OutboxProcessor.processBatch()', () => {
     const workerId = await insertWorker({ phone: null, whatsappPhone: null, dataSources: [] });
     const outboxId = await insertOutboxEntry(workerId, { attempts: 0 });
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
 
     const row = await getOutboxEntry(outboxId);
     expect(row.status).toBe('failed');
@@ -397,14 +402,14 @@ describe('OutboxProcessor.processBatch()', () => {
     // Limpa outbox antes de testar batch vazio
     await pool.query(`DELETE FROM messaging_outbox WHERE status = 'pending' AND attempts = 0`);
 
-    await new OutboxProcessor(messaging, pool).processBatch();
+    await new OutboxProcessor(messaging, pool, instantSleep).processBatch();
     // Sem erro → batch vazio é tratado silenciosamente
     // Não há assertion de calls pois outros testes podem ter deixado registros não-pending
   });
 
   it('processBatch: executa sem erros quando não há itens pendentes', async () => {
     const messaging = makeMockMessagingService('success');
-    const processor = new OutboxProcessor(messaging, pool);
+    const processor = new OutboxProcessor(messaging, pool, instantSleep);
     await processor.processBatch();
     // processBatch() com outbox vazio não lança exceção
   });
