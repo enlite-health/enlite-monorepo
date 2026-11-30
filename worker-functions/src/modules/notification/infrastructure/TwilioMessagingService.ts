@@ -2,6 +2,7 @@ import twilio from 'twilio';
 import { safeErrorFields } from '@shared/logging';
 import { maskPhoneForLog } from '@shared/utils/phoneMask';
 import { extractPlaceholders } from '../application/StageTemplateEligibility';
+import { isAmbiguousProviderStatus, PROVIDER_NO_RESPONSE_ERROR } from '../domain/outboxOutcome';
 import { IMessagingService, MessageSentResult, SendWhatsAppOptions } from '../domain/IMessagingService';
 import { Result } from '@shared/utils/Result';
 import { MessageTemplate, TemplateButton } from '../domain/MessageTemplate';
@@ -124,6 +125,11 @@ export class TwilioMessagingService implements IMessagingService {
 
       return Result.ok<MessageSentResult>(result);
     } catch (error: any) {
+      // Sem status HTTP (timeout, conexão caída) ou 5xx: a Twilio pode ter aceitado e o cliente não soube.
+      // Quem chama NÃO deve re-tentar (spec 103, DF-6). Recusa (4xx, inclui 429) segue como erro comum.
+      if (isAmbiguousProviderStatus(error?.status)) {
+        return Result.fail<MessageSentResult>(PROVIDER_NO_RESPONSE_ERROR);
+      }
       return Result.fail<MessageSentResult>(`Twilio error: ${redactPhones(error.message)}`);
     }
   }
