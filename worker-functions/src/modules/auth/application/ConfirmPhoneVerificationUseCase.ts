@@ -1,7 +1,7 @@
 import { IWorkerRepository } from '@modules/worker/ports/IWorkerRepository';
 import { logger, safeErrorFields } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
-import { generatePhoneCandidates, normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { generatePhoneCandidates, normalizePhoneAR, toStoredPhone } from '@shared/utils/phoneNormalization';
 import { maskPhone } from '@shared/utils/phoneMask';
 import { isClaimableWorker } from '@modules/worker/application/isClaimableWorker';
 import type { OtpChallengePort } from '../ports/OtpChallengePort';
@@ -32,7 +32,12 @@ export type ConfirmPhoneVerificationOutcome =
 
 type Log = Pick<ReturnType<typeof logger.child>, 'info' | 'warn' | 'error'>;
 
+/** Com '+': E.164 de qualquer país, 8..15 dígitos. Sem '+' (app antigo): o limite de hoje, 10..15 depois de normalizar. */
 const validPhone = (phone: string): boolean => {
+  if (phone.trim().startsWith('+')) {
+    const total = phone.replace(/\D/g, '').length;
+    return total >= 8 && total <= 15;
+  }
   const n = normalizePhoneAR(phone);
   return n.length >= 10 && n.length <= 15;
 };
@@ -138,7 +143,7 @@ export class ConfirmPhoneVerificationUseCase {
 
     try {
       const proof = await this.verification.methodFor(input.challengeId);
-      await this.verification.markPhoneVerified(this.db, { workerId: own.id, phoneNormalized: normalized, ...proof });
+      await this.verification.markPhoneVerified(this.db, { workerId: own.id, phoneNormalized: toStoredPhone(phone.trim().startsWith('+') ? `+${normalized}` : normalized), ...proof });
     } catch (err: unknown) {
       // DT-51: a mensagem do Postgres ecoa a linha (PII): só o código e o nome do índice; nada disso vai à resposta.
       const pg = err as { code?: string; constraint?: string };

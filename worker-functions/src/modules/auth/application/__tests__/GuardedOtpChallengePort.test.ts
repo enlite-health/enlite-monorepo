@@ -57,9 +57,9 @@ describe('GuardedOtpChallengePort', () => {
     expect(ledger.record).toHaveBeenCalledWith(expect.objectContaining({ suppressed: true }));
   });
 
-  it('(4) destino fora de AR/BR: lança PHONE_COUNTRY_NOT_SUPPORTED e nada é contado nem enviado', async () => {
+  it('(4) destino não permitido (DDI não geográfico; D-E abriu os países com DDI geográfico): lança PHONE_COUNTRY_NOT_SUPPORTED e nada é contado nem enviado', async () => {
     const { inner, ledger, port } = montar();
-    await expect(port.start({ ...base, phoneE164: '+12025550123' })).rejects.toThrow('PHONE_COUNTRY_NOT_SUPPORTED');
+    await expect(port.start({ ...base, phoneE164: '+88216123456' })).rejects.toThrow('PHONE_COUNTRY_NOT_SUPPORTED');
     expect(ledger.sentToday).not.toHaveBeenCalled();
     expect(inner.start).not.toHaveBeenCalled();
     expect(ledger.record).not.toHaveBeenCalled();

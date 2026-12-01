@@ -81,7 +81,8 @@ describe('T-F3c-134 start: o servidor decide a finalidade', () => {
 
   it('G1 telefone de outro país: PHONE_COUNTRY_NOT_SUPPORTED antes de qualquer leitura ou envio', async () => {
     const { useCase, otp, workers } = build();
-    const r = await useCase.execute({ ...input, phone: '+12025550123' });
+    // Sem '+' = legado ambíguo (D-E): o G1 só segue valendo para o app antigo; com '+' o país passa (StartPhoneVerificationUseCase.internacional).
+    const r = await useCase.execute({ ...input, phone: '12025550123' });
     expect(r.error).toBe('PHONE_COUNTRY_NOT_SUPPORTED');
     expect(workers.findByAuthUid).not.toHaveBeenCalled();
     expect(otp.start).not.toHaveBeenCalled();
