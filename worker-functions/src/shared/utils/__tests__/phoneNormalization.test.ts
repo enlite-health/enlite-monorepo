@@ -1,5 +1,5 @@
 import {
-  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination,
+  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination, toStoredPhone,
 } from '../phoneNormalization';
 
 // ─── normalizePhoneAR ─────────────────────────────────────────────────────────
@@ -209,7 +209,8 @@ describe('classifyOtpPhone', () => {
     ['+55 11 98765-4321', { ok: true, country: 'BR', e164: '+5511987654321' }],
     ['551187654321', { ok: false, error: 'INVALID_PHONE' }],
     ['11987654321', { ok: false, error: 'PHONE_COUNTRY_NOT_SUPPORTED' }],
-    ['+12025550123', { ok: false, error: 'PHONE_COUNTRY_NOT_SUPPORTED' }],
+    // D-E revoga o G1 (só AR/BR): com '+' e DDI geográfico, qualquer país passa.
+    ['+12025550123', { ok: true, country: 'INTL', ddi: '1', e164: '+12025550123' }],
     ['123', { ok: false, error: 'INVALID_PHONE' }],
   ])('%s', (entrada, esperado) => {
     expect(classifyOtpPhone(entrada)).toEqual(esperado);
@@ -227,9 +228,43 @@ describe('normalizePhoneBR', () => {
 });
 
 describe('isAllowedOtpDestination', () => {
-  it('aceita E.164 AR e BR e recusa outro país', () => {
+  it('aceita E.164 AR, BR e de outro país com DDI geográfico; recusa DDI não geográfico', () => {
     expect(isAllowedOtpDestination('+5491100000000')).toBe(true);
     expect(isAllowedOtpDestination('+5511900000000')).toBe(true);
-    expect(isAllowedOtpDestination('+12025550123')).toBe(false);
+    expect(isAllowedOtpDestination('+12025550123')).toBe(true);
+    expect(isAllowedOtpDestination('+88216123456')).toBe(false);
+  });
+});
+
+// ─── D-E: '+' explícito de outro país (change app-prestador-entrada-e-celular-internacional, F1) ─────────
+
+describe('E.164 estrangeiro com + (DS-5)', () => {
+  it.each([
+    ['+6421234567', '6421234567'],
+    ['6421234567', '5496421234567'],
+    ['+541155550100', '5491155550100'],
+    ['+5561999990001', '5561999990001'],
+  ])('normalizePhoneAR(%s) = %s (com + e DDI ≠ 54 devolve os dígitos; sem + ou com +54, a regra de sempre)', (entrada, esperado) => {
+    expect(normalizePhoneAR(entrada)).toBe(esperado);
+  });
+
+  it('generatePhoneCandidates: estrangeiro com + gera só {dígitos, +dígitos}, sem variante 549…', () => {
+    expect(generatePhoneCandidates('+6421234567')).toEqual(['6421234567', '+6421234567']);
+    expect(generatePhoneCandidates('+64212')).toEqual([]);
+  });
+
+  it('generatePhoneCandidates: sem + os candidatos são os de hoje (inclui a variante 549…)', () => {
+    expect(generatePhoneCandidates('6421234567')).toEqual([
+      '6421234567', '5496421234567', '546421234567', '+6421234567', '+5496421234567', '+546421234567',
+    ]);
+  });
+
+  it.each([
+    ['+5491155550100', '5491155550100'],
+    ['+5561999990001', '5561999990001'],
+    ['+6421234567', '+6421234567'],
+    ['1155550100', '5491155550100'],
+  ])('toStoredPhone(%s) = %s (AR/BR em dígitos, outro país +<dígitos>)', (entrada, esperado) => {
+    expect(toStoredPhone(entrada)).toBe(esperado);
   });
 });

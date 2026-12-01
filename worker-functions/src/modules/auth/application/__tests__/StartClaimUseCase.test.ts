@@ -348,7 +348,7 @@ describe('StartClaimUseCase', () => {
       const repo = repoComFicha();
       const start = jest.fn();
       const r = await new StartClaimUseCase(repo as any, otpDuble(start) as any).execute({
-        authUid: 'uid-teste-1', email: 'joana@gmail.com', phone: '+12025550123',
+        authUid: 'uid-teste-1', email: 'joana@gmail.com', phone: '12025550123', // sem '+': legado ambíguo (D-E)
       });
       expect(r.error).toBe('PHONE_COUNTRY_NOT_SUPPORTED');
       expect(repo.findByPhoneCandidates).not.toHaveBeenCalled();

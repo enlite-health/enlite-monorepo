@@ -46,6 +46,13 @@ describe('createOtpChallengePort — decorator em volta dos dois adapters', () =
     }
   });
 
+  it('os dois adapters saem com o teto por país montado (env válida muda os tetos, inválida usa 10/30)', () => {
+    const teto = (p: unknown) => (p as { controls: { ceiling: { countryMax: number; foreignMax: number } } }).controls.ceiling;
+    expect(teto(createOtpChallengePort({} as NodeJS.ProcessEnv))).toMatchObject({ countryMax: 10, foreignMax: 30 });
+    const own = createOtpChallengePort({ ...COMPLETO, OTP_COUNTRY_DAILY_MAX: '3', OTP_FOREIGN_DAILY_MAX: 'x' } as NodeJS.ProcessEnv);
+    expect(teto(own)).toMatchObject({ countryMax: 3, foreignMax: 30 });
+  });
+
   it('em Cloud Run, o teto ausente derruba a montagem', () => {
     expect(() => createOtpChallengePort({ K_SERVICE: 'worker-functions' } as NodeJS.ProcessEnv)).toThrow('OTP_GLOBAL_DAILY_MAX');
   });
