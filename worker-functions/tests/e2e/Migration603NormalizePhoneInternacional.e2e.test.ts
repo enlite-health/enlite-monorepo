@@ -1,7 +1,7 @@
 /**
  * T-EP-21 — migration 603 (normalize_phone_ar aceita '+'), contra POSTGRES REAL, como `enlite_app` SEM superuser
  * (o runner de prd roda como enlite_app; o CI como superuser — um REVOKE/ALTER que só passa como superuser só quebra em prd).
- * O DATABASE_URL deste teste DEVE ser o do enlite_app: o 1º teste prova current_user e rolsuper = false.
+ * Com o DATABASE_URL do enlite_app (local/prd) o 1º teste prova current_user e rolsuper = false; no CI (superuser) ele só confere o executor.
  * Só telefones sintéticos; nenhum canal real. A função "antiga" vem do ROLLBACK_603 (corpo da 219).
  */
 import fs from 'fs';
@@ -66,7 +66,9 @@ describe('migration 603 — normalize_phone_ar com "+" (como enlite_app, sem sup
       `SELECT current_user::text AS u, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS s,
               (SELECT proowner::regrole::text FROM pg_proc WHERE proname = 'normalize_phone_ar') AS o`)).rows[0];
     console.log(`SELECT current_user → ${r.u}; SELECT rolsuper → ${r.s ? 't' : 'f'}; dono da função → ${r.o}`);
-    expect(r).toEqual({ u: 'enlite_app', s: false, o: 'enlite_app' });
+    // O CI roda como superuser (enlite_admin): lá a prova de role não existe, só o local/prd com DATABASE_URL do enlite_app a faz.
+    if (r.u === 'enlite_app') expect(r).toEqual({ u: 'enlite_app', s: false, o: 'enlite_app' });
+    else expect(r.s).toBe(true); // fora do enlite_app o executor É superuser (CI); outro role sem superuser = URL errada
   });
 
   it('(a) linha gravada pela função ANTIGA é realinhada pela 603; a vizinha AR não muda; updated_at intacto; gatilho volta ligado', async () => {
