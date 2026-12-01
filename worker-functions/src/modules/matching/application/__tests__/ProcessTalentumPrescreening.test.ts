@@ -2088,6 +2088,19 @@ describe('ProcessTalentumPrescreening', () => {
       expect(mockPrescreeningRepo.upsertPrescreening.mock.calls[0][0]).toMatchObject({ status: 'INITIATED' });
     });
 
+    it('ANALYZED com label desconhecido ("Entrevista"): não lança, espelho e etapa do funil intactos', async () => {
+      mockReads('QUALIFIED', 'talentum:manual');
+      const p = buildPayload();
+      (p.data.response as any).statusLabel = 'Entrevista';
+      const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined as any);
+      await expect(manualUseCase.execute(p)).resolves.toBeDefined();
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ subtype: 'ANALYZED', statusLabel: 'Entrevista' }), 'talentum_label_sem_mapeamento');
+      warn.mockRestore();
+      expect(wjaUpserts()).toBe(0);
+      expect(insertedEncuadre()).toBe(false);
+      expect(mockPrescreeningRepo.upsertPrescreening.mock.calls[0][0]).toMatchObject({ status: 'INITIATED' });
+    });
+
     it('STATUS_CHANGED/QUALIFIED com a última linha de uid NOSSO (rejeição humana): só o espelho muda', async () => {
       mockReads('NOT_QUALIFIED', 'staff:uid-1');
       await manualUseCase.execute(statusChanged('QUALIFIED'));

@@ -15,13 +15,10 @@ interface Queryable {
  * label, ou label PENDING): quem consome pula o upsert do WJA. Nunca é persistida em `application_funnel_stage`.
  */
 export function deriveFunnelStage(subtype: string, statusLabel?: string | null): string {
-  // STATUS_CHANGED (mudança manual no painel): mesmo mapeamento do ANALYZED, mas rótulo fora da lista (ex.:
-  // COMPLETED_NO_ANALYSIS) vira a sentinela 'ANALYZED' = não mexe no card (nunca a etapa literal 'STATUS_CHANGED').
-  if (subtype === 'STATUS_CHANGED') {
-    return deriveFunnelStage('ANALYZED', statusLabel && STATUS_CHANGED_LABELS.includes(statusLabel) ? statusLabel : null);
-  }
-  if (subtype === 'ANALYZED' && statusLabel) {
-    if (statusLabel === 'PENDING') return 'ANALYZED';
+  // ANALYZED e STATUS_CHANGED (mudança manual no painel) têm o statusLabel livre no schema: rótulo fora da lista (ex.:
+  // COMPLETED_NO_ANALYSIS, "Entrevista") vira a sentinela 'ANALYZED' = não mexe no card (nunca a etapa literal).
+  if (subtype === 'STATUS_CHANGED' || subtype === 'ANALYZED') {
+    if (!statusLabel || !STATUS_CHANGED_LABELS.includes(statusLabel) || statusLabel === 'PENDING') return 'ANALYZED';
     return statusLabel;
   }
   if (subtype === 'INITIATED') return 'PRE_SCREENING';
@@ -38,16 +35,15 @@ const MIRROR_STATUSES: readonly TalentumPrescreeningStatus[] = [
 ];
 
 /**
- * Status do espelho (`talentum_prescreenings.status`) a gravar para o evento. ANALYZED grava o `statusLabel` no lugar
- * de 'ANALYZED'. STATUS_CHANGED grava o rótulo só se o CHECK o aceita; fora disso devolve 'INITIATED' (precedência 0
- * da `talentum_status_precedence`: o upsert nunca regride, então o espelho gravado fica como está).
+ * Status do espelho (`talentum_prescreenings.status`) a gravar para o evento. ANALYZED (com label) e STATUS_CHANGED
+ * gravam o `statusLabel` só se o CHECK o aceita; fora disso devolve 'INITIATED' (precedência 0 da
+ * `talentum_status_precedence`: o upsert nunca regride, então o espelho gravado fica como está). ANALYZED sem label = 'ANALYZED'.
  */
 export function mirrorStatusFor(subtype: string, statusLabel?: string | null): TalentumPrescreeningStatus {
-  if (subtype === 'STATUS_CHANGED') {
+  if (subtype === 'STATUS_CHANGED' || (subtype === 'ANALYZED' && statusLabel)) {
     return MIRROR_STATUSES.find((s) => s === statusLabel) ?? 'INITIATED';
   }
-  // ANALYZED/subtypes antigos: o schema já os limitava a valores do CHECK (hoje só o rótulo do ANALYZED é livre: ver PR).
-  return (subtype === 'ANALYZED' && statusLabel ? statusLabel : subtype) as TalentumPrescreeningStatus;
+  return subtype as TalentumPrescreeningStatus; // demais subtypes: o enum do schema já são valores do CHECK
 }
 
 /**

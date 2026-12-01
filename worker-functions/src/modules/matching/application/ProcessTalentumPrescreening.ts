@@ -540,12 +540,14 @@ export class ProcessTalentumPrescreening {
 
     const funnelStage = this.deriveFunnelStage(payload);
 
-    // STATUS_CHANGED com rótulo fora do mapeamento (ex.: COMPLETED_NO_ANALYSIS): o card não muda. Só ids e enums no log.
-    if (payload.subtype === 'STATUS_CHANGED' && funnelStage === 'ANALYZED') {
+    // Rótulo fora do mapeamento (STATUS_CHANGED, ou ANALYZED com label que não é veredito/EXPIRED; ex.: COMPLETED_NO_ANALYSIS,
+    // "Entrevista"): o card não muda. ANALYZED sem label ou PENDING seguem o fluxo de sempre. Só ids e enums no log.
+    const response = payload.data.response;
+    if (funnelStage === 'ANALYZED' && (payload.subtype === 'STATUS_CHANGED' || (payload.subtype === 'ANALYZED' && response.statusLabel && response.statusLabel !== 'PENDING'))) {
       logger.warn({
-        subtype: payload.subtype, statusLabel: payload.data.response.statusLabel,
+        subtype: payload.subtype, statusLabel: response.statusLabel,
         talentumPrescreeningId: prescreening.talentumPrescreeningId, prescreeningId: prescreening.id,
-      }, 'talentum_status_changed_sem_mapeamento');
+      }, 'talentum_label_sem_mapeamento');
       return;
     }
 

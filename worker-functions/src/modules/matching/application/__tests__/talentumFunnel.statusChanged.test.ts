@@ -68,6 +68,17 @@ describe('(c) rótulo fora do mapeamento não mexe em nada', () => {
     expect(mirrorStatusFor('STATUS_CHANGED', 'COMPLETED')).toBe('COMPLETED');
     expect(deriveFunnelStage('STATUS_CHANGED', 'COMPLETED')).toBe('ANALYZED');
   });
+  it('ANALYZED com label desconhecido ("Entrevista"): sentinela na etapa e INITIATED no espelho', () => {
+    expect(deriveFunnelStage('ANALYZED', 'Entrevista')).toBe('ANALYZED');
+    expect(mirrorStatusFor('ANALYZED', 'Entrevista')).toBe('INITIATED');
+  });
+  it('ANALYZED com labels conhecidos segue como antes', () => {
+    for (const l of ['QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT', 'EXPIRED']) {
+      expect(deriveFunnelStage('ANALYZED', l)).toBe(l);
+      expect(mirrorStatusFor('ANALYZED', l)).toBe(l);
+    }
+    expect(mirrorStatusFor('ANALYZED', undefined)).toBe('ANALYZED');
+  });
   it('subtypes antigos seguem iguais', () => {
     expect(mirrorStatusFor('ANALYZED', 'IN_DOUBT')).toBe('IN_DOUBT');
     expect(mirrorStatusFor('COMPLETED', undefined)).toBe('COMPLETED');
