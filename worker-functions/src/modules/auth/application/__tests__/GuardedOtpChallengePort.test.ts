@@ -1,4 +1,7 @@
-import { GuardedOtpChallengePort } from '../GuardedOtpChallengePort';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { GuardedOtpChallengePort, VERIFY_PHONE_LIMITS, type OtpSendControls } from '../GuardedOtpChallengePort';
+import { OtpCountryCeiling, type CounterStore } from '../OtpCountryCeiling';
 import type { OtpChallengePort, OtpStartInput } from '../../ports/OtpChallengePort';
 import type { OtpSendLedgerPort } from '../../ports/OtpSendLedgerPort';
 
@@ -16,14 +19,23 @@ const base: OtpStartInput = {
   requesterUid: 'uid-teste-1',
 };
 
-function montar(adapter: 'own' | 'verify' = 'own', sent = 0) {
+function fakeStore() {
+  const hits = new Map<string, number>();
+  const store: CounterStore = {
+    increment: async (k) => { hits.set(k, (hits.get(k) ?? 0) + 1); return { totalHits: hits.get(k)! }; },
+    decrement: async (k) => { hits.set(k, Math.max((hits.get(k) ?? 0) - 1, 0)); },
+  };
+  return { store, hits };
+}
+
+function montar(adapter: 'own' | 'verify' = 'own', sent = 0, controls: OtpSendControls = {}) {
   const inner = {
     start: jest.fn().mockResolvedValue({ challengeId: 'ch-1' }),
     check: jest.fn().mockResolvedValue({ ok: true }),
     cancel: jest.fn().mockResolvedValue(undefined),
   };
   const ledger = { sentToday: jest.fn().mockResolvedValue(sent), record: jest.fn().mockResolvedValue(undefined) };
-  const port = new GuardedOtpChallengePort(inner as unknown as OtpChallengePort, ledger as unknown as OtpSendLedgerPort, adapter, MAX);
+  const port = new GuardedOtpChallengePort(inner as unknown as OtpChallengePort, ledger as unknown as OtpSendLedgerPort, adapter, MAX, controls);
   return { inner, ledger, port };
 }
 
@@ -89,5 +101,100 @@ describe('GuardedOtpChallengePort', () => {
     await port.cancel({ workerId: 'w', purpose: 'link' });
     expect(inner.check).toHaveBeenCalledWith(chk);
     expect(inner.cancel).toHaveBeenCalledWith({ workerId: 'w', purpose: 'link' });
+  });
+});
+
+const US = '+14155550100'; // sintético
+const UY = (n: number) => `+5989155501${String(n).padStart(2, '0')}`; // sintético
+
+function comTetos(adapter: 'own' | 'verify', countryMax: number, foreignMax = 30, sent = 0) {
+  const c = fakeStore(); const f = fakeStore(); const win = fakeStore(); const day = fakeStore();
+  const controls: OtpSendControls = {
+    ceiling: new OtpCountryCeiling(c.store, f.store, countryMax, foreignMax),
+    phoneLimits: { inWindow: win.store, perDay: day.store, ...VERIFY_PHONE_LIMITS },
+  };
+  return { ...montar(adapter, sent, controls), c, f, win, day };
+}
+
+describe('GuardedOtpChallengePort — D873: país aberto, tetos por país e por telefone', () => {
+  it('destino +14155550100 agora passa (antes lançava)', async () => {
+    const { inner, port } = comTetos('verify', 10);
+    await expect(port.start({ ...base, phoneE164: US })).resolves.toEqual({ challengeId: 'ch-1' });
+    expect(inner.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('teto do país estoura: inner.start NÃO é chamado e o log traz o ddi e nenhum telefone', async () => {
+    const { inner, port } = comTetos('own', 2);
+    await port.start({ ...base, phoneE164: UY(1) });
+    await port.start({ ...base, phoneE164: UY(2) });
+    await expect(port.start({ ...base, phoneE164: UY(3) })).rejects.toThrow('PHONE_COUNTRY_NOT_SUPPORTED');
+    expect(inner.start).toHaveBeenCalledTimes(2);
+    expect(mockWarn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'otp_country_ceiling_reached', ddi: '598', cap: 2 }));
+    expect(JSON.stringify(mockWarn.mock.calls)).not.toMatch(/\d{8,}/);
+  });
+
+  it('total estrangeiro estoura: inner.start NÃO é chamado', async () => {
+    const { inner, port } = comTetos('own', 10, 1);
+    await port.start({ ...base, phoneE164: UY(1) });
+    await expect(port.start({ ...base, phoneE164: US })).rejects.toThrow('PHONE_COUNTRY_NOT_SUPPORTED');
+    expect(inner.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('AR e BR passam com o teto de país estourado (teto 1, já gasto)', async () => {
+    const { inner, port } = comTetos('own', 1, 1);
+    await port.start({ ...base, phoneE164: UY(1) });
+    await expect(port.start({ ...base, phoneE164: '+5491155550100' })).resolves.toBeDefined();
+    await expect(port.start({ ...base, phoneE164: '+5561999990001' })).resolves.toBeDefined();
+    expect(inner.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('falha de envio devolve o contador', async () => {
+    const { inner, port, c, f } = comTetos('verify', 10);
+    inner.start.mockRejectedValueOnce(new Error('canal fora'));
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('canal fora');
+    expect([...c.hits.values(), ...f.hits.values()]).toEqual([0, 0]);
+  });
+
+  it('o teto global ainda vale (global batido, país livre: não conta no país)', async () => {
+    const { inner, port, c } = comTetos('own', 10, 30, MAX);
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('OTP_CHANNEL_UNAVAILABLE');
+    expect(inner.start).not.toHaveBeenCalled();
+    expect(c.hits.size).toBe(0);
+  });
+
+  it('suprimido (is_test) não conta no teto do país', async () => {
+    const { port, c } = comTetos('own', 1);
+    const ctx = { workerId: 'worker-1', fichaIsTest: true, tokenEmail: 'qa.teste@enlite.test' };
+    await port.start({ ...base, phoneE164: UY(1), ctx });
+    await port.start({ ...base, phoneE164: UY(2), ctx });
+    expect(c.hits.size).toBe(0);
+  });
+
+  it('verify: 4º pedido do mesmo número em 15 min bloqueia com RATE_LIMITED e inner.start foi chamado 3 vezes', async () => {
+    const { inner, port } = comTetos('verify', 10);
+    for (let i = 0; i < 3; i++) await port.start({ ...base, phoneE164: UY(1) });
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('RATE_LIMITED');
+    expect(inner.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('verify: o teto por telefone estourado devolve o contador do país', async () => {
+    const { port, c } = comTetos('verify', 10);
+    for (let i = 0; i < 4; i++) await port.start({ ...base, phoneE164: UY(1) }).catch(() => undefined);
+    expect([...c.hits.values()]).toEqual([3]);
+  });
+
+  it('own NÃO ganha o contador por telefone (espião 0 no store)', async () => {
+    const { inner, port, win, day } = comTetos('own', 10);
+    for (let i = 0; i < 5; i++) await port.start({ ...base, phoneE164: '+5491155550100' });
+    expect(inner.start).toHaveBeenCalledTimes(5);
+    expect(win.hits.size + day.hits.size).toBe(0);
+  });
+
+  it('o msg do log é a MESMA string do filtro do alerta Terraform', () => {
+    const tf = readFileSync(join(__dirname, '../../../../../../terraform/environments/prd/otp_country_ceiling.tf'), 'utf8');
+    const src = readFileSync(join(__dirname, '../GuardedOtpChallengePort.ts'), 'utf8');
+    const msg = /msg: '(otp_country_ceiling_reached)'/.exec(src)?.[1];
+    expect(msg).toBe('otp_country_ceiling_reached');
+    expect(tf).toContain(`jsonPayload.msg=\\"${msg}\\"`); // no HCL a aspa do filtro vem escapada
   });
 });

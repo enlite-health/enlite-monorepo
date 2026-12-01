@@ -3,6 +3,7 @@ import { isAllowedOtpDestination } from '@shared/utils/phoneNormalization';
 import {
   OTP_CHANNEL_UNAVAILABLE,
   OTP_COUNTRY_NOT_SUPPORTED,
+  OTP_RATE_LIMITED,
   type OtpChallengePort,
   type OtpCheckInput,
   type OtpCheckOutcome,
@@ -11,11 +12,18 @@ import {
 } from '../ports/OtpChallengePort';
 import type { OtpSendLedgerPort } from '../ports/OtpSendLedgerPort';
 import { shouldSuppressOtp } from './IsTestOtpGuard';
+import type { CounterStore, OtpCountryCeiling } from './OtpCountryCeiling';
+
+/** Teto por telefone do adapter Verify (paridade com `PgOtpChallengeService`: 3 por 15 min, 10 por 24 h). Chave = E.164. */
+export interface PhoneSendLimits { inWindow: CounterStore; perDay: CounterStore; windowMax: number; dayMax: number }
+export const VERIFY_PHONE_LIMITS = { windowMax: 3, dayMax: 10 } as const;
+export interface OtpSendControls { ceiling?: OtpCountryCeiling; phoneLimits?: PhoneSendLimits }
 
 /**
- * Decorator do OTP (G1, G2): barra destino fora de AR/BR e aplica o teto global diário de envios, em volta de QUALQUER
- * adapter (`own` ou `verify`), instalado no ponto único `createOtpChallengePort`. Não muda o contrato do port.
- * Ordem: conta → envia → grava, sem lock (na virada do teto passam no máximo os starts simultâneos). Falha ao gravar
+ * Decorator do OTP (G2 + D873): barra destino inválido (DDI inexistente/não geográfico), aplica o teto global diário e o teto
+ * por país/total estrangeiro (DS-8), e, só no adapter `verify`, o teto por telefone, em volta de QUALQUER adapter, instalado
+ * no ponto único `createOtpChallengePort`. Não muda o contrato do port. Suprimido (FR-95) não conta em nenhum teto.
+ * Ordem: destino → suprimido? → teto global → teto por país → teto por telefone (verify). Conta → envia → grava, sem lock (na virada do teto passam no máximo os starts simultâneos). Falha ao gravar
  * depois do envio NÃO derruba (o código já saiu). Suprimido (FR-95) não conta no teto, mas é gravado.
  */
 export class GuardedOtpChallengePort implements OtpChallengePort {
@@ -24,7 +32,18 @@ export class GuardedOtpChallengePort implements OtpChallengePort {
     private readonly ledger: OtpSendLedgerPort,
     private readonly adapter: 'own' | 'verify',
     private readonly dailyMax: number,
+    private readonly controls: OtpSendControls = {},
   ) {}
+
+  /** Teto por telefone do `verify` (o `own` já conta em `otp_challenges`). Devolve o que desfazer se o envio falhar. */
+  private async acquirePhone(e164: string): Promise<(() => Promise<void>) | null> {
+    const lim = this.controls.phoneLimits;
+    if (this.adapter !== 'verify' || !lim) return null;
+    const undo = async () => { await lim.inWindow.decrement(e164); await lim.perDay.decrement(e164); };
+    if ((await lim.inWindow.increment(e164)).totalHits > lim.windowMax) { await lim.inWindow.decrement(e164); throw new Error(OTP_RATE_LIMITED); }
+    if ((await lim.perDay.increment(e164)).totalHits > lim.dayMax) { await undo(); throw new Error(OTP_RATE_LIMITED); }
+    return undo;
+  }
 
   async start(input: OtpStartInput): Promise<{ challengeId: string }> {
     if (!isAllowedOtpDestination(input.phoneE164)) throw new Error(OTP_COUNTRY_NOT_SUPPORTED);
@@ -36,7 +55,29 @@ export class GuardedOtpChallengePort implements OtpChallengePort {
         throw new Error(OTP_CHANNEL_UNAVAILABLE);
       }
     }
-    const out = await this.inner.start(input);
+    const ceiling = suppressed ? undefined : this.controls.ceiling;
+    if (ceiling) {
+      const v = await ceiling.tryAcquire(input.phoneE164);
+      if (!v.allowed) {
+        logger.child({ source: 'GuardedOtpChallengePort:start' }).warn({ msg: 'otp_country_ceiling_reached', ddi: v.ddi, cap: v.cap, scope: v.scope });
+        throw new Error(OTP_COUNTRY_NOT_SUPPORTED);
+      }
+    }
+    let undoPhone: (() => Promise<void>) | null = null;
+    try {
+      if (!suppressed) undoPhone = await this.acquirePhone(input.phoneE164);
+    } catch (err) {
+      await ceiling?.release(input.phoneE164);
+      throw err;
+    }
+    let out: { challengeId: string };
+    try {
+      out = await this.inner.start(input);
+    } catch (err) {
+      await ceiling?.release(input.phoneE164);
+      await undoPhone?.();
+      throw err;
+    }
     try {
       await this.ledger.record({
         challengeId: out.challengeId,
