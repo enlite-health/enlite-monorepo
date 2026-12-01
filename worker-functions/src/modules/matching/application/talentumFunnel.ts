@@ -3,6 +3,7 @@
  * `reconciliar-talentum-sem-worker`). Uma só implementação: o card espelha o Talentum e o script nunca reinterpreta.
  */
 import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import type { TalentumPrescreeningStatus } from '../domain/TalentumPrescreening';
 
 interface Queryable {
   query(sql: string, params?: unknown[]): Promise<{ rows: Array<Record<string, any>> }>;
@@ -14,8 +15,10 @@ interface Queryable {
  * label, ou label PENDING): quem consome pula o upsert do WJA. Nunca é persistida em `application_funnel_stage`.
  */
 export function deriveFunnelStage(subtype: string, statusLabel?: string | null): string {
-  if (subtype === 'ANALYZED' && statusLabel) {
-    if (statusLabel === 'PENDING') return 'ANALYZED';
+  // ANALYZED e STATUS_CHANGED (mudança manual no painel) têm o statusLabel livre no schema: rótulo fora da lista (ex.:
+  // COMPLETED_NO_ANALYSIS, "Entrevista") vira a sentinela 'ANALYZED' = não mexe no card (nunca a etapa literal).
+  if (subtype === 'STATUS_CHANGED' || subtype === 'ANALYZED') {
+    if (!statusLabel || !STATUS_CHANGED_LABELS.includes(statusLabel) || statusLabel === 'PENDING') return 'ANALYZED';
     return statusLabel;
   }
   if (subtype === 'INITIATED') return 'PRE_SCREENING';
@@ -23,6 +26,25 @@ export function deriveFunnelStage(subtype: string, statusLabel?: string | null):
 }
 
 const ANALYZED_LABELS: readonly string[] = ['QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT', 'PENDING'];
+// Os rótulos que o `ANALYZED` aceitava antes de o schema abrir (+ EXPIRED).
+const STATUS_CHANGED_LABELS: readonly string[] = [...ANALYZED_LABELS, 'EXPIRED'];
+
+// Os 9 valores do CHECK `talentum_prescreenings_status_check`: rótulo fora disto gravaria 23514 e travaria a chave.
+const MIRROR_STATUSES: readonly TalentumPrescreeningStatus[] = [
+  'QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT', 'PENDING', 'EXPIRED', 'INITIATED', 'IN_PROGRESS', 'COMPLETED', 'ANALYZED',
+];
+
+/**
+ * Status do espelho (`talentum_prescreenings.status`) a gravar para o evento. ANALYZED (com label) e STATUS_CHANGED
+ * gravam o `statusLabel` só se o CHECK o aceita; fora disso devolve 'INITIATED' (precedência 0 da
+ * `talentum_status_precedence`: o upsert nunca regride, então o espelho gravado fica como está). ANALYZED sem label = 'ANALYZED'.
+ */
+export function mirrorStatusFor(subtype: string, statusLabel?: string | null): TalentumPrescreeningStatus {
+  if (subtype === 'STATUS_CHANGED' || (subtype === 'ANALYZED' && statusLabel)) {
+    return MIRROR_STATUSES.find((s) => s === statusLabel) ?? 'INITIATED';
+  }
+  return subtype as TalentumPrescreeningStatus; // demais subtypes: o enum do schema já são valores do CHECK
+}
 
 /**
  * Etapa do funil a partir do `talentum_prescreenings.status` JÁ GRAVADO (scripts de correção de dado). O webhook grava o
@@ -168,6 +190,7 @@ export function detectManualChange(
   storedStatus: string | null | undefined,
 ): boolean {
   if (payload.data.response.source === 'MANUAL') return true;
+  if (payload.subtype === 'STATUS_CHANGED') return true; // mudança de status no painel é manual por definição
   const label = payload.data.response.statusLabel;
   return (
     payload.subtype === 'ANALYZED' &&
