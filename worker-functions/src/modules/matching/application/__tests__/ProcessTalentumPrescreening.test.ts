@@ -2061,6 +2061,40 @@ describe('ProcessTalentumPrescreening', () => {
       expect(notifier.notify).not.toHaveBeenCalled();
       expect(mockPool.query.mock.calls.some((c: any[]) => String(c[0]).includes('INSERT INTO encuadres'))).toBe(false);
     });
+
+    // STATUS_CHANGED: mudança manual de status no painel do Talentum; o status novo vem em statusLabel.
+    const statusChanged = (statusLabel: string) => {
+      const p = buildPayload();
+      (p as any).subtype = 'STATUS_CHANGED';
+      (p.data.response as any).statusLabel = statusLabel;
+      return p;
+    };
+    const insertedEncuadre = () => mockPool.query.mock.calls.some((c: any[]) => String(c[0]).includes('INSERT INTO encuadres'));
+
+    it('STATUS_CHANGED/QUALIFIED: manual por definição (ator talentum:manual), etapa QUALIFIED e espelho QUALIFIED', async () => {
+      mockReads('NOT_QUALIFIED', 'sem-trilha');
+      await manualUseCase.execute(statusChanged('QUALIFIED'));
+      expect(stamped()[0][1]).toEqual(['talentum:manual']);
+      expect(wjaUpserts()).toBe(1);
+      expect(mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mock.calls[0][0]).toMatchObject({ applicationFunnelStage: 'QUALIFIED' });
+      expect(mockPrescreeningRepo.upsertPrescreening.mock.calls[0][0]).toMatchObject({ status: 'QUALIFIED' });
+    });
+
+    it('STATUS_CHANGED/COMPLETED_NO_ANALYSIS: não lança, não mexe em WJA/encuadre e não grava rótulo fora do CHECK no espelho', async () => {
+      mockReads('QUALIFIED', 'talentum:manual');
+      await expect(manualUseCase.execute(statusChanged('COMPLETED_NO_ANALYSIS'))).resolves.toBeDefined();
+      expect(wjaUpserts()).toBe(0);
+      expect(insertedEncuadre()).toBe(false);
+      expect(mockPrescreeningRepo.upsertPrescreening.mock.calls[0][0]).toMatchObject({ status: 'INITIATED' });
+    });
+
+    it('STATUS_CHANGED/QUALIFIED com a última linha de uid NOSSO (rejeição humana): só o espelho muda', async () => {
+      mockReads('NOT_QUALIFIED', 'staff:uid-1');
+      await manualUseCase.execute(statusChanged('QUALIFIED'));
+      expect(wjaUpserts()).toBe(0);
+      expect(insertedEncuadre()).toBe(false);
+      expect(notifier.notify).toHaveBeenCalledTimes(1);
+    });
   });
 
   // ─── Expiração (T-095-34, D626, spec 095 §3.4) ───

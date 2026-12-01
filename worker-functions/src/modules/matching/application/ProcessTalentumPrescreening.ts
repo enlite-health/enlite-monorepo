@@ -13,7 +13,7 @@ import { maskPhoneForLog } from '@shared/utils/phoneMask';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 import {
   deriveFunnelStage, toPersistedFunnelStage, applyNotQualifiedTransition, applyExpiredTransition, revertAutoRejectionOnPositiveVerdict, insertTalentumWorker,
-  detectManualChange, evaluateFunnelGuard, TALENTUM_MANUAL_ACTOR_ID, TALENTUM_EXPIRED_REASON,
+  detectManualChange, evaluateFunnelGuard, mirrorStatusFor, TALENTUM_MANUAL_ACTOR_ID, TALENTUM_EXPIRED_REASON,
 } from './talentumFunnel';
 import { TalentumWebhookAlarmNotifier } from './TalentumWebhookAlarmNotifier';
 import { stampActorOnClient } from '@shared/database/actorContext';
@@ -401,9 +401,7 @@ export class ProcessTalentumPrescreening {
   ) {
     // For ANALYZED, store the statusLabel (QUALIFIED/NOT_QUALIFIED/IN_DOUBT/PENDING)
     // instead of the generic 'ANALYZED' subtype — more granular for Kanban tags.
-    const effectiveStatus = payload.subtype === 'ANALYZED' && payload.data.response.statusLabel
-      ? payload.data.response.statusLabel
-      : payload.subtype;
+    const effectiveStatus = mirrorStatusFor(payload.subtype, payload.data.response.statusLabel);
 
     console.log(`${TAG} persistPrescreening | extId=${payload.data.prescreening.id} | status=${effectiveStatus}`);
 
@@ -541,6 +539,15 @@ export class ProcessTalentumPrescreening {
     }
 
     const funnelStage = this.deriveFunnelStage(payload);
+
+    // STATUS_CHANGED com rótulo fora do mapeamento (ex.: COMPLETED_NO_ANALYSIS): o card não muda. Só ids e enums no log.
+    if (payload.subtype === 'STATUS_CHANGED' && funnelStage === 'ANALYZED') {
+      logger.warn({
+        subtype: payload.subtype, statusLabel: payload.data.response.statusLabel,
+        talentumPrescreeningId: prescreening.talentumPrescreeningId, prescreeningId: prescreening.id,
+      }, 'talentum_status_changed_sem_mapeamento');
+      return;
+    }
 
     // EXPIRED atrasado depois de um veredito (spec 095 §3.1/§3.4, T-095-11): a trava de ordem segurou o espelho no veredito
     // (`prescreening.status` é o FINAL gravado), então a candidatura também não é rejeitada por expiração.
