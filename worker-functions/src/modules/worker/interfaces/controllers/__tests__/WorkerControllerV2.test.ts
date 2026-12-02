@@ -424,6 +424,22 @@ describe('WorkerControllerV2', () => {
       expect(claimSpy).not.toHaveBeenCalled();
     });
 
+    it('claim_available (login do app): 200 com a dica, SEM claim de país e SEM contar na cota de OTP', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({
+        status: 'claim_available' as const, code: 'CLAIM_AVAILABLE' as const, phoneHint: { countryCode: '+54', last4: '4242' },
+      }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute');
+      const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL, emailVerified: false });
+
+      await controller.initWorker(req, appRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' } } });
+      expect(claimSpy).not.toHaveBeenCalled();
+      expect((res as unknown as { locals?: { otpStarted?: boolean } }).locals?.otpStarted).toBeUndefined();
+    });
+
     it('T-F0b-42 claim_pending (OTP da ficha importada) não grava claim: a ficha ainda não é do uid', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
       jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({

@@ -2,7 +2,7 @@ import { IWorkerRepository } from '@modules/worker/ports/IWorkerRepository';
 import { Result } from '@shared/utils/Result';
 import { logger, safeErrorFields } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
-import { classifyOtpPhone, generatePhoneCandidates, normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { classifyOtpPhone, generatePhoneCandidates, normalizePhoneAR, phoneHint } from '@shared/utils/phoneNormalization';
 import { maskPhone } from '@shared/utils/phoneMask';
 import { isClaimableWorker } from '@modules/worker/application/isClaimableWorker';
 import { OTP_TTL_MINUTES, OtpChallengePort, OtpPurpose, isOtpStartRefusal } from '../ports/OtpChallengePort';
@@ -13,12 +13,14 @@ import type { IPhoneVerificationRepository } from '../ports/IPhoneVerificationRe
  * só conhece o celular MASCARADO): REENVIO do código de claim — ver `resendClaim`.
  */
 export type StartPhoneVerificationInput =
-  | { authUid: string; email: string; phone: string; challengeId?: string }
-  | { authUid: string; email: string; phone?: undefined; challengeId: string };
+  | { authUid: string; email: string; phone: string; challengeId?: string; claim?: undefined }
+  | { authUid: string; email: string; phone?: undefined; challengeId: string; claim?: undefined }
+  // Primeiro envio do claim pedido pelo app depois do `claim_available` (login sem SMS): a ficha é achada pelo e-mail do token.
+  | { authUid: string; email: string; phone?: undefined; challengeId?: undefined; claim: true };
 
 export type StartPhoneVerificationOutput =
   | { status: 'ALREADY_VERIFIED'; phoneMasked: string }
-  | { status: 'SENT'; code?: 'CLAIM_PENDING'; challengeId: string; phoneMasked: string; resendAfterSec: number; expiresInSec: number };
+  | { status: 'SENT'; code?: 'CLAIM_PENDING'; challengeId: string; phoneMasked: string; resendAfterSec: number; expiresInSec: number; phoneHint?: { countryCode: string; last4: string } };
 
 /** Espera do app antes de oferecer o reenvio. O teto de verdade são os limites por telefone e por ficha, contados no banco. */
 export const RESEND_AFTER_SEC = 60;
@@ -53,7 +55,7 @@ export class StartPhoneVerificationUseCase {
   ) {}
 
   async execute(input: StartPhoneVerificationInput): Promise<Result<StartPhoneVerificationOutput>> {
-    if (input.phone === undefined) return this.resendClaim(input.authUid, input.email, input.challengeId);
+    if (input.phone === undefined) return this.resendClaim(input.authUid, input.email, input.challengeId, input.claim === true);
     const classified = classifyOtpPhone(input.phone);
     if (!classified.ok) return Result.fail(classified.error);
     const normalized = classified.e164.slice(1);
@@ -112,7 +114,7 @@ export class StartPhoneVerificationUseCase {
    * Código vencido ou consumido NÃO bloqueia: reenviar é justamente para o código que venceu; o que encerra o reenvio é a ficha
    * deixar de ser reclamável. Limites de emissão: os MESMOS do `start` (por telefone e por ficha, no `otp.start`, sob advisory lock).
    */
-  private async resendClaim(authUid: string, email: string, challengeId: string): Promise<Result<StartPhoneVerificationOutput>> {
+  private async resendClaim(authUid: string, email: string, challengeId: string | undefined, withHint = false): Promise<Result<StartPhoneVerificationOutput>> {
     const ownResult = await this.workers.findByAuthUid(authUid);
     if (ownResult.isFailure) return Result.fail(ownResult.error!);
     const own = ownResult.getValue();
@@ -122,8 +124,9 @@ export class StartPhoneVerificationUseCase {
       return Result.fail(code);
     };
 
-    const fromChallenge = await this.verification.claimChallengePhone(challengeId);
-    if (!fromChallenge && !VERIFY_SID.test(challengeId)) return refuse('CANDIDATE_NOT_FOUND');
+    // Sem `challengeId` (primeiro envio, `claim: true`): não há desafio a conferir; valem as MESMAS checagens da ficha abaixo.
+    const fromChallenge = challengeId ? await this.verification.claimChallengePhone(challengeId) : null;
+    if (challengeId && !fromChallenge && !VERIFY_SID.test(challengeId)) return refuse('CANDIDATE_NOT_FOUND');
     const fichaResult = await this.workers.findByEmail(email);
     if (fichaResult.isFailure) return Result.fail(fichaResult.error!);
     const ficha = fichaResult.getValue();
@@ -135,11 +138,11 @@ export class StartPhoneVerificationUseCase {
     if (!claimable.getValue()) return refuse('NOT_IMPORTABLE');
 
     const target: Target = { workerId: ficha.id, isTest: ficha.isTest === true, phoneE164: fromChallenge ?? toE164(ficha.phone), purpose: 'claim' };
-    return this.send(target, authUid, email, log);
+    return this.send(target, authUid, email, log, withHint ? phoneHint(ficha.phone) ?? undefined : undefined);
   }
 
   /** Emite pelo port (limites por telefone e por ficha moram lá) e monta a resposta. Erro de canal/limite sobe com o próprio código. */
-  private async send(target: Target, requesterUid: string, email: string, log: Log): Promise<Result<StartPhoneVerificationOutput>> {
+  private async send(target: Target, requesterUid: string, email: string, log: Log, hint?: { countryCode: string; last4: string }): Promise<Result<StartPhoneVerificationOutput>> {
     try {
       const { challengeId } = await this.otp.start({
         workerId: target.workerId,
@@ -157,6 +160,7 @@ export class StartPhoneVerificationUseCase {
         phoneMasked: maskPhone(target.phoneE164),
         resendAfterSec: RESEND_AFTER_SEC,
         expiresInSec: OTP_TTL_MINUTES * 60,
+        ...(hint ? { phoneHint: hint } : {}),
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

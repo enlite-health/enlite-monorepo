@@ -30,7 +30,9 @@ function str(body: unknown, key: string): string | null {
  * Celular verificado (emenda 077 §2.4). Identidade SÓ do token (`requireAuth`). A finalidade NUNCA vem do corpo: um `purpose`
  * enviado é ignorado. Log: só `code` e status; nada de telefone, código ou nome (AC-8).
  *
- * POST /api/workers/me/phone-verification/start   — corpo { phone } ou { challengeId }
+ * POST /api/workers/me/phone-verification/start   — corpo { phone }, { challengeId } ou { claim: true }
+ *   `{ claim: true }` (login do app, init devolveu claim_available): envia o código ao telefone da ficha achada pelo e-mail do token e
+ *   devolve { challengeId, phoneHint }; nada vem do cliente.
  *   Sem `phone`, com `challengeId` de claim (D797 adendo 3): reenvio do código de claim para o número gravado no desafio (ou na ficha,
  *   plano B); o id alheio, inexistente ou que não é de claim → 400 CANDIDATE_NOT_FOUND. Com `phone`, um `challengeId` junto é ignorado.
  * POST /api/workers/me/phone-verification/confirm — corpo { phone?, challengeId, code, consentAcceptedAt? }
@@ -50,11 +52,14 @@ export class PhoneVerificationController {
       if (!identidade) return;
       const phone = str(req.body, 'phone');
       const challengeId = str(req.body, 'challengeId');
-      if (!phone && !challengeId) {
+      // `claim: true` (só o booleano true) = primeiro envio do claim pelo e-mail do token; nunca manda ficha nem telefone.
+      const claim = (req.body as Record<string, unknown> | undefined)?.claim === true;
+      if (!phone && !challengeId && !claim) {
         res.status(400).json({ success: false, error: 'Missing required field: phone or challengeId' });
         return;
       }
-      const result = await this.startUseCase.execute(phone ? { ...identidade, phone } : { ...identidade, challengeId: challengeId! });
+      const input = phone ? { ...identidade, phone } : challengeId ? { ...identidade, challengeId } : { ...identidade, claim: true as const };
+      const result = await this.startUseCase.execute(input);
       if (result.isFailure) {
         const code = result.error!;
         const status = STATUS_BY_CODE[code] ?? 500;

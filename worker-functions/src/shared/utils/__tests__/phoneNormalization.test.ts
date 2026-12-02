@@ -1,5 +1,5 @@
 import {
-  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination, toStoredPhone,
+  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination, toStoredPhone, phoneHint,
 } from '../phoneNormalization';
 
 // ─── normalizePhoneAR ─────────────────────────────────────────────────────────
@@ -266,5 +266,22 @@ describe('E.164 estrangeiro com + (DS-5)', () => {
     ['1155550100', '5491155550100'],
   ])('toStoredPhone(%s) = %s (AR/BR em dígitos, outro país +<dígitos>)', (entrada, esperado) => {
     expect(toStoredPhone(entrada)).toBe(esperado);
+  });
+});
+
+describe('phoneHint (dica do celular: país + 4 últimos, nunca o número inteiro)', () => {
+  it.each([
+    ['5491155254242', '+54', '4242'], // AR gravado sem '+'
+    ['1155254242', '+54', '4242'], // AR legado de 10 dígitos
+    ['+5491155254242', '+54', '4242'],
+    ['5511987654321', '+55', '4321'], // BR
+    ['+6421234567', '+64', '4567'], // estrangeiro gravado com '+'
+    ['+34612345678', '+34', '5678'],
+  ])('phoneHint(%s) = { %s, %s }', (entrada, countryCode, last4) => {
+    expect(phoneHint(entrada)).toEqual({ countryCode, last4 });
+  });
+
+  it.each([[null], [undefined], [''], ['abc'], ['123']])('phoneHint(%j) = null (sem dica, não oferece o claim)', (entrada) => {
+    expect(phoneHint(entrada as never)).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { InitWorkerOutput } from '../domain/InitWorkerOutput';
 import { Result } from '@shared/utils/Result';
 import { logger } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
-import { generatePhoneCandidates, normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { generatePhoneCandidates, normalizePhoneAR, phoneHint } from '@shared/utils/phoneNormalization';
 import { maskPhone, maskPhoneForLog } from '@shared/utils/phoneMask';
 import { isEnliteTestEmail } from '@shared/utils/testAccountEmail';
 import { isClaimableWorker, isImportedWorker } from './isClaimableWorker';
@@ -80,7 +80,9 @@ export class InitWorkerUseCase {
         // telefone DA FICHA (claim, amarrado ao telefone pela DP-21) quando a ficha é reclamável;
         // senão, EMAIL_NOT_VERIFIED.
         if (!data.emailVerified) {
-          return this.relinkWithoutVerifiedEmail(existingByEmail, { email: data.email, authUid: data.authUid });
+          // Login do app (canal app sem aceite): nunca dispara SMS; o código só sai quando a pessoa pede (claim_available).
+          const appLogin = data.allowCreate === false && !data.lgpdOptIn;
+          return this.relinkWithoutVerifiedEmail(existingByEmail, { email: data.email, authUid: data.authUid }, appLogin);
         }
         const phoneToSet = !existingByEmail.phone && data.phone ? data.phone : undefined;
         const updateResult = await this.workerRepository.updateAuthUid(
@@ -201,8 +203,10 @@ export class InitWorkerUseCase {
    * reclamável COM telefone → `claim_pending` (OTP ao telefone dela; o front já abre o modal).
    * Sem telefone, ou não reclamável (login real, `talentum_`, sobrevivente que absorveu login
    * real: o confirm do claim recusaria) → EMAIL_NOT_VERIFIED. Nunca religa nem cria ficha.
+   * `appLogin` (decisão 02/12: SMS só na confirmação do telefone, nunca no login): mesma checagem, mas devolve `claim_available`
+   * (só a dica do celular) em vez de abrir o OTP.
    */
-  private async relinkWithoutVerifiedEmail(ficha: Worker, who: TokenIdentity): Promise<Result<InitWorkerOutput>> {
+  private async relinkWithoutVerifiedEmail(ficha: Worker, who: TokenIdentity, appLogin: boolean): Promise<Result<InitWorkerOutput>> {
     const log = logger.child({ source: 'InitWorkerUseCase:execute', workerIdHash: resourceIdHash(ficha.id) });
     const blocked = (): Result<InitWorkerOutput> => {
       log.warn({ msg: 'worker_relink_blocked_email_not_verified', hasPhone: Boolean(ficha.phone) });
@@ -213,6 +217,13 @@ export class InitWorkerUseCase {
     const claimable = await isClaimableWorker(this.workerRepository, ficha);
     if (claimable.isFailure) return Result.fail<InitWorkerOutput>(claimable.error!);
     if (!claimable.getValue()) return blocked();
+
+    if (appLogin) {
+      const hint = phoneHint(ficha.phone);
+      if (!hint) return blocked();
+      log.info({ msg: 'worker_relink_email_not_verified_claim_available' });
+      return Result.ok<InitWorkerOutput>({ status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: hint });
+    }
 
     log.info({ msg: 'worker_relink_email_not_verified_claim_otp' });
     return this.startClaimOtp(ficha, ficha.phone, who);
