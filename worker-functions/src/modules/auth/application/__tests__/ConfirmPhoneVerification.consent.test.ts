@@ -15,9 +15,9 @@ const IMPORTED = { id: 'w-imp', authUid: 'anacareimport_abc', phone: '5491155550
 const input = { authUid: 'uid-own', email: 'a@exemplo.test', phone: '+5491155550001', challengeId: 'ch-1', code: '482913' };
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
-function build(holder: unknown, over: { recordConsent?: jest.Mock; check?: jest.Mock; own?: unknown } = {}) {
+function build(holder: unknown, over: { recordConsent?: jest.Mock; check?: jest.Mock } = {}) {
   const workers = {
-    findByAuthUid: jest.fn().mockResolvedValue(Result.ok('own' in over ? over.own : OWN)),
+    findByAuthUid: jest.fn().mockResolvedValue(Result.ok(OWN)),
     findByPhoneCandidates: jest.fn().mockResolvedValue(Result.ok(holder)),
     hasAbsorbedRealLogin: jest.fn().mockResolvedValue(Result.ok(false)),
     recordConsentIfMissing: over.recordConsent ?? jest.fn().mockResolvedValue(true),
@@ -58,36 +58,10 @@ describe('phone/confirm com aceite explícito', () => {
     expect(h.workers.recordConsentIfMissing).not.toHaveBeenCalled();
   });
 
-  it('claim sem consentAcceptedAt, mas a ficha reclamada JÁ tem aceite: confirma sem exigir (o pedido não leva consentAt)', async () => {
-    const h = build({ ...IMPORTED, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') });
-    const r = await h.uc.execute(input);
-    expect(r.ok).toBe(true);
+  it('claim sem consentAcceptedAt: o pedido do claim não leva consentAt', async () => {
+    const h = build(IMPORTED);
+    await h.uc.execute(input);
     expect(h.claim.execute.mock.calls[0][0].consentAt).toBeUndefined();
-  });
-
-  it('claim sem consentAcceptedAt, mas a ficha PRÓPRIA da conta já tem aceite: confirma sem exigir', async () => {
-    const h = build(IMPORTED, { own: { ...OWN, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') } });
-    expect((await h.uc.execute(input)).ok).toBe(true);
-    expect(h.claim.execute).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['conta com ficha própria sem aceite', {}],
-    ['conta SEM ficha própria (login do app)', { own: null }],
-  ])('claim sem consentAcceptedAt e ninguém com aceite (%s): CONSENT_REQUIRED, OTP e união intactos', async (_n, over) => {
-    const h = build(IMPORTED, over);
-    const r = await h.uc.execute(input);
-    expect(r).toEqual({ ok: false, code: 'CONSENT_REQUIRED' });
-    expect(h.challenges.check).not.toHaveBeenCalled();
-    expect(h.claim.execute).not.toHaveBeenCalled();
-    expect(h.verification.markPhoneVerified).not.toHaveBeenCalled();
-  });
-
-  it('claim COM consentAcceptedAt segue valendo mesmo sem aceite prévio (conta sem ficha)', async () => {
-    const h = build(IMPORTED, { own: null });
-    const r = await h.uc.execute({ ...input, consentAcceptedAt: minutesAgo(3) });
-    expect(r.ok).toBe(true);
-    expect(h.claim.execute.mock.calls[0][0].consentAt).toBeInstanceOf(Date);
   });
 
   it.each([['futuro (+1 h)', () => new Date(Date.now() + 3_600_000).toISOString()], ['velha (25 h)', () => minutesAgo(25 * 60)], ['ilegível', () => 'ontem']])(
@@ -112,15 +86,5 @@ describe('phone/confirm com aceite explícito', () => {
       expect(r).toEqual({ ok: false, code: 'CONSENT_NOT_RECORDED' });
       expect(h.challenges.check).not.toHaveBeenCalled();
     }
-  });
-});
-
-describe('buildNotMyPhoneUrl (Luz)', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { buildNotMyPhoneUrl } = require('../phoneVerificationHandoff');
-  it('número da env, texto com ref opaca; sem env → undefined', () => {
-    const url = buildNotMyPhoneUrl('AB23', { TWILIO_WHATSAPP_NUMBER: '+5491100009999' });
-    expect(url).toBe(`https://wa.me/5491100009999?text=${encodeURIComponent('No es mi celular (ref. AB23)')}`);
-    expect(buildNotMyPhoneUrl('AB23', {})).toBeUndefined();
   });
 });

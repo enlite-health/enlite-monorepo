@@ -26,7 +26,9 @@ function build(opts: { ficha?: unknown; own?: unknown; absorbed?: boolean } = {}
   const useCase = new StartPhoneVerificationUseCase(workers as never, verification as never, otp as never);
   return { useCase, otp, workers, verification };
 }
-const input = { authUid: 'uid-login-app', email: 'a@b.c', claim: true as const };
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+// Ficha SEM aceite (FICHA): o código só sai com a hora da caixa. Os testes de checagem da ficha mandam o aceite para isolar o que provam.
+const input = { authUid: 'uid-login-app', email: 'a@b.c', claim: true as const, consentAcceptedAt: minutesAgo(2) };
 
 describe('start { claim: true }: primeiro envio do claim pelo e-mail do token', () => {
   it('ficha reclamável com telefone: OTP claim ao telefone DA FICHA; devolve challengeId e phoneHint (sem telefone inteiro); não liga auth_uid', async () => {
@@ -69,5 +71,50 @@ describe('start { claim: true }: primeiro envio do claim pelo e-mail do token', 
     otp.start.mockRejectedValue(new Error('RATE_LIMITED'));
     const r = await useCase.execute(input);
     expect(r.error).toBe('RATE_LIMITED');
+  });
+
+  describe('aceite da política no primeiro envio (CONSENT_REQUIRED)', () => {
+    const semHora = { authUid: 'uid-login-app', email: 'a@b.c', claim: true as const };
+
+    it('ficha SEM aceite e sem consentAcceptedAt: CONSENT_REQUIRED, ZERO envio (otp.start não é chamado)', async () => {
+      const { useCase, otp } = build();
+      const r = await useCase.execute(semHora);
+      expect(r.error).toBe('CONSENT_REQUIRED');
+      expect(otp.start).not.toHaveBeenCalled();
+    });
+
+    it.each([['ilegível', 'ontem'], ['velha (25 h)', minutesAgo(25 * 60)], ['futuro (+1 h)', new Date(Date.now() + 3_600_000).toISOString()], ['não é texto (controller manda vazio)', '']])(
+      'ficha SEM aceite e hora %s: INVALID_CONSENT_AT, ZERO envio',
+      async (_n, hora) => {
+        const { useCase, otp } = build();
+        const r = await useCase.execute({ ...semHora, consentAcceptedAt: hora });
+        expect(r.error).toBe('INVALID_CONSENT_AT');
+        expect(otp.start).not.toHaveBeenCalled();
+      },
+    );
+
+    it('ficha SEM aceite e COM hora válida: envia o código', async () => {
+      const { useCase, otp } = build();
+      const r = await useCase.execute({ ...semHora, consentAcceptedAt: minutesAgo(5) });
+      expect(r.getValue()).toMatchObject({ status: 'SENT', challengeId: 'ch-9' });
+      expect(otp.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('ficha que JÁ tem aceite: envia sem exigir a hora (e nem olha a hora mandada)', async () => {
+      const comAceite = { ...FICHA, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') };
+      const a = build({ ficha: comAceite });
+      expect((await a.useCase.execute(semHora)).getValue()).toMatchObject({ status: 'SENT' });
+      expect(a.otp.start).toHaveBeenCalledTimes(1);
+      const b = build({ ficha: comAceite });
+      expect((await b.useCase.execute({ ...semHora, consentAcceptedAt: 'ontem' })).getValue()).toMatchObject({ status: 'SENT' });
+    });
+
+    it('o reenvio por challengeId NÃO exige o aceite (só o primeiro envio do login do app)', async () => {
+      const { useCase, otp, verification } = build();
+      verification.claimChallengePhone.mockResolvedValue('5491155554242');
+      const r = await useCase.execute({ authUid: 'uid-login-app', email: 'a@b.c', challengeId: 'ch-1' });
+      expect(r.getValue()).toMatchObject({ status: 'SENT' });
+      expect(otp.start).toHaveBeenCalledTimes(1);
+    });
   });
 });

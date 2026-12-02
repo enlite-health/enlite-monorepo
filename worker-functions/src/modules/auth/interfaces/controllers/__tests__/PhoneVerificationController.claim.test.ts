@@ -24,6 +24,22 @@ describe('POST /phone-verification/start com { claim: true }', () => {
     expect(status).toHaveBeenCalledWith(200);
   });
 
+  it('repassa consentAcceptedAt (texto) ao use case; o que não é texto vira vazio (INVALID_CONSENT_AT lá)', async () => {
+    const hora = '2026-12-02T10:00:00Z';
+    expect((await start({ claim: true, consentAcceptedAt: hora })).startUc.execute).toHaveBeenCalledWith(expect.objectContaining({ claim: true, consentAcceptedAt: hora }));
+    expect((await start({ claim: true, consentAcceptedAt: 123 })).startUc.execute).toHaveBeenCalledWith(expect.objectContaining({ claim: true, consentAcceptedAt: '' }));
+  });
+
+  it('CONSENT_REQUIRED do use case vira 400 com o code', async () => {
+    const startUc = { execute: jest.fn().mockResolvedValue(Result.fail('CONSENT_REQUIRED')) };
+    const status = jest.fn().mockReturnThis();
+    const json = jest.fn();
+    const req = { body: { claim: true }, user: { uid: 'u', email: 'a@exemplo.test' }, headers: {} } as unknown as Request;
+    await new PhoneVerificationController(startUc as never, {} as never).start(req, { status, json } as unknown as Response);
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith({ success: false, error: 'CONSENT_REQUIRED', code: 'CONSENT_REQUIRED' });
+  });
+
   it.each([[{}], [{ claim: 'true' }], [{ claim: false }]])('corpo %j (sem phone, challengeId nem claim === true) segue 400 e não chama o use case', async (body) => {
     const { startUc, status } = await start(body);
     expect(status).toHaveBeenCalledWith(400);

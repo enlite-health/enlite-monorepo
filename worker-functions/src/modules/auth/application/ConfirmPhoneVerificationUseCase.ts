@@ -42,12 +42,6 @@ const validPhone = (phone: string): boolean => {
   return n.length >= 10 && n.length <= 15;
 };
 
-/**
- * Claim sem aceite registrado (a conta e a ficha reclamada não têm `lgpd_consent_at`) e sem `consentAcceptedAt` no pedido: recusa
- * ANTES do OTP (desafio intacto). Quem já aceitou confirma sem mandar a hora. O dono do aceite é o trio de `workers` (D514).
- */
-export const CONSENT_REQUIRED = 'CONSENT_REQUIRED';
-
 const PG_UNIQUE_VIOLATION = '23505';
 const PHONE_UNIQUE_INDEXES = new Set(['idx_workers_phone_unique', 'uq_workers_phone_verified_now', 'uq_workers_phone_verified_otp_challenge']);
 
@@ -105,7 +99,6 @@ export class ConfirmPhoneVerificationUseCase {
       if (claimable.isFailure) return { ok: false, code: 'INTERNAL' };
       // Mesmo código do claim (ConfirmClaimUseCase) para ficha que já tem login: recusa ANTES do OTP, o desafio não é consumido.
       if (!claimable.getValue()) return { ok: false, code: 'NOT_IMPORTABLE' };
-      if (consentAt === undefined && !other.lgpdConsentAt) return { ok: false, code: CONSENT_REQUIRED };
       return this.confirmClaim(input, null, other.id, consentAt, log);
     }
 
@@ -116,7 +109,6 @@ export class ConfirmPhoneVerificationUseCase {
         log.info({ msg: 'phone_verification_confirm', code: 'PHONE_IN_USE' });
         return { ok: false, code: 'PHONE_IN_USE' };
       }
-      if (consentAt === undefined && !own.lgpdConsentAt && !other.lgpdConsentAt) return { ok: false, code: CONSENT_REQUIRED };
       return this.confirmClaim(input, own.id, other.id, consentAt, log);
     }
 

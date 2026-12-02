@@ -7,6 +7,7 @@ import { maskPhone } from '@shared/utils/phoneMask';
 import { isClaimableWorker } from '@modules/worker/application/isClaimableWorker';
 import { OTP_TTL_MINUTES, OtpChallengePort, OtpPurpose, isOtpStartRefusal } from '../ports/OtpChallengePort';
 import type { IPhoneVerificationRepository } from '../ports/IPhoneVerificationRepository';
+import { resolveConsentAcceptedAt } from './consentAcceptedAt';
 
 /**
  * Com `phone`: o fluxo de sempre (um `challengeId` junto é ignorado). Sem `phone`, com `challengeId` (D797 adendo 3, caso T-13: o app
@@ -16,7 +17,8 @@ export type StartPhoneVerificationInput =
   | { authUid: string; email: string; phone: string; challengeId?: string; claim?: undefined }
   | { authUid: string; email: string; phone?: undefined; challengeId: string; claim?: undefined }
   // Primeiro envio do claim pedido pelo app depois do `claim_available` (login sem SMS): a ficha é achada pelo e-mail do token.
-  | { authUid: string; email: string; phone?: undefined; challengeId?: undefined; claim: true };
+  // `consentAcceptedAt`: hora da caixa da política (ISO). Exigida SÓ quando a ficha reclamada ainda não tem aceite; sem ela, CONSENT_REQUIRED.
+  | { authUid: string; email: string; phone?: undefined; challengeId?: undefined; claim: true; consentAcceptedAt?: string };
 
 export type StartPhoneVerificationOutput =
   | { status: 'ALREADY_VERIFIED'; phoneMasked: string }
@@ -55,7 +57,9 @@ export class StartPhoneVerificationUseCase {
   ) {}
 
   async execute(input: StartPhoneVerificationInput): Promise<Result<StartPhoneVerificationOutput>> {
-    if (input.phone === undefined) return this.resendClaim(input.authUid, input.email, input.challengeId, input.claim === true);
+    if (input.phone === undefined) {
+      return this.resendClaim(input.authUid, input.email, input.challengeId, input.claim === true ? { consentAcceptedAt: input.consentAcceptedAt } : undefined);
+    }
     const classified = classifyOtpPhone(input.phone);
     if (!classified.ok) return Result.fail(classified.error);
     const normalized = classified.e164.slice(1);
@@ -114,7 +118,7 @@ export class StartPhoneVerificationUseCase {
    * Código vencido ou consumido NÃO bloqueia: reenviar é justamente para o código que venceu; o que encerra o reenvio é a ficha
    * deixar de ser reclamável. Limites de emissão: os MESMOS do `start` (por telefone e por ficha, no `otp.start`, sob advisory lock).
    */
-  private async resendClaim(authUid: string, email: string, challengeId: string | undefined, withHint = false): Promise<Result<StartPhoneVerificationOutput>> {
+  private async resendClaim(authUid: string, email: string, challengeId: string | undefined, first?: { consentAcceptedAt?: string }): Promise<Result<StartPhoneVerificationOutput>> {
     const ownResult = await this.workers.findByAuthUid(authUid);
     if (ownResult.isFailure) return Result.fail(ownResult.error!);
     const own = ownResult.getValue();
@@ -138,7 +142,12 @@ export class StartPhoneVerificationUseCase {
     if (!claimable.getValue()) return refuse('NOT_IMPORTABLE');
 
     const target: Target = { workerId: ficha.id, isTest: ficha.isTest === true, phoneE164: fromChallenge ?? toE164(ficha.phone), purpose: 'claim' };
-    return this.send(target, authUid, email, log, withHint ? phoneHint(ficha.phone) ?? undefined : undefined);
+    // Primeiro envio (login do app): sem aceite na ficha, o código só sai com a hora da caixa; falha ANTES do `otp.start` (zero SMS).
+    if (first && !ficha.lgpdConsentAt) {
+      if (first.consentAcceptedAt === undefined) return refuse('CONSENT_REQUIRED');
+      if (resolveConsentAcceptedAt(first.consentAcceptedAt) === null) return refuse('INVALID_CONSENT_AT');
+    }
+    return this.send(target, authUid, email, log, first ? phoneHint(ficha.phone) ?? undefined : undefined);
   }
 
   /** Emite pelo port (limites por telefone e por ficha moram lá) e monta a resposta. Erro de canal/limite sobe com o próprio código. */

@@ -32,8 +32,9 @@ function str(body: unknown, key: string): string | null {
  * enviado é ignorado. Log: só `code` e status; nada de telefone, código ou nome (AC-8).
  *
  * POST /api/workers/me/phone-verification/start   — corpo { phone }, { challengeId } ou { claim: true }
- *   `{ claim: true }` (login do app, init devolveu claim_available): envia o código ao telefone da ficha achada pelo e-mail do token e
- *   devolve { challengeId, phoneHint }; nada vem do cliente.
+ *   `{ claim: true, consentAcceptedAt? }` (login do app, init devolveu claim_available): envia o código ao telefone da ficha achada pelo
+ *   e-mail do token e devolve { challengeId, phoneHint }; ficha nem telefone vêm do cliente. Se a ficha ainda não tem aceite, o código só
+ *   sai com `consentAcceptedAt` válido: sem ele 400 CONSENT_REQUIRED, fora da janela 400 INVALID_CONSENT_AT (nenhum SMS em ambos).
  *   Sem `phone`, com `challengeId` de claim (D797 adendo 3): reenvio do código de claim para o número gravado no desafio (ou na ficha,
  *   plano B); o id alheio, inexistente ou que não é de claim → 400 CANDIDATE_NOT_FOUND. Com `phone`, um `challengeId` junto é ignorado.
  * POST /api/workers/me/phone-verification/confirm — corpo { phone?, challengeId, code, consentAcceptedAt? }
@@ -59,7 +60,10 @@ export class PhoneVerificationController {
         res.status(400).json({ success: false, error: 'Missing required field: phone or challengeId' });
         return;
       }
-      const input = phone ? { ...identidade, phone } : challengeId ? { ...identidade, challengeId } : { ...identidade, claim: true as const };
+      // Só o `claim:true` lê o aceite; ausente fica ausente, e o que não é texto vira '' (INVALID_CONSENT_AT no use case).
+      const rawConsent = (req.body as Record<string, unknown> | undefined)?.consentAcceptedAt;
+      const consentAcceptedAt = rawConsent === undefined ? undefined : typeof rawConsent === 'string' ? rawConsent : '';
+      const input = phone ? { ...identidade, phone } : challengeId ? { ...identidade, challengeId } : { ...identidade, claim: true as const, consentAcceptedAt };
       const result = await this.startUseCase.execute(input);
       if (result.isFailure) {
         const code = result.error!;
