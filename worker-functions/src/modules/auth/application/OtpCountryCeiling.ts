@@ -1,3 +1,4 @@
+import { logger } from '@shared/logging';
 import { classifyOtpPhone } from '@shared/utils/phoneNormalization';
 
 /**
@@ -12,13 +13,19 @@ export interface CounterStore {
 export const DEFAULT_OTP_COUNTRY_DAILY_MAX = 10;
 export const DEFAULT_OTP_FOREIGN_DAILY_MAX = 30;
 
-/** Inteiro positivo ou o padrão (env ausente, vazia, 0, negativa ou lixo não derruba o boot nem vira "sem teto"). */
-export function positiveIntOr(raw: string | undefined, fallback: number): number {
-  const n = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
+/** Inteiro positivo ou o padrão (env ausente, vazia, 0, negativa ou lixo não derruba o boot nem vira "sem teto").
+ *  Política (diferente do teto global, que tem de derrubar): aqui há padrão seguro, então a env inválida cai nele, mas NÃO em
+ *  silêncio — env definida e inválida loga `warn` com o NOME da env e o padrão (nunca o valor). Ausente/vazia = não configurada, sem log. */
+export function positiveIntOr(raw: string | undefined, fallback: number, envName = 'unknown'): number {
+  const blank = raw === undefined || raw.trim() === '';
+  const n = blank ? NaN : Number(raw);
+  if (Number.isInteger(n) && n > 0) return n;
+  if (!blank) logger.child({ source: 'OtpCountryCeiling:positiveIntOr' }).warn({ msg: 'otp_env_invalid_using_default', envName, fallback });
+  return fallback;
 }
 
-export type CeilingVerdict = { allowed: true } | { allowed: false; ddi: string; cap: number; scope: 'country' | 'foreign' };
+/** `day` (só DDI estrangeiro): o dia BA em que o incremento ocorreu; o `release` devolve ESSE dia, não o de agora. */
+export type CeilingVerdict = { allowed: true; day?: string } | { allowed: false; ddi: string; cap: number; scope: 'country' | 'foreign' };
 
 /** Dia de Buenos Aires (AAAA-MM-DD): o teto zera à meia-noite da operação, não do UTC. */
 const dayBuenosAires = (d: Date): string =>
@@ -38,11 +45,11 @@ export class OtpCountryCeiling {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  private keys(e164: string): { ddi: string; countryKey: string; foreignKey: string } | null {
+  private keys(e164: string, dayOf?: string): { ddi: string; day: string; countryKey: string; foreignKey: string } | null {
     const c = classifyOtpPhone(e164);
     if (!c.ok || c.country !== 'INTL') return null;
-    const day = dayBuenosAires(this.now());
-    return { ddi: c.ddi, countryKey: `otp-ddi:${c.ddi}:${day}`, foreignKey: `otp-foreign:${day}` };
+    const day = dayOf ?? dayBuenosAires(this.now());
+    return { ddi: c.ddi, day, countryKey: `otp-ddi:${c.ddi}:${day}`, foreignKey: `otp-foreign:${day}` };
   }
 
   async tryAcquire(e164: string): Promise<CeilingVerdict> {
@@ -57,12 +64,12 @@ export class OtpCountryCeiling {
       await this.perCountry.decrement(k.countryKey);
       return { allowed: false, ddi: k.ddi, cap: this.foreignMax, scope: 'foreign' };
     }
-    return { allowed: true };
+    return { allowed: true, day: k.day };
   }
 
-  /** O envio falhou depois de contado: ninguém recebeu código, o contador volta. */
-  async release(e164: string): Promise<void> {
-    const k = this.keys(e164);
+  /** O envio falhou depois de contado: ninguém recebeu código, o contador volta. `day` = o do `tryAcquire` (virou a meia-noite no meio: não decrementa o dia novo). */
+  async release(e164: string, day?: string): Promise<void> {
+    const k = this.keys(e164, day);
     if (!k) return;
     await this.perCountry.decrement(k.countryKey);
     await this.foreign.decrement(k.foreignKey);

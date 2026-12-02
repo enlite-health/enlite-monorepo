@@ -177,6 +177,41 @@ describe('GuardedOtpChallengePort — D873: país aberto, tetos por país e por 
     expect(inner.start).toHaveBeenCalledTimes(3);
   });
 
+  it('item 44: release que também falha NÃO troca o erro do envio; o secundário vai ao log e o undoPhone ainda roda', async () => {
+    const { inner, port, c, win, day } = comTetos('verify', 10);
+    inner.start.mockRejectedValueOnce(new Error('canal fora'));
+    const dec = c.store.decrement;
+    c.store.decrement = async () => { throw new Error('banco fora no release'); };
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('canal fora');
+    c.store.decrement = dec;
+    expect(mockWarn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'otp_counter_rollback_failed' }));
+    expect([...win.hits.values(), ...day.hits.values()]).toEqual([0, 0]); // undoPhone rodou apesar do release falhar
+  });
+
+  it('item 44: undoPhone que falha NÃO troca o erro do envio', async () => {
+    const { inner, port, win } = comTetos('verify', 10);
+    inner.start.mockRejectedValueOnce(new Error('canal fora'));
+    win.store.decrement = async () => { throw new Error('banco fora no undo'); };
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('canal fora');
+    expect(mockWarn).toHaveBeenCalledWith(expect.objectContaining({ msg: 'otp_counter_rollback_failed' }));
+  });
+
+  it('item 24: a meia-noite BA passa ENTRE o incremento e a falha do envio: devolve o contador do dia ORIGINAL', async () => {
+    let t = new Date('2026-12-01T02:59:00Z'); // 30/11 23:59 em Buenos Aires
+    const c = fakeStore(); const f = fakeStore();
+    const ceiling = new OtpCountryCeiling(c.store, f.store, 10, 30, () => t);
+    const { inner, port } = montar('own', 0, { ceiling });
+    // dia novo já tem 1 envio legítimo (outra requisição): a chave de 01/12 não pode ser decrementada pelo release da velha
+    t = new Date('2026-12-01T03:30:00Z');
+    await ceiling.tryAcquire(UY(9));
+    t = new Date('2026-12-01T02:59:00Z');
+    inner.start.mockImplementationOnce(async () => { t = new Date('2026-12-01T03:01:00Z'); throw new Error('canal fora'); });
+    await expect(port.start({ ...base, phoneE164: UY(1) })).rejects.toThrow('canal fora');
+    expect(c.hits.get('otp-ddi:598:2026-12-01')).toBe(1); // intacta
+    expect(c.hits.get('otp-ddi:598:2026-11-30')).toBe(0); // devolvida no dia em que subiu
+    expect(f.hits.get('otp-foreign:2026-11-30')).toBe(0);
+  });
+
   it('verify: o teto por telefone estourado devolve o contador do país', async () => {
     const { port, c } = comTetos('verify', 10);
     for (let i = 0; i < 4; i++) await port.start({ ...base, phoneE164: UY(1) }).catch(() => undefined);
