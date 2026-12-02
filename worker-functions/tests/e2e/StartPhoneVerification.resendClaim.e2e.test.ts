@@ -47,7 +47,7 @@ describe('phone/start com challengeId e sem phone (reenvio do claim, D797 adendo
       { id: r.json.data.challengeId, purpose: 'claim', phone_e164: `+${digits(P)}`, status: 'pending' },
     ]);
 
-    const c = await token.confirm({ challengeId: r.json.data.challengeId, code: h.lastCode() });
+    const c = await token.confirm({ challengeId: r.json.data.challengeId, code: h.lastCode(), consentAcceptedAt: new Date().toISOString() });
     expect(c.status).toBe(200);
     expect(c.json.data).toMatchObject({ status: 'VERIFIED' });
   });
