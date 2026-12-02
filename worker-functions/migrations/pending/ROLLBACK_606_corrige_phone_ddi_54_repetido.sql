@@ -1,0 +1,11 @@
+-- ROLLBACK_606_corrige_phone_ddi_54_repetido.sql — par de rollback da migration 606. Só documentação; NÃO é aplicado pelo runner.
+--
+-- NÃO REVERSÍVEL. A 606 troca workers.phone (o dado) e não guarda o valor antigo: não existe tabela de backup nem de histórico de telefone,
+-- e criar uma seria tabela de PII nova (decisão do Gabriel, não da migration). Do valor corrigido não se volta ao antigo: '549'+'54'+X,
+-- '5454'+X e '549549'+X dão o mesmo '549'+X. Desfazer, aliás, devolveria um número que o Twilio recusa (60200) e que nunca foi o digitado.
+--
+-- O QUE EXISTE, SE UM DIA FOR PRECISO RECUPERAR O VALOR ANTIGO DE UMA FICHA:
+--   · backup/PITR do Cloud SQL anterior ao deploy (restaurar numa instância descartável e ler workers.phone das fichas pelo id);
+--   · workers.phone_encrypted / whatsapp_phone_encrypted, quando preenchidos (a 606 não os altera) — decifrar só pelo código, nunca por SQL;
+--   · as cópias em terceiros (Ana Care, Chatwoot), que a 606 também não altera.
+-- Nada disto é rollback automático. Esta migration é a única mudança de dado; nenhuma função, coluna, índice ou GRANT foi criado.
