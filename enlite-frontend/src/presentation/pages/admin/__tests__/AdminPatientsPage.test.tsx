@@ -329,3 +329,29 @@ describe('AdminPatientsPage — ações', () => {
     expect(usePatientsData.mock.calls.length).toBe(chamadas);
   });
 });
+
+describe('AdminPatientsPage — janela do debounce não mostra resposta velha', () => {
+  it('digita "63", carrega, digita "5": durante o debounce a tabela anterior some (skeleton) até o filtro ser aplicado', async () => {
+    comDados({ patients: [{ id: 'resposta-de-63', firstName: 'A', lastName: 'B' }] });
+    render(<AdminPatientsPage />);
+    const u = user();
+
+    await u.type(screen.getByTestId('f-codigo'), '63');
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(ultimosFiltros().case_number).toBe('63');
+    expect(screen.getByTestId('tabela')).toBeInTheDocument();
+
+    await u.type(screen.getByTestId('f-codigo'), '5');
+    act(() => { vi.advanceTimersByTime(100); });
+
+    // o filtro ainda é "63" (debounce de 400ms pendente), mas o input já diz "635":
+    // a tabela mostraria linhas de outro filtro.
+    expect(ultimosFiltros().case_number).toBe('63');
+    expect(screen.queryByTestId('tabela')).toBeNull();
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(ultimosFiltros().case_number).toBe('635');
+    expect(screen.getByTestId('tabela')).toBeInTheDocument();
+  });
+});
