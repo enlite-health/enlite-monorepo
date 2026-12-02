@@ -71,10 +71,13 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
 
         // Lista vazia com filtro e baja escondida: o paciente pode existir em baja. Uma consulta
         // extra (limit=1, só o total) evita o "no se encontraron" que esconde isso do usuário.
+        // Só na 1ª página: o backend devolve total 0 também quando a página passa do fim, e a
+        // consulta extra (offset 0) contaria pacientes ATIVOS como se estivessem em baja.
         let discharged = 0;
         if (
           (patientsResult.total ?? 0) === 0 &&
           filters?.exclude_discharged === 'true' &&
+          (!filters.offset || filters.offset === '0') &&
           hasActiveFilter(filters)
         ) {
           const { exclude_discharged: _omit, ...semBaja } = filters;

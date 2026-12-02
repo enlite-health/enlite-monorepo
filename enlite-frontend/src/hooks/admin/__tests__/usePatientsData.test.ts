@@ -246,6 +246,14 @@ describe('usePatientsData', () => {
       expect(result.current.dischargedMatches).toBe(0);
     });
 
+    it('página alta vazia (offset 20): nenhuma consulta extra — total 0 ali é "passou do fim", não "não existe"', async () => {
+      const listSpy = vi.spyOn(AdminPatientsApiService, 'listPatients').mockResolvedValue({ data: [], total: 0 });
+      const { result } = renderHook(() => usePatientsData({ ...COM_FILTRO, offset: '20' }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(result.current.dischargedMatches).toBe(0);
+    });
+
     it('baja já visível (sem exclude_discharged): nenhuma consulta extra', async () => {
       const listSpy = vi.spyOn(AdminPatientsApiService, 'listPatients').mockResolvedValue({ data: [], total: 0 });
       const { result } = renderHook(() => usePatientsData({ case_number: '635', include_deactivated: 'true' }));
