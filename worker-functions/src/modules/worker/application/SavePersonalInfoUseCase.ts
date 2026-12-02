@@ -2,7 +2,7 @@ import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { SavePersonalInfoDTO, Worker } from '../domain/Worker';
 import { WORKER_ERROR_CODES } from '../domain/workerErrors';
 import { Result } from '@shared/utils/Result';
-import { normalizePhoneAR, generatePhoneCandidates } from '@shared/utils/phoneNormalization';
+import { toStoredPhone, generatePhoneCandidates } from '@shared/utils/phoneNormalization';
 import type { Pool } from 'pg';
 import { logger, loggingAls } from '@shared/logging';
 import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
@@ -201,10 +201,13 @@ export class SavePersonalInfoUseCase {
     incomingPhone: string | undefined,
     currentPhone: string | undefined,
   ): Promise<Result<string>> {
-    const incomingNorm = normalizePhoneAR(incomingPhone);
+    // Forma GRAVADA (a do confirm do OTP): estrangeiro mantém o '+', senão o banco recalcularia phone_normalized como AR (mig 603).
+    const incomingNorm = toStoredPhone(incomingPhone ?? '');
+    // Comparação em dígitos: ficha legada já gravada sem '+' não vira "mudou" só pela marca.
+    const digitsOf = (p: string | undefined): string => toStoredPhone(p ?? '').replace(/\D/g, '');
 
     // Entrada vazia ou número inalterado → mantém o valor atual (não colide).
-    if (!incomingNorm || incomingNorm === normalizePhoneAR(currentPhone)) {
+    if (!incomingNorm || digitsOf(incomingPhone) === digitsOf(currentPhone)) {
       return Result.ok<string>('');
     }
 
@@ -213,7 +216,7 @@ export class SavePersonalInfoUseCase {
     // Aqui é recusada sem gravar nada — senão um cliente antigo trocaria sem prova.
     // Ficha SEM telefone: o primeiro registro segue sem código (entra `unverified`).
     const hadPhone = (currentPhone ?? '').trim() !== '';
-    const phoneChanged = incomingNorm !== normalizePhoneAR(currentPhone);
+    const phoneChanged = digitsOf(incomingPhone) !== digitsOf(currentPhone);
     if (phoneChanged && hadPhone) {
       return Result.fail<string>(WORKER_ERROR_CODES.PHONE_CHANGE_REQUIRES_VERIFICATION);
     }

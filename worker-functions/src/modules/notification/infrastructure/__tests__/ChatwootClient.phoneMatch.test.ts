@@ -14,6 +14,11 @@ jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 describe('phoneMatchKey', () => {
+  it('estrangeiro de 10 dígitos (+6421234567) NÃO vira 549… (achado 11): a chave é só os dígitos', () => {
+    expect(phoneMatchKey('+64 21 234 567')).toBe('6421234567');
+    expect(phoneMatchKey('+6421234567')).toBe(phoneMatchKey('+64 21 234 567'));
+  });
+
   it('as duas formas do MESMO número argentino batem', () => {
     expect(phoneMatchKey('+5491171148942')).toBe(phoneMatchKey('+541171148942'));
   });
