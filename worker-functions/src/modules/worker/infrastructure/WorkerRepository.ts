@@ -6,7 +6,7 @@ import { Result } from '@shared/utils/Result';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { BlindIndexService } from '@shared/security/BlindIndexService';
-import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { toStoredPhone } from '@shared/utils/phoneNormalization';
 import type { PubSubClient } from '@shared/events/PubSubClient';
 import { countryToTimezone } from '@shared/locale/CountryTimezone';
 import { updatePersonalInfo as _updatePersonalInfo } from './WorkerPersonalInfoRepository';
@@ -89,9 +89,9 @@ export class WorkerRepository implements IWorkerRepository {
       const consentAt = data.lgpdOptIn ? new Date() : null;
       const whatsappPhoneEnc = await this.encryptionService.encrypt(data.whatsappPhone || null);
       // Normaliza o phone na borda do create para garantir unicidade semântica.
-      // normalizePhoneAR retorna '' para entrada vazia — converte para null.
+      // toStoredPhone (a forma que o confirm do OTP grava; estrangeiro mantém o '+') retorna '' para entrada vazia — converte para null.
       const rawPhone = data.phone || null;
-      const normalizedPhone = rawPhone ? (normalizePhoneAR(rawPhone) || rawPhone) : null;
+      const normalizedPhone = rawPhone ? (toStoredPhone(rawPhone) || rawPhone) : null;
       const query = `
         INSERT INTO workers (auth_uid, email, phone, whatsapp_phone_encrypted, lgpd_consent_at, terms_accepted_at, privacy_accepted_at, country, timezone, status, is_test)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'INCOMPLETE_REGISTER', $10)

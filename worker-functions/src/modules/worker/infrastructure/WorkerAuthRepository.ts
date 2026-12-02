@@ -6,7 +6,7 @@ import { Pool, PoolClient } from 'pg';
 import { Worker } from '../domain/Worker';
 import { Result } from '@shared/utils/Result';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { toStoredPhone } from '@shared/utils/phoneNormalization';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { isValidIsoBirthDate } from '@shared/utils/isValidIsoBirthDate';
 import { withActorContext } from '@shared/database/actorContext';
@@ -183,7 +183,7 @@ export async function updateAuthUid(
 
     if (phone) {
       // Normaliza phone na borda do update para manter unicidade semântica.
-      const normalizedPhone = normalizePhoneAR(phone) || phone;
+      const normalizedPhone = toStoredPhone(phone) || phone;
       params.push(normalizedPhone);
       setClauses.push(`phone = $${params.length}`);
     }

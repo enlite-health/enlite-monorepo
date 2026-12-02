@@ -1,5 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
-import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { toStoredPhone } from '@shared/utils/phoneNormalization';
 
 /**
  * Cliente da API do Chatwoot.
@@ -239,10 +239,11 @@ export class ChatwootClient {
  * partido em duas threads (caso Carina: convs 1112/1114 num contato,
  * 1148/1149 no outro; a operadora responde uma e não vê a outra).
  *
- * `normalizePhoneAR` resolve as duas variantes no mesmo canônico 549… e deixa
+ * `toStoredPhone` (via normalizePhoneAR) resolve as duas variantes no mesmo canônico 549… e deixa
  * número não-AR (BR, 55…) intacto.
  */
 export function phoneMatchKey(raw: string | null | undefined): string {
   if (!raw) return '';
-  return normalizePhoneAR(raw.replace(/[^\d]/g, ''));
+  // Chave em dígitos, mas lida com o '+' presente (mesma regra do confirm do OTP): estrangeiro de 10 dígitos não vira 549….
+  return toStoredPhone(raw).replace(/\D/g, '');
 }
