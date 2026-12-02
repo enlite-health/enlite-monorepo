@@ -268,3 +268,25 @@ describe('E.164 estrangeiro com + (DS-5)', () => {
     expect(toStoredPhone(entrada)).toBe(esperado);
   });
 });
+
+// Medido em prd (02/12): 14 envios ao Twilio Verify recusados com 60200 `Invalid parameter To`, todos com `+54954…`.
+// Nenhum código de área AR começa por 5, então '549' + '54…' é o DDI 54 repetido: o número nunca pode sair para o canal.
+describe('classifyOtpPhone: DDI 54 repetido (+54954…)', () => {
+  it.each([
+    ['+5454115555', '+ e 10 dígitos que começam por 54 (normalizePhoneAR prefixa 549)'],
+    ['+545411555501', '+ 12 dígitos: o 549 vem de normalizePhoneAR e o 54 é a repetição'],
+    ['5411555501', 'legado sem +, 10 dígitos que começam por 54'],
+    ['545411555501', 'legado sem +, 12 dígitos 5454…'],
+  ])('%s (%s) é INVALID_PHONE: nunca vira +54954…', (entrada) => {
+    const r = classifyOtpPhone(entrada);
+    expect(r).toEqual({ ok: false, error: 'INVALID_PHONE' });
+    expect(isAllowedOtpDestination(`+${normalizePhoneAR(entrada)}`)).toBe(false); // o que o claim monta do telefone gravado
+  });
+
+  it('AR legado continua igual: BA, interior, com 54 simples e com +54 9', () => {
+    expect(classifyOtpPhone('1155550100')).toEqual({ ok: true, country: 'AR', e164: '+5491155550100' });
+    expect(classifyOtpPhone('541155550100')).toEqual({ ok: true, country: 'AR', e164: '+5491155550100' });
+    expect(classifyOtpPhone('+5493515550100')).toEqual({ ok: true, country: 'AR', e164: '+5493515550100' });
+    expect(classifyOtpPhone('2215550100')).toEqual({ ok: true, country: 'AR', e164: '+5492215550100' });
+  });
+});

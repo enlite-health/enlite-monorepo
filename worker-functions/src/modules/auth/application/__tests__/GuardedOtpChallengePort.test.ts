@@ -50,6 +50,12 @@ describe('GuardedOtpChallengePort', () => {
     expect(JSON.stringify(mockWarn.mock.calls)).not.toMatch(/5491100000000|phoneE164/);
   });
 
+  it('(1b) +54954… (DDI 54 repetido, o que o claim monta de um telefone gravado 5454…): recusa antes do canal, nada enviado', async () => {
+    const { inner, port } = montar('verify', 0);
+    await expect(port.start({ ...base, phoneE164: '+5495411555501' })).rejects.toThrow('PHONE_COUNTRY_NOT_SUPPORTED');
+    expect(inner.start).not.toHaveBeenCalled();
+  });
+
   it('(2) abaixo do teto: delega e grava 1 evento', async () => {
     const { inner, ledger, port } = montar('own', MAX - 1);
     await expect(port.start(base)).resolves.toEqual({ challengeId: 'ch-1' });
