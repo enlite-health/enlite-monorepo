@@ -137,6 +137,13 @@ export interface LocationFilterMatch {
   exactKeys: string[];
   /** Lowercased substring patterns for ILIKE ANY(...) on work_zone / interest_zone. */
   containsPatterns: string[];
+  /**
+   * Só no filtro de PROVINCIA. `state='Buenos Aires'` cru é ambíguo (ver
+   * `canonicalProvince`): com city='Buenos Aires' é a CABA, com outra localidade
+   * (ou city vazia) é a PBA. Não dá para decidir só com `exactKeys` (que olha uma
+   * coluna), então o SQL acrescenta esse par state+city para a província indicada.
+   */
+  bareBuenosAires?: 'pba' | 'caba';
 }
 
 /**
@@ -191,4 +198,40 @@ export function canonicalProvince(
   const m = s.match(/^(.*) Province$/i);
   if (m) return m[1].trim();
   return s;
+}
+
+/**
+ * Opção do dropdown de PROVINCIA: o valor cru de `worker_service_areas.state`
+ * passa por `canonicalLocation` (descarta lixo, dobra CABA) e depois por
+ * `canonicalProvince` (dobra "Buenos Aires"/"Buenos Aires Province" em
+ * "Provincia de Buenos Aires", "<X> Province" em "<X>"). `city` desambigua o
+ * "Buenos Aires" cru. Uma província = uma opção.
+ */
+export function canonicalProvinceOption(
+  state: string | null | undefined,
+  city?: string | null,
+): string | null {
+  const loc = canonicalLocation(state);
+  return loc === null ? null : canonicalProvince(loc, city);
+}
+
+/**
+ * Filtro de PROVINCIA: expande a opção escolhida (canônica ou qualquer alias) em
+ * TODAS as grafias que `canonicalProvince` dobra nela — assim o filtro devolve
+ * exatamente os workers que o dropdown contou sob aquela opção. Reaproveita o
+ * mapa de CABA de `resolveLocationFilter`; só acrescenta as grafias de PBA e o
+ * sufixo inglês " province". Localidad continua em `resolveLocationFilter`.
+ */
+export function resolveProvinceFilter(raw: string | null | undefined): LocationFilterMatch {
+  const canonical = canonicalProvince(tidy(raw));
+  if (canonical === null || canonical === '') return { exactKeys: [], containsPatterns: [] };
+
+  if (canonical === CABA_CANONICAL) {
+    return { ...resolveLocationFilter(CABA_CANONICAL), bareBuenosAires: 'caba' };
+  }
+  const key = toKey(canonical);
+  if (canonical === PBA_CANONICAL) {
+    return { exactKeys: [key, 'buenos aires province'], containsPatterns: [], bareBuenosAires: 'pba' };
+  }
+  return { exactKeys: [key, `${key} province`], containsPatterns: [] };
 }

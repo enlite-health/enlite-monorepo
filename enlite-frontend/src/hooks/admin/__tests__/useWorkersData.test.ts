@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { useWorkersData } from '../useWorkersData';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 
@@ -158,5 +158,30 @@ describe('useWorkersData', () => {
     rerender({ filters: { include_deactivated: 'true' } });
 
     await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ include_deactivated: 'true' }));
+  });
+
+  it('resposta velha NÃO sobrescreve a nova (filtros rápidos: 1ª resolve depois da 2ª)', async () => {
+    const velha = { data: [{ ...MOCK_WORKER, id: 'velha' }], total: 1 };
+    const nova = { data: [{ ...MOCK_WORKER, id: 'nova' }], total: 1 };
+    let resolveVelha!: (v: typeof velha) => void;
+    const listSpy = vi
+      .spyOn(AdminApiService, 'listWorkers')
+      .mockImplementationOnce(() => new Promise((r) => { resolveVelha = r; }))
+      .mockResolvedValueOnce(nova);
+
+    const { result, rerender } = renderHook(
+      ({ filters }) => useWorkersData(filters),
+      { initialProps: { filters: { profession: 'CAREGIVER' } as { profession?: string; sex?: string } } },
+    );
+    rerender({ filters: { profession: 'CAREGIVER', sex: 'F' } });
+
+    await waitFor(() => expect(result.current.workers).toEqual(nova.data));
+    expect(listSpy).toHaveBeenCalledTimes(2);
+
+    // a 1ª resposta chega por último: não pode derrubar a 2ª
+    await act(async () => { resolveVelha(velha); });
+
+    expect(result.current.workers).toEqual(nova.data);
+    expect(result.current.isLoading).toBe(false);
   });
 });

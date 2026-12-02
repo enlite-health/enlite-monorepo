@@ -164,9 +164,13 @@ const INVALID: OtpPhoneClass = { ok: false, error: 'INVALID_PHONE' };
 const ddiOf = (digits: string): string | undefined =>
   [3, 2, 1].map((n) => digits.slice(0, n)).find((p) => p.length > 0 && COUNTRY_CALLING_CODES.has(p));
 
+/** Nenhum código de área AR começa por 5: '549' + '54…' é o DDI 54 repetido (prd 02/12: 14× Twilio 60200 `+54954…`). */
+const DDI_54_REPETIDO = '54954';
+
 const fromAr = (digits: string): OtpPhoneClass => {
   const ar = normalizePhoneAR(digits);
-  return ar.startsWith('549') && (ar.length === 12 || ar.length === 13) ? { ok: true, country: 'AR', e164: `+${ar}` } : INVALID;
+  const valido = ar.startsWith('549') && !ar.startsWith(DDI_54_REPETIDO) && (ar.length === 12 || ar.length === 13);
+  return valido ? { ok: true, country: 'AR', e164: `+${ar}` } : INVALID;
 };
 
 const fromBr = (digits: string): OtpPhoneClass => {

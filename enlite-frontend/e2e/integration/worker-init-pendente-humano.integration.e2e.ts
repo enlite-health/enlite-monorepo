@@ -15,6 +15,7 @@
  *   feliz   ficha importada com telefone → modal do código → digita o código → home, e a ficha é do login
  *   alt 1   ficha de outro login, sem telefone → "Revisá tu correo" → "Reenviar enlace" → aviso de reenvio; ficha intacta
  *   alt 2   cota de OTP do IP cheia → "Esperá unos minutos" (e não /no-access); ficha intacta
+ *   alt 3   sem ficha, abrir o wizard em /worker/profile → "Revisá tu correo", sem abas e sem salvamento (era 103 × 403)
  */
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { runSQL } from '../helpers/patient-detail-c-helper';
@@ -133,5 +134,26 @@ test.describe('@integration init pendente no 1º login (DP-20)', () => {
     await expect(page.getByTestId('init-rate-limited').getByRole('heading', { name: 'Esperá unos minutos' })).toBeVisible();
     await expect(page).not.toHaveURL(/no-access/);
     expect(authUidDa(fichaId)).not.toBe(u.uid);
+  });
+
+  test('alt 3: sem ficha, o wizard de /worker/profile não abre — "Revisá tu correo", sem abas e nenhum salvamento', async ({ page }) => {
+    const u = conta('wizard');
+    const uidDaDona = `e2e-ip-dona3-${STAMP}`;
+    const fichaId = fichaImportada(u, null, uidDaDona);
+    const escritas: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() !== 'GET' && /\/api\/workers\/(me|step)/.test(req.url())) escritas.push(`${req.method()} ${req.url()}`);
+    });
+
+    await entrar(page, u, ipDoCaso(4));
+    await expect(page).toHaveURL(CHECK_ROUTE, { timeout: 30_000 });
+    // Navegação dentro do app (mantém a sessão forjada): a pessoa cai direto no wizard.
+    await page.evaluate(() => { window.history.pushState({}, '', '/worker/profile'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await expect(page).toHaveURL(/\/worker\/profile$/);
+    await expect(page.getByTestId('email-not-verified').getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('tab-desktop-nav')).toHaveCount(0);
+    await expect(page.getByTestId('tab-mobile-nav')).toHaveCount(0);
+    expect(escritas, 'nenhum salvamento do wizard sem ficha').toEqual([]);
+    expect(authUidDa(fichaId)).toBe(uidDaDona);
   });
 });

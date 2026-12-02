@@ -21,6 +21,7 @@ import { excludeTestWorkerSql } from '@shared/database/testRealmSql';
 import { normalizeSexValue } from '@shared/utils/normalizeSexValue';
 import {
   resolveLocationFilter,
+  resolveProvinceFilter,
   type LocationFilterMatch,
 } from '@shared/utils/normalizeLocationValue';
 
@@ -132,6 +133,14 @@ export function locationMatchSql(
     params.push(match.exactKeys);
     conds.push(`lower(btrim(${alias}.${primaryColumn})) = ANY($${p}::text[])`);
     conds.push(`lower(btrim(${alias}.work_zone)) = ANY($${p}::text[])`);
+  }
+
+  // "Buenos Aires" cru em `state`: PBA ou CABA conforme a city (ver LocationFilterMatch).
+  if (match.bareBuenosAires !== undefined && primaryColumn === 'state') {
+    const cityIsBsAs = `lower(btrim(COALESCE(${alias}.city, ''))) = 'buenos aires'`;
+    conds.push(
+      `(lower(btrim(${alias}.state)) = 'buenos aires' AND ${match.bareBuenosAires === 'caba' ? '' : 'NOT '}${cityIsBsAs})`,
+    );
   }
 
   if (match.containsPatterns.length > 0) {
@@ -288,7 +297,7 @@ export function buildWorkerListWhereClause(filters: WorkerListFilters): WorkerLi
   // Uses worker_service_areas (not worker_locations which was deprecated via mig 160).
   if (typeof filters.state === 'string' && filters.state.trim() !== '') {
     const built = appendLocationExists(
-      whereClause, params, paramIndex, 'state', resolveLocationFilter(filters.state),
+      whereClause, params, paramIndex, 'state', resolveProvinceFilter(filters.state),
     );
     whereClause = built.whereClause;
     paramIndex = built.paramIndex;

@@ -25,6 +25,22 @@ export const OTP_COUNTRY_NOT_SUPPORTED = 'PHONE_COUNTRY_NOT_SUPPORTED';
 /** Recusas de envio que o chamador traduz para o cliente (os demais erros do `start` são falha de canal). */
 export const OTP_START_REFUSALS = [OTP_RATE_LIMITED, OTP_CHANNEL_UNAVAILABLE, OTP_COUNTRY_NOT_SUPPORTED] as const;
 
+/**
+ * Rejeição do Twilio Verify no `start` que é do TELEFONE ou do CANAL, não falha nossa (medido em prd 02/12: virava 500).
+ *   60200 `Invalid parameter To`  → INVALID_PHONE (400)
+ *   60410 entrega bloqueada       → OTP_CHANNEL_UNAVAILABLE (503)
+ * O resto, inclusive 20003 (credencial NOSSA), segue 5xx. O erro do Twilio traz `.code` numérico; não importamos o SDK aqui.
+ */
+export const TWILIO_AUTH_FAILED = 20003;
+const REFUSAL_BY_TWILIO_CODE: Record<number, string> = { 60200: 'INVALID_PHONE', 60410: OTP_CHANNEL_UNAVAILABLE };
+
+export const twilioErrorCode = (err: unknown): number | undefined => {
+  const code = Number((err as { code?: unknown } | null | undefined)?.code);
+  return Number.isFinite(code) ? code : undefined;
+};
+
+export const otpRefusalFromTwilio = (err: unknown): string | undefined => REFUSAL_BY_TWILIO_CODE[twilioErrorCode(err) ?? 0];
+
 export const isOtpStartRefusal = (m: string): boolean => (OTP_START_REFUSALS as readonly string[]).includes(m);
 
 export type OtpCheckFailure = 'INVALID_OTP' | 'EXPIRED_OTP' | 'OTP_ALREADY_USED';

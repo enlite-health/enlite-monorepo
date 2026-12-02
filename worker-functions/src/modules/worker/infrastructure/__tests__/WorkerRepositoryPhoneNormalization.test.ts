@@ -228,3 +228,38 @@ describe('WorkerAuthRepository.updateAuthUid — normalização de phone (Track 
     expect(callArgs).not.toContain('+5491155261243');
   });
 });
+
+// ─── Achado 11: estrangeiro grava com o "+" (a mesma forma do confirm do OTP) ────────────────────────────────────────────
+
+describe('telefone estrangeiro grava com "+" (toStoredPhone) em create e updateAuthUid; AR/BR não mudam', () => {
+  const makeRepo = (capture: unknown[][]) => {
+    const pool = { query: jest.fn().mockImplementation((_s: string, v: unknown[]) => { capture.push(v); return Promise.resolve({ rows: [fakeWorkerRow] }); }), connect: jest.fn() };
+    const repo = Object.create(WorkerRepository.prototype) as WorkerRepository;
+    Object.assign(repo, { pool, encryptionService: makeEncryptionService(), blindIndexService: makeBlindIndexService() });
+    return repo;
+  };
+
+  it.each([
+    ['+6421234567', '+6421234567'], // 10 dígitos totais: sem o '+' o banco recalcularia como AR (mig 603)
+    ['+34612345678', '+34612345678'],
+    ['+5491151265663', '5491151265663'], // AR igual a hoje
+    ['+5511987654321', '5511987654321'], // BR igual a hoje
+  ])('WorkerRepository.create: %s → %s', async (entrada, gravado) => {
+    const capture: unknown[][] = [];
+    await makeRepo(capture).create({ authUid: 'uidX', email: 'x@y.com', phone: entrada });
+    expect(capture[0][2]).toBe(gravado);
+  });
+
+  it.each([
+    ['+6421234567', '+6421234567'],
+    ['+34612345678', '+34612345678'],
+    ['+5491155261243', '5491155261243'],
+    ['1151265663', '5491151265663'],
+  ])('WorkerAuthRepository.updateAuthUid: %s → %s', async (entrada, gravado) => {
+    const pool = { query: jest.fn().mockResolvedValue({ rows: [{ ...fakeWorkerRow, whatsappPhoneEnc: null, status: 'INCOMPLETE_REGISTER' }] }) };
+    await updateAuthUid(pool as never, { encrypt: jest.fn(), decrypt: jest.fn() } as never, 'worker-id-1', 'uidY', entrada);
+    const params = pool.query.mock.calls[0][1] as unknown[];
+    expect(params).toContain(gravado);
+    expect(params).not.toContain(entrada === gravado ? '__nada__' : entrada);
+  });
+});

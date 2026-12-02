@@ -337,10 +337,12 @@ describe('GET /api/admin/workers/filter-options', () => {
     expect(Array.isArray(res.data.data.preferredTypes)).toBe(true);
   });
 
-  it('states contém o estado seedado (Buenos Aires)', async () => {
+  it('states contém o estado seedado como UMA opção canônica (Buenos Aires → Provincia de Buenos Aires)', async () => {
     const res = await api.get('/api/admin/workers/filter-options', authHeaders(adminToken));
     expect(res.status).toBe(200);
-    expect(res.data.data.states).toContain('Buenos Aires');
+    // "Buenos Aires" cru (seed, city=Palermo) é a PBA: não sobra opção "Buenos Aires" solta.
+    expect(res.data.data.states).toContain('Provincia de Buenos Aires');
+    expect(res.data.data.states).not.toContain('Buenos Aires');
   });
 
   it('cities contém a cidade seedada (Palermo)', async () => {
