@@ -11,7 +11,16 @@ export function newConflictRef(): string {
  * nunca literal no código. Sem a env não há link (o chamador responde o 409 sem `handoffUrl`).
  */
 export function buildHandoffUrl(ref: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return luzUrl(`Quiero unir mis datos (ref. ${ref})`, env);
+}
+
+/** Link de "No es mi celular" (tela "Confirmá tu celular" do login do app): mesma Luz, mesmo número da env, texto sem PII (só a ref opaca). */
+export function buildNotMyPhoneUrl(ref: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return luzUrl(`No es mi celular (ref. ${ref})`, env);
+}
+
+function luzUrl(text: string, env: NodeJS.ProcessEnv): string | undefined {
   const digits = (env.TWILIO_WHATSAPP_NUMBER ?? '').replace(/\D/g, '');
   if (!digits) return undefined;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(`Quiero unir mis datos (ref. ${ref})`)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }

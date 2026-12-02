@@ -428,6 +428,7 @@ describe('WorkerControllerV2', () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
       jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({
         status: 'claim_available' as const, code: 'CLAIM_AVAILABLE' as const, phoneHint: { countryCode: '+54', last4: '4242' },
+        consentRequired: true, handoffUrl: 'https://wa.me/5491100009999?text=No%20es%20mi%20celular',
       }));
       const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute');
       const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL, emailVerified: false });
@@ -435,7 +436,10 @@ describe('WorkerControllerV2', () => {
       await controller.initWorker(req, appRes(res));
 
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({ success: true, data: { status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' } } });
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: {
+        status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' },
+        consentRequired: true, handoffUrl: 'https://wa.me/5491100009999?text=No%20es%20mi%20celular',
+      } });
       expect(claimSpy).not.toHaveBeenCalled();
       expect((res as unknown as { locals?: { otpStarted?: boolean } }).locals?.otpStarted).toBeUndefined();
     });

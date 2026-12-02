@@ -380,6 +380,7 @@ export class WorkerRepository implements IWorkerRepository {
       // número de quem está se cadastrando (caso Edith, diagnóstico 03/08).
       const result = await this.pool.query(
         `SELECT id, auth_uid as "authUid", email, phone, country, is_test as "isTest",
+                lgpd_consent_at as "lgpdConsentAt",
                 created_at as "createdAt", updated_at as "updatedAt"
          FROM workers
          WHERE phone = ANY($1::text[])

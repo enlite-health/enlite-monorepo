@@ -9,6 +9,7 @@ import { maskPhone, maskPhoneForLog } from '@shared/utils/phoneMask';
 import { isEnliteTestEmail } from '@shared/utils/testAccountEmail';
 import { isClaimableWorker, isImportedWorker } from './isClaimableWorker';
 import { isOtpStartRefusal, type OtpChallengePort } from '@modules/auth/ports/OtpChallengePort';
+import { buildNotMyPhoneUrl, newConflictRef } from '@modules/auth/application/phoneVerificationHandoff';
 
 /**
  * `emailVerified` vem do token verificado (nunca do corpo): sem ele, o e-mail é só o que
@@ -221,8 +222,13 @@ export class InitWorkerUseCase {
     if (appLogin) {
       const hint = phoneHint(ficha.phone);
       if (!hint) return blocked();
-      log.info({ msg: 'worker_relink_email_not_verified_claim_available' });
-      return Result.ok<InitWorkerOutput>({ status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: hint });
+      // Ref opaca (sem PII) no texto da Luz e no log: o time acha o caso. Aceite: o dono é o trio de `workers` (lgpd_consent_at).
+      const ref = newConflictRef();
+      log.info({ msg: 'worker_relink_email_not_verified_claim_available', ref });
+      const handoffUrl = buildNotMyPhoneUrl(ref);
+      return Result.ok<InitWorkerOutput>({
+        status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: hint, consentRequired: !ficha.lgpdConsentAt, ...(handoffUrl ? { handoffUrl } : {}),
+      });
     }
 
     log.info({ msg: 'worker_relink_email_not_verified_claim_otp' });

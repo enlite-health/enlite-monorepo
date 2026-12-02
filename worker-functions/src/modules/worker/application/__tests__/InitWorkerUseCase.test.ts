@@ -363,12 +363,42 @@ describe('InitWorkerUseCase', () => {
       const { repo, twilio, exec } = run(extra);
       const result = await exec;
 
-      expect(result.getValue()).toEqual({ status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' } });
+      expect(result.getValue()).toEqual({ status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' }, consentRequired: true });
       expect(JSON.stringify(result.getValue())).not.toContain(PHONE_DA_FICHA);
       expect(twilio.startVerification).not.toHaveBeenCalled();
       expect(repo.updateAuthUid).not.toHaveBeenCalled();
       expect(repo.updateImportedWorkerData).not.toHaveBeenCalled();
       expect(repo.create).not.toHaveBeenCalled();
+    });
+
+    it('aceite: consentRequired é false só quando a ficha já tem lgpd_consent_at; true quando não tem', async () => {
+      const com = await run({ allowCreate: false }, { ...ficha, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') }).exec;
+      const sem = await run({ allowCreate: false }, ficha).exec;
+      expect(com.getValue()).toMatchObject({ status: 'claim_available', consentRequired: false });
+      expect(sem.getValue()).toMatchObject({ status: 'claim_available', consentRequired: true });
+    });
+
+    describe('"No es mi celular" → WhatsApp da Luz (handoffUrl montado no servidor)', () => {
+      const envAntes = process.env.TWILIO_WHATSAPP_NUMBER;
+      afterEach(() => {
+        if (envAntes === undefined) delete process.env.TWILIO_WHATSAPP_NUMBER; else process.env.TWILIO_WHATSAPP_NUMBER = envAntes;
+      });
+
+      it('com a env do número: link wa.me para a Luz, texto só com a ref opaca (sem telefone nem e-mail)', async () => {
+        process.env.TWILIO_WHATSAPP_NUMBER = '+5491100009999';
+        const value = (await run({ allowCreate: false }).exec).getValue() as { handoffUrl?: string };
+        expect(value.handoffUrl).toMatch(/^https:\/\/wa\.me\/5491100009999\?text=/);
+        const text = decodeURIComponent(value.handoffUrl!.split('?text=')[1]);
+        expect(text).toMatch(/^No es mi celular \(ref\. [A-Z2-9]{4,}\)$/);
+        expect(value.handoffUrl).not.toContain(PHONE_DA_FICHA);
+        expect(value.handoffUrl).not.toContain(REAL_EMAIL);
+      });
+
+      it('sem a env: sem handoffUrl (nada inventado, nada hardcoded)', async () => {
+        delete process.env.TWILIO_WHATSAPP_NUMBER;
+        const value = (await run({ allowCreate: false }).exec).getValue();
+        expect(value).not.toHaveProperty('handoffUrl');
+      });
     });
 
     it.each([
