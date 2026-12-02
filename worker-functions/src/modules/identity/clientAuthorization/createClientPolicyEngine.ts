@@ -14,6 +14,8 @@ const ROUTE_TO_CEDAR: Record<string, { type: string; action: string }> = {
   'worker:read': { type: 'Worker', action: 'ReadOwnWorkerProfile' },
   'worker:update': { type: 'Worker', action: 'UpdateOwnWorkerProfile' },
   'user:delete': { type: 'Account', action: 'DeleteOwnAccount' },
+  // Celular verificado de quem AINDA não tem ficha (T-13/claim): decide pela Account do token, não por `Worker` (que exige ficha).
+  'account:verify_phone': { type: 'Account', action: 'VerifyOwnPhone' },
 };
 
 /** O Cedar governa este par (recurso, ação) das rotas? Fora da tabela, o não-staff segue no motor legado até a F3 (bloqueio por padrão). */

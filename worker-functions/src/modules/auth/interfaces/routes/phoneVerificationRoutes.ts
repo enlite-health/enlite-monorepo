@@ -42,7 +42,8 @@ export function createPhoneVerificationRoutes(
   authMiddleware: AuthMiddleware,
 ): Router {
   const router = Router();
-  const auth = [authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update')];
+  // Ação sobre a Account do token (não `worker:update`): o login que reclama a ficha importada ainda não tem ficha.
+  const auth = [authMiddleware.requireAuth(), authMiddleware.requirePermission('account', 'verify_phone')];
 
   // O servidor decide a finalidade; `confirm` é a única rota que troca um telefone já gravado.
   router.post('/workers/me/phone-verification/start', routeClass('client-policy'),
