@@ -75,3 +75,11 @@ export function normalizeAndValidateDocumentNumber(
 
   return { valid: true, normalized: stripped };
 }
+
+/**
+ * DNI mascarado para log/mensagem de erro: só os 3 últimos dígitos (`***518`). NUNCA imprimir o
+ * DNI inteiro (PII — Ley 25.326); a máscara + a quantidade de dígitos bastam para diagnosticar.
+ */
+export function maskDni(dni: string): string {
+  return `***${dni.slice(-3)}`;
+}
