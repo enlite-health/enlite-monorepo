@@ -35,7 +35,7 @@ function isValidTab(value: string | null): value is TabId {
 
 export function WorkerProfilePage(): JSX.Element {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navItems = useWorkerNavItems();
   const { getProgress, initWorker } = useWorkerApi();
   const [searchParams] = useSearchParams();
@@ -59,6 +59,8 @@ export function WorkerProfilePage(): JSX.Element {
   const [initOutcome, setInitOutcome] = useState<Exclude<WorkerInitOutcome, { kind: 'ok' }> | null>(null);
   const [initAttempt, setInitAttempt] = useState(0);
   const retryInit = (): void => { setInitOutcome(null); setInitAttempt((n) => n + 1); };
+  // Só há wizard com ficha (progress lido ou init `ok`): sem ela cada salvamento das abas volta 403.
+  const [hasWorker, setHasWorker] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
   const didRekey = useRef(false);
@@ -81,6 +83,7 @@ export function WorkerProfilePage(): JSX.Element {
     const init = async () => {
       setIsInitializing(true);
       setInitError(null);
+      setHasWorker(false);
       setMode('self');
 
       try {
@@ -88,6 +91,7 @@ export function WorkerProfilePage(): JSX.Element {
         if (!cancelled) {
           hydrateFromServer(progress);
           setReadonlyFields(['email', 'fullName']);
+          setHasWorker(true);
         }
       } catch {
         try {
@@ -101,6 +105,7 @@ export function WorkerProfilePage(): JSX.Element {
               fullName: user.name || '',
             });
             setReadonlyFields(['email']);
+            setHasWorker(true);
           }
         } catch (err) {
           if (!cancelled) {
@@ -230,7 +235,8 @@ export function WorkerProfilePage(): JSX.Element {
             email={user.email}
             onResolved={retryInit}
             onRetry={retryInit}
-            onCancel={() => setInitOutcome(null)}
+            // Fechou o código sem confirmar: segue sem ficha, então sem wizard — sai da sessão (a rota protegida leva ao /login).
+            onCancel={() => { setInitOutcome(null); void logout(); }}
           />
         )}
 
@@ -251,7 +257,7 @@ export function WorkerProfilePage(): JSX.Element {
             <div className="h-10 bg-gray-200 rounded-lg w-full" />
             <div className="h-64 bg-gray-200 rounded-lg w-full" />
           </div>
-        ) : (
+        ) : hasWorker && (
           <>
             {/* Mobile: carousel de navegação entre tabs */}
             <div
