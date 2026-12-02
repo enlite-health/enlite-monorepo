@@ -100,7 +100,7 @@ describe('D797: CLAIM_PENDING no init e phone/confirm sem phone', () => {
     const imp = await importada(P);
     const own = await novaFicha(pool, { phone: null });
     const { challengeId, code } = await h.openChallenge(imp.id, 'claim', `+${digits(P)}`);
-    const r = await h.as(own.id).confirm({ challengeId, code, consentAcceptedAt: new Date().toISOString() });
+    const r = await h.as(own.id).confirm({ challengeId, code });
     expect(r.status).toBe(200);
     expect(r.json.data).toMatchObject({ status: 'VERIFIED' });
     expect(JSON.stringify(r.json)).not.toContain(digits(P));
@@ -114,7 +114,7 @@ describe('D797: CLAIM_PENDING no init e phone/confirm sem phone', () => {
     const own = await novaFicha(pool, { phone: null });
     const { challengeId, code } = await h.openChallenge(imp.id, 'claim', `+${digits(P)}`);
     await pool.query(`UPDATE workers SET phone = $2 WHERE id = $1`, [imp.id, novoTelefone()]);
-    const r = await h.as(own.id).confirm({ challengeId, code, consentAcceptedAt: new Date().toISOString() });
+    const r = await h.as(own.id).confirm({ challengeId, code });
     expect(r.status).toBe(400);
     expect(await proof(own.id)).toMatchObject({ state: 'no_phone', vn: null });
     expect(await proof(imp.id)).toMatchObject({ merged_into_id: null });
@@ -164,7 +164,7 @@ describe('D797: CLAIM_PENDING no init e phone/confirm sem phone', () => {
       workers, new PgPhoneVerificationRepository(appPool), otp as never, new ConfirmClaimUseCase(workers, otp as never, new ClaimShellAbsorber(appPool)), appPool,
     );
     const ownRow = (await pool.query(`SELECT auth_uid FROM workers WHERE id = $1`, [own.id])).rows[0];
-    const out = await uc.execute({ authUid: ownRow.auth_uid, email: imp.email, challengeId: 'VE' + randomUUID().replace(/-/g, ''), code: '123456', consentAcceptedAt: new Date().toISOString() });
+    const out = await uc.execute({ authUid: ownRow.auth_uid, email: imp.email, challengeId: 'VE' + randomUUID().replace(/-/g, ''), code: '123456' });
     expect(out.ok).toBe(true);
     expect(seen).toHaveLength(1);
     expect(digits(seen[0].phoneOnRecord)).toBe(digits(P));

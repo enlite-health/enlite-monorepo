@@ -43,7 +43,7 @@ describe('confirm claim: une e verifica na mesma transação', () => {
     try {
       const s1 = await caller.start({ phone: Q });
       expect(s1.json.data).toMatchObject({ status: 'SENT', code: 'CLAIM_PENDING' });
-      const failed = await caller.confirm({ phone: Q, challengeId: s1.json.data.challengeId, code: h.lastCode(), consentAcceptedAt: new Date().toISOString() });
+      const failed = await caller.confirm({ phone: Q, challengeId: s1.json.data.challengeId, code: h.lastCode() });
       expect(failed.status).toBe(500);
       expect(await proof(imp)).toMatchObject({ merged_into_id: null, phone: Q });
       expect(await proof(x.id)).toMatchObject({ phone: null, vn: null, state: 'no_phone' });
@@ -54,7 +54,7 @@ describe('confirm claim: une e verifica na mesma transação', () => {
 
     // 2ª rodada: sem a falha, une e verifica juntas
     const s2 = await caller.start({ phone: Q });
-    const ok = await caller.confirm({ phone: Q, challengeId: s2.json.data.challengeId, code: h.lastCode(), consentAcceptedAt: new Date().toISOString() });
+    const ok = await caller.confirm({ phone: Q, challengeId: s2.json.data.challengeId, code: h.lastCode() });
     expect(ok.status).toBe(200);
     expect(ok.json.data).toMatchObject({ status: 'VERIFIED' });
     expect(await proof(imp)).toMatchObject({ merged_into_id: x.id });
@@ -76,7 +76,7 @@ describe('confirm claim: une e verifica na mesma transação', () => {
   it('T-F3c-136 não-casca: 409 CLAIM_CONFLICT e as colunas phone_verified_* de TODAS as fichas iguais antes e depois', async () => {
     const { Q, x, imp, caller, s } = await conflito();
     const antes = [await proof(x.id), await proof(imp)];
-    const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code: h.lastCode(), consentAcceptedAt: new Date().toISOString() });
+    const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code: h.lastCode() });
     expect(r.status).toBe(409);
     expect(r.json).toMatchObject({ success: false, error: 'CLAIM_CONFLICT', code: 'CLAIM_CONFLICT' });
     expect([await proof(x.id), await proof(imp)]).toEqual(antes);
@@ -85,7 +85,7 @@ describe('confirm claim: une e verifica na mesma transação', () => {
 
   it('T-F3c-136 o 409 traz handoffUrl https://wa.me/ com o texto codificado e o número lido da env', async () => {
     const { Q, caller, s } = await conflito();
-    const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code: h.lastCode(), consentAcceptedAt: new Date().toISOString() });
+    const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code: h.lastCode() });
     expect(r.status).toBe(409);
     const url = new URL(r.json.handoffUrl);
     expect(r.json.handoffUrl.startsWith('https://wa.me/')).toBe(true);
@@ -110,7 +110,7 @@ describe('confirm claim: une e verifica na mesma transação', () => {
       const { Q, x, caller, s } = await conflito();
       const email = (await h.pool.query(`SELECT email FROM workers WHERE id = $1`, [x.id])).rows[0].email as string;
       const code = h.lastCode();
-      const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code, consentAcceptedAt: new Date().toISOString() });
+      const r = await caller.confirm({ phone: Q, challengeId: s.json.data.challengeId, code });
       expect(r.status).toBe(409);
       const conflict = linhas.filter((l) => l.includes('claim_conflict'));
       expect(conflict.length).toBeGreaterThan(0); // controle positivo: o log existe

@@ -77,7 +77,7 @@ describe('T-F3c-139 sem PII em log', () => {
     const useCase = new ConfirmPhoneVerificationUseCase(
       workers(IMPORTED) as never, verification() as never, { check: jest.fn() } as never, claim as never, { query: jest.fn() } as never,
     );
-    const out = await useCase.execute({ authUid: 'uid-own', email: EMAIL, phone: PHONE, challengeId: 'ch-1', code: CODE, consentAcceptedAt: new Date().toISOString() });
+    const out = await useCase.execute({ authUid: 'uid-own', email: EMAIL, phone: PHONE, challengeId: 'ch-1', code: CODE });
     expect(out).toMatchObject({ ok: false, code: 'CLAIM_CONFLICT' });
     expect(mockLines.some((l) => l.includes('claim_conflict'))).toBe(true);
     limpo();
