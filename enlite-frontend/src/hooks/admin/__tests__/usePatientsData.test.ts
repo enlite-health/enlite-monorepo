@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { usePatientsData } from '../usePatientsData';
 import { AdminPatientsApiService } from '@infrastructure/http/AdminPatientsApiService';
 
@@ -188,5 +188,30 @@ describe('usePatientsData', () => {
     result.current.refetch();
 
     await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+  });
+
+  it('resposta velha NÃO sobrescreve a nova (filtros rápidos: 1ª resolve depois da 2ª)', async () => {
+    const velha = { data: [{ ...MOCK_PATIENT, id: 'velha' }], total: 1 };
+    const nova = { data: [{ ...MOCK_PATIENT, id: 'nova' }], total: 1 };
+    let resolveVelha!: (v: typeof velha) => void;
+    const listSpy = vi
+      .spyOn(AdminPatientsApiService, 'listPatients')
+      .mockImplementationOnce(() => new Promise((r) => { resolveVelha = r; }))
+      .mockResolvedValueOnce(nova);
+
+    const { result, rerender } = renderHook(
+      ({ filters }) => usePatientsData(filters),
+      { initialProps: { filters: { case_number: '63' } } },
+    );
+    rerender({ filters: { case_number: '635' } });
+
+    await waitFor(() => expect(result.current.patients).toEqual(nova.data));
+    expect(listSpy).toHaveBeenCalledTimes(2);
+
+    // a 1ª resposta chega por último: não pode derrubar a 2ª
+    await act(async () => { resolveVelha(velha); });
+
+    expect(result.current.patients).toEqual(nova.data);
+    expect(result.current.isLoading).toBe(false);
   });
 });

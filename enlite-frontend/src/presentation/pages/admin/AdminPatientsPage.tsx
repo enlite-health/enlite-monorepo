@@ -106,7 +106,10 @@ export function AdminPatientsPage(): JSX.Element {
     currentPage,
   ]);
 
-  const { patients: rawPatients, total, isLoading, error } = usePatientsData(filters);
+  const { patients: rawPatients, total, isLoading: isFetching, error } = usePatientsData(filters);
+  // Durante o debounce o input já mostra o valor novo mas a tabela ainda é da busca anterior:
+  // trata a janela como "carregando" para não exibir resultado que não corresponde ao filtro.
+  const isLoading = isFetching || searchInput !== debouncedSearch || codeInput !== debouncedCode;
 
   const patients = useMemo(
     () =>

@@ -37,6 +37,10 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
   const refetch = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
+    // Resposta velha não pode sobrescrever a nova: o cleanup do efeito marca esta
+    // execução como obsoleta quando os filtros mudam antes da resposta chegar.
+    let cancelled = false;
+
     async function fetchData(): Promise<void> {
       try {
         setIsLoading(true);
@@ -47,17 +51,22 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
           AdminPatientsApiService.getPatientStats({ exclude_discharged: filters?.exclude_discharged }).catch(() => STATS_FALLBACK),
         ]);
 
+        if (cancelled) return;
         setPatients(patientsResult.data ?? []);
         setTotal(patientsResult.total ?? 0);
         setStats(statsResult);
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message || 'Failed to fetch patients');
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     fetchData();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     filters?.search,
