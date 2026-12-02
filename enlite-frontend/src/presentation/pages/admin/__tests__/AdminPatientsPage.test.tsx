@@ -355,3 +355,34 @@ describe('AdminPatientsPage — janela do debounce não mostra resposta velha', 
     expect(screen.getByTestId('tabela')).toBeInTheDocument();
   });
 });
+
+describe('AdminPatientsPage — aviso de paciente em baja escondido pelo filtro', () => {
+  it('lista vazia + dischargedMatches>0: aviso e ação no lugar da tabela; clicar marca "desactivados" e refaz a busca sem exclude_discharged', async () => {
+    comDados({ patients: [], dischargedMatches: 1 });
+    render(<AdminPatientsPage />);
+
+    expect(screen.getByTestId('patients-discharged-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('tabela')).toBeNull();
+    expect(ultimosFiltros().exclude_discharged).toBe('true');
+    expect((screen.getByTestId('f-desactivados') as HTMLInputElement).checked).toBe(false);
+
+    await user().click(screen.getByTestId('patients-discharged-show'));
+
+    expect((screen.getByTestId('f-desactivados') as HTMLInputElement).checked).toBe(true);
+    expect(ultimosFiltros().include_deactivated).toBe('true');
+    expect(ultimosFiltros().exclude_discharged).toBeUndefined();
+  });
+
+  it('dischargedMatches=0: só o vazio normal (tabela), sem aviso', () => {
+    comDados({ patients: [], dischargedMatches: 0 });
+    render(<AdminPatientsPage />);
+    expect(screen.queryByTestId('patients-discharged-hint')).toBeNull();
+    expect(screen.getByTestId('tabela')).toBeInTheDocument();
+  });
+
+  it('com linhas na lista: nunca mostra o aviso', () => {
+    comDados({ patients: [{ id: 'p1', firstName: 'A', lastName: 'B' }], dischargedMatches: 3 });
+    render(<AdminPatientsPage />);
+    expect(screen.queryByTestId('patients-discharged-hint')).toBeNull();
+  });
+});
