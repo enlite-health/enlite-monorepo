@@ -3622,6 +3622,8 @@
       },
       "errorLoading": "Erro ao carregar pacientes",
       "noPatients": "Nenhum paciente encontrado",
+      "dischargedHint_one": "Há {{count}} paciente em baixa que corresponde ao filtro.",
+      "dischargedHint_other": "Há {{count}} pacientes em baixa que correspondem ao filtro.",
       "searchLabel": "Buscar",
       "searchPlaceholder": "Nome ou documento",
       "attentionLabel": "Atenção",
