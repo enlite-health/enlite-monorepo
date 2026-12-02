@@ -9,6 +9,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   INVALID_PHONE: 400,
   PHONE_COUNTRY_NOT_SUPPORTED: 400,
   INVALID_CONSENT_AT: 400,
+  CONSENT_REQUIRED: 400,
   INVALID_OTP: 400,
   EXPIRED_OTP: 400,
   OTP_ALREADY_USED: 400,
@@ -30,7 +31,10 @@ function str(body: unknown, key: string): string | null {
  * Celular verificado (emenda 077 §2.4). Identidade SÓ do token (`requireAuth`). A finalidade NUNCA vem do corpo: um `purpose`
  * enviado é ignorado. Log: só `code` e status; nada de telefone, código ou nome (AC-8).
  *
- * POST /api/workers/me/phone-verification/start   — corpo { phone } ou { challengeId }
+ * POST /api/workers/me/phone-verification/start   — corpo { phone }, { challengeId } ou { claim: true }
+ *   `{ claim: true, consentAcceptedAt? }` (login do app, init devolveu claim_available): envia o código ao telefone da ficha achada pelo
+ *   e-mail do token e devolve { challengeId, phoneHint }; ficha nem telefone vêm do cliente. Se a ficha ainda não tem aceite, o código só
+ *   sai com `consentAcceptedAt` válido: sem ele 400 CONSENT_REQUIRED, fora da janela 400 INVALID_CONSENT_AT (nenhum SMS em ambos).
  *   Sem `phone`, com `challengeId` de claim (D797 adendo 3): reenvio do código de claim para o número gravado no desafio (ou na ficha,
  *   plano B); o id alheio, inexistente ou que não é de claim → 400 CANDIDATE_NOT_FOUND. Com `phone`, um `challengeId` junto é ignorado.
  * POST /api/workers/me/phone-verification/confirm — corpo { phone?, challengeId, code, consentAcceptedAt? }
@@ -50,11 +54,17 @@ export class PhoneVerificationController {
       if (!identidade) return;
       const phone = str(req.body, 'phone');
       const challengeId = str(req.body, 'challengeId');
-      if (!phone && !challengeId) {
+      // `claim: true` (só o booleano true) = primeiro envio do claim pelo e-mail do token; nunca manda ficha nem telefone.
+      const claim = (req.body as Record<string, unknown> | undefined)?.claim === true;
+      if (!phone && !challengeId && !claim) {
         res.status(400).json({ success: false, error: 'Missing required field: phone or challengeId' });
         return;
       }
-      const result = await this.startUseCase.execute(phone ? { ...identidade, phone } : { ...identidade, challengeId: challengeId! });
+      // Só o `claim:true` lê o aceite; ausente fica ausente, e o que não é texto vira '' (INVALID_CONSENT_AT no use case).
+      const rawConsent = (req.body as Record<string, unknown> | undefined)?.consentAcceptedAt;
+      const consentAcceptedAt = rawConsent === undefined ? undefined : typeof rawConsent === 'string' ? rawConsent : '';
+      const input = phone ? { ...identidade, phone } : challengeId ? { ...identidade, challengeId } : { ...identidade, claim: true as const, consentAcceptedAt };
+      const result = await this.startUseCase.execute(input);
       if (result.isFailure) {
         const code = result.error!;
         const status = STATUS_BY_CODE[code] ?? 500;

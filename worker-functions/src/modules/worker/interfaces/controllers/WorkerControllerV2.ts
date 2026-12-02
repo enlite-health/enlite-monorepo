@@ -149,6 +149,16 @@ export class WorkerControllerV2 {
         return;
       }
 
+      // claim_available (login do app): nada foi enviado nem religado. Sem markOtpStarted (não gasta a cota) e SEM
+      // provisionCountryClaim: a conta ainda não é dona da ficha, então não ganha o claim de país.
+      if (output.status === 'claim_available') {
+        res.status(200).json({ success: true, data: {
+          status: 'claim_available', code: output.code, phoneHint: output.phoneHint, consentRequired: output.consentRequired,
+          ...(output.handoffUrl ? { handoffUrl: output.handoffUrl } : {}),
+        } });
+        return;
+      }
+
       // claim_pending: OTP foi disparado via Twilio Verify;
       // o frontend deve mostrar o ecrã de confirmação OTP antes de prosseguir.
       if (output.status === 'claim_pending') {

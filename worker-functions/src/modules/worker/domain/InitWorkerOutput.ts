@@ -20,5 +20,10 @@ export type InitWorkerOutput =
       verificationSid: string;
       code?: 'CLAIM_PENDING';
     }
+  // Login do app de conta sem ficha, com ficha importada reclamável de mesmo e-mail: nada foi enviado nem religado; o SMS só sai
+  // quando a pessoa toca "Enviar código" (phone-verification/start com `claim: true`). `phoneHint` nunca traz o telefone inteiro.
+  // `consentRequired`: a ficha de mesmo e-mail ainda não tem aceite (o app mostra a caixa e manda `consentAcceptedAt` no confirm).
+  // `handoffUrl`: "No es mi celular" → WhatsApp da Luz (ausente se a env do número não existe).
+  | { status: 'claim_available'; code: 'CLAIM_AVAILABLE'; phoneHint: { countryCode: string; last4: string }; consentRequired: boolean; handoffUrl?: string }
   | { status: 'not_registered' }
   | { status: 'phone_rejected'; code: 'PHONE_IN_USE' | 'INVALID_PHONE' };

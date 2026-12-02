@@ -201,3 +201,16 @@ export function classifyOtpPhone(phone: string): OtpPhoneClass {
 
 /** Destino já em E.164 (telefone GRAVADO da ficha, no decorator do teto). */
 export const isAllowedOtpDestination = (e164: string): boolean => classifyOtpPhone(e164).ok;
+
+/**
+ * Dica do celular da ficha para o app (código do país + 4 últimos dígitos): o telefone inteiro nunca sai. `null` quando o número
+ * gravado não classifica (o chamador trata como "sem dica" e não oferece o claim).
+ */
+export function phoneHint(stored: string | null | undefined): { countryCode: string; last4: string } | null {
+  const digits = String(stored ?? '').replace(/\D/g, '');
+  if (!digits) return null;
+  const c = classifyOtpPhone(String(stored).trim().startsWith('+') ? `+${digits}` : `+${normalizePhoneAR(digits)}`);
+  if (!c.ok) return null;
+  const countryCode = c.country === 'INTL' ? `+${c.ddi}` : c.country === 'AR' ? '+54' : '+55';
+  return { countryCode, last4: c.e164.slice(-4) };
+}

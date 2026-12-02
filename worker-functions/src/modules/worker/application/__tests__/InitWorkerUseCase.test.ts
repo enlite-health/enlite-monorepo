@@ -343,6 +343,100 @@ describe('InitWorkerUseCase', () => {
     });
   });
 
+  describe('Cenário 3c — SMS só quando a pessoa pede, nunca no login do app (decisão 02/12)', () => {
+    const PHONE_DA_FICHA = '5491155254242';
+    const ficha: Worker = {
+      ...mockWorker, id: 'a1b2c3d4-0000-4000-8000-0000000000ee', authUid: 'anacareimport_+5491155254242', phone: PHONE_DA_FICHA,
+    };
+    const naoVerificado = { authUid: 'uidDoLoginDoApp', emailVerified: false, phone: undefined };
+    const run = (extra: Record<string, unknown>, fichaAchada: Worker = ficha) => {
+      const repo = makeRepository({ findByEmail: jest.fn().mockResolvedValue(Result.ok(fichaAchada)) });
+      const twilio = makeTwilioVerify();
+      const exec = new InitWorkerUseCase(repo as any, new TwilioVerifyOtpAdapter(twilio as any)).execute(makeCreateDTO({ ...naoVerificado, ...extra }));
+      return { repo, twilio, exec };
+    };
+
+    it.each([
+      ['lgpdOptIn ausente', { allowCreate: false }],
+      ['lgpdOptIn false', { allowCreate: false, lgpdOptIn: false }],
+    ])('login do app (%s): claim_available só com a dica; ZERO OTP; não religa; não cria (DP-20 intacta)', async (_c, extra) => {
+      const { repo, twilio, exec } = run(extra);
+      const result = await exec;
+
+      expect(result.getValue()).toEqual({ status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' }, consentRequired: true });
+      expect(JSON.stringify(result.getValue())).not.toContain(PHONE_DA_FICHA);
+      expect(twilio.startVerification).not.toHaveBeenCalled();
+      expect(repo.updateAuthUid).not.toHaveBeenCalled();
+      expect(repo.updateImportedWorkerData).not.toHaveBeenCalled();
+      expect(repo.create).not.toHaveBeenCalled();
+    });
+
+    it('aceite: consentRequired é false só quando a ficha já tem lgpd_consent_at; true quando não tem', async () => {
+      const com = await run({ allowCreate: false }, { ...ficha, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') }).exec;
+      const sem = await run({ allowCreate: false }, ficha).exec;
+      expect(com.getValue()).toMatchObject({ status: 'claim_available', consentRequired: false });
+      expect(sem.getValue()).toMatchObject({ status: 'claim_available', consentRequired: true });
+    });
+
+    describe('"No es mi celular" → WhatsApp da Luz (handoffUrl montado no servidor)', () => {
+      const envAntes = process.env.TWILIO_WHATSAPP_NUMBER;
+      afterEach(() => {
+        if (envAntes === undefined) delete process.env.TWILIO_WHATSAPP_NUMBER; else process.env.TWILIO_WHATSAPP_NUMBER = envAntes;
+      });
+
+      it('com a env do número: link wa.me para a Luz, texto só com a ref opaca (sem telefone nem e-mail)', async () => {
+        process.env.TWILIO_WHATSAPP_NUMBER = '+5491100009999';
+        const value = (await run({ allowCreate: false }).exec).getValue() as { handoffUrl?: string };
+        expect(value.handoffUrl).toMatch(/^https:\/\/wa\.me\/5491100009999\?text=/);
+        const text = decodeURIComponent(value.handoffUrl!.split('?text=')[1]);
+        expect(text).toMatch(/^No es mi celular \(ref\. [A-Z2-9]{4,}\)$/);
+        expect(value.handoffUrl).not.toContain(PHONE_DA_FICHA);
+        expect(value.handoffUrl).not.toContain(REAL_EMAIL);
+      });
+
+      it('sem a env: sem handoffUrl (nada inventado, nada hardcoded)', async () => {
+        delete process.env.TWILIO_WHATSAPP_NUMBER;
+        const value = (await run({ allowCreate: false }).exec).getValue();
+        expect(value).not.toHaveProperty('handoffUrl');
+      });
+    });
+
+    it.each([
+      ['ficha sem telefone', { ...ficha, phone: undefined }],
+      ['ficha com login real', { ...ficha, authUid: 'uidDaVitimaNoFirebase' }],
+      ['ficha talentum_', { ...ficha, authUid: 'talentum_9f8e7d' }],
+    ])('login do app, %s: continua EMAIL_NOT_VERIFIED (nada é oferecido)', async (_c, f) => {
+      const { twilio, exec } = run({ allowCreate: false }, f as Worker);
+      const result = await exec;
+      expect(result.error).toBe('EMAIL_NOT_VERIFIED');
+      expect(twilio.startVerification).not.toHaveBeenCalled();
+    });
+
+    it('cadastro do app (allowCreate false + lgpdOptIn true): segue como sempre — claim_pending com OTP ao telefone DA FICHA', async () => {
+      const { repo, twilio, exec } = run({ allowCreate: false, lgpdOptIn: true });
+      const result = await exec;
+
+      expect(result.getValue()).toEqual({
+        status: 'claim_pending', candidateWorkerId: ficha.id, phoneMasked: expect.any(String), verificationSid: 'VE_TEST_SID',
+      });
+      expect(twilio.startVerification).toHaveBeenCalledTimes(1);
+      expect(twilio.startVerification).toHaveBeenCalledWith(`+${PHONE_DA_FICHA}`, expect.anything());
+      expect(repo.updateAuthUid).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['allowCreate ausente', {}],
+      ['allowCreate true', { allowCreate: true }],
+      ['allowCreate ausente + lgpdOptIn true', { lgpdOptIn: true }],
+    ])('canal web (%s): segue como sempre — claim_pending com OTP', async (_c, extra) => {
+      const { twilio, exec } = run(extra);
+      const result = await exec;
+
+      expect(result.getValue()).toMatchObject({ status: 'claim_pending', candidateWorkerId: ficha.id });
+      expect(twilio.startVerification).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Cenário 4 — Email existe com mesmo authUid', () => {
     it('deve retornar status ok sem chamar updateAuthUid nem create', async () => {
       const existingWorker: Worker = { ...mockWorker };
