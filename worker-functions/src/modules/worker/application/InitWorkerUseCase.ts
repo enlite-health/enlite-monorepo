@@ -17,8 +17,8 @@ import { buildNotMyPhoneUrl, newConflictRef } from '@modules/auth/application/ph
  */
 export interface InitWorkerInput extends CreateWorkerDTO {
   emailVerified: boolean;
-  /** `false` (canal app, D734): só acha ou religa a ficha; sem ficha devolve `not_registered`, nada é criado. */
-  allowCreate?: boolean;
+  /** `true` = login do app (canal app sem aceite): ficha de e-mail alheio reclamável vira `claim_available`, sem SMS (D877). */
+  appLogin?: boolean;
 }
 
 /** Ficha com este e-mail é de outro login e o token não prova posse do e-mail (DP-20). */
@@ -82,7 +82,7 @@ export class InitWorkerUseCase {
         // senão, EMAIL_NOT_VERIFIED.
         if (!data.emailVerified) {
           // Login do app (canal app sem aceite): nunca dispara SMS; o código só sai quando a pessoa pede (claim_available).
-          const appLogin = data.allowCreate === false && !data.lgpdOptIn;
+          const appLogin = data.appLogin === true && !data.lgpdOptIn;
           return this.relinkWithoutVerifiedEmail(existingByEmail, { email: data.email, authUid: data.authUid }, appLogin);
         }
         const phoneToSet = !existingByEmail.phone && data.phone ? data.phone : undefined;
@@ -126,10 +126,6 @@ export class InitWorkerUseCase {
           return this.startClaimOtp(existingByPhone, existingByPhone.phone ?? phoneInput, { email: data.email, authUid: data.authUid });
         }
       }
-    }
-
-    if (data.allowCreate === false) {
-      return Result.ok<InitWorkerOutput>({ status: 'not_registered' });
     }
 
     const createResult = await this.workerRepository.create({

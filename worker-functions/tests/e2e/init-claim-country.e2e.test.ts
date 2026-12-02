@@ -1,5 +1,5 @@
 /**
- * POST /api/workers/init — claim `country` (D731), país da conta nova (D733) e canal app sem ficha (D734).
+ * POST /api/workers/init — claim `country` (D731), país da conta nova (D733) e canal app sem ficha (D884: cria como a web).
  * HTTP real numa porta efêmera, banco real, `appChannel()` real (token de serviço `mock_` da mobile-bff-sa, o mesmo
  * de `profileAppChannelNoMirror.e2e.test.ts`). A ÚNICA substituição é o Firebase Admin (dublê em memória de
  * `getUser`/`setCustomUserClaims`, molde de `me-areas-route.e2e.test.ts`): não há Identity Platform no e2e, e o claim
@@ -72,11 +72,11 @@ describe('init grava o claim country da ficha (D731/D733/D734)', () => {
     for (const [k, v] of Object.entries(envAntes)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   });
 
-  it('T-F0b-42 canal app, conta sem ficha: 404 e NENHUM INSERT em workers, nenhum claim (D734)', async () => {
+  it('T-F0b-42 canal app, conta sem ficha: cria a ficha como a web — nasce BR e o claim sai BR (D884 reverte a D734)', async () => {
     const u = uid('app-sem');
-    expect(await init(u, { country: 'BR' }, SVC)).toBe(404);
-    expect(await fichas(u)).toEqual([]);
-    expect(claims.has(u)).toBe(false);
+    expect(await init(u, { country: 'BR' }, SVC)).toBe(201);
+    expect(await fichas(u)).toEqual(['BR']);
+    expect(claims.get(u)).toEqual({ country: 'BR' });
   });
 
   it('T-F0b-42 controle web (sem token de serviço): conta nova com região BR nasce BR e o claim sai BR (D733)', async () => {

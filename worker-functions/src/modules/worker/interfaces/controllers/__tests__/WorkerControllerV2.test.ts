@@ -405,23 +405,34 @@ describe('WorkerControllerV2', () => {
         await controller.initWorker(req, res);
 
         expect(res.status).toHaveBeenCalledWith(201);
-        expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ country: esperado, allowCreate: true }));
+        expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ country: esperado, appLogin: false }));
         expect(claimSpy).toHaveBeenCalledWith(expect.objectContaining({ uid: AUTH_UID, country: esperado }));
       },
     );
 
-    it('T-F0b-42 canal app sem ficha: 404 WORKER_NOT_REGISTERED, allowCreate false e nenhum claim', async () => {
+    it('T-F0b-42 canal app sem ficha: cria a ficha (201 ok) e dá o claim de país; appLogin true no login (sem aceite)', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
-      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({ status: 'not_registered' as const }));
-      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute');
+      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({ status: 'ok' as const, worker: mockWorker }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
       const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
 
       await controller.initWorker(req, appRes(res));
 
-      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ allowCreate: false }));
-      expect(res.status).toHaveBeenCalledWith(404);
-      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'Worker not registered', code: 'WORKER_NOT_REGISTERED' });
-      expect(claimSpy).not.toHaveBeenCalled();
+      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ appLogin: true }));
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { status: 'ok', worker: mockWorker } });
+      expect(claimSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('T-F0b-42 canal app com aceite (cadastro): appLogin false — o OTP do claim segue como sempre', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({ status: 'ok' as const, worker: mockWorker }));
+      jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
+      const [req, res] = mockReqRes({ lgpdOptIn: true }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, appRes(res));
+
+      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ appLogin: false }));
     });
 
     it('claim_available (login do app): 200 com a dica, SEM claim de país e SEM contar na cota de OTP', async () => {

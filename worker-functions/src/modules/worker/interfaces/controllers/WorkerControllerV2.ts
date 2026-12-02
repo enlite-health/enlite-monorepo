@@ -129,8 +129,8 @@ export class WorkerControllerV2 {
         lgpdOptIn: lgpdOptIn === true,
         // D733: a região do navegador/aparelho só vale na criação, mapeada a AR|BR (resto → AR).
         country: accountCountryOf(country),
-        // D734: o init pelo app (token de serviço da mobile-bff-sa, `appChannel`) nunca cria ficha.
-        allowCreate: profileEditChannelOf(res) !== APP_CHANNEL,
+        // O app cria a ficha como a web. Só o LOGIN do app (sem aceite) ganha `claim_available` sem SMS (D877).
+        appLogin: profileEditChannelOf(res) === APP_CHANNEL && lgpdOptIn !== true,
       });
 
       if (result.isFailure) {
@@ -142,12 +142,6 @@ export class WorkerControllerV2 {
       }
 
       const output = result.getValue();
-
-      if (output.status === 'not_registered') {
-        // `code` é o que o BFF traduz (wf-error-mapper.ts, C-30); o texto não sai de lá.
-        res.status(404).json({ success: false, error: 'Worker not registered', code: 'WORKER_NOT_REGISTERED' });
-        return;
-      }
 
       // claim_available (login do app): nada foi enviado nem religado. Sem markOtpStarted (não gasta a cota) e SEM
       // provisionCountryClaim: a conta ainda não é dona da ficha, então não ganha o claim de país.

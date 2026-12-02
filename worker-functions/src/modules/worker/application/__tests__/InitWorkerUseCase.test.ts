@@ -357,8 +357,8 @@ describe('InitWorkerUseCase', () => {
     };
 
     it.each([
-      ['lgpdOptIn ausente', { allowCreate: false }],
-      ['lgpdOptIn false', { allowCreate: false, lgpdOptIn: false }],
+      ['lgpdOptIn ausente', { appLogin: true }],
+      ['lgpdOptIn false', { appLogin: true, lgpdOptIn: false }],
     ])('login do app (%s): claim_available só com a dica; ZERO OTP; não religa; não cria (DP-20 intacta)', async (_c, extra) => {
       const { repo, twilio, exec } = run(extra);
       const result = await exec;
@@ -372,8 +372,8 @@ describe('InitWorkerUseCase', () => {
     });
 
     it('aceite: consentRequired é false só quando a ficha já tem lgpd_consent_at; true quando não tem', async () => {
-      const com = await run({ allowCreate: false }, { ...ficha, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') }).exec;
-      const sem = await run({ allowCreate: false }, ficha).exec;
+      const com = await run({ appLogin: true }, { ...ficha, lgpdConsentAt: new Date('2026-11-01T10:00:00Z') }).exec;
+      const sem = await run({ appLogin: true }, ficha).exec;
       expect(com.getValue()).toMatchObject({ status: 'claim_available', consentRequired: false });
       expect(sem.getValue()).toMatchObject({ status: 'claim_available', consentRequired: true });
     });
@@ -386,7 +386,7 @@ describe('InitWorkerUseCase', () => {
 
       it('com a env do número: link wa.me para a Luz, texto só com a ref opaca (sem telefone nem e-mail)', async () => {
         process.env.TWILIO_WHATSAPP_NUMBER = '+5491100009999';
-        const value = (await run({ allowCreate: false }).exec).getValue() as { handoffUrl?: string };
+        const value = (await run({ appLogin: true }).exec).getValue() as { handoffUrl?: string };
         expect(value.handoffUrl).toMatch(/^https:\/\/wa\.me\/5491100009999\?text=/);
         const text = decodeURIComponent(value.handoffUrl!.split('?text=')[1]);
         expect(text).toMatch(/^No es mi celular \(ref\. [A-Z2-9]{4,}\)$/);
@@ -396,7 +396,7 @@ describe('InitWorkerUseCase', () => {
 
       it('sem a env: sem handoffUrl (nada inventado, nada hardcoded)', async () => {
         delete process.env.TWILIO_WHATSAPP_NUMBER;
-        const value = (await run({ allowCreate: false }).exec).getValue();
+        const value = (await run({ appLogin: true }).exec).getValue();
         expect(value).not.toHaveProperty('handoffUrl');
       });
     });
@@ -406,14 +406,14 @@ describe('InitWorkerUseCase', () => {
       ['ficha com login real', { ...ficha, authUid: 'uidDaVitimaNoFirebase' }],
       ['ficha talentum_', { ...ficha, authUid: 'talentum_9f8e7d' }],
     ])('login do app, %s: continua EMAIL_NOT_VERIFIED (nada é oferecido)', async (_c, f) => {
-      const { twilio, exec } = run({ allowCreate: false }, f as Worker);
+      const { twilio, exec } = run({ appLogin: true }, f as Worker);
       const result = await exec;
       expect(result.error).toBe('EMAIL_NOT_VERIFIED');
       expect(twilio.startVerification).not.toHaveBeenCalled();
     });
 
-    it('cadastro do app (allowCreate false + lgpdOptIn true): segue como sempre — claim_pending com OTP ao telefone DA FICHA', async () => {
-      const { repo, twilio, exec } = run({ allowCreate: false, lgpdOptIn: true });
+    it('cadastro do app (appLogin true + lgpdOptIn true): segue como sempre — claim_pending com OTP ao telefone DA FICHA', async () => {
+      const { repo, twilio, exec } = run({ appLogin: true, lgpdOptIn: true });
       const result = await exec;
 
       expect(result.getValue()).toEqual({
@@ -425,9 +425,9 @@ describe('InitWorkerUseCase', () => {
     });
 
     it.each([
-      ['allowCreate ausente', {}],
-      ['allowCreate true', { allowCreate: true }],
-      ['allowCreate ausente + lgpdOptIn true', { lgpdOptIn: true }],
+      ['appLogin ausente', {}],
+      ['appLogin false', { appLogin: false }],
+      ['appLogin ausente + lgpdOptIn true', { lgpdOptIn: true }],
     ])('canal web (%s): segue como sempre — claim_pending com OTP', async (_c, extra) => {
       const { twilio, exec } = run(extra);
       const result = await exec;
@@ -930,26 +930,20 @@ describe('InitWorkerUseCase', () => {
     });
   });
 
-  describe('D734 — init pelo app (allowCreate: false) nunca cria ficha', () => {
-    it('T-F0b-42 sem ficha por uid, e-mail nem telefone: not_registered e nenhum create', async () => {
+  describe('init pelo app cria a ficha como a web (reverte a parte "conta sem ficha" da D734)', () => {
+    it('T-F0b-42 sem ficha por uid, e-mail nem telefone, com appLogin: cria a ficha e devolve ok', async () => {
       const repo = makeRepository();
-      const result = await new InitWorkerUseCase(repo as any).execute({ ...makeCreateDTO({ phone: undefined }), allowCreate: false });
-      expect(result.getValue()).toEqual({ status: 'not_registered' });
-      expect(repo.create).not.toHaveBeenCalled();
+      const result = await new InitWorkerUseCase(repo as any).execute({ ...makeCreateDTO({ phone: undefined }), appLogin: true });
+      expect(result.getValue()).toMatchObject({ status: 'ok' });
+      expect(repo.create).toHaveBeenCalledTimes(1);
     });
 
-    it('T-F0b-42 ficha com o e-mail do token: religa como hoje (só religa, não cria)', async () => {
+    it('T-F0b-42 ficha com o e-mail do token: religa como hoje (não cria outra)', async () => {
       const repo = makeRepository({ findByEmail: jest.fn().mockResolvedValue(Result.ok({ ...mockWorker, authUid: 'outro-uid' })) });
-      const result = await new InitWorkerUseCase(repo as any).execute({ ...makeCreateDTO({ phone: undefined }), allowCreate: false });
+      const result = await new InitWorkerUseCase(repo as any).execute({ ...makeCreateDTO({ phone: undefined }), appLogin: true });
       expect(result.getValue()).toEqual({ status: 'ok', worker: mockWorker });
       expect(repo.updateAuthUid).toHaveBeenCalledTimes(1);
       expect(repo.create).not.toHaveBeenCalled();
-    });
-
-    it('T-F0b-42 controle: sem a marca (web) cria como hoje', async () => {
-      const repo = makeRepository();
-      await new InitWorkerUseCase(repo as any).execute({ ...makeCreateDTO({ phone: undefined }), allowCreate: true });
-      expect(repo.create).toHaveBeenCalledTimes(1);
     });
   });
 
