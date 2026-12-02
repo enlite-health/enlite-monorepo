@@ -45,6 +45,15 @@ export class GuardedOtpChallengePort implements OtpChallengePort {
     return undo;
   }
 
+  /** Desfaz os contadores sem trocar o erro: um `release` que também falha é logado e o ORIGINAL (do envio) sobe. Cada passo roda mesmo se o anterior falhou. */
+  private async rollback(...steps: Array<() => Promise<void> | undefined>): Promise<void> {
+    for (const step of steps) {
+      try { await step(); } catch (secondary) {
+        logger.child({ source: 'GuardedOtpChallengePort:rollback' }).warn({ msg: 'otp_counter_rollback_failed', ...safeErrorFields(secondary) });
+      }
+    }
+  }
+
   async start(input: OtpStartInput): Promise<{ challengeId: string }> {
     if (!isAllowedOtpDestination(input.phoneE164)) throw new Error(OTP_COUNTRY_NOT_SUPPORTED);
     const suppressed = shouldSuppressOtp(input.ctx);
@@ -56,9 +65,11 @@ export class GuardedOtpChallengePort implements OtpChallengePort {
       }
     }
     const ceiling = suppressed ? undefined : this.controls.ceiling;
+    let ceilingDay: string | undefined;
     if (ceiling) {
       const v = await ceiling.tryAcquire(input.phoneE164);
-      if (!v.allowed) {
+      if (v.allowed) ceilingDay = v.day;
+      else {
         logger.child({ source: 'GuardedOtpChallengePort:start' }).warn({ msg: 'otp_country_ceiling_reached', ddi: v.ddi, cap: v.cap, scope: v.scope });
         throw new Error(OTP_COUNTRY_NOT_SUPPORTED);
       }
@@ -67,15 +78,14 @@ export class GuardedOtpChallengePort implements OtpChallengePort {
     try {
       if (!suppressed) undoPhone = await this.acquirePhone(input.phoneE164);
     } catch (err) {
-      await ceiling?.release(input.phoneE164);
+      await this.rollback(() => ceiling?.release(input.phoneE164, ceilingDay));
       throw err;
     }
     let out: { challengeId: string };
     try {
       out = await this.inner.start(input);
     } catch (err) {
-      await ceiling?.release(input.phoneE164);
-      await undoPhone?.();
+      await this.rollback(() => ceiling?.release(input.phoneE164, ceilingDay), () => undoPhone?.());
       throw err;
     }
     try {

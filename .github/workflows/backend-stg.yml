@@ -175,6 +175,7 @@ jobs:
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
             DB_MIGRATION_PASSWORD=enlite-ar-db-password:latest
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest
+            OTP_PHONE_PEPPER=otp-phone-pepper:latest
           flags: >-
             --allow-unauthenticated
             --service-account=enlite-functions-sa@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com

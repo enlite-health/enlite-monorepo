@@ -206,6 +206,7 @@ describe('InternalController', () => {
         tokensDeleted: 1501,
         talentumInboxPayloadsCleared: 3,
         talentumInboxDeleted: 2,
+        rateLimitCountersDeleted: 5,
       });
       const res = mockRes();
       await controller.sweepMessagingRetention(mockReq(), res);
@@ -219,6 +220,7 @@ describe('InternalController', () => {
         tokensDeleted: 1501,
         talentumInboxPayloadsCleared: 3,
         talentumInboxDeleted: 2,
+        rateLimitCountersDeleted: 5,
       });
     });
 

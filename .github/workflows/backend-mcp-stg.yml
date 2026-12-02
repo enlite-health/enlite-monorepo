@@ -108,6 +108,7 @@ jobs:
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest
             MCP_OAUTH_SIGNING_KEY=mcp-oauth-signing-key:latest
             MCP_DB_RO_PASSWORD=enlite-mcp-ro-db-password:latest
+            OTP_PHONE_PEPPER=otp-phone-pepper:latest
           flags: >-
             --ingress=all
             --allow-unauthenticated

@@ -6,6 +6,7 @@ export interface RetentionResult {
   tokensDeleted: number;
   talentumInboxPayloadsCleared: number;
   talentumInboxDeleted: number;
+  rateLimitCountersDeleted: number;
 }
 
 /**
@@ -24,6 +25,10 @@ export interface RetentionResult {
  * 3ª poda (spec 095, D804): `talentum_webhook_inbox` — payload cifrado de linha PROCESSED some na 1ª execução
  * semanal após 7 dias (teto real 14 dias); FAILED/UNSUPPORTED/REJECTED_SCHEMA mantêm o payload (redrive) até
  * a linha inteira sair aos 90 dias.
+ *
+ * 4ª poda (achado 41, change app-prestador-entrada-e-celular-internacional): `rate_limit_counters` — contador cuja janela
+ * venceu vale zero (o `increment` já o trata como novo) e a chave de telefone do OTP é pseudônimo; semanal basta (a chave nova é
+ * HMAC com pepper) e reusa este job em vez de criar scheduler/endpoint novo.
  *
  * Ver openspec/changes/mensageria-pii-e-retencao/design.md — Decisão B (padrão de job reusado).
  */
@@ -53,12 +58,16 @@ export class MessagingRetentionService {
     );
     const talentumInboxDeleted = inboxDelRes.rowCount ?? 0;
 
+    const countersRes = await this.pool.query(`DELETE FROM rate_limit_counters WHERE reset_at <= now()`);
+    const rateLimitCountersDeleted = countersRes.rowCount ?? 0;
+
     return {
       outboxDeleted,
       bulkDeleted,
       tokensDeleted,
       talentumInboxPayloadsCleared,
       talentumInboxDeleted,
+      rateLimitCountersDeleted,
     };
   }
 }

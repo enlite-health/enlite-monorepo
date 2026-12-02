@@ -28,25 +28,36 @@ export function dailyMaxFrom(env: NodeJS.ProcessEnv): number {
   return 1000;
 }
 
+/** Pepper do HMAC da chave do teto por telefone (`rate_limit_counters`): sem ele, sha256(telefone) se inverte por força bruta.
+ *  Mesma política do teto global: em Cloud Run (`K_SERVICE`) ausente ou curto (< 32 chars) derruba o boot — a revisão nova não
+ *  sobe e a anterior segue servindo. Fora dele (dev, jest) vale um valor fixo que NÃO é segredo. */
+export function phonePepperFrom(env: NodeJS.ProcessEnv): string {
+  const raw = env.OTP_PHONE_PEPPER;
+  if (raw && raw.length >= 32) return raw;
+  if (env.K_SERVICE) throw new Error('OTP_PHONE_PEPPER must be set (at least 32 characters)');
+  return 'dev-only-otp-phone-pepper-not-a-secret';
+}
+
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 /** Store de contador em `rate_limit_counters` (sem tabela nova) com a janela do limitador (o store lê `windowMs` no `init`). */
-const windowed = (prefix: string, windowMs: number) => {
-  const store = createPgRateLimitStore(prefix);
+const windowed = (prefix: string, windowMs: number, pepper?: string) => {
+  const store = createPgRateLimitStore(prefix, pepper);
   store.init({ windowMs } as Options);
   return store;
 };
 
 /** Tetos de volume do OTP (D873/DS-8): por país e total estrangeiro (env, padrão 10/30), por telefone no `verify`. */
 export function sendControlsFrom(env: NodeJS.ProcessEnv): OtpSendControls {
+  const pepper = phonePepperFrom(env);
   return {
     ceiling: new OtpCountryCeiling(
       windowed('otp-ddi', DAY),
       windowed('otp-foreign', DAY),
-      positiveIntOr(env.OTP_COUNTRY_DAILY_MAX, DEFAULT_OTP_COUNTRY_DAILY_MAX),
-      positiveIntOr(env.OTP_FOREIGN_DAILY_MAX, DEFAULT_OTP_FOREIGN_DAILY_MAX),
+      positiveIntOr(env.OTP_COUNTRY_DAILY_MAX, DEFAULT_OTP_COUNTRY_DAILY_MAX, 'OTP_COUNTRY_DAILY_MAX'),
+      positiveIntOr(env.OTP_FOREIGN_DAILY_MAX, DEFAULT_OTP_FOREIGN_DAILY_MAX, 'OTP_FOREIGN_DAILY_MAX'),
     ),
-    phoneLimits: { inWindow: windowed('otp-phone-win', 15 * MIN), perDay: windowed('otp-phone-day', DAY), ...VERIFY_PHONE_LIMITS },
+    phoneLimits: { inWindow: windowed('otp-phone-win', 15 * MIN, pepper), perDay: windowed('otp-phone-day', DAY, pepper), ...VERIFY_PHONE_LIMITS },
   };
 }
 

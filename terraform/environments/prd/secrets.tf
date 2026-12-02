@@ -82,3 +82,22 @@ resource "google_secret_manager_secret_iam_member" "worker_functions_otp_hmac_pe
   role      = "roles/secretmanager.secretAccessor"
   member    = module.sa_enlite_functions.member
 }
+
+# Achados 23/41 (change app-prestador-entrada-e-celular-internacional): pepper do HMAC da chave do teto de OTP por telefone
+# (`rate_limit_counters`, prefixos otp-phone-*), montado como OTP_PHONE_PEPPER no worker-functions e no MCP. Sem ele o telefone
+# ficava como sha256 sem sal (invertível por força bruta). O boot FALHA em Cloud Run se a env faltar, então a VERSÃO tem de existir
+# ANTES do merge (merge = deploy). O TF cria só a estrutura; o valor NÃO entra no HCL/state:
+# `python3 -I -c 'import secrets;print(secrets.token_hex(32),end="")' | gcloud secrets versions add otp-phone-pepper-prd --data-file=- --project enlite-prd`
+# Mesmo padrão do otp-hmac-pepper-prd acima. Pepper distinto do OTP_HMAC_PEPPER de propósito (uso e rotação independentes).
+module "secret_otp_phone_pepper_prd" {
+  source     = "../../modules/secret"
+  project_id = var.project_id
+  secret_id  = "otp-phone-pepper-prd"
+}
+
+resource "google_secret_manager_secret_iam_member" "worker_functions_otp_phone_pepper" {
+  project   = var.project_id
+  secret_id = module.secret_otp_phone_pepper_prd.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = module.sa_enlite_functions.member
+}
