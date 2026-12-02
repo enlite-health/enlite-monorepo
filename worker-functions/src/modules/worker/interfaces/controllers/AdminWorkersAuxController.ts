@@ -16,7 +16,7 @@ import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { SyncTalentumWorkersUseCase, parseSyncOptions } from '@modules/integration';
 import { reportError } from '@shared/logging';
-import { canonicalLocation, recognizedZoneLabel } from '@shared/utils/normalizeLocationValue';
+import { canonicalLocation, canonicalProvinceOption, recognizedZoneLabel } from '@shared/utils/normalizeLocationValue';
 import { resolveCountriesOrRespond } from '@modules/identity';
 import { cellsOfRequest } from '@modules/identity/permissions';
 import { patientNameIsRedacted, projectPatientInVacancy } from '@modules/matching/application/patientInVacancyProjection';
@@ -118,7 +118,8 @@ export class AdminWorkersAuxController {
    * GET /api/admin/workers/filter-options
    *
    * Returns distinct NORMALIZED values for dynamic filter dropdowns:
-   *   - states: cleaned worker_service_areas.state values (junk removed, CABA folded)
+   *   - states: cleaned worker_service_areas.state values (junk removed, CABA and
+   *             Buenos Aires spellings folded — one option per province)
    *   - cities: cleaned worker_service_areas.city values + recognized zones (CABA)
    *             surfaced from work_zone — so Localidad=CABA is selectable
    *   - experienceTypes: distinct unnested experience_types values (sorted)
@@ -136,8 +137,8 @@ export class AdminWorkersAuxController {
     try {
       const [statesResult, citiesResult, zonesResult, expTypesResult, prefTypesResult] =
         await Promise.all([
-          this.db.query<{ state: string }>(`
-            SELECT DISTINCT wsa.state
+          this.db.query<{ state: string; city: string | null }>(`
+            SELECT DISTINCT wsa.state, wsa.city
             FROM worker_service_areas wsa
             JOIN workers w ON wsa.worker_id = w.id
             WHERE w.merged_into_id IS NULL AND w.country = ANY($1::bpchar[])
@@ -187,7 +188,7 @@ export class AdminWorkersAuxController {
         ...zoneLabels,
       ]);
       const states = dedupeSorted([
-        ...statesResult.rows.map((r) => canonicalLocation(r.state)),
+        ...statesResult.rows.map((r) => canonicalProvinceOption(r.state, r.city)),
         ...zoneLabels,
       ]);
 
