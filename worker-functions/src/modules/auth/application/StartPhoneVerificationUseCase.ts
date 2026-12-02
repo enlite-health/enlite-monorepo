@@ -5,7 +5,7 @@ import { resourceIdHash } from '@shared/audit/resourceAccessLog';
 import { classifyOtpPhone, generatePhoneCandidates, normalizePhoneAR } from '@shared/utils/phoneNormalization';
 import { maskPhone } from '@shared/utils/phoneMask';
 import { isClaimableWorker } from '@modules/worker/application/isClaimableWorker';
-import { OTP_TTL_MINUTES, OtpChallengePort, OtpPurpose, isOtpStartRefusal } from '../ports/OtpChallengePort';
+import { OTP_TTL_MINUTES, OtpChallengePort, OtpPurpose, TWILIO_AUTH_FAILED, isOtpStartRefusal, otpRefusalFromTwilio, twilioErrorCode } from '../ports/OtpChallengePort';
 import type { IPhoneVerificationRepository } from '../ports/IPhoneVerificationRepository';
 
 /**
@@ -160,11 +160,14 @@ export class StartPhoneVerificationUseCase {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      if (isOtpStartRefusal(message)) {
-        log.warn({ msg: 'phone_verification_start', code: message });
-        return Result.fail(message);
+      const refusal = isOtpStartRefusal(message) ? message : otpRefusalFromTwilio(err);
+      if (refusal) {
+        log.warn({ msg: 'phone_verification_start', code: refusal });
+        return Result.fail(refusal);
       }
-      log.error({ ...safeErrorFields(err), msg: 'phone_verification_start_failed', code: 'OTP_START_FAILED' });
+      // 20003 = credencial do Twilio recusada: falha NOSSA (5xx), com nome próprio no log para alertar.
+      const msg = twilioErrorCode(err) === TWILIO_AUTH_FAILED ? 'otp_twilio_auth_failed' : 'phone_verification_start_failed';
+      log.error({ ...safeErrorFields(err), msg, code: 'OTP_START_FAILED' });
       return Result.fail('OTP_START_FAILED');
     }
   }
