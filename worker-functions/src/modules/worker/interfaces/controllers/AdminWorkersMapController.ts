@@ -39,7 +39,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { resolveLocationFilter } from '@shared/utils/normalizeLocationValue';
+import { resolveLocationFilter, resolveProvinceFilter } from '@shared/utils/normalizeLocationValue';
 import { DECRYPT_BATCH } from '@shared/security/decryptBatch';
 import {
   MAX_MAP_POINTS, mapScopeShape, num, parseMapBody, respondMapError, respondMapPoints, totalFromRows,
@@ -145,7 +145,8 @@ export function buildWorkersMapQuery(q: WorkersMapBody): { sql: string; params: 
   const lateralOrder: string[] = [];
   for (const [column, value] of [['state', q.state], ['city', q.city]] as const) {
     if (value === undefined) continue;
-    const built = locationMatchSql('s', params, i, column, resolveLocationFilter(value));
+    const match = column === 'state' ? resolveProvinceFilter(value) : resolveLocationFilter(value);
+    const built = locationMatchSql('s', params, i, column, match);
     i = built.paramIndex;
     if (built.sql !== null) lateralOrder.push(`${built.sql} DESC NULLS LAST`);
   }

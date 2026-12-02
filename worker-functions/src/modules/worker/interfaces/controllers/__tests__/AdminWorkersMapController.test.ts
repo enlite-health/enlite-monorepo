@@ -29,7 +29,7 @@ jest.mock('@shared/security/KMSEncryptionService', () => ({
 }));
 
 import { Request, Response } from 'express';
-import { resolveLocationFilter } from '@shared/utils/normalizeLocationValue';
+import { resolveLocationFilter, resolveProvinceFilter } from '@shared/utils/normalizeLocationValue';
 import { geohash5 } from '@shared/utils/geohash';
 import {
   AdminWorkersMapController,
@@ -152,7 +152,7 @@ describe('buildWorkersMapQuery', () => {
     // os params do LATERAL carregam as mesmas chaves normalizadas que o EXISTS
     const stateParam = Number(order.match(/s\.state\)\) = ANY\(\$(\d+)/)![1]);
     const cityParam = Number(order.match(/s\.city\)\) = ANY\(\$(\d+)/)![1]);
-    expect(params[stateParam - 1]).toEqual(resolveLocationFilter('Córdoba').exactKeys);
+    expect(params[stateParam - 1]).toEqual(resolveProvinceFilter('Córdoba').exactKeys);
     expect(params[cityParam - 1]).toEqual(resolveLocationFilter('Villa Carlos Paz').exactKeys);
     // e são os MESMOS valores que o EXISTS da lista recebeu (mesma normalização)
     expect(params.filter((p) => JSON.stringify(p) === JSON.stringify(params[stateParam - 1]))).toHaveLength(2);
