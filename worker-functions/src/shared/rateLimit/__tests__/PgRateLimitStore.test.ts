@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import type { Options } from 'express-rate-limit';
 import { PgRateLimitStore, createPgRateLimitStore } from '../PgRateLimitStore';
 import { DatabaseConnection } from '../../database/DatabaseConnection';
@@ -22,6 +22,20 @@ describe('PgRateLimitStore', () => {
     expect(key).toMatch(/^pv-start-uid:[0-9a-f]{64}$/);
     expect(key).not.toContain(UID);
     expect(key).toBe(`pv-start-uid:${sha(`uid:${UID}`)}`);
+  });
+
+  it('com pepper a chave é HMAC-SHA256(pepper, key), NÃO o sha256 puro; pepper distinto → chave distinta', async () => {
+    const PEPPER = 'pepper-de-teste-com-32-chars-ou-mais!';
+    const TEL = '+5989155501xx'; // sintético
+    const a = poolDuble([{ hits: 1, reset_at: new Date() }]);
+    const b = poolDuble([{ hits: 1, reset_at: new Date() }]);
+    await new PgRateLimitStore(a.pool, 'otp-phone-win', PEPPER).increment(TEL);
+    await new PgRateLimitStore(b.pool, 'otp-phone-win', `${PEPPER}-outro`).increment(TEL);
+    const ka = a.query.mock.calls[0][1][0] as string;
+    expect(ka).toBe(`otp-phone-win:${createHmac('sha256', PEPPER).update(TEL).digest('hex')}`);
+    expect(ka).not.toBe(`otp-phone-win:${sha(TEL)}`);
+    expect(ka).not.toBe(b.query.mock.calls[0][1][0]);
+    expect(ka).not.toContain('5989155501');
   });
 
   it('increment devolve { totalHits, resetTime } do RETURNING e usa a janela do init', async () => {

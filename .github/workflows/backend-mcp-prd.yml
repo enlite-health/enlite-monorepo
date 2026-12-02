@@ -110,6 +110,7 @@ jobs:
             MCP_OAUTH_SIGNING_KEY=mcp-oauth-signing-key:latest
             MCP_DB_RO_PASSWORD=enlite-mcp-ro-db-password:latest
             PERISKOPE_API_KEY=periskope-api-key:latest
+            OTP_PHONE_PEPPER=otp-phone-pepper-prd:latest
           flags: >-
             --ingress=all
             --allow-unauthenticated

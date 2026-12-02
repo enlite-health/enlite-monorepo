@@ -1,4 +1,5 @@
-import { createOtpChallengePort, dailyMaxFrom } from '../createOtpChallengePort';
+import { createHmac } from 'crypto';
+import { createOtpChallengePort, dailyMaxFrom, phonePepperFrom, sendControlsFrom } from '../createOtpChallengePort';
 import { GuardedOtpChallengePort } from '@modules/auth/application/GuardedOtpChallengePort';
 import { PgOtpChallengeService } from '@modules/auth/infrastructure/PgOtpChallengeService';
 import { TwilioVerifyOtpAdapter } from '@modules/auth/infrastructure/TwilioVerifyOtpAdapter';
@@ -72,5 +73,37 @@ describe('dailyMaxFrom', () => {
     expect(() => dailyMaxFrom({ K_SERVICE: 'worker-functions', OTP_GLOBAL_DAILY_MAX: v } as NodeJS.ProcessEnv)).toThrow(
       'OTP_GLOBAL_DAILY_MAX must be a positive integer',
     );
+  });
+});
+
+const PEPPER = 'pepper-de-teste-com-32-chars-ou-mais!';
+
+describe('phonePepperFrom (OTP_PHONE_PEPPER)', () => {
+  it('valor válido vale em qualquer ambiente', () => {
+    expect(phonePepperFrom({ OTP_PHONE_PEPPER: PEPPER } as NodeJS.ProcessEnv)).toBe(PEPPER);
+    expect(phonePepperFrom({ OTP_PHONE_PEPPER: PEPPER, K_SERVICE: 'x' } as NodeJS.ProcessEnv)).toBe(PEPPER);
+  });
+
+  it('sem K_SERVICE e sem env: valor fixo de dev (não segredo)', () => {
+    expect(phonePepperFrom({} as NodeJS.ProcessEnv).length).toBeGreaterThanOrEqual(32);
+  });
+
+  it.each([[undefined], [''], ['curto']])('com K_SERVICE e valor %p: lança (boot cai)', (v) => {
+    expect(() => phonePepperFrom({ K_SERVICE: 'worker-functions', OTP_PHONE_PEPPER: v } as NodeJS.ProcessEnv)).toThrow('OTP_PHONE_PEPPER must be set');
+  });
+
+  it('createOtpChallengePort em Cloud Run sem o pepper derruba o boot', () => {
+    expect(() => createOtpChallengePort({ K_SERVICE: 'x', OTP_GLOBAL_DAILY_MAX: '99' } as NodeJS.ProcessEnv)).toThrow('OTP_PHONE_PEPPER');
+  });
+
+  it('os stores por telefone gravam HMAC(pepper, E.164); sha256 puro NÃO é a chave', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [{ hits: 1, reset_at: new Date() }] });
+    mockGetInstance.mockReturnValue({ getPool: () => ({ query }) });
+    const TEL = '+5989155501xx'; // sintético
+    const { phoneLimits } = sendControlsFrom({ OTP_PHONE_PEPPER: PEPPER } as NodeJS.ProcessEnv);
+    await phoneLimits!.inWindow.increment(TEL);
+    await phoneLimits!.perDay.increment(TEL);
+    const hmac = createHmac('sha256', PEPPER).update(TEL).digest('hex');
+    expect(query.mock.calls.map((c) => c[1][0])).toEqual([`otp-phone-win:${hmac}`, `otp-phone-day:${hmac}`]);
   });
 });

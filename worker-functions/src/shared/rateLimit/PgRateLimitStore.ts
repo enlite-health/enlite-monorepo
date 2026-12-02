@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, createHmac } from 'crypto';
 import type { Store, Options, ClientRateLimitInfo } from 'express-rate-limit';
 import type { Pool } from 'pg';
 import { lazyPool } from '../db/lazyPool';
@@ -7,6 +7,8 @@ import { lazyPool } from '../db/lazyPool';
  * Store do `express-rate-limit` sobre Postgres: o contador é compartilhado entre instâncias (o MemoryStore conta por
  * instância e o teto efetivo vira N×). Um store por limitador (`prefix` distinto: o express-rate-limit recusa a mesma
  * instância em dois limitadores). A chave gravada é `prefix + ':' + sha256(key)` — uid/IP nunca vai cru ao banco.
+ * Com `pepper` a chave vira `prefix + ':' + HMAC-SHA256(pepper, key)`: telefone tem pouco espaço de busca, então sha256 puro se
+ * inverte por força bruta; o pepper vive no Secret Manager, fora do banco (padrão do `BlindIndexService`).
  * Janela FIXA por chave, como o MemoryStore. Erro do banco sobe (falha fechada; `passOnStoreError` fica `false`).
  */
 export class PgRateLimitStore implements Store {
@@ -15,6 +17,7 @@ export class PgRateLimitStore implements Store {
   constructor(
     private readonly pool: Pick<Pool, 'query'>,
     readonly prefix: string,
+    private readonly pepper?: string,
   ) {}
 
   init(options: Options): void {
@@ -22,7 +25,8 @@ export class PgRateLimitStore implements Store {
   }
 
   private dbKey(key: string): string {
-    return `${this.prefix}:${createHash('sha256').update(key).digest('hex')}`;
+    const h = this.pepper ? createHmac('sha256', this.pepper) : createHash('sha256');
+    return `${this.prefix}:${h.update(key).digest('hex')}`;
   }
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
@@ -46,7 +50,7 @@ export class PgRateLimitStore implements Store {
   }
 }
 
-export function createPgRateLimitStore(prefix: string): PgRateLimitStore {
+export function createPgRateLimitStore(prefix: string, pepper?: string): PgRateLimitStore {
   // Pool resolvido na consulta, não na criação: as rotas criam o store no carregamento do módulo (sem DB configurado em teste).
-  return new PgRateLimitStore(lazyPool(), prefix);
+  return new PgRateLimitStore(lazyPool(), prefix, pepper);
 }

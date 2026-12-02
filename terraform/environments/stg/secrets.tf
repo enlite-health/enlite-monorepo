@@ -13,6 +13,7 @@ locals {
     "anacare-username",
     "anacare-pass",
     "twilio-auth-token",
+    "otp-phone-pepper", # HMAC da chave do teto de OTP por telefone (OTP_PHONE_PEPPER); valor por gcloud, fora do HCL
   ]
 }
 
