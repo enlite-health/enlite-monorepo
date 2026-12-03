@@ -27,7 +27,8 @@
  */
 import type { Pool, PoolClient } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
-import { reportError } from '@shared/logging';
+import { logger, reportError } from '@shared/logging';
+import type { TalentumCardOutcome } from '../../matching/domain/TalentumCardOutcome';
 import type { ITalentumInboxRepository, TalentumInboxRow } from '../domain/TalentumInbox';
 import {
   PRESCREENING_CREATED_SUBTYPE,
@@ -45,7 +46,7 @@ export interface ITalentumPrescreeningProcessor {
   execute(
     payload: TalentumPrescreeningResponseParsed,
     options?: { environment?: TalentumEnvironment; client?: PoolClient; afterCommit?: AfterCommit },
-  ): Promise<unknown>;
+  ): Promise<{ cardOutcome: TalentumCardOutcome | null }>;
 }
 
 /** Efeito externo (Pub/Sub) que só pode sair depois do COMMIT da transação do processador. */
@@ -84,7 +85,7 @@ export interface ProcessInboxOptions {
 }
 
 /** Destino de uma linha que NÃO foi processada nem falhou: fica guardada e avisa (F4), mas nunca relança (o Pub/Sub não reentrega). */
-type RowVerdict = { kind: 'PROCESSED' } | { kind: 'SETTLED'; state: 'UNSUPPORTED' | 'REJECTED_SCHEMA'; errorCode: string };
+type RowVerdict = { kind: 'PROCESSED'; cardOutcome: TalentumCardOutcome | null } | { kind: 'SETTLED'; state: 'UNSUPPORTED' | 'REJECTED_SCHEMA'; errorCode: string };
 
 /** Causa SEM PII: erro do pg → só `code`/`constraint`; erro nosso → 1ª linha da mensagem (molde `describeError` do script). */
 export function describeError(err: unknown): string {
@@ -150,7 +151,9 @@ export class ProcessTalentumInboxUseCase {
         try {
           const verdict = await this.processRow(item, client, (effect) => { effects.push(effect); }, call);
           if (verdict.kind === 'PROCESSED') {
-            await this.inbox.markProcessed(client, item.id);
+            // Linha PROCESSED sem resultado (só o dryRun devolve null; a inbox nunca o usa): grava NULL e avisa, sem PII.
+            if (verdict.cardOutcome === null) logger.warn({ msg: `${TAG} card_outcome ausente`, inboxId: item.id });
+            await this.inbox.markProcessed(client, item.id, verdict.cardOutcome);
             processed += 1;
           } else {
             await this.inbox.markState(client, item.id, verdict.state, verdict.errorCode);
@@ -225,10 +228,10 @@ export class ProcessTalentumInboxUseCase {
       if (pre?.error) throw pre.error; // a busca externa falhou fora da transação: a linha vira FAILED aqui, no SAVEPOINT
       if (pre) await this.jobPostingCreator.execute(parsed.data.data, item.environment, client, pre.value);
       else await this.jobPostingCreator.execute(parsed.data.data, item.environment, client);
-      return { kind: 'PROCESSED' };
+      return { kind: 'PROCESSED', cardOutcome: 'JOB_POSTING_EVENT' };
     }
-    await this.prescreeningProcessor.execute(parsed.data, { environment: item.environment, client, afterCommit });
-    return { kind: 'PROCESSED' };
+    const { cardOutcome } = await this.prescreeningProcessor.execute(parsed.data, { environment: item.environment, client, afterCommit });
+    return { kind: 'PROCESSED', cardOutcome };
   }
 }
 

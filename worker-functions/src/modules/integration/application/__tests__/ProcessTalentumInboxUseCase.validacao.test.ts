@@ -55,7 +55,7 @@ async function run(payload: unknown, env: 'production' | 'test' = 'production') 
   };
   const client = { query: jest.fn(async () => ({ rows: [] })), release: jest.fn() };
   const pool = { connect: jest.fn(async () => client), query: jest.fn() };
-  const processor = { execute: jest.fn().mockResolvedValue({ ok: true }) };
+  const processor = { execute: jest.fn().mockResolvedValue({ cardOutcome: 'CARD_MOVED' }) };
   const creator = { execute: jest.fn().mockResolvedValue({ created: true }) };
   const logSpy = jest.spyOn(console, 'log').mockImplementation();
   let thrown: unknown;
@@ -170,7 +170,7 @@ describe('REJECTED_SCHEMA: schema completo recusado', () => {
 describe('aceitos: o schema deixa passar e o caso de uso chama o processador', () => {
   const processed = (r: Awaited<ReturnType<typeof run>>) => {
     expect(r.thrown).toBeUndefined();
-    expect(r.inbox.markProcessed).toHaveBeenCalledWith(expect.anything(), 'i1');
+    expect(r.inbox.markProcessed).toHaveBeenCalledWith(expect.anything(), 'i1', 'CARD_MOVED');
     expect(r.inbox.markState).not.toHaveBeenCalled();
   };
   it('[13] cuil ausente (opcional) → processa', async () => {
@@ -324,7 +324,7 @@ async function runFailing(payload: unknown, error: unknown, which: 'processor' |
   };
   const client = { query: jest.fn(async () => ({ rows: [] })), release: jest.fn() };
   const pool = { connect: jest.fn(async () => client), query: jest.fn() };
-  const processor = { execute: jest.fn().mockImplementation(() => (which === 'processor' ? Promise.reject(error) : Promise.resolve())) };
+  const processor = { execute: jest.fn().mockImplementation(() => (which === 'processor' ? Promise.reject(error) : Promise.resolve({ cardOutcome: 'CARD_MOVED' }))) };
   const creator = { execute: jest.fn().mockImplementation(() => (which === 'creator' ? Promise.reject(error) : Promise.resolve())) };
   const logSpy = jest.spyOn(console, 'log').mockImplementation();
   let thrown: unknown;

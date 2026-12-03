@@ -57,9 +57,9 @@ function build(payload: unknown, sc: Scenario, action: 'RESPONSE' | 'CREATED' = 
       return { prescreening: { id: 'ps-1', talentumPrescreeningId: 'tp-1', status: dto.status, workerId: 'w-1', jobPostingId: 'jp-1' }, previousJobPostingId: 'jp-1' };
     }),
     insertDivergence: jest.fn(),
-    upsertWorkerJobApplicationFromTalentum: jest.fn(async (_d: any, c: any) => {
+    upsertWorkerJobApplicationFromTalentum: jest.fn(async (d: any, c: any) => {
       await (c ?? p).query('/* wja */ SELECT 1');
-      return { previousStage: sc.previousStage ?? null };
+      return { previousStage: sc.previousStage ?? null, currentStage: d.applicationFunnelStage };
     }),
     upsertQuestion: jest.fn(async () => { await p.query('/* q */ SELECT 1'); return { question: { id: 'q-1' }, created: true }; }),
     upsertResponse: jest.fn(async () => { await p.query('/* r */ SELECT 1'); return { response: { id: 'r-1' }, created: true }; }),

@@ -102,6 +102,7 @@ describe('ProcessTalentumInboxUseCase', () => {
         w.events.push(`proc:start:${m}`);
         await new Promise((r) => setTimeout(r, delays[m]));
         w.events.push(`proc:end:${m}`);
+        return { cardOutcome: 'CARD_MOVED' as const };
       }),
     };
 
@@ -139,7 +140,7 @@ describe('ProcessTalentumInboxUseCase', () => {
     const rows = [row('i1'), row('i2'), row('i3')];
     const w = buildWorld(rows, { i1: responsePayload('1'), i2: responsePayload('2'), i3: responsePayload('3') });
     const pgErr = Object.assign(new Error('duplicate key value violates unique constraint (sintetico@example.test)'), { code: '23505', constraint: 'uq_x' });
-    const processor = { execute: jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(pgErr) };
+    const processor = { execute: jest.fn().mockResolvedValueOnce({ cardOutcome: 'CARD_MOVED' }).mockRejectedValueOnce(pgErr) };
 
     await expect(
       new ProcessTalentumInboxUseCase(w.pool as any, w.inbox, processor, { execute: jest.fn() }).execute('i1'),
@@ -160,7 +161,7 @@ describe('ProcessTalentumInboxUseCase', () => {
 
   it('reentrega de linha FAILED: ela entra no lote (alsoIds) e, ao passar, vira PROCESSED', async () => {
     const w = buildWorld([row('i1', { state: 'FAILED', attempts: 1 })], { i1: responsePayload('1') });
-    const processor = { execute: jest.fn() };
+    const processor = { execute: jest.fn().mockResolvedValue({ cardOutcome: 'CARD_MOVED' }) };
 
     const r = await new ProcessTalentumInboxUseCase(w.pool as any, w.inbox, processor, { execute: jest.fn() }).execute('i1');
 
@@ -179,7 +180,7 @@ describe('ProcessTalentumInboxUseCase', () => {
         { a: responsePayload('A'), b: responsePayload('B') },
       );
       const applied: string[] = [];
-      const processor = { execute: jest.fn(async (p: any) => { applied.push(p.data.profile.phoneNumber); }) };
+      const processor = { execute: jest.fn(async (p: any) => { applied.push(p.data.profile.phoneNumber); return { cardOutcome: 'CARD_MOVED' as const }; }) };
 
       const r = await new ProcessTalentumInboxUseCase(w.pool as any, w.inbox, processor, { execute: jest.fn() }).execute('b');
 
@@ -217,7 +218,7 @@ describe('ProcessTalentumInboxUseCase', () => {
     expect(p1.execute).not.toHaveBeenCalled();
 
     const w2 = mk();
-    const p2 = { execute: jest.fn() };
+    const p2 = { execute: jest.fn().mockResolvedValue({ cardOutcome: 'CARD_MOVED' }) };
     const r = await new ProcessTalentumInboxUseCase(w2.pool as any, w2.inbox, p2, { execute: jest.fn() }).execute('i1', { reprocess: true });
     expect(r).toMatchObject({ outcome: 'PROCESSED', processed: 1 });
     expect(p2.execute).toHaveBeenCalledTimes(1);
@@ -233,6 +234,7 @@ describe('ProcessTalentumInboxUseCase', () => {
         w.events.push(`proc:start:${tag}`);
         await new Promise((r) => setTimeout(r, 15));
         w.events.push(`proc:end:${tag}`);
+        return { cardOutcome: 'CARD_MOVED' as const };
       }),
     };
     const uc = new ProcessTalentumInboxUseCase(w.pool as any, w.inbox, processor, { execute: jest.fn() });
