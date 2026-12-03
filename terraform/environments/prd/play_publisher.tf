@@ -54,6 +54,16 @@ import {
   id = "projects/enlite-prd/serviceAccounts/play-publisher@enlite-prd.iam.gserviceaccount.com roles/iam.serviceAccountTokenCreator user:gabriel.g.stein@gmail.com"
 }
 
+# Publicacao automatica no Play (02/12/2026, Gabriel): o workflow android-release.yml do enlite-app, na main, assume a
+# play-publisher por WIF, SEM chave. Binding pelo workflow_ref (atributo mapeado no github-provider, wif_github.tf),
+# nao pelo repo: nenhum outro workflow do enlite-app (ex.: e2e-ks) publica no Play. O acesso ao app continua sendo
+# dado no proprio Play Console.
+resource "google_service_account_iam_member" "play_publisher_wif_android_release" {
+  service_account_id = module.sa_play_publisher.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_ref/enlite-health/enlite-app/.github/workflows/android-release.yml@refs/heads/main"
+}
+
 # App Firebase Android do pacote publicado no Play, com as impressões do certificado de upload e a SHA-256 da chave de
 # APP SIGNING gerada pela Play (a que assina o APK instalado; sem ela Play Integrity/App Check recusam o app). O recurso
 # só existe no google-beta (o google 5.45.2 não tem `google_firebase_android_app`, medido no schema em 25/11).

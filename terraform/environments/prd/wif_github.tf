@@ -12,8 +12,13 @@ locals {
   # Repos SEM a github-deploy-sa: a condicao aceita deles SO o workflow_ref exato (repo => workflow_ref), cada um com a
   # sua SA de minimo. Nunca repetir aqui um repo de github_wif_repos (precondition do e2e_ks_wif em e2e_ks.tf; DT-09).
   # Vem depois das clausulas de deploy: o prefixo da condicao viva nao muda.
+  # Cada repo pode ter mais de um workflow aceito; a ordem da lista e a ordem das clausulas na condicao viva
+  # (o e2e-ks vem primeiro para o prefixo nao mudar). android-release: publicacao no Play (play_publisher.tf).
   github_wif_workflows = {
-    "enlite-health/enlite-app" = "enlite-health/enlite-app/.github/workflows/e2e-ks.yml@refs/heads/main"
+    "enlite-health/enlite-app" = [
+      "enlite-health/enlite-app/.github/workflows/e2e-ks.yml@refs/heads/main",
+      "enlite-health/enlite-app/.github/workflows/android-release.yml@refs/heads/main",
+    ]
   }
 }
 
@@ -36,10 +41,12 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"       = "assertion.sub"
     "attribute.actor"      = "assertion.actor"
     "attribute.repository" = "assertion.repository"
+    # binding por workflow (play-publisher so para o android-release, play_publisher.tf), nao pelo repo inteiro
+    "attribute.workflow_ref" = "assertion.workflow_ref"
   }
   attribute_condition = join(" || ", concat(
     [for r in local.github_wif_repos : "(assertion.repository == '${r}' && assertion.ref == 'refs/heads/main')"],
-    [for r, w in local.github_wif_workflows : "(assertion.repository == '${r}' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '${w}' && assertion.event_name in ['push', 'workflow_dispatch'])"],
+    flatten([for r, ws in local.github_wif_workflows : [for w in ws : "(assertion.repository == '${r}' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == '${w}' && assertion.event_name in ['push', 'workflow_dispatch'])"]]),
   ))
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

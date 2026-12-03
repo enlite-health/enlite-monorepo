@@ -74,11 +74,12 @@ resource "google_artifact_registry_repository_iam_member" "e2e_ks_le_imagem" {
   member     = module.sa_e2e_ks.member
 }
 
-# O provider so aceita deste repo o workflow_ref exato (clausula de github_wif_workflows); o binding e por repo.
+# O provider aceita deste repo mais de um workflow (github_wif_workflows); por isso o binding e pelo workflow_ref do
+# e2e-ks e nao pelo repo (02/12/2026): o android-release.yml, que publica no Play, nao assume a e2e-ks-sa.
 resource "google_service_account_iam_member" "e2e_ks_wif" {
   service_account_id = module.sa_e2e_ks.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/enlite-health/enlite-app"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow_ref/enlite-health/enlite-app/.github/workflows/e2e-ks.yml@refs/heads/main"
 
   lifecycle {
     # DT-09: repo com SA propria nunca entra em github_wif_repos (la a condicao aceita qualquer workflow da main e o
