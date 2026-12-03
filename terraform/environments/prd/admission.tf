@@ -374,7 +374,7 @@ resource "google_monitoring_alert_policy" "admission" {
   }
 
   conditions {
-    display_name = "${each.value.message} > 0 em 5 min"
+    display_name = "${each.value.message} > 0 em 20 min"
     condition_threshold {
       filter          = "metric.type=\"logging.googleapis.com/user/admission_${each.key}\" AND resource.type=\"cloud_run_revision\""
       comparison      = "COMPARISON_GT"
@@ -386,7 +386,10 @@ resource "google_monitoring_alert_policy" "admission" {
       }
 
       aggregations {
-        alignment_period     = "300s"
+        # Janela > ciclo do job de 15 min: o log de ESTADO (1 por reunião por execução, spec 049 §5.3) mantém a condição
+        # verdadeira sem buraco → um incidente enquanto durar. Com 300s ela piscava: 1 par ALERT/RESOLVED a cada 15 min
+        # (234 e-mails em 7 dias por UMA reunião, 03/12/2026).
+        alignment_period     = "1200s"
         per_series_aligner   = "ALIGN_DELTA"
         cross_series_reducer = "REDUCE_SUM"
       }
