@@ -1,13 +1,13 @@
 import { Pool } from 'pg';
 
 export interface TalentumWebhookHealth {
-  /** FAILED (sempre) + REJECTED_SCHEMA / UNSUPPORTED recebidas nas últimas `INBOX_FALHA_JANELA_HORAS`. */
+  /** Linhas da inbox em FAILED / REJECTED_SCHEMA / UNSUPPORTED, sem corte de idade (saem quando o redrive muda o estado). */
   inbox_falha: number;
   /** Linhas RECEIVED há mais de `INBOX_PENDENTE_MINUTOS` sem processar. */
   inbox_pendente: number;
-  /** Espelho COMPLETED há mais de `VEREDITO_AUSENTE_HORAS` sem veredito chegar. */
+  /** Espelho COMPLETED há mais de `VEREDITO_AUSENTE_HORAS` sem veredito chegar, só se a inbox já viu essa candidatura. */
   veredito_ausente: number;
-  /** 1 se, dentro do horário comercial AR, a inbox ficou 0 linhas nas últimas `SILENCIO_HORAS`; senão 0. */
+  /** 1 se, a partir de `SILENCIO_HORA_INICIO + SILENCIO_HORAS` e antes de `SILENCIO_HORA_FIM` (hora AR), a inbox ficou 0 linhas nas últimas `SILENCIO_HORAS`; senão 0. */
   silencio: number;
 }
 
@@ -22,11 +22,8 @@ export const SILENCIO_HORA_FIM = 21;
 
 /** Estados de erro da inbox. */
 export const INBOX_ESTADOS_FALHA: readonly string[] = ['FAILED', 'REJECTED_SCHEMA', 'UNSUPPORTED'];
-/** FAILED é acionável (redrive): conta enquanto existir, sem corte de idade. */
-export const INBOX_FALHA_SEM_CORTE: readonly string[] = ['FAILED'];
-/** UNSUPPORTED / REJECTED_SCHEMA não têm redrive que os limpe: só alarmam nesta janela, senão o alarme é eterno. */
-export const INBOX_FALHA_COM_CORTE: readonly string[] = ['REJECTED_SCHEMA', 'UNSUPPORTED'];
-export const INBOX_FALHA_JANELA_HORAS = 24;
+/** Todos acionáveis pelo redrive: contam enquanto o estado existir, sem corte de idade. */
+export const INBOX_FALHA_SEM_CORTE: readonly string[] = INBOX_ESTADOS_FALHA;
 /** Único status do espelho que conta como "veredito ausente". IN_PROGRESS (abandono) NUNCA entra. */
 export const ESPELHO_STATUS_SEM_VEREDITO: readonly string[] = ['COMPLETED'];
 
@@ -52,21 +49,25 @@ export class TalentumWebhookHealthService {
     };
 
     const inbox_falha = await count(
-      'SELECT count(*)::int AS n FROM talentum_webhook_inbox WHERE state = ANY($1::text[]) OR (state = ANY($2::text[]) AND received_at >= $3)',
-      [INBOX_FALHA_SEM_CORTE, INBOX_FALHA_COM_CORTE, ago(INBOX_FALHA_JANELA_HORAS * 3_600_000)],
+      'SELECT count(*)::int AS n FROM talentum_webhook_inbox WHERE state = ANY($1::text[])',
+      [INBOX_FALHA_SEM_CORTE],
     );
     const inbox_pendente = await count(
       'SELECT count(*)::int AS n FROM talentum_webhook_inbox WHERE state = $1 AND received_at < $2',
       ['RECEIVED', ago(INBOX_PENDENTE_MINUTOS * 60_000)],
     );
     const veredito_ausente = await count(
-      'SELECT count(*)::int AS n FROM talentum_prescreenings WHERE status = ANY($1::text[]) AND updated_at < $2',
+      `SELECT count(*)::int AS n FROM talentum_prescreenings p
+       WHERE p.status = ANY($1::text[]) AND p.updated_at < $2
+         AND EXISTS (SELECT 1 FROM talentum_webhook_inbox i
+                      WHERE i.talentum_prescreening_id = p.talentum_prescreening_id
+                        AND i.talentum_profile_id = p.talentum_profile_id)`,
       [ESPELHO_STATUS_SEM_VEREDITO, ago(VEREDITO_AUSENTE_HORAS * 3_600_000)],
     );
 
     const hora = hourInZone(now, SILENCIO_TIMEZONE);
     let silencio = 0;
-    if (hora >= SILENCIO_HORA_INICIO && hora < SILENCIO_HORA_FIM) {
+    if (hora >= SILENCIO_HORA_INICIO + SILENCIO_HORAS && hora < SILENCIO_HORA_FIM) {
       const recentes = await count(
         'SELECT count(*)::int AS n FROM talentum_webhook_inbox WHERE received_at >= $1',
         [ago(SILENCIO_HORAS * 3_600_000)],
