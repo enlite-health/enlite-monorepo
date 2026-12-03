@@ -13,7 +13,9 @@ interface MirrorRow { status: string; updated_at: Date; has_inbox?: boolean }
 function fakePool(inbox: InboxRow[], mirror: MirrorRow[]) {
   const query = jest.fn(async (sql: string, params: unknown[]) => {
     let n: number;
-    if (sql.includes('talentum_prescreenings')) {
+    if (sql.includes('worker_job_applications')) {
+      n = 0; // card_divergence: a regra é provada no teste de integração (Postgres real)
+    } else if (sql.includes('talentum_prescreenings')) {
       const [status, cutoff] = params as [string[], Date];
       n = mirror.filter((r) => status.includes(r.status) && r.updated_at < cutoff && r.has_inbox !== false).length;
     } else if (sql.includes('state = ANY($1')) {
@@ -50,7 +52,7 @@ describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
   it('IN_PROGRESS há 30 dias → nada (abandono nunca alarma)', async () => {
     const mirror = [{ status: 'IN_PROGRESS', updated_at: new Date(AR_15H.getTime() - 30 * 24 * H) }];
     const h = await health(AR_15H, [{ state: 'PROCESSED', received_at: AR_15H }], mirror);
-    expect(h).toEqual({ inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0 });
+    expect(h).toEqual({ inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0, card_divergence: 0 });
   });
 
   it('RECEIVED há 16 min → inbox_pendente; há 14 min → nada', async () => {
