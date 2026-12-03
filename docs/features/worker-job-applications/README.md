@@ -46,10 +46,10 @@ Esta tabela é a **fonte da verdade da numeração das fases**. Qualquer mençã
 
 ## Referências cruzadas
 
-- ADR-001 (Accepted 2026-05-24): [`docs/adr/001-encuadres-unique-worker-job-posting-constraint.md`](../../adr/001-encuadres-unique-worker-job-posting-constraint.md) — UNIQUE composta em encuadres (parte da F5)
-- ADR-002 (Proposed 2026-05-23, refinado 2026-05-24): [`docs/adr/002-wja-canonico-encuadres-deprecada.md`](../../adr/002-wja-canonico-encuadres-deprecada.md) — promoção WJA a SSOT canônico + plano de 8 fases
-- ADR-003 (Accepted 2026-05-24, ampliado 2026-05-25 em F7.b): [`docs/adr/003-naming-wja-vs-encuadre.md`](../../adr/003-naming-wja-vs-encuadre.md) — convenção de naming WJA/Encuadre + destino canônico do reschedule (CONFIRMED + awaiting_reschedule)
-- ADR-004 (Accepted 2026-05-25, em F7.c): [`docs/adr/004-prescreening-providers-pluggable.md`](../../adr/004-prescreening-providers-pluggable.md) — providers de prescreening plugáveis; Talentum é UM deles, não o modelo
+- ADR-001 (Accepted 2026-05-24): [`ebrain:docs/arquitetura/repos/infra/docs/adr/001-encuadres-unique-worker-job-posting-constraint.md`](../../adr/001-encuadres-unique-worker-job-posting-constraint.md) — UNIQUE composta em encuadres (parte da F5)
+- ADR-002 (Proposed 2026-05-23, refinado 2026-05-24): [`ebrain:docs/arquitetura/repos/infra/docs/adr/002-wja-canonico-encuadres-deprecada.md`](../../adr/002-wja-canonico-encuadres-deprecada.md) — promoção WJA a SSOT canônico + plano de 8 fases
+- ADR-003 (Accepted 2026-05-24, ampliado 2026-05-25 em F7.b): [`ebrain:docs/arquitetura/repos/infra/docs/adr/003-naming-wja-vs-encuadre.md`](../../adr/003-naming-wja-vs-encuadre.md) — convenção de naming WJA/Encuadre + destino canônico do reschedule (CONFIRMED + awaiting_reschedule)
+- ADR-004 (Accepted 2026-05-25, em F7.c): [`ebrain:docs/arquitetura/repos/infra/docs/adr/004-prescreening-providers-pluggable.md`](../../adr/004-prescreening-providers-pluggable.md) — providers de prescreening plugáveis; Talentum é UM deles, não o modelo
 - Decisão arquitetural: memória `~/.claude/projects/.../memory/project_wja_canonical_encuadres_deprecated.md`
 - Método de Discovery Profunda (aplicado em F7+): memória `feedback_discovery_profunda_metodo.md`
 - Histórico de bugs corrigidos: [POSTMORTEM_KANBAN_FUNNEL_BUGS.md](../../POSTMORTEM_KANBAN_FUNNEL_BUGS.md)

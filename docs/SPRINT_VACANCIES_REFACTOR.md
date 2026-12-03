@@ -693,8 +693,8 @@ Itens que precisam decisão durante a sprint:
 - `docs/ROADMAP_PUBLIC_JOBS_API.md` — versão anterior, escopo menor (mantida como histórico)
 - `worker-functions/CLAUDE.md` — guia do backend
 - `enlite-frontend/CLAUDE.md` — guia do frontend
-- `worker-functions/docs/ARCHITECTURE.md` — arquitetura do backend
-- `worker-functions/docs/IMPLEMENTATION_RULES.md` — regras de implementação
+- `ebrain:docs/arquitetura/repos/infra/worker-functions/docs/ARCHITECTURE.md` — arquitetura do backend
+- `ebrain:docs/arquitetura/repos/infra/worker-functions/docs/IMPLEMENTATION_RULES.md` — regras de implementação
 
 ---
 

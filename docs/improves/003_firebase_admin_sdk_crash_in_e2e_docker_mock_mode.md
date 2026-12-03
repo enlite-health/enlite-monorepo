@@ -132,9 +132,9 @@ Todo import direto de `firebase-admin` é substituído por `getFirebaseAdmin()`.
   grep -rn "admin.initializeApp\|admin.apps.length" worker-functions/src/
   ```
 - **Verificar `docker-compose.yml` do E2E** pra confirmar se `USE_MOCK_AUTH=true` está setado e se o service `enlite-api` tem o env correto.
-- **Documento relacionado**: [docs/E2E_INFRA_ANALYSIS.md](../E2E_INFRA_ANALYSIS.md) — se ainda não cobre este ponto, atualizar.
+- **Documento relacionado**: [ebrain:docs/arquitetura/repos/infra/docs/E2E_INFRA_ANALYSIS.md](../E2E_INFRA_ANALYSIS.md) — se ainda não cobre este ponto, atualizar.
 
 ## Referências
 - [MultiAuthService.ts:17-34](../../worker-functions/src/infrastructure/services/MultiAuthService.ts#L17-L34) — inicialização problemática
 - [CLAUDE.md](../../worker-functions/CLAUDE.md) — regra "Testes E2E obrigatório"
-- [docs/E2E_INFRA_ANALYSIS.md](../E2E_INFRA_ANALYSIS.md) — análise de infra E2E existente
+- [ebrain:docs/arquitetura/repos/infra/docs/E2E_INFRA_ANALYSIS.md](../E2E_INFRA_ANALYSIS.md) — análise de infra E2E existente

@@ -67,6 +67,8 @@ Decisão arquitetural: cada novo microservice nasce em repo próprio na org `enl
 
 ## Arquitetura Compartilhada
 
+Documentação de arquitetura (desenho canônico `architecture/`, diagramas 7A-7E, ADRs `docs/adr/`, `worker-functions/docs/`) mora no **ebrain**, em `docs/arquitetura/repos/infra/` (D891, 03/12/2026). Este repo fica só com código.
+
 Ambos os projetos seguem **Clean Architecture**:
 
 | Camada | Backend (worker-functions) | Frontend (enlite-frontend) |

@@ -549,7 +549,7 @@ Os slots de documento `monotributo_certificate` e `at_certificate` têm flag `at
 
 ### DP-003 — Estratégia de ABAC camada DATA (departamento, zona) para Cerbos principal.attr
 
-- **Status:** PLANEJADO (roadmap) — Fase 8 da feature permissões (`docs/features/permissions/00-master-plan.md §8`). NÃO é débito aberto: capacidade futura comprometida, gatilho = caso de uso real + sign-off D-P3.
+- **Status:** PLANEJADO (roadmap) — Fase 8 da feature permissões (`ebrain:docs/arquitetura/repos/infra/docs/features/permissions/00-master-plan.md §8`). NÃO é débito aberto: capacidade futura comprometida, gatilho = caso de uso real + sign-off D-P3.
 - **Descoberto em:** 2026-06-15, durante formulação do ADR-006 (Cerbos PDP — grupos dinâmicos via principal attributes)
 - **Aguardando:** Gabriel (sign-off sobre semântica de departamento, D-P3 em docs/features/permissions/01-requirements.md)
 - **Bloqueador?** Não — fora do escopo da feature atual por decisão (D-P5); roadmap Fase 8
@@ -1591,7 +1591,7 @@ Em 2026-06-10 a mesma classe de drift foi corrigida em 3 suites que estavam no c
 
 ### TD-052 — Isolamento full das queries de domínio por tenant (workers, job_postings, patients)
 
-- **Status:** PLANEJADO (roadmap) — Fase 7 da feature permissões (`docs/features/permissions/00-master-plan.md §8`). NÃO é débito aberto: fase comprometida, gatilho = incorporação do 2º tenant.
+- **Status:** PLANEJADO (roadmap) — Fase 7 da feature permissões (`ebrain:docs/arquitetura/repos/infra/docs/features/permissions/00-master-plan.md §8`). NÃO é débito aberto: fase comprometida, gatilho = incorporação do 2º tenant.
 - **Descoberto em:** 2026-06-15, durante formulação do ADR-005 (multi-tenant IAM foundation)
 - **Dono provável:** backend (worker-functions)
 - **Bloqueador?** Não — gated por flag `MULTI_TENANT_DOMAIN_ISOLATION` (default off); tabelas de domínio funcionam sem filtro enquanto Enlite é single-tenant

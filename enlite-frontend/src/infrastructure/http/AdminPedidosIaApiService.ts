@@ -3,7 +3,7 @@
  *
  * Leitura sob `pedidos_ia:read`; cada decisão (aceitar [com comentário opcional] / negar / descrever) sob `pedidos_ia:decidir`, que só o grupo decisor (Marcel) tem e grava
  * 1 evento no backend. Este cliente só carrega o dado: mostrar o botão ou não é do `useActionGate`, nunca daqui.
- * Contrato: `worker-functions/src/modules/agentes/README.md` — envelope `{success:true,data}` ou `{success:false,code}`.
+ * Contrato: `ebrain:docs/arquitetura/repos/infra/worker-functions/src/modules/agentes/README.md` — envelope `{success:true,data}` ou `{success:false,code}`.
  */
 import { FirebaseAuthService } from '@infrastructure/services/FirebaseAuthService';
 import { ApiError } from './ApiError';
