@@ -8,6 +8,7 @@
  * `infrastructure/TalentumInboxRepository.ts`. O `payload` tem PII: nunca vai a log.
  */
 import { createHash } from 'crypto';
+import type { TalentumCardOutcome } from '../../matching/domain/TalentumCardOutcome';
 
 export type TalentumInboxState = 'RECEIVED' | 'PROCESSED' | 'FAILED' | 'REJECTED_SCHEMA' | 'UNSUPPORTED';
 
@@ -65,7 +66,8 @@ export interface ITalentumInboxRepository {
     client: InboxQueryable, prescreeningId: string | null, profileId: string | null, alsoIds?: string[],
   ): Promise<TalentumInboxRow[]>;
   decryptPayload(row: Pick<TalentumInboxRow, 'payloadEnc'>): Promise<unknown>;
-  markProcessed(client: InboxQueryable, id: string): Promise<void>;
+  /** `cardOutcome`: o que o webhook fez no card do Kanban (spec 111); `null` só se o processador não o informou. */
+  markProcessed(client: InboxQueryable, id: string, cardOutcome: TalentumCardOutcome | null): Promise<void>;
   /** `errorCode` sem PII (code/constraint do pg). */
   markFailed(client: InboxQueryable, id: string, errorCode: string): Promise<void>;
   markState(

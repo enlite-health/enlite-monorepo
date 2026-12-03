@@ -176,7 +176,8 @@ export class TalentumPrescreeningRepository {
   //     acquisition_channel      → NUNCA modificado aqui (first-touch wins via track-channel
   //                                endpoint; Talentum não conhece canal social)
   //   F7.c (ADR-004): application_status removido — funnel_stage + source carregam toda a informação.
-  //   Retorna previousStage para detectar transições (ex: SCREENED → QUALIFIED)
+  //   Retorna previousStage para detectar transições (ex: SCREENED → QUALIFIED) e currentStage (a etapa FINAL: a
+  //   precedência pode manter uma mais alta que a pedida)
   //   Aceita client opcional para executar dentro de uma transação existente.
   // ─────────────────────────────────────────────────────────────────
   async upsertWorkerJobApplicationFromTalentum(
@@ -187,7 +188,7 @@ export class TalentumPrescreeningRepository {
       matchScore: number;
     },
     client?: { query: Pool['query'] },
-  ): Promise<{ previousStage: string | null }> {
+  ): Promise<{ previousStage: string | null; currentStage: string }> {
     const db = client || this.pool;
 
     const result = await db.query(
@@ -216,11 +217,11 @@ export class TalentumPrescreeningRepository {
          match_score              = EXCLUDED.match_score,
          source                   = COALESCE(NULLIF(worker_job_applications.source, 'manual'), EXCLUDED.source),
          updated_at               = NOW()
-       RETURNING (SELECT application_funnel_stage FROM previous) AS previous_stage`,
+       RETURNING (SELECT application_funnel_stage FROM previous) AS previous_stage, application_funnel_stage AS current_stage`,
       [dto.workerId, dto.jobPostingId, dto.applicationFunnelStage, dto.matchScore],
     );
 
-    return { previousStage: result.rows[0]?.previous_stage ?? null };
+    return { previousStage: result.rows[0]?.previous_stage ?? null, currentStage: result.rows[0].current_stage };
   }
 
   // ─────────────────────────────────────────────────────────────────

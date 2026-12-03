@@ -4,21 +4,23 @@ const MIN = 60_000;
 const H = 3_600_000;
 
 interface InboxRow { state: string; received_at: Date }
-interface MirrorRow { status: string; updated_at: Date }
+interface MirrorRow { status: string; updated_at: Date; has_inbox?: boolean }
 
 /**
  * Pool falso que EXECUTA o predicado: filtra as linhas em memória pelos PARÂMETROS que o serviço manda
- * (estados/status e corte de tempo). Se o serviço passar IN_PROGRESS na lista de status, a linha entra na contagem.
+ * (estados/status e corte de tempo); a regra EXISTS-na-inbox é lida da coluna `has_inbox` (default true). Se o serviço passar IN_PROGRESS na lista de status, a linha entra na contagem.
  */
 function fakePool(inbox: InboxRow[], mirror: MirrorRow[]) {
   const query = jest.fn(async (sql: string, params: unknown[]) => {
     let n: number;
-    if (sql.includes('talentum_prescreenings')) {
+    if (sql.includes('worker_job_applications')) {
+      n = 0; // card_divergence: a regra é provada no teste de integração (Postgres real)
+    } else if (sql.includes('talentum_prescreenings')) {
       const [status, cutoff] = params as [string[], Date];
-      n = mirror.filter((r) => status.includes(r.status) && r.updated_at < cutoff).length;
+      n = mirror.filter((r) => status.includes(r.status) && r.updated_at < cutoff && r.has_inbox !== false).length;
     } else if (sql.includes('state = ANY($1')) {
-      const [sempre, comCorte, cutoff] = params as [string[], string[], Date];
-      n = inbox.filter((r) => sempre.includes(r.state) || (comCorte.includes(r.state) && r.received_at >= cutoff)).length;
+      const [sempre] = params as [string[]];
+      n = inbox.filter((r) => sempre.includes(r.state)).length;
     } else if (sql.includes('state = $1')) {
       const [state, cutoff] = params as [string, Date];
       n = inbox.filter((r) => r.state === state && r.received_at < cutoff).length;
@@ -50,7 +52,7 @@ describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
   it('IN_PROGRESS há 30 dias → nada (abandono nunca alarma)', async () => {
     const mirror = [{ status: 'IN_PROGRESS', updated_at: new Date(AR_15H.getTime() - 30 * 24 * H) }];
     const h = await health(AR_15H, [{ state: 'PROCESSED', received_at: AR_15H }], mirror);
-    expect(h).toEqual({ inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0 });
+    expect(h).toEqual({ inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0, card_divergence: 0 });
   });
 
   it('RECEIVED há 16 min → inbox_pendente; há 14 min → nada', async () => {
@@ -66,12 +68,16 @@ describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
     expect((await health(AR_15H, inbox)).inbox_falha).toBe(3);
   });
 
-  it('UNSUPPORTED há 25 h não conta; há 23 h conta; FAILED há 30 dias conta', async () => {
+  it('FAILED / UNSUPPORTED / REJECTED_SCHEMA contam sem corte de idade (30 dias)', async () => {
     const at = (state: string, ms: number) => [{ state, received_at: new Date(AR_15H.getTime() - ms) }];
-    expect((await health(AR_15H, at('UNSUPPORTED', 25 * H))).inbox_falha).toBe(0);
-    expect((await health(AR_15H, at('UNSUPPORTED', 23 * H))).inbox_falha).toBe(1);
-    expect((await health(AR_15H, at('REJECTED_SCHEMA', 25 * H))).inbox_falha).toBe(0);
+    expect((await health(AR_15H, at('UNSUPPORTED', 30 * 24 * H))).inbox_falha).toBe(1);
+    expect((await health(AR_15H, at('REJECTED_SCHEMA', 25 * H))).inbox_falha).toBe(1);
     expect((await health(AR_15H, at('FAILED', 30 * 24 * H))).inbox_falha).toBe(1);
+  });
+
+  it('COMPLETED antigo sem linha na inbox → não conta', async () => {
+    const mirror = [{ status: 'COMPLETED', updated_at: new Date(AR_15H.getTime() - 24 * H), has_inbox: false }];
+    expect((await health(AR_15H, [{ state: 'PROCESSED', received_at: AR_15H }], mirror)).veredito_ausente).toBe(0);
   });
 
   it('0 linhas na inbox às 08:00 AR → nada; às 15:00 AR → silencio', async () => {
@@ -79,10 +85,12 @@ describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
     expect((await health(AR_15H)).silencio).toBe(1);
   });
 
-  it('silêncio: linha recente (< 6 h) às 15:00 AR → nada; borda 09:00 conta, 21:00 não', async () => {
+  it('silêncio: linha recente (< 6 h) às 15:00 AR → nada; bordas: 14:59 não, 15:00 conta, 20:59 conta, 21:00 não', async () => {
     const recente = [{ state: 'PROCESSED', received_at: new Date(AR_15H.getTime() - 5 * H) }];
     expect((await health(AR_15H, recente)).silencio).toBe(0);
-    expect((await health(new Date('2026-11-25T12:00:00Z'))).silencio).toBe(1); // 09:00 AR
+    expect((await health(new Date('2026-11-25T12:00:00Z'))).silencio).toBe(0); // 09:00 AR
+    expect((await health(new Date('2026-11-25T17:59:00Z'))).silencio).toBe(0); // 14:59 AR
+    expect((await health(new Date('2026-11-25T18:00:00Z'))).silencio).toBe(1); // 15:00 AR
     expect((await health(new Date('2026-11-25T23:59:00Z'))).silencio).toBe(1); // 20:59 AR
     expect((await health(new Date('2026-11-26T00:00:00Z'))).silencio).toBe(0); // 21:00 AR
   });

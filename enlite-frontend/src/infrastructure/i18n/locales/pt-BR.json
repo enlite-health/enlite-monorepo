@@ -6798,7 +6798,8 @@
         "inbox_pendente": "eventos sem processar",
         "veredito_ausente": "candidaturas sem veredito",
         "silencio": "sem eventos em 6 h",
-        "CONFLITO_HUMANO": "mudança manual no Talentum em conflito com um movimento da equipe"
+        "CONFLITO_HUMANO": "mudança manual no Talentum em conflito com um movimento da equipe",
+        "card_divergence": "candidaturas em que o Kanban diverge da Talentum"
       },
       "talentumWebhookAlarmUnknown": "avisos de alarme"
     },

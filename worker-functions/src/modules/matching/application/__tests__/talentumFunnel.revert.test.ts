@@ -4,7 +4,7 @@
  */
 import { revertAutoRejectionOnPositiveVerdict } from '../talentumFunnel';
 
-type Hist = { new_value: string; changed_by: string | null } | null;
+type Hist = { old_value?: string | null; new_value: string; changed_by: string | null } | null;
 
 function fakeDb(hist: Hist, autoEvent: boolean) {
   const calls: Array<{ sql: string; params?: unknown[] }> = [];
@@ -77,5 +77,21 @@ describe('revertAutoRejectionOnPositiveVerdict', () => {
     await revertAutoRejectionOnPositiveVerdict(db, 'w', 'j', 'QUALIFIED', 'REJECTED', 'p');
     const ev = db.calls.find((c) => c.sql.includes("payload->>'source'"));
     expect(ev?.sql).toContain("IN ('auto_not_qualified', 'auto_expired')");
+  });
+
+  it("prova alternativa (decisão 8, spec 111): última linha NOT_QUALIFIED→REJECTED sem autor reverte SEM o evento e nem o consulta", async () => {
+    const db = fakeDb({ old_value: 'NOT_QUALIFIED', new_value: 'REJECTED', changed_by: null }, false);
+    expect(await revertAutoRejectionOnPositiveVerdict(db, 'w', 'j', 'QUALIFIED', 'REJECTED', 'p')).toBe(true);
+    expect(db.calls.some((c) => c.sql.includes("payload->>'source'"))).toBe(false);
+    expect(writes(db)).toHaveLength(3);
+  });
+
+  it.each([
+    ['QUALIFIED→REJECTED sem autor e sem evento (sem old_value NOT_QUALIFIED)', { old_value: 'QUALIFIED', new_value: 'REJECTED', changed_by: null } as Hist],
+    ['NOT_QUALIFIED→REJECTED com uid humano', { old_value: 'NOT_QUALIFIED', new_value: 'REJECTED', changed_by: 'uid-humano' } as Hist],
+  ])('%s: NÃO reverte', async (_n, hist) => {
+    const db = fakeDb(hist, false);
+    expect(await revertAutoRejectionOnPositiveVerdict(db, 'w', 'j', 'QUALIFIED', 'REJECTED')).toBe(false);
+    expect(writes(db)).toEqual([]);
   });
 });

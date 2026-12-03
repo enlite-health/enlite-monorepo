@@ -76,9 +76,10 @@ describe('ProcessTalentumPrescreening', () => {
         created: true,
       })),
       insertDivergence: jest.fn().mockResolvedValue(undefined),
-      upsertWorkerJobApplicationFromTalentum: jest.fn().mockResolvedValue({
+      upsertWorkerJobApplicationFromTalentum: jest.fn().mockImplementation(async (dto: { applicationFunnelStage: string }) => ({
         previousStage: null, // default: new application (no previous stage)
-      }),
+        currentStage: dto.applicationFunnelStage, // card created at the requested stage
+      })),
       upsertQuestion: jest.fn().mockResolvedValue({
         question: { id: 'q-1' },
         created: true,
@@ -164,6 +165,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: 'SCREENED', // transitou de SCREENED → QUALIFIED
+      currentStage: 'QUALIFIED',
     });
 
     await useCase.execute(payload);
@@ -191,6 +193,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: 'QUALIFIED', // já era QUALIFIED — sem transição
+      currentStage: 'QUALIFIED',
     });
 
     await useCase.execute(payload);
@@ -211,6 +214,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'NOT_QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null, // primeira vez → transição
+      currentStage: 'REJECTED',
     });
 
     await useCase.execute(payload);
@@ -283,7 +287,7 @@ describe('ProcessTalentumPrescreening', () => {
   });
 
   it('QUALIFIED sobre REJECTED automático (trilha sem changed_by + evento auto_not_qualified): desfaz WJA e encuadre na transação', async () => {
-    mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({ previousStage: 'REJECTED' });
+    mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({ previousStage: 'REJECTED', currentStage: 'REJECTED' });
     mockPoolClient.query.mockImplementation((sql: string) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve();
       if (sql.includes('worker_job_application_stage_history')) return Promise.resolve({ rows: [{ new_value: 'REJECTED', changed_by: null }] });
@@ -300,7 +304,7 @@ describe('ProcessTalentumPrescreening', () => {
   });
 
   it('QUALIFIED sobre REJECTED HUMANO (changed_by preenchido): não escreve a reversão', async () => {
-    mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({ previousStage: 'REJECTED' });
+    mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({ previousStage: 'REJECTED', currentStage: 'REJECTED' });
     mockPoolClient.query.mockImplementation((sql: string) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve();
       if (sql.includes('worker_job_application_stage_history')) return Promise.resolve({ rows: [{ new_value: 'REJECTED', changed_by: 'uid-humano' }] });
@@ -401,6 +405,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null, // nova application → transição para QUALIFIED
+      currentStage: 'QUALIFIED',
     });
 
     await useCase.execute(payload);
@@ -424,6 +429,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null,
+      currentStage: 'QUALIFIED',
     });
     mockPubsub.publish.mockRejectedValue(new Error('Pub/Sub unavailable'));
 
@@ -437,6 +443,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null,
+      currentStage: 'QUALIFIED',
     });
     mockPubsub.publish.mockRejectedValue('raw string rejection');
 
@@ -467,6 +474,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null,
+      currentStage: 'QUALIFIED',
     });
 
     // Faz o INSERT em domain_events falhar
@@ -515,6 +523,7 @@ describe('ProcessTalentumPrescreening', () => {
     const payload = buildPayload({ statusLabel: 'QUALIFIED' });
     mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({
       previousStage: null, // primeira vez — null !== 'QUALIFIED'
+      currentStage: 'QUALIFIED',
     });
 
     await useCase.execute(payload);
@@ -2181,6 +2190,176 @@ describe('ProcessTalentumPrescreening', () => {
 
       expect(mockPrescreeningRepo.upsertPrescreening.mock.calls[0][0].status).toBe('EXPIRED');
       expect(mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Resultado no card (spec 111): o processador devolve o que fez NO CARD; `qualified` sai da etapa FINAL ───
+
+  describe('card outcome (spec 111)', () => {
+    const upsertReturns = (previousStage: string | null, currentStage: string) =>
+      mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mockResolvedValue({ previousStage, currentStage });
+    const qualifiedInserts = () =>
+      mockPoolClient.query.mock.calls.filter((c: any[]) => String(c[0]).includes('funnel_stage.qualified'));
+    const wjaUpserts = () => mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mock.calls.length;
+    const insertedEncuadre = () => mockPool.query.mock.calls.some((c: any[]) => String(c[0]).includes('INSERT INTO encuadres'));
+
+    /** Responde as leituras do pool: status gravado do espelho e a última linha da trilha do WJA. */
+    function mockReads(stored: string | null, lastChangedBy: string) {
+      const orig = mockPool.query.getMockImplementation()!;
+      mockPool.query.mockImplementation((sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM talentum_prescreenings WHERE')) return Promise.resolve({ rows: stored ? [{ status: stored }] : [] });
+        if (sql.includes('worker_job_application_stage_history')) return Promise.resolve({ rows: [{ changed_by: lastChangedBy }] });
+        return orig(sql, params);
+      });
+    }
+    const manualPayload = () => {
+      const p = buildPayload({ statusLabel: 'QUALIFIED' });
+      (p.data.response as any).source = 'MANUAL';
+      return p;
+    };
+    const expiredPayload = () => {
+      const p = buildPayload({ status: 'EXPIRED' as any });
+      (p.data.response as any).statusLabel = undefined;
+      return p;
+    };
+
+    it('card REJECTED (sem prova de rejeição automática) + QUALIFIED: a precedência mantém → CARD_KEPT_HIGHER_STAGE e 0 qualified', async () => {
+      upsertReturns('REJECTED', 'REJECTED');
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('CARD_KEPT_HIGHER_STAGE');
+      expect(qualifiedInserts()).toHaveLength(0);
+      expect(mockPubsub.publish).not.toHaveBeenCalled();
+    });
+
+    it('COMPLETED + QUALIFIED: o card sobe → CARD_MOVED e 1 qualified', async () => {
+      upsertReturns('COMPLETED', 'QUALIFIED');
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('CARD_MOVED');
+      expect(qualifiedInserts()).toHaveLength(1);
+    });
+
+    it('card novo (sem etapa anterior) → CARD_MOVED', async () => {
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+      expect(result.cardOutcome).toBe('CARD_MOVED');
+    });
+
+    it('card já na etapa pedida → CARD_SAME_STAGE e 0 qualified', async () => {
+      upsertReturns('QUALIFIED', 'QUALIFIED');
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('CARD_SAME_STAGE');
+      expect(qualifiedInserts()).toHaveLength(0);
+    });
+
+    it('reversão de rejeição automática que move o card → CARD_MOVED e 1 qualified (etapa final = a pedida)', async () => {
+      upsertReturns('REJECTED', 'REJECTED');
+      mockPoolClient.query.mockImplementation((sql: string) => {
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return Promise.resolve();
+        if (sql.includes('worker_job_application_stage_history')) return Promise.resolve({ rows: [{ new_value: 'REJECTED', changed_by: null }] });
+        if (sql.includes("'auto_not_qualified'")) return Promise.resolve({ rows: [{ x: 1 }] });
+        if (sql.includes('INSERT INTO domain_events')) return Promise.resolve({ rows: [{ id: 'evt-1' }] });
+        return Promise.resolve({ rows: [] });
+      });
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('CARD_MOVED');
+      expect(qualifiedInserts()).toHaveLength(1);
+    });
+
+    it('SKIPPED_NO_WORKER_OR_JOB: espelho gravado sem vaga → card intacto', async () => {
+      mockPrescreeningRepo.upsertPrescreening.mockResolvedValueOnce({
+        prescreening: { id: 'ps-1', talentumPrescreeningId: 'tp-1', workerId: 'w-1', jobPostingId: null },
+        created: true,
+      });
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('SKIPPED_NO_WORKER_OR_JOB');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_UNMAPPED_LABEL: ANALYZED com rótulo fora do mapa', async () => {
+      const p = buildPayload();
+      (p.data.response as any).statusLabel = 'Entrevista';
+      const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined as any);
+
+      const result = await useCase.execute(p);
+
+      warn.mockRestore();
+      expect(result.cardOutcome).toBe('SKIPPED_UNMAPPED_LABEL');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_LATE_EXPIRED: EXPIRED atrasado, o espelho manteve o veredito', async () => {
+      mockPrescreeningRepo.upsertPrescreening.mockResolvedValueOnce({
+        prescreening: { id: 'ps-1', talentumPrescreeningId: 'tp-1', workerId: 'w-1', jobPostingId: 'jp-1', status: 'QUALIFIED' },
+        created: false,
+      });
+
+      const result = await useCase.execute(expiredPayload());
+
+      expect(result.cardOutcome).toBe('SKIPPED_LATE_EXPIRED');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_HUMAN_CONFLICT: mudança manual do Talentum × última movimentação humana nossa', async () => {
+      mockReads('COMPLETED', 'staff:uid-1');
+      const notifier = { notify: jest.fn().mockResolvedValue(undefined) };
+      const uc = new ProcessTalentumPrescreening(mockPrescreeningRepo, mockWorkerLookup, mockJobPostingLookup, mockPool, mockPubsub, notifier);
+
+      const result = await uc.execute(manualPayload());
+
+      expect(result.cardOutcome).toBe('SKIPPED_HUMAN_CONFLICT');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_AFTER_MANUAL: evento automático depois de decisão talentum:manual', async () => {
+      mockReads('QUALIFIED', 'talentum:manual');
+
+      const result = await useCase.execute(buildPayload({ status: 'COMPLETED' }));
+
+      expect(result.cardOutcome).toBe('SKIPPED_AFTER_MANUAL');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_HUMAN_LAST: expiração com a última movimentação humana nossa', async () => {
+      mockReads(null, 'staff:uid-1');
+
+      const result = await useCase.execute(expiredPayload());
+
+      expect(result.cardOutcome).toBe('SKIPPED_HUMAN_LAST');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('SKIPPED_NO_VERDICT: ANALYZED ainda PENDING → só o encuadre, sem upsert do card', async () => {
+      const result = await useCase.execute(buildPayload({ statusLabel: 'PENDING' }));
+
+      expect(result.cardOutcome).toBe('SKIPPED_NO_VERDICT');
+      expect(wjaUpserts()).toBe(0);
+      expect(insertedEncuadre()).toBe(true);
+    });
+
+    it('SKIPPED_VACANCY_INACTIVE: vaga em DE_BAJA, resposta guardada e fora do Kanban', async () => {
+      const base = mockPool.query.getMockImplementation();
+      mockPool.query.mockImplementation((sql: string, params?: unknown[]) =>
+        sql.includes('SELECT status FROM job_postings') ? Promise.resolve({ rows: [{ status: 'DE_BAJA' }] }) : base!(sql, params));
+
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }));
+
+      expect(result.cardOutcome).toBe('SKIPPED_VACANCY_INACTIVE');
+      expect(wjaUpserts()).toBe(0);
+    });
+
+    it('dryRun: não toca o card → cardOutcome null', async () => {
+      const result = await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED' }), { dryRun: true });
+      expect(result.cardOutcome).toBeNull();
+      expect(wjaUpserts()).toBe(0);
     });
   });
 });

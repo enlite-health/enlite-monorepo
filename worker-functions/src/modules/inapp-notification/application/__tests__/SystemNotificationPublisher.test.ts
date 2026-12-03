@@ -340,7 +340,7 @@ describe('buildTalentumWebhookAlarmPayload / publishTalentumWebhookAlarm (spec 0
   const ok = { alarme: 'inbox_falha', quantidade: 2, desde: '2026-11-25T12:00:00.000Z' };
 
   it('constrói as 3 chaves fechadas, para cada alarme do conjunto', () => {
-    for (const alarme of ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO']) {
+    for (const alarme of ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO', 'card_divergence']) {
       expect(buildTalentumWebhookAlarmPayload({ ...ok, alarme })).toEqual({ alarme, quantidade: 2, desde: ok.desde });
     }
   });

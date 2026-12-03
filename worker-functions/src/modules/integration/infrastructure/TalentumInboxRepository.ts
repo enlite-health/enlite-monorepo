@@ -8,6 +8,7 @@
 import type { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
+import type { TalentumCardOutcome } from '../../matching/domain/TalentumCardOutcome';
 import type {
   InboxQueryable,
   InsertReceivedParams,
@@ -129,12 +130,13 @@ export class TalentumInboxRepository implements ITalentumInboxRepository {
     return JSON.parse(await this.kms.decrypt(row.payloadEnc));
   }
 
-  async markProcessed(client: InboxQueryable, id: string): Promise<void> {
+  async markProcessed(client: InboxQueryable, id: string, cardOutcome: TalentumCardOutcome | null): Promise<void> {
     await client.query(
       `UPDATE talentum_webhook_inbox
-          SET state = 'PROCESSED', processed_at = now(), error_code = NULL, attempts = attempts + 1
+          SET state = 'PROCESSED', processed_at = now(), error_code = NULL, attempts = attempts + 1,
+              card_outcome = $2
         WHERE id = $1`,
-      [id],
+      [id, cardOutcome],
     );
   }
 

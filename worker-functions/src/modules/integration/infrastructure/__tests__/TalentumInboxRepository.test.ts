@@ -169,10 +169,12 @@ describe('TalentumInboxRepository', () => {
   it('markProcessed / markFailed / markState gravam o estado e o código sem PII', async () => {
     const client = { query: jest.fn().mockResolvedValue({ rows: [] }) };
     const repo = new TalentumInboxRepository(makeKms() as never);
-    await repo.markProcessed(client, 'i1');
+    await repo.markProcessed(client, 'i1', 'CARD_MOVED');
     await repo.markFailed(client, 'i2', 'code=23505 constraint=x');
     await repo.markState(client, 'i3', 'REJECTED_SCHEMA', null);
     expect(client.query.mock.calls[0][0]).toContain(`state = 'PROCESSED'`);
+    expect(client.query.mock.calls[0][0]).toContain('card_outcome = $2');
+    expect(client.query.mock.calls[0][1]).toEqual(['i1', 'CARD_MOVED']);
     expect(client.query.mock.calls[1]).toEqual([expect.stringContaining(`state = 'FAILED'`), ['i2', 'code=23505 constraint=x']]);
     expect(client.query.mock.calls[2][1]).toEqual(['i3', 'REJECTED_SCHEMA', null]);
   });

@@ -253,8 +253,9 @@ export async function evaluateFunnelGuard(
  *     (mig 478) grava `app.current_uid`; o webhook roda fora de `withActorContext`, então NULL/''; "Mover a…" humano
  *     grava o uid de quem moveu, e qualquer movimento humano posterior vira a última linha (a rejeição humana NUNCA é revertida);
  *  2. existe o evento `funnel_stage.rejected` com `source = 'auto_not_qualified'` (gravado por `applyNotQualifiedTransition`)
- *     ou `'auto_expired'` (gravado por `applyExpiredTransition`; decisão 8: expirado que depois recebe veredito positivo volta sozinho).
- * Sem as duas, não toca em nada. O encuadre só perde o resultado se ainda for o RECHAZADO/TALENTUM_NOT_QUALIFIED ou
+ *     ou `'auto_expired'` (gravado por `applyExpiredTransition`; decisão 8: expirado que depois recebe veredito positivo volta sozinho);
+ *     OU essa mesma última linha tem `old_value = 'NOT_QUALIFIED'` (lote da migration 191, que não gravou o evento).
+ * Sem a 1 e a 2, não toca em nada. O encuadre só perde o resultado se ainda for o RECHAZADO/TALENTUM_NOT_QUALIFIED ou
  * RECHAZADO/TALENTUM_EXPIRED que a rejeição automática pôs. Evento de auditoria nasce `processed` (sem consumidor: nenhuma mensagem ao prestador).
  * Chamar DEPOIS do upsert do WJA, com a `previousStage` que ele devolveu, na mesma transação.
  */
@@ -265,7 +266,7 @@ export async function revertAutoRejectionOnPositiveVerdict(
   if (previousStage !== 'REJECTED' || !POSITIVE_VERDICT_STAGES.includes(funnelStage)) return false;
 
   const last = await client.query(
-    `SELECT h.new_value, h.changed_by
+    `SELECT h.old_value, h.new_value, h.changed_by
        FROM worker_job_application_stage_history h
        JOIN worker_job_applications a ON a.id = h.application_id
       WHERE a.worker_id = $1 AND a.job_posting_id = $2 AND h.field_name = 'application_funnel_stage'
@@ -276,15 +277,20 @@ export async function revertAutoRejectionOnPositiveVerdict(
   const row = last.rows[0];
   if (!row || row.new_value !== 'REJECTED' || !isAutomaticActor(row.changed_by)) return false;
 
-  const auto = await client.query(
-    `SELECT 1 FROM domain_events
-      WHERE event = 'funnel_stage.rejected'
-        AND payload->>'workerId' = $1 AND payload->>'jobPostingId' = $2
-        AND payload->>'source' IN ('auto_not_qualified', 'auto_expired')
-      LIMIT 1`,
-    [workerId, jobPostingId],
-  );
-  if (auto.rows.length === 0) return false;
+  // Prova alternativa (decisão 8, spec 111): só o veredito do Talentum escrevia a etapa NOT_QUALIFIED; o lote da migration 191
+  // (35 linhas, 25/05) a converteu em REJECTED sem gravar o evento. Autor vazio SOZINHO não prova (QUALIFIED→REJECTED sem autor existe).
+  const viaTrail = row.old_value === 'NOT_QUALIFIED';
+  if (!viaTrail) {
+    const auto = await client.query(
+      `SELECT 1 FROM domain_events
+        WHERE event = 'funnel_stage.rejected'
+          AND payload->>'workerId' = $1 AND payload->>'jobPostingId' = $2
+          AND payload->>'source' IN ('auto_not_qualified', 'auto_expired')
+        LIMIT 1`,
+      [workerId, jobPostingId],
+    );
+    if (auto.rows.length === 0) return false;
+  }
 
   await client.query(
     `UPDATE worker_job_applications

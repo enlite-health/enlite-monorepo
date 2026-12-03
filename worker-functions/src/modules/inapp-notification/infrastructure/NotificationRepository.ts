@@ -160,8 +160,8 @@ export interface PedidoIaAplicarPayload {
  * vaga nem texto livre. Construído por `buildTalentumWebhookAlarmPayload`. `CONFLITO_HUMANO` é por evento (quantidade 1); os outros são
  * por relógio (o ciclo `events/health`).
  */
-export type TalentumWebhookAlarm = 'inbox_falha' | 'inbox_pendente' | 'veredito_ausente' | 'silencio' | 'CONFLITO_HUMANO';
-export const TALENTUM_WEBHOOK_ALARMS: readonly TalentumWebhookAlarm[] = ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO'];
+export type TalentumWebhookAlarm = 'inbox_falha' | 'inbox_pendente' | 'veredito_ausente' | 'silencio' | 'CONFLITO_HUMANO' | 'card_divergence';
+export const TALENTUM_WEBHOOK_ALARMS: readonly TalentumWebhookAlarm[] = ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO', 'card_divergence'];
 export interface TalentumWebhookAlarmPayload {
   alarme: TalentumWebhookAlarm;
   quantidade: number;

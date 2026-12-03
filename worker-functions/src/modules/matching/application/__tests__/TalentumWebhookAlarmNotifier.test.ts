@@ -4,7 +4,7 @@ import type { ITalentumAlarmStateRepository, TalentumAlarmState } from '../../in
 import type { TalentumWebhookHealth } from '@shared/events/TalentumWebhookHealthService';
 
 const T0 = new Date('2026-11-25T12:00:00.000Z');
-const HEALTH_0: TalentumWebhookHealth = { inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0 };
+const HEALTH_0: TalentumWebhookHealth = { inbox_falha: 0, inbox_pendente: 0, veredito_ausente: 0, silencio: 0, card_divergence: 0 };
 
 /** Estado em memória, com a mesma semântica das 4 operações do repositório SQL. */
 function memState() {
