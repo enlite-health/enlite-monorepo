@@ -72,7 +72,13 @@ resource "google_firebase_android_app" "enlite_mobile" {
   project      = var.project_id
   display_name = "Enlite (Play)"
   package_name = "health.enlite.mobile"
-  sha1_hashes  = ["3fc99837d56abbd9a06df7c572528abe00d467e0"]
+  # SHA-1 é o que o Login com Google (Credential Manager) confere no app instalado. Sem o da app signing, o botão
+  # "Continuar con Google" falha no app baixado da Play (03/12).
+  sha1_hashes = [
+    "3fc99837d56abbd9a06df7c572528abe00d467e0", # upload
+    "b004378f656a33eca6cfd721cfe8b8b6569978f4", # app signing (Play) — lido no Play Console, Firma de apps
+    "0e1bb4a9ecf46ffe0a14cdd2633a055f756861ba", # debug.keystore do Mac do Gabriel (login Google no emulador)
+  ]
   sha256_hashes = [
     "70792a7d1f2978fcfc9e3c66bdae59a609b538a1833257837e0607e8cc3ab8c9", # upload
     "44c42688de774298c435ce2beb13e22bbb2a3155ac5990cd6006e0f6c212f094", # app signing (Play)
