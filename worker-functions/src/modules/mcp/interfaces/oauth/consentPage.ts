@@ -1,4 +1,5 @@
 import type { ConsentPageParams } from '../../application/oauth/EnliteOAuthProvider';
+import { escapeHtml } from '@shared/utils/escapeHtml';
 
 export interface ConsentPageConfig {
   firebaseApiKey: string;
@@ -82,11 +83,3 @@ export function renderConsentPage(config: ConsentPageConfig, params: ConsentPage
 </html>`;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}

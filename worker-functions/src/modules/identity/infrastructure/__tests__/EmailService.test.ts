@@ -113,6 +113,25 @@ describe('EmailService', () => {
     });
   });
 
+  describe('sendHtmlReport (spec 112)', () => {
+    it('envia o HTML pronto, com o assunto dado, do remetente padrão', async () => {
+      await new EmailService().sendHtmlReport('marcel@example.test', 'Enquadres — semana 29/11 a 05/12 · 3 convocados', '<p>3</p>');
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      expect(mockSend.mock.calls[0][0]).toEqual({
+        to: 'marcel@example.test',
+        from: { email: 'enlite@enlite.health', name: 'Enlite' },
+        subject: 'Enquadres — semana 29/11 a 05/12 · 3 convocados',
+        html: '<p>3</p>',
+      });
+    });
+
+    it('em NODE_ENV=test não chama o SDK e lança o erro tipado', async () => {
+      process.env.NODE_ENV = 'test';
+      await expect(new EmailService().sendHtmlReport('marcel@example.test', 's', '<p>x</p>')).rejects.toBeInstanceOf(EmailChannelUnavailableError);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+  });
+
   describe('sendPasswordResetEmail', () => {
     it('calls sgMail.send with correct to/from/subject', async () => {
       const service = new EmailService();

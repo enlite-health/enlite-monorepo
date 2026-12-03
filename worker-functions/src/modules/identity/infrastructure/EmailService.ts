@@ -1,5 +1,6 @@
 import sgMail from '@sendgrid/mail';
 import { logger } from '@shared/logging';
+import { escapeHtml } from '@shared/utils/escapeHtml';
 
 /**
  * Transactional email service backed by SendGrid.
@@ -31,9 +32,6 @@ export class EmailChannelUnavailableError extends Error {
     super(`[email] envio não realizado — ${motivo}`);
     this.name = 'EmailChannelUnavailableError';
   }
-}
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export class EmailService {
@@ -203,6 +201,14 @@ export class EmailService {
 </body>
 </html>`,
     });
+  }
+
+  /**
+   * Relatório HTML já montado por quem chama (spec 112: relatório diário de enquadres). Mesmo guard de envio de todos os
+   * outros: em teste ou sem chave LANÇA `EmailChannelUnavailableError`. O HTML é de responsabilidade do chamador.
+   */
+  async sendHtmlReport(to: string, subject: string, html: string): Promise<void> {
+    await this.send({ to, subject, html });
   }
 
   /**

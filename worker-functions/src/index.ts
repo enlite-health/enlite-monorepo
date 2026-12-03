@@ -129,7 +129,7 @@ import { CloudTasksClient } from '@shared/events/CloudTasksClient';
 import { PubSubClient } from '@shared/events/PubSubClient';
 import { createVacancyAutoInviteHandler } from '@shared/events/handlers/VacancyAutoInviteHandler';
 import { createAnaCareMirrorHandler } from '@modules/integration/application/AnaCareMirrorEventHandler';
-import { createPromoteBlockedApplicationsHandler } from '@modules/matching';
+import { createPromoteBlockedApplicationsHandler, EnquadreDailyReportInternalController, mountEnquadreDailyReportInternal } from '@modules/matching';
 import { TokenService } from '@modules/notification/infrastructure/TokenService';
 import { createPresentationInviteRoutes } from '@modules/notification/interfaces/routes/presentationInviteRoutes';
 import { PresentationInviteController } from '@modules/notification/interfaces/controllers/PresentationInviteController';
@@ -994,6 +994,9 @@ app.use(
 
 // change reporte-diario-pendente-om-cifra (D840/DC-5): alerta do informe pendente à coordenação. Agendador PRÓPRIO (o `presence-alerts` NÃO liga junto); o job nasce pausado no terraform.
 mountDailyReportPendingAlertsInternal(app, new DailyReportPendingAlertsInternalController()); // `/api/internal/daily-report/pending-alerts`, com `systemContextMiddleware` e `internalAuthMiddleware`
+
+// spec 112: relatório diário de enquadres por e-mail ao Marcel (Cloud Scheduler de prd, 18h10 BA). Destinatários no corpo do job (HCL).
+mountEnquadreDailyReportInternal(app, new EnquadreDailyReportInternalController()); // `/api/internal/reports/enquadres-diario`, com `systemContextMiddleware` e `internalAuthMiddleware`
 
 // spec 095 T-095-31: processador da inbox do Talentum (push do Pub/Sub, só com o inboxId) + redrive manual. Mesmo guard dos jobs internos.
 const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
