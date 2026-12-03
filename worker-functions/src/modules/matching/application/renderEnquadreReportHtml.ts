@@ -1,9 +1,10 @@
+import { escapeHtml } from '@shared/utils/escapeHtml';
 import { ddmm, reportTotals, weekWindow, type EnquadreWeeklyReport, type HourCell } from '../domain/enquadreWeeklyReport';
 
 /**
  * HTML do e-mail do relatório de enquadres (spec 112). Porta o layout do script `relatorio-enquadres` do ebrain, com uma
  * diferença deliberada: TODO estilo é inline. O Gmail às vezes corta o `<style>` do `<head>` (spec 112, Riscos). Sem JS.
- * Só números e nomes de canal entram aqui; tudo que vem do banco passa por `esc`.
+ * Só números e nomes de canal entram aqui; tudo que vem do banco passa por `escapeHtml`.
  */
 
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -11,9 +12,6 @@ const CHANNELS = ['whatsapp', 'facebook', 'instagram', 'linkedin', 'site'];
 const MUTED = '#6b7280';
 const TEXT = '#1f2937';
 const BLUE = '#1d4ed8';
-
-const esc = (v: string): string =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const dayLabel = (iso: string, i: number): string => `${WEEKDAYS[i]} ${ddmm(iso)}`;
 
@@ -67,7 +65,7 @@ export function renderEnquadreReportHtml(r: EnquadreWeeklyReport): string {
     .map(([label, v]) =>
       `<td width="25%" valign="top" style="background:#f6f7f9;border-radius:10px;padding:14px;border:4px solid #ffffff">` +
       `<div style="font-size:30px;font-weight:700;color:${BLUE}">${v}</div>` +
-      `<div style="font-size:12px;color:#4b5563;margin-top:2px">${esc(label)}</div></td>`)
+      `<div style="font-size:12px;color:#4b5563;margin-top:2px">${escapeHtml(label)}</div></td>`)
     .join('');
 
   const cell = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-size:14px';
@@ -98,7 +96,7 @@ export function renderEnquadreReportHtml(r: EnquadreWeeklyReport): string {
   const channelOrder = [...CHANNELS, ...[...perChannel.keys()].filter((c) => !CHANNELS.includes(c)).sort()];
   const channels = channelOrder
     .filter((c) => perChannel.get(c))
-    .map((c) => `${esc(c.charAt(0).toUpperCase() + c.slice(1))}: <b>${perChannel.get(c)}</b>`)
+    .map((c) => `${escapeHtml(c.charAt(0).toUpperCase() + c.slice(1))}: <b>${perChannel.get(c)}</b>`)
     .join(' · ');
 
   return `<!DOCTYPE html>
@@ -108,7 +106,7 @@ export function renderEnquadreReportHtml(r: EnquadreWeeklyReport): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f5"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:980px"><tr><td>
 ${box(`<h1 style="font-size:22px;margin:0 0 4px 0;color:${TEXT}">Enquadres — semana de ${ddmm(w.start)} (dom) a ${ddmm(w.end)}/${w.end.slice(0, 4)} (sáb)</h1>` +
-  sub(`Horário de Buenos Aires · dados de produção de ${esc(r.generatedAt)}`) +
+  sub(`Horário de Buenos Aires · dados de produção de ${escapeHtml(r.generatedAt)}`) +
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${cardsHtml}</tr></table>`)}
 ${box(table)}
 ${box(hourMap('Convocações por hora', 'Quando a equipe adicionou convocados (para qualquer encuadre, desta ou de outra semana).', r.invitations, w.days))}

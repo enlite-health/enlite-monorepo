@@ -1,5 +1,6 @@
 import sgMail from '@sendgrid/mail';
 import { logger } from '@shared/logging';
+import { escapeHtml } from '@shared/utils/escapeHtml';
 
 /**
  * Transactional email service backed by SendGrid.
@@ -31,9 +32,6 @@ export class EmailChannelUnavailableError extends Error {
     super(`[email] envio não realizado — ${motivo}`);
     this.name = 'EmailChannelUnavailableError';
   }
-}
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export class EmailService {
@@ -206,13 +204,6 @@ export class EmailService {
   }
 
   /**
-   * `false` = não existe canal para este processo. Duas condições, e as duas
-   * precisam ser explícitas:
-   *   · sem `SENDGRID_API_KEY` não há como enviar (e o SDK tentaria mesmo assim);
-   *   · em `NODE_ENV=test` NUNCA se envia, mesmo com chave — é o teste que não
-   *     pode tocar canal real, independente de quem exportou o quê no shell.
-   */
-  /**
    * Relatório HTML já montado por quem chama (spec 112: relatório diário de enquadres). Mesmo guard de envio de todos os
    * outros: em teste ou sem chave LANÇA `EmailChannelUnavailableError`. O HTML é de responsabilidade do chamador.
    */
@@ -220,6 +211,13 @@ export class EmailService {
     await this.send({ to, subject, html });
   }
 
+  /**
+   * `false` = não existe canal para este processo. Duas condições, e as duas
+   * precisam ser explícitas:
+   *   · sem `SENDGRID_API_KEY` não há como enviar (e o SDK tentaria mesmo assim);
+   *   · em `NODE_ENV=test` NUNCA se envia, mesmo com chave — é o teste que não
+   *     pode tocar canal real, independente de quem exportou o quê no shell.
+   */
   private assertCanSend(subject: string): void {
     const motivo =
       process.env.NODE_ENV === 'test'
