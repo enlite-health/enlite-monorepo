@@ -98,7 +98,7 @@ export interface PedidoIaAplicarPayload {
 }
 
 /** spec 095 §3.5: SÓ enum + inteiro + data (sem id nem nome); o TEXTO vive no cliente. */
-export type TalentumWebhookAlarm = 'inbox_falha' | 'inbox_pendente' | 'veredito_ausente' | 'silencio' | 'CONFLITO_HUMANO';
+export type TalentumWebhookAlarm = 'inbox_falha' | 'inbox_pendente' | 'veredito_ausente' | 'silencio' | 'CONFLITO_HUMANO' | 'card_divergence';
 export interface TalentumWebhookAlarmPayload {
   alarme: TalentumWebhookAlarm;
   quantidade: number;

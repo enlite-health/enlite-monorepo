@@ -221,7 +221,7 @@ function importBlockedText(n: AdminNotification, t: Translate, part: 'title' | '
   });
 }
 
-const TALENTUM_ALARMS = ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO'] as const;
+const TALENTUM_ALARMS = ['inbox_falha', 'inbox_pendente', 'veredito_ausente', 'silencio', 'CONFLITO_HUMANO', 'card_divergence'] as const;
 
 /** spec 095 §3.5: alarme fora do conjunto, quantidade inválida ou payload ausente = rótulo genérico, nunca crash. */
 function talentumWebhookParts(n: AdminNotification, t: Translate): { quantidade: number; alarme: string } {
