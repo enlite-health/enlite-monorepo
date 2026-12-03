@@ -26,6 +26,7 @@ describe('weekWindow + buenosAiresDate (spec 112, aceite 2)', () => {
     expect(weekWindow('2026-11-29').start).toBe('2026-11-29');
     expect(() => weekWindow('2026-13-40')).toThrow();
     expect(() => weekWindow('29/11/2026')).toThrow();
+    expect(() => weekWindow('2026-02-30')).toThrow();
   });
 });
 

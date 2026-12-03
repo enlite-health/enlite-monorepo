@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { logger, reportError } from '@shared/logging';
+import { isRealCivilDate } from '@shared/locale/civilClock';
 import { buenosAiresDate } from '../../domain/enquadreWeeklyReport';
 import { SendEnquadreDailyReportUseCase } from '../../application/SendEnquadreDailyReportUseCase';
 import { PgEnquadreReportReader } from '../../infrastructure/PgEnquadreReportReader';
@@ -15,7 +16,7 @@ const bodySchema = z
   .object({
     to: z.array(z.string().email()).min(1).max(5),
     dryRun: z.boolean().optional(),
-    referenceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`))).optional(),
+    referenceDate: z.string().refine(isRealCivilDate).optional(),
   })
   .strict();
 

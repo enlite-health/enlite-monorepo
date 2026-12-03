@@ -1,3 +1,4 @@
+import { addCivilDays, isRealCivilDate, operationDateInZone } from '@shared/locale/civilClock';
 import { OPERATION_TIMEZONE } from './interviewSchedule';
 
 /**
@@ -52,24 +53,18 @@ export interface EnquadreReportTotals {
   links: number;
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Data de calendário em Buenos Aires do instante dado (`YYYY-MM-DD`). */
 export function buenosAiresDate(instant: Date): string {
-  // en-CA formata como YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', { timeZone: OPERATION_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+  return operationDateInZone(OPERATION_TIMEZONE, instant);
 }
 
 /** Os 7 dias (domingo a sábado) da semana que contém `referenceDate` (`YYYY-MM-DD`, data de calendário em BA). */
 export function weekWindow(referenceDate: string): { start: string; end: string; days: string[] } {
-  if (!ISO_DATE.test(referenceDate) || Number.isNaN(Date.parse(`${referenceDate}T00:00:00Z`))) {
-    throw new Error('referenceDate deve ser YYYY-MM-DD');
-  }
-  // Aritmética de calendário em UTC puro: a data já é a de BA, então não há fuso a aplicar aqui.
-  const ref = new Date(`${referenceDate}T00:00:00Z`);
-  const sunday = ref.getTime() - ref.getUTCDay() * 86_400_000;
-  const days = Array.from({ length: 7 }, (_, i) => new Date(sunday + i * 86_400_000).toISOString().slice(0, 10));
-  return { start: days[0], end: days[6], days };
+  if (!isRealCivilDate(referenceDate)) throw new Error('referenceDate deve ser YYYY-MM-DD');
+  // Dia da semana de uma data civil: Date à meia-noite UTC lido com getter UTC (independe do fuso do processo).
+  const start = addCivilDays(referenceDate, -new Date(`${referenceDate}T00:00:00Z`).getUTCDay());
+  const days = Array.from({ length: 7 }, (_, i) => addCivilDays(start, i));
+  return { start, end: days[6], days };
 }
 
 export function reportTotals(r: EnquadreWeeklyReport): EnquadreReportTotals {
