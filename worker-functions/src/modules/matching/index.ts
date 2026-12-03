@@ -100,3 +100,6 @@ export { default as talentumRoutes } from './interfaces/routes/talentumRoutes';
 export { createAnalyticsRoutes, ADMIN_ANALYTICS_FAMILY } from './interfaces/routes/analyticsRoutes';
 export { createRecruitmentRoutes, ADMIN_RECRUITMENT_FAMILY } from './interfaces/routes/recruitmentRoutes';
 export { createWorkerApplicationsRoutes } from './interfaces/routes/workerApplicationsRoutes';
+// spec 112: relatório diário de enquadres por e-mail (job interno do Cloud Scheduler).
+export { EnquadreDailyReportInternalController } from './interfaces/controllers/EnquadreDailyReportInternalController';
+export { createEnquadreDailyReportInternalRoutes, mountEnquadreDailyReportInternal } from './interfaces/routes/enquadreDailyReportInternalRoutes';

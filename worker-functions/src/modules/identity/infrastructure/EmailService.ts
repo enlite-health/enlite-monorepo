@@ -212,6 +212,14 @@ export class EmailService {
    *   · em `NODE_ENV=test` NUNCA se envia, mesmo com chave — é o teste que não
    *     pode tocar canal real, independente de quem exportou o quê no shell.
    */
+  /**
+   * Relatório HTML já montado por quem chama (spec 112: relatório diário de enquadres). Mesmo guard de envio de todos os
+   * outros: em teste ou sem chave LANÇA `EmailChannelUnavailableError`. O HTML é de responsabilidade do chamador.
+   */
+  async sendHtmlReport(to: string, subject: string, html: string): Promise<void> {
+    await this.send({ to, subject, html });
+  }
+
   private assertCanSend(subject: string): void {
     const motivo =
       process.env.NODE_ENV === 'test'

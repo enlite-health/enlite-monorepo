@@ -129,6 +129,7 @@ const FABRICAS = [
   'modules/matching/interfaces/routes/admissionPostCallRoutes',
   'modules/matching/interfaces/routes/analyticsRoutes',
   'modules/matching/interfaces/routes/chromeReportRoutes',
+  'modules/matching/interfaces/routes/enquadreDailyReportInternalRoutes',
   'modules/matching/interfaces/routes/enquadreJobRoutes',
   'modules/matching/interfaces/routes/funnelStageMessagesRoutes',
   'modules/matching/interfaces/routes/recruitmentRoutes',
@@ -218,6 +219,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(464); // 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente)
+    expect(total).toBe(465); // 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (112: relatorio diario de enquadres)
   });
 });
