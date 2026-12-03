@@ -1,5 +1,5 @@
 /**
- * ProcessTalentumInbox.cardOutcome.repo.test.ts — Postgres REAL, caso de uso in-process (sem API, sem HTTP).
+ * talentum-inbox-card-outcome.e2e.test.ts — Postgres REAL, caso de uso in-process (sem API, sem HTTP).
  *
  * Spec 111 T010: a linha da inbox guarda em `card_outcome` o que o webhook fez no card.
  *  1. linha ANALYZED processada: card_outcome = o que o processador devolveu (≠ NULL)

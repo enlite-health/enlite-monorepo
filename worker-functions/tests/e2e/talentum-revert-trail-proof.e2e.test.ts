@@ -1,5 +1,5 @@
 /**
- * talentum-revert-trail-proof.repo.test.ts — Postgres REAL, processador in-process (sem API, sem HTTP).
+ * talentum-revert-trail-proof.e2e.test.ts — Postgres REAL, processador in-process (sem API, sem HTTP).
  *
  * Spec 111, decisão 8: a reversão de rejeição automática aceita, além do evento `auto_not_qualified`/`auto_expired`,
  * a última linha da trilha com old_value='NOT_QUALIFIED', new_value='REJECTED' e autor automático (o lote da migration 191,
