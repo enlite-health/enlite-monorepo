@@ -35,8 +35,8 @@ let leitorGroup = '';
 
 /** O código do caso como a tela o mostra (`caseNumberFormat.ts`): `EN` a partir de 1000, `#NN` quando há posição. */
 function codigoDoCaso(): { digitado: string; exibido: string } {
-  const [num, ord] = scalar(`SELECT p.case_number || '|' || coalesce(jp.case_ordinal::text, '') FROM job_postings jp JOIN patients p ON p.id = jp.patient_id WHERE jp.id = '${vacancyId}'`).split('|');
-  const n = Number(num);
+  const n = Number(scalar(`SELECT case_number FROM patients WHERE id = '${patientId}'`));
+  const ord = scalar(`SELECT coalesce(case_ordinal::text, '') FROM job_postings WHERE id = '${vacancyId}'`);
   const pos = ord === '' ? '' : `#${ord.padStart(2, '0')}`;
   return { digitado: `${n}${pos}`, exibido: `${n >= 1000 ? `EN${n}` : n}${pos}` };
 }
@@ -64,6 +64,8 @@ test.describe('group-simulation enquadres-113 — criar evento pela lista global
   test.beforeAll(() => {
     const p = insertTestPatient({ withAddress: true, firstName: 'Ficticio', lastName: `Enq113${RUN_ID}` });
     patientId = p.patientId;
+    // O número do caso que a tela mostra (e que o `?case=` filtra) é o do PACIENTE; o helper o deixa NULL.
+    psql(`UPDATE patients SET case_number = ${990_000 + Math.floor(Math.random() * 9_000)} WHERE id = '${patientId}'`);
     vacancyId = insertBaseVacancy({
       patientId, patientAddressId: p.addressId!, caseNumber: 990_000 + Math.floor(Math.random() * 9_000), status: 'SEARCHING', isDraft: false,
     });
@@ -118,7 +120,10 @@ test.describe('group-simulation enquadres-113 — criar evento pela lista global
     expect(scalar(`SELECT count(*) FROM enquadre_events WHERE job_posting_id = '${vacancyId}' AND status = 'open' AND meet_link IS NOT NULL`)).toBe('1');
     expect(scalar(`SELECT count(*) FROM enquadre_event_participants WHERE job_posting_id = '${vacancyId}'`)).toBe('0');
 
-    const linha = page.getByTestId('enquadres-row').filter({ hasText: caso.exibido });
+    // A lista de enquadres exibe o caso por `jp.case_number` (outro campo que o da busca — ver LISTA da spec 113): acha-se a
+    // linha pelo código do evento, que é único.
+    const codigo = scalar(`SELECT event_code FROM enquadre_events WHERE job_posting_id = '${vacancyId}'`);
+    const linha = page.getByTestId('enquadres-row').filter({ hasText: codigo });
     await expect(linha).toHaveCount(1, { timeout: 15_000 });
     await expect(linha.getByTestId('enquadres-row-convoked')).toHaveText('0');
     await expect(page.getByTestId('enquadres-page')).toHaveScreenshot('enquadres-113-evento-vazio-na-lista.png', { maxDiffPixelRatio: 0.05 });
