@@ -29,6 +29,7 @@ enlite-frontend/ia/walkthrough.md
 
 # === WORKER-FUNCTIONS ===
 worker-functions/CLAUDE.md
+worker-functions/DECISIONS.md
 worker-functions/README.md
 worker-functions/docs/ANALISE_PLANILLA_OPERATIVA.md
 worker-functions/docs/roadmap.md
