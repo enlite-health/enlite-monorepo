@@ -156,3 +156,9 @@ export interface EnquadreGlobalListParams {
   limit?: number;
   offset?: number;
 }
+
+/** Vacante escolhida pelo código do caso no "Crear evento" da lista global (spec 113). `label` = `616#01`. */
+export interface EnquadreVacancyOption {
+  id: string;
+  label: string;
+}

@@ -154,6 +154,20 @@ describe('createEvent — o que sai para o Google', () => {
     expect(sent.endISO).toBe('2026-10-16T15:00:00.000-03:00');
   });
 
+  it('spec 113 (S1/S3): sem prestador — política allowlist passa com lista vazia, só a entrevistadora vai ao Google e o link é gravado', async () => {
+    const { service, calendar, db } = build(
+      { available: [] },
+      { env: { ENQUADRE_CALENDAR_ID_AR: 'cal-ar@group.example.test', ENQUADRE_GUEST_POLICY: 'allowlist:example.test' } },
+    );
+    await service.createEvent(VACANCY_ID, { ...INPUT, workerIds: [] }, ACTOR);
+
+    expect(calendar.created).toHaveLength(1);
+    expect(calendar.created[0].coHostEmail).toBe(HOST_EMAIL);
+    expect(calendar.created[0].extraAttendeeEmails).toEqual([]);
+    expect(db.statements().some((s) => s.startsWith('UPDATE enquadre_events SET calendar_event_id'))).toBe(true);
+    expect(db.statements()).toContain('COMMIT');
+  });
+
   it('(2) o título casa titleHasExactCode com o código gravado, leva nº do caso e NÃO leva o sobrenome do paciente', async () => {
     const { service, calendar, db } = build({ available: TWO_WORKERS });
     await service.createEvent(VACANCY_ID, INPUT, ACTOR);

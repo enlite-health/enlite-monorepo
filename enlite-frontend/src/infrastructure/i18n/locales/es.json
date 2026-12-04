@@ -2904,7 +2904,8 @@
           "slotsIdle": "Elegí un entrevistador y una fecha para ver los horarios libres.",
           "slotsLoading": "Buscando horarios libres…",
           "slotsError": "No pudimos cargar los horarios libres. Podés escribir la hora a mano.",
-          "slotsEmpty": "No hay horarios libres ese día. Podés escribir la hora a mano."
+          "slotsEmpty": "No hay horarios libres ese día. Podés escribir la hora a mano.",
+          "convokeLater": "Todavía no hay completados disponibles. Podés crear el evento igual y convocar después."
         },
         "kanban": {
           "back": "Eventos",
@@ -7366,6 +7367,19 @@
         "COUNTRY_SCOPE_REQUIRED": "No tenés acceso a los países de esta lista.",
         "INVALID_COUNTRY": "El país elegido no es válido.",
         "generic": "No pudimos cargar los encuadres. Probá de nuevo."
+      },
+      "create": {
+        "button": "Crear evento",
+        "title": "Crear evento",
+        "vacancy": "Vacante",
+        "vacancyPlaceholder": "Elegí la vacante",
+        "searchPlaceholder": "Número de caso (ej.: 616#01)",
+        "typeCase": "Escribí el número del caso",
+        "searching": "Buscando…",
+        "noResults": "No hay vacante con ese número de caso",
+        "searchError": "No se pudo buscar. Probá de nuevo.",
+        "change": "Cambiar",
+        "close": "Cerrar"
       }
     },
     "assistants": {
