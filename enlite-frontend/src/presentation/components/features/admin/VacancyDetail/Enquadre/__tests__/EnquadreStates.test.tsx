@@ -165,18 +165,18 @@ describe('Drawer de criar evento (E6-E8)', () => {
     expect(screen.getAllByTestId(/^enquadre-create-worker-option-/)).toHaveLength(5);
   });
 
-  it('E6 "Crear" só habilita com entrevistador + data + hora + ≥ 1 prestador', async () => {
+  it('E6 "Crear" habilita com entrevistador + data + hora; prestador é opcional (spec 113)', async () => {
     await mount('06');
     const submit = q('enquadre-create-submit') as HTMLButtonElement;
-    expect(submit.disabled).toBe(true); // entrevistador + data, sem hora nem prestador
+    expect(submit.disabled).toBe(true); // entrevistador + data, sem hora
     await user.click(q('enquadre-create-slot-15:00'));
-    expect(submit.disabled).toBe(true); // + hora, sem prestador
+    expect(submit.disabled).toBe(false); // + hora, SEM prestador: o enquadre pode nascer vazio
     expect(q('enquadre-create-slot-15:00').getAttribute('aria-pressed')).toBe('true');
     expect((q('enquadre-create-time-input') as HTMLInputElement).value).toBe('15:00');
     await user.click(q('enquadre-create-worker-checkbox-w-21'));
-    expect(submit.disabled).toBe(false); // os 4 requisitos
+    expect(submit.disabled).toBe(false);
     await user.click(q('enquadre-create-worker-checkbox-w-21'));
-    expect(submit.disabled).toBe(true);
+    expect(submit.disabled).toBe(false);
   });
 
   it('E7 erro do Google: o drawer não fecha, a seleção fica e o texto diz que nada foi gravado', async () => {

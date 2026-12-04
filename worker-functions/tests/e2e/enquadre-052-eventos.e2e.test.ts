@@ -553,4 +553,26 @@ describe('evento de enquadre — HTTP real, banco real, engine LIGADO (spec 052,
     expect(rej.status).toBe(200);
     expect(await stageOf(b)).toBe('REJECTED');
   });
+
+  it('spec 113 (A1/A3). enquadre SEM convocado: 201, open, meet_link e 0 participações; depois +1 Completado → 1 participação e convite pelo dublê', async () => {
+    const calAntes = calendar.created.length;
+    const res = await create([]);
+    expect(res.status).toBe(201);
+    const eventId = res.body.data.id as string;
+    const row = await eventRow(eventId);
+    expect(row.status).toBe('open');
+    expect(row.meet_link).toMatch(/^https:\/\/meet\.google\.com\//);
+    expect(await participantsOf(eventId)).toHaveLength(0);
+    const sent = calendar.created[calAntes];
+    expect([sent.coHostEmail, ...(sent.extraAttendeeEmails ?? [])]).toEqual([HOST_OK]);
+
+    const w = await novoWorker();
+    const email = (await admin.query(`SELECT email FROM workers WHERE id = $1`, [w])).rows[0].email as string;
+    const updAntes = calendar.attendeeUpdates.length;
+    const add = await http('POST', `${base()}/${eventId}/participants`, { workerIds: [w] });
+    expect(add.status).toBe(200);
+    expect((await participantsOf(eventId)).map((p) => p.worker_id)).toEqual([w]);
+    expect(calendar.attendeeUpdates).toHaveLength(updAntes + 1);
+    expect(calendar.attendeeUpdates[updAntes].attendeeEmails).toContain(email);
+  });
 });

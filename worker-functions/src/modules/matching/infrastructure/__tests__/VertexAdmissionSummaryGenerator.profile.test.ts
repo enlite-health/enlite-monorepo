@@ -92,4 +92,13 @@ describe('instância do ENQUADRE = texto do arquivo + gate próprio (T-36b)', ()
     expect(falha(() => assertEnquadreSummaryShape({ summary: 's', promptVersion: 'v', structured: null, jsonInvalid: true }, input))).toMatchObject({ reason: 'json_invalid' });
     expect(falha(() => assertEnquadreSummaryShape({ summary: 's', promptVersion: 'v', structured: validSummaryJson() }, input))).toMatchObject({ reason: 'schema_invalid' });
   });
+
+  it('spec 113 (S2): evento sem convocado — o gate aceita prestador sem `convocado_ref` e a entrada leva `convocados: []`', async () => {
+    const vazio = { transcript: 't', convocados: [] };
+    const ok = { summary: 's', promptVersion: 'v', structured: validEnquadreSummaryJson('ENC-AB12CD', [null]) };
+    expect(assertEnquadreSummaryShape(ok, vazio)).toBe(ok);
+    const { gen, vertex } = build({}, { profile: ENQUADRE_SUMMARY_PROFILE });
+    await gen.generate({ transcript: 'TRANSCRICAO', entrevistaId: 'ENC-AB12CD', fecha: '2026-10-14', convocados: [] });
+    expect(sent(vertex).contents[0].parts[0].text).toContain('\n\nconvocados:\n[]\n\n');
+  });
 });

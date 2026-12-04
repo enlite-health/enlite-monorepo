@@ -51,12 +51,13 @@ const slotsQuery = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   durationMinutes: z.coerce.number().pipe(duration),
 });
-const createBody = z
+/** Corpo da criação. `workerIds` vazio ou ausente = enquadre sem convocado (spec 113): convocados entram depois. */
+export const createBody = z
   .object({
     hostId: z.string().uuid(),
     startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
     durationMinutes: duration,
-    workerIds: z.array(z.string().uuid()).min(1).max(50),
+    workerIds: z.array(z.string().uuid()).max(50).default([]),
   })
   .strict();
 

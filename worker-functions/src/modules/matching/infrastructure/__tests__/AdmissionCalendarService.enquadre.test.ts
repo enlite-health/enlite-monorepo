@@ -62,6 +62,15 @@ describe('AdmissionCalendarService — evento do enquadre', () => {
       expect(init.method).toBe('POST');
     });
 
+    it('spec 113 (S1): sem prestador, a entrevistadora é o ÚNICO convidado e o Meet continua pedido', async () => {
+      const out = await service.createEventWithMeet({ ...baseParams, coHostEmail: HOST, extraAttendeeEmails: [] });
+      const { url, body } = lastCall();
+      expect(body.attendees).toEqual([{ email: HOST }]);
+      expect((body.conferenceData as { createRequest: { conferenceSolutionKey: { type: string } } }).createRequest.conferenceSolutionKey.type).toBe('hangoutsMeet');
+      expect(url).toContain('conferenceDataVersion=1');
+      expect(out.meetLink).toBe('https://meet.google.com/abc-defg-hij');
+    });
+
     it('os extras entram DEPOIS de coHostEmail e patientEmail', async () => {
       await service.createEventWithMeet({ ...baseParams, coHostEmail: HOST, patientEmail: 'p@example.test', extraAttendeeEmails: ['x@example.test'] });
       expect(lastCall().body.attendees).toEqual([{ email: HOST }, { email: 'p@example.test' }, { email: 'x@example.test' }]);
