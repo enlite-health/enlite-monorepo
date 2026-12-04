@@ -31,6 +31,7 @@ import { INICIAIS_REDIGIDAS, PATIENT_CONTAINER_CELL, patientNameIsRedacted } fro
 import { cicloDeVidaSql, isCicloDeVida, CICLO_POR_STATUS, CICLOS_DE_VIDA, type CicloDeVida, type VacancyStatusValue } from '../../domain/vacancyLifecycle';
 import { CORES, corDoSemaforo, corDoSemaforoSql, parseCoresCsv, type CorDoSemaforo } from '../../domain/vacancySemaphore';
 import { semaforoContagemSql } from '../../infrastructure/vacancySemaphoreSql';
+import { vacancyCaseFilterSql } from '../../infrastructure/vacancyCaseFilterSql';
 import {
   tallyKanbanColumns,
   type KanbanTallyRow,
@@ -153,6 +154,8 @@ export interface ListVacanciesFilters {
   /** Escopo de paises JA RESOLVIDO (resolveCountryScope) — obrigatorio; vazio = 0 linhas, nunca "todos". */
   countries: readonly string[];
   search?: unknown;
+  /** Spec 113: código do caso (`616#01`) — igualdade exata, independente do `search`. */
+  caseCode?: unknown;
   status?: unknown;
   /** E7: ciclo de vida da vaga (`rascunho`|`aberta`|`pausada`|`cerrada`|`baja`) — o SQL sai da MESMA tabela do dono. */
   lifecycle?: unknown;
@@ -262,6 +265,13 @@ export function buildListVacanciesQuery(
     )`;
     params.push(`%${filters.search}%`);
     paramIndex++;
+  }
+
+  if (typeof filters.caseCode === 'string' && filters.caseCode.trim() !== '') {
+    const byCase = vacancyCaseFilterSql(filters.caseCode, paramIndex);
+    baseQuery += byCase.sql;
+    params.push(...byCase.params);
+    paramIndex += byCase.params.length;
   }
 
   const pediuCiclo = filters.lifecycle !== undefined && filters.lifecycle !== '';

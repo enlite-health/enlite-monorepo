@@ -91,7 +91,7 @@ export class VacanciesController {
     if (!countries) return;
     try {
       const {
-        search, status, lifecycle, patient_status: patientStatus, include_baja, talentum_manual, semaphore,
+        search, case: caseCode, status, lifecycle, patient_status: patientStatus, include_baja, talentum_manual, semaphore,
         worker_type, state, city, required_sex,
         days, time_from, time_to,
         limit = '20', offset = '0',
@@ -102,7 +102,7 @@ export class VacanciesController {
       const cellsDaLista = cellsOfRequest(req);
       const { baseQuery, params, paramIndex } = buildListVacanciesQuery({
         countries,
-        search, status, lifecycle, patientStatus,
+        search, caseCode, status, lifecycle, patientStatus,
         includeBaja: include_baja,
         talentumManual: talentum_manual,
         semaphore,

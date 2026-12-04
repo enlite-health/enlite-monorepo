@@ -16,6 +16,8 @@ import type {
 
 export interface VacancyListFilters {
   search?: string;
+  /** Spec 113: código do caso (`616#01`, `EN1234#01`) — o servidor filtra por igualdade. */
+  case?: string;
   client?: string;
   /** Valor de banco: aceito pelo servidor só por compatibilidade; a tela não o oferece mais (E7). */
   status?: string;
