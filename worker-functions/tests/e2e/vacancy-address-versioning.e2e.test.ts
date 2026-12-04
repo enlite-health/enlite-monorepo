@@ -17,7 +17,7 @@
  * in-memory task — no HTTP) + the real admin API (axios, mock token) + the
  * real Postgres DB.
  *
- * Documented in: docs/features/vacancy-creation/10-bug-historico-endereco-antigo.md
+ * Documented in: ebrain:docs/arquitetura/repos/infra/docs/features/vacancy-creation/10-bug-historico-endereco-antigo.md
  *
  * ── 11/09/2026 — decisão de remoção do sync automático ClickUp ──────────────
  * Chamava `ClickUpPatientWebhookController` via supertest + HMAC + fetch

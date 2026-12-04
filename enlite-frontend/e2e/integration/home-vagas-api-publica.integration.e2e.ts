@@ -14,7 +14,7 @@
  * 'site' (não é UTM), via `JobCard.tsx`.
  *
  * Outbound confirmado seguro por leitura de código (CreateManualWjaWithEncuadreUseCase.ts,
- * migration 189, docs/features/worker-job-applications/08-pipelines.md pipeline
+ * migration 189, ebrain:docs/arquitetura/repos/infra/docs/features/worker-job-applications/08-pipelines.md pipeline
  * #3): a criação de WJA/encuadre nesse caminho não emite domain event nem
  * escreve em messaging_outbox — só 2 INSERTs SQL idempotentes. O caso
  * "elegível" abaixo cria uma WJA de verdade no Postgres; o clique no

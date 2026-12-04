@@ -9,7 +9,7 @@
  *   employmentType           → nome do tipo_contratacion
  *
  * Os nomes no mapa DEVEM ser iguais (após trim) ao campo `name` do catálogo.
- * Ref: docs/features/anacare/agencies-integration-api-v2.md §4.1
+ * Ref: ebrain:docs/arquitetura/repos/infra/docs/features/anacare/agencies-integration-api-v2.md §4.1
  */
 
 import type { IAnaCareApiClient, AnaCareNurseType, AnaCareHiringType } from '../../domain/IAnaCareApiClient';

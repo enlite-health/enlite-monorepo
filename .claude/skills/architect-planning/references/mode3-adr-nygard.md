@@ -79,7 +79,7 @@ Descartada porque: <razão>
 > 1. Numerar via FS (`docs/adr/`)
 > 2. Validar template Nygard
 > 3. Escrever em `docs/adr/NNN-titulo.md`
-> 4. Cross-linkar em `docs/FOLLOWUPS.md` se follow-up tipo TD ou DP
+> 4. Cross-linkar em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` se follow-up tipo TD ou DP
 > 5. Devolver: path do arquivo + número + status
 >
 > Status esperado: Proposed (aprovação humana posterior moverá para Accepted).
@@ -142,7 +142,7 @@ Listar mudanças concretas em bullets:
 - Migrations envolvidas: <lista ou "N/A">
 - Feature flags: <nome + ramp date> ou "N/A"
 - Rollback plan: <como reverter se der ruim>
-- Follow-up TD (em `docs/FOLLOWUPS.md`): TD-NNN
+- Follow-up TD (em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`): TD-NNN
 
 ## References
 
@@ -178,9 +178,9 @@ Sempre que mudar status, atualizar campo `Status:` no topo. Não deletar ADRs an
 
 ---
 
-## Regra de coexistência com `docs/FOLLOWUPS.md`
+## Regra de coexistência com `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`
 
 - **ADRs**: registram a DECISÃO (por que escolhemos X em vez de Y, com consequências).
 - **FOLLOWUPS (TD-NNN / DP-NNN)**: registram TRABALHO PENDENTE consequente (migration, cleanup, deprecação).
 
-Quando um ADR é aceito e gera trabalho subsequente, abrir TD-NNN em `docs/FOLLOWUPS.md` apontando pro ADR (`Ver ADR-NNN`).
+Quando um ADR é aceito e gera trabalho subsequente, abrir TD-NNN em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` apontando pro ADR (`Ver ADR-NNN`).

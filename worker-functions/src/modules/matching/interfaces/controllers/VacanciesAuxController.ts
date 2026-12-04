@@ -139,7 +139,7 @@ export class VacanciesAuxController {
    * Returns existing vacancies that already point to the given patient_address_id
    * (not soft-deleted). Used by the frontend Step-1 form to warn the operator
    * when there is already a vacancy targeting the chosen address.
-   * Documented in: docs/features/vacancy-creation/05-fluxo-criacao.md
+   * Documented in: ebrain:docs/arquitetura/repos/infra/docs/features/vacancy-creation/05-fluxo-criacao.md
    */
   async listByAddress(req: Request, res: Response): Promise<void> {
     const parsed = byAddressQuerySchema.safeParse(req.query);

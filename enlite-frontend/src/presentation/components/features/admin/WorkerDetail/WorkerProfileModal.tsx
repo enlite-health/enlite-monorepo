@@ -12,7 +12,7 @@ interface WorkerProfileModalProps {
 /**
  * Read-only worker profile overlay opened from the match candidate list.
  *
- * Hand-rolled modal (no shared Modal atom exists yet — see docs/FOLLOWUPS.md
+ * Hand-rolled modal (no shared Modal atom exists yet — see ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md
  * TD-054). Closes via the X button, backdrop click and the ESC key. The body
  * is the shared WorkerDetailContent so the modal stays in sync with the page.
  */

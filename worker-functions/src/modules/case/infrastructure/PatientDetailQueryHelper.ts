@@ -162,7 +162,7 @@ async function fetchRelated(pool: Pool, patientId: string, enc: KMSEncryptionSer
       // archived_at IS NULL: patient detail shows only active addresses to the
       // operator. Archived rows still exist in the table to preserve historic
       // vacancies that point to them — see migration 198 and
-      // docs/features/vacancy-creation/06-endereco-servico.md.
+      // ebrain:docs/arquitetura/repos/infra/docs/features/vacancy-creation/06-endereco-servico.md.
       // Spec 044: `city`/`state` (mig 147) para o "Copiar dirección principal" e as contagens de uso para a
       // lixeira. As contagens NÃO filtram status nem deleted_at: vaga fechada ou soft-deleted segura a FK 149
       // (RESTRICT) e serviço inativo segura a FK 330 — a regra de remoção é "nenhuma referência, de qualquer tipo".
