@@ -64,7 +64,7 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
     },
     // on-blur: valida quando o campo perde o foco (e re-valida ao digitar
     // depois disso). Evita "erro no 1º caractere" de Nombre/CUIL durante a
-    // digitação — ver docs/features/worker-registration-ux/ux-review-2026-06-28.md.
+    // digitação — ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
     mode: 'onTouched',
   });
 

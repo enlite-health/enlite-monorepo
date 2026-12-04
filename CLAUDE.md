@@ -26,14 +26,14 @@ A Enlite adota estratégia **multi-repo** pra microservices com ciclo de vida/de
 
 **Integração `triage-service` ↔ `worker-functions`:**
 - Canal preferencial: **MCP** (Model Context Protocol) em `/mcp/v1` no service `worker-functions-mcp` (Cloud Run, ingress=internal)
-- Canal legado: HTTP em `/api/admin/workers/:id/{current-interview,available-vacancies,documents/ingest-from-url}` (marcado `@deprecated`, será removido após PR 7 estável em prod ≥7 dias — ver `docs/FOLLOWUPS.md` TD-033)
+- Canal legado: HTTP em `/api/admin/workers/:id/{current-interview,available-vacancies,documents/ingest-from-url}` (marcado `@deprecated`, será removido após PR 7 estável em prod ≥7 dias — ver `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` TD-033)
 - Feature flag no triage: `USE_MCP_GATEWAY=true` ativa o canal MCP
 
-Detalhes completos em `docs/SPRINT_MCP_INTERNAL_SERVER.md`.
+Detalhes completos em `ebrain:docs/arquitetura/repos/infra/docs/SPRINT_MCP_INTERNAL_SERVER.md`.
 
 ### Política multi-repo
 
-Decisão arquitetural: cada novo microservice nasce em repo próprio na org `enlite-health`. Não estender o monorepo com novos serviços. Detalhes em `docs/FOLLOWUPS.md` TD-034.
+Decisão arquitetural: cada novo microservice nasce em repo próprio na org `enlite-health`. Não estender o monorepo com novos serviços. Detalhes em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` TD-034.
 
 ---
 

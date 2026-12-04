@@ -93,7 +93,7 @@ if (!isDryRun && !process.env.DATABASE_URL) {
 // sem WJA correspondente — viram lixo invisível no Kanban.
 // Override consciente para backfill manual aprovado pelo PO:
 //   export I_UNDERSTAND_F6_DEPRECATION=true
-// Ver TD-047 em docs/FOLLOWUPS.md e docs/features/worker-job-applications/README.md
+// Ver TD-047 em ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md e ebrain:docs/arquitetura/repos/infra/docs/features/worker-job-applications/README.md
 if (!isDryRun && process.env.I_UNDERSTAND_F6_DEPRECATION !== 'true') {
   console.error(`
 ╔════════════════════════════════════════════════════════════════════╗
@@ -110,7 +110,7 @@ if (!isDryRun && process.env.I_UNDERSTAND_F6_DEPRECATION !== 'true') {
 ║   export I_UNDERSTAND_F6_DEPRECATION=true                          ║
 ║                                                                    ║
 ║ Caso contrário, NÃO RODAR. Investigar disparador via TD-047 em     ║
-║ docs/FOLLOWUPS.md (checklist de gcloud/SSH/n8n).                   ║
+║ ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md (checklist de gcloud/SSH/n8n).                   ║
 ╚════════════════════════════════════════════════════════════════════╝
 `);
   process.exit(1);
@@ -366,7 +366,7 @@ async function main(): Promise<void> {
 
     // F6 (2026-05-24): sync recorrente removida. WJAs são SSOT do funil — populadas via
     // webhook Talentum / matchmaking / self-service / drag manual. Pipeline reverso
-    // encuadres → WJA está deprecado. Ver docs/features/worker-job-applications/README.md.
+    // encuadres → WJA está deprecado. Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-job-applications/README.md.
   }
 
   // Summary

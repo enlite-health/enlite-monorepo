@@ -3,7 +3,7 @@
 # =============================================================================
 # Estes recursos foram criados MANUALMENTE via gcloud durante o incidente do
 # sync AnaCare (jul/2026) e estão sendo adotados pelo Terraform sem recriação.
-# Import: ver terraform/environments/prd/IMPORT_EVENTS.md
+# Import: ver ebrain:docs/arquitetura/repos/infra/terraform/environments/prd/IMPORT_EVENTS.md
 #
 # Fluxo: worker-functions grava em domain_events (outbox) -> publica em tópicos
 # Pub/Sub -> subscriptions push chamam /api/internal/events/process. Schedulers
@@ -296,7 +296,7 @@ resource "google_logging_metric" "domain_event_backlog_stuck" {
   name    = "domain_event_backlog_stuck"
   # Exclui funnel_stage.rejected / not_qualified: eventos do Talentum sem consumidor
   # (Kanban já reflete a rejeição via UPDATE síncrono em worker_job_applications,
-  # migration 191) — são órfãos por design, não devem paginar. Ver docs/FOLLOWUPS.md.
+  # migration 191) — são órfãos por design, não devem paginar. Ver ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md.
   filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"worker-functions\" AND jsonPayload.msg=\"[events/health] backlog stuck\" AND NOT (jsonPayload.event=\"funnel_stage.rejected\" OR jsonPayload.event=\"funnel_stage.not_qualified\")"
 
   metric_descriptor {

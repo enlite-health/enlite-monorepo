@@ -14,7 +14,7 @@
  *   - PENDING (statusLabel em ANALYZED — mapeia para ANALYZED, sem status label final)
  *   - INVITED (dashboard only)
  *
- * Referência: docs/FOLLOWUPS.md TD-035 + TD-037
+ * Referência: ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md TD-035 + TD-037
  */
 
 import type { FunnelStage, FunnelStageMapper } from '@modules/matching/domain/FunnelStageMapper';

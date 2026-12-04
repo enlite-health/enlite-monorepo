@@ -19,7 +19,7 @@ interface ProfileWizardFooterProps {
  * conduz a navegação — `Siguiente` avança a aba, `Finalizar` (na última aba)
  * abre o resumo do que ainda falta.
  *
- * Ver docs/features/worker-registration-ux/ux-review-2026-06-28.md.
+ * Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
  */
 export function ProfileWizardFooter({
   isFirst,

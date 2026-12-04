@@ -106,7 +106,7 @@ export function ServiceAreaMap({
             // Foca o mapa no endereço do prestador: sem POIs comerciais
             // clicáveis nem labels de pontos de interesse, que confundiam
             // (apareciam negócios de outra região com o endereço correto).
-            // Ver docs/features/worker-registration-ux/ux-review-2026-06-28.md.
+            // Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
             clickableIcons: false,
             styles: [
               { featureType: 'poi', stylers: [{ visibility: 'off' }] },

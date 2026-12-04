@@ -5,7 +5,7 @@
  *   "M" = femenino (FEMALE)  ← INVERTIDO
  *   "H" = masculino (MALE)   ← INVERTIDO
  *
- * Ref: docs/features/anacare/agencies-integration-api-v2.md §4
+ * Ref: ebrain:docs/arquitetura/repos/infra/docs/features/anacare/agencies-integration-api-v2.md §4
  */
 
 import type { WorkerMirrorRecord } from '../../domain/WorkerMirrorRecord';
@@ -50,7 +50,7 @@ function nonEmpty(val: string | null | undefined): string | undefined {
 
 /**
  * nonEmpty + trunca ao limite `max` da API AnaCare.
- * AnaCare v2: max 100 chars (confirmado em calle via 400 — ver docs/features/anacare/agencies-integration-api-v2.md).
+ * AnaCare v2: max 100 chars (confirmado em calle via 400 — ver ebrain:docs/arquitetura/repos/infra/docs/features/anacare/agencies-integration-api-v2.md).
  * Evita rejeição 400 da API em campos de texto livre (endereço/nome) que excedam o limite.
  */
 function capped(val: string | null | undefined, max: number): string | undefined {

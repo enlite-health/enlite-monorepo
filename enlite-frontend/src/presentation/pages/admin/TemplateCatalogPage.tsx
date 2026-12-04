@@ -16,7 +16,7 @@ import { TemplateCatalogFilters } from './TemplateCatalogFilters';
  * /admin/plantillas — o catálogo de mensagens (spec 010, F1).
  *
  * O que esta tela É: o lugar onde se vê quais mensagens existem e em que pé
- * está a autorização da Meta. Substitui `docs/SPRINT_WHATSAPP_TEMPLATES_AR.md`,
+ * está a autorização da Meta. Substitui `ebrain:docs/arquitetura/repos/infra/docs/SPRINT_WHATSAPP_TEMPLATES_AR.md`,
  * escrito à mão em 19/05/2026 e errado desde então.
  *
  * O que esta tela NÃO é: onde se decide em que etapa cada mensagem é usada —

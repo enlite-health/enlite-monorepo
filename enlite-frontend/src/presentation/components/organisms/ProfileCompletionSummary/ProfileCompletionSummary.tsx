@@ -35,7 +35,7 @@ interface PendingTab {
  * de que o cadastro está completo + CTA pra ver vacantes. Reusa o cálculo de
  * progresso canônico (`useWorkerProfileProgress`) já usado na Home.
  *
- * Ver docs/features/worker-registration-ux/ux-review-2026-06-28.md.
+ * Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
  */
 export function ProfileCompletionSummary({
   onClose,

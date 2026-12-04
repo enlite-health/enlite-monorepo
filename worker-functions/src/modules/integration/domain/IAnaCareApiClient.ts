@@ -4,7 +4,7 @@
  * Espelha o padrão de ITalentumApiClient.ts: interface pura de domínio +
  * DTOs co-localizados. Implementação em infrastructure/anacare/AnaCareClient.ts.
  *
- * Ref: docs/features/anacare/agencies-integration-api-v2.md
+ * Ref: ebrain:docs/arquitetura/repos/infra/docs/features/anacare/agencies-integration-api-v2.md
  */
 
 // ─────────────────────────────────────────────────────────────────
