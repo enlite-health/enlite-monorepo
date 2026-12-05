@@ -13,6 +13,8 @@ export interface KanbanColumnSpec {
   /** classe de cor do bolinha do cabeçalho (ex.: 'bg-green-500'). */
   color: string;
   droppable?: boolean;
+  /** Com `droppable=false`: aceita o drop SÓ de card vindo destas colunas (ex.: Completado recebe só de Rechazados). */
+  droppableFrom?: readonly string[];
   /**
    * Coluna registrada no dnd-kit só para colisão (não é destino válido, sem destaque): quando o
    * `closestCenter` resolve o drop para ela, o drop é cancelado — não cai na coluna vizinha (P20b).
@@ -70,6 +72,11 @@ interface KanbanBoardShellProps<T> {
    */
   columnWidthClass?: string;
   testId?: string;
+}
+
+/** A coluna aceita o card que saiu de `fromColumnId`? */
+function acceptsFrom(col: KanbanColumnSpec, fromColumnId: string | null): boolean {
+  return col.droppable !== false || (fromColumnId !== null && !!col.droppableFrom?.includes(fromColumnId));
 }
 
 /** Colunas colapsadas num trilho fino (estilo ClickUp), persistidas por board. */
@@ -161,10 +168,9 @@ export function KanbanBoardShell<T>({
     // Coluna não-droppable nem chega aqui (useDroppable desabilitado), mas o
     // guard mantém a regra explícita numa fonte só — antes ela vivia duplicada
     // como um Set separado, que podia divergir da config das colunas.
-    if (!columns.some((c) => c.id === toColumnId && c.droppable !== false)) return;
-
     const found = locate(itemId);
     if (!found) return;
+    if (!columns.some((c) => c.id === toColumnId && acceptsFrom(c, found.columnId))) return;
 
     onDrop?.({ item: found.item, itemId, fromColumnId: found.columnId, toColumnId });
   }
@@ -187,7 +193,7 @@ export function KanbanBoardShell<T>({
               title={col.title}
               count={items.length}
               color={col.color}
-              droppable={col.droppable !== false}
+              droppable={acceptsFrom(col, active?.columnId ?? null)}
               cancelDrop={col.cancelDrop}
               alert={col.alert}
               headerIcon={col.headerIcon}

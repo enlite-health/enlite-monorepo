@@ -1,5 +1,5 @@
 import { REJECTION_REASON_CATEGORIES } from './Encuadre';
-import { boardPosition } from './kanbanColumn';
+import { boardPosition, COMPLETED_COLUMN_STAGES } from './kanbanColumn';
 
 /**
  * Motivo do arrasto no quadro B (funil de candidatura) que pula etapa, entra em
@@ -148,5 +148,26 @@ export class MoveReasonInvalidError extends Error {
   constructor(readonly kind: MoveReasonKind) {
     super(`move reason invalid for kind: ${kind}`);
     this.name = 'MoveReasonInvalidError';
+  }
+}
+
+/**
+ * Sair de Rejeitados para a coluna Completado é CORREÇÃO de rechazo (ex.: ausente marcado como rechazado no encuadre),
+ * nunca atalho: só vale para quem já esteve em Completado nesta vaga. Quem foi rejeitado sem ter completado (Talentum
+ * NOT_QUALIFIED, expirado, rejeição manual cedo) pularia o pré-screening — a API recusa com 422 `COMPLETED_NOT_REACHED`.
+ * A prova da passagem é lida do banco por quem chama (`moveApplicationStage`); aqui só mora QUANDO ela é exigida.
+ */
+export function requiresPriorCompletion(from: MoveOrigin | null, toStage: string): boolean {
+  return from?.stage === 'REJECTED' && COMPLETED_COLUMN_STAGES.includes(toStage);
+}
+
+/** Corpo do 422 — o MESMO no funil da vaga e no evento de encuadre. */
+export const COMPLETED_NOT_REACHED_BODY = { success: false, error: 'completed_not_reached', code: 'COMPLETED_NOT_REACHED' } as const;
+
+/** 422 `COMPLETED_NOT_REACHED` — Rejeitados → Completado de quem nunca esteve em Completado nesta vaga. */
+export class CompletedNotReachedError extends Error {
+  constructor() {
+    super('rejected application never reached Completado for this vacancy');
+    this.name = 'CompletedNotReachedError';
   }
 }

@@ -2501,6 +2501,7 @@
           "moveErrorTitle": "Não foi possível mover o encuadre",
           "compatibleReadOnlyTitle": "Não é possível mover para Convidados",
           "compatibleReadOnlyInviteBySend": "Para convidar, envie a mensagem pela tarjeta.",
+          "completedNotReached": "Só volta para Completado quem já esteve em Completado nesta vaga. Se nunca completou o pré-screening, convide de novo.",
           "workerNotEligibleTitle": "Worker com cadastro incompleto",
           "workerEligibilityReason": {
             "documents_not_validated": "O prestador enviou os documentos, mas eles ainda não estão validados. Valide-os para poder avançar no funil.",
