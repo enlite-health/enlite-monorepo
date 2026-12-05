@@ -8,6 +8,8 @@ import { ArrowRightLeft, ChevronDown } from 'lucide-react';
  * abre o modal de motivo, então fica de fora do menu pra não duplicar o fluxo.
  */
 const MOVE_TARGETS = ['INVITED', 'SELECTED'] as const;
+/** Card em Rechazados também pode voltar a Completado (corrigir rechazo); de nenhuma outra coluna. */
+const MOVE_TARGETS_FROM_REJECTED = [...MOVE_TARGETS, 'COMPLETED'] as const;
 
 /**
  * Mapeia o id da COLUNA onde o card está para o funnel stage efetivo, pra excluir
@@ -23,7 +25,7 @@ interface MoveToMenuProps {
   currentStage: string;
   /** Move o card para o stage escolhido (mesmo caminho do drag). */
   onMove: (targetStage: string) => void;
-  /** Destinos oferecidos (ids de coluna; o rótulo vem de `admin.kanban.columns.<id>`). Padrão = `MOVE_TARGETS` (funil da vaga). */
+  /** Destinos oferecidos (ids de coluna; o rótulo vem de `admin.kanban.columns.<id>`). Padrão = `MOVE_TARGETS` (funil da vaga), mais COMPLETED quando o card está em REJECTED. */
   targets?: readonly string[];
 }
 
@@ -36,7 +38,8 @@ interface MoveToMenuProps {
  * (chamador) decide isso, não passa `disabled` pra cá (ver `moveDisabled` em
  * `KanbanCard.tsx` — some, não desabilita).
  */
-export function MoveToMenu({ currentStage, onMove, targets: allowedTargets = MOVE_TARGETS }: MoveToMenuProps) {
+export function MoveToMenu({ currentStage, onMove, targets: targetsProp }: MoveToMenuProps) {
+  const allowedTargets = targetsProp ?? (currentStage === 'REJECTED' ? MOVE_TARGETS_FROM_REJECTED : MOVE_TARGETS);
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
