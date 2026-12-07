@@ -38,6 +38,13 @@ import { clienteApi, headersInternos, novoPool, UUID_INEXISTENTE } from './helpe
 const TAG = `crl1-ad-${Date.now()}`;
 const DIA = 24 * 60 * 60 * 1000;
 
+/** Segunda-feira às 10:00 (-03:00) a pelo menos 30 dias à frente: sempre futura, sem relógio fixo no código. */
+function proximaSegunda10h(): string {
+  const d = new Date(Date.now() + 30 * DIA);
+  while (d.getUTCDay() !== 1) d.setTime(d.getTime() + DIA);
+  return `${d.toISOString().slice(0, 10)}T10:00:00-03:00`;
+}
+
 describe('L1 · admissão + jobs internos — 5 rotas (caracterização pela borda)', () => {
   const api = clienteApi();
   let pool: Pool;
@@ -63,6 +70,19 @@ describe('L1 · admissão + jobs internos — 5 rotas (caracterização pela bor
       `INSERT INTO admission_appointments (patient_id, country, host_email, host_display_name, slot_start, slot_end, status, import_status)
        VALUES ($1, 'AR', $2, 'Operadora Sintetica', $3, $4, $5, $6) RETURNING id`,
       [patientId, `${TAG}-op${seq}@example.test`, inicio, new Date(inicio.getTime() + 30 * 60 * 1000), status, importStatus],
+    );
+    return rows[0].id;
+  }
+
+  /** Reunião sintética DENTRO da janela ativa do job de 1 min (início 5 min atrás, fim em 25 min), com código ADM (`^ADM-[0-9A-Z]{6}$`). */
+  async function semearReuniaoNaJanela(patientId: string, status: string): Promise<string> {
+    seq += 1;
+    const inicio = new Date(Date.now() - 5 * 60 * 1000);
+    const code = `ADM-${randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO admission_appointments (patient_id, country, host_email, host_display_name, slot_start, slot_end, status, admission_code)
+       VALUES ($1, 'AR', $2, 'Operadora Sintetica', $3, $4, $5, $6) RETURNING id`,
+      [patientId, `${TAG}-win${seq}@example.test`, inicio, new Date(inicio.getTime() + 30 * 60 * 1000), status, code],
     );
     return rows[0].id;
   }
@@ -178,12 +198,26 @@ describe('L1 · admissão + jobs internos — 5 rotas (caracterização pela bor
       for (const v of Object.values(d)) expect(typeof v).toBe('number');
     });
 
-    it('reunião `cancelled` fica FORA da fila do job (não vira candidata nem ganha evento); 403 sem segredo', async () => {
+    it('a fila do job é `status = booked`: reunião `booked` na janela ativa vira candidata (e cai no gate sintético); a gêmea `cancelled` fica FORA; 403 sem segredo', async () => {
+      const rodar = async (): Promise<{ candidates: number; skippedTest: number }> => {
+        const res = await api.post(url, {}, { headers: headersInternos });
+        expect(res.status).toBe(200);
+        return res.data.data;
+      };
       const patientId = await semearPaciente('live');
-      const apptId = await semearReuniao(patientId, 'cancelled', 'pending', 4);
-      const res = await api.post(url, {}, { headers: headersInternos });
-      expect(res.status).toBe(200);
-      expect(await eventos(apptId)).toBe(0);
+      const base = await rodar();
+
+      // Gêmea: idêntica ao controle (código ADM, dentro da janela) EXCETO o status. Só o filtro `status = 'booked'` a deixa de fora.
+      const gemea = await semearReuniaoNaJanela(patientId, 'cancelled');
+      const comGemea = await rodar();
+      expect([comGemea.candidates, comGemea.skippedTest]).toEqual([base.candidates, base.skippedTest]);
+
+      // Controle: `booked`. Entra na fila; como o paciente é `is_test`, `admissionRealm` o barra ANTES de qualquer porta (`skippedTest`,
+      // sem Meet, sem WhatsApp, sem evento). O deslocamento de +1 nos dois contadores é a prova de que ele foi lido.
+      const controle = await semearReuniaoNaJanela(patientId, 'booked');
+      const comControle = await rodar();
+      expect([comControle.candidates, comControle.skippedTest]).toEqual([base.candidates + 1, base.skippedTest + 1]);
+      expect([await eventos(gemea), await eventos(controle)]).toEqual([0, 0]);
       expect((await api.post(url, {})).status).toBe(403);
     });
   });
@@ -249,7 +283,7 @@ describe('L1 · admissão + jobs internos — 5 rotas (caracterização pela bor
 
   describe('#432 POST /api/public/v1/admission/book', () => {
     const url = '/api/public/v1/admission/book';
-    const valido = (): Record<string, unknown> => ({ patientId: randomUUID(), slotStartISO: '2030-01-07T10:00:00-03:00', country: 'AR' });
+    const valido = (): Record<string, unknown> => ({ patientId: randomUUID(), slotStartISO: proximaSegunda10h(), country: 'AR' });
 
     it('400 `Invalid body` com `details` do zod (sem login): corpo vazio, campo extra (`.strict()`), país fora de AR|BR, paciente que não é UUID', async () => {
       const corpos: unknown[] = [{}, { ...valido(), extra: 1 }, { ...valido(), country: 'US' }, { ...valido(), patientId: 'x' }];

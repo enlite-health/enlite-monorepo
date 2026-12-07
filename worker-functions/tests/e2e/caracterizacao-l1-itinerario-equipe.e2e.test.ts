@@ -256,10 +256,16 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
 
   describe('#157 POST .../allocations/:allocationId/absences · #156 PATCH .../absences/:absenceId/substitute · #167 GET .../substitution-requests', () => {
     let segunda1: string;
-    let segunda2: string;
     let terca: string;
-    let absenceId1: string;
-    let absenceId2: string;
+    let semana = 0; // cada `it` abre a ausência no SEU dia (índice único alocação × dia): sem estado herdado de outro `it`
+    const proximaSegunda = (): Promise<string> => somaDias(pool, segunda1, 7 * semana++);
+    /** Abre uma ausência própria (157) e devolve o que o `it` precisa; falha alto se a abertura não der 201. */
+    const abrirAusencia = async (substituteWorkerId?: string): Promise<{ absenceId: string; date: string }> => {
+      const date = await proximaSegunda();
+      const res = await api.post(url157(), { date, reasonCategory: MOTIVO, ...(substituteWorkerId ? { substituteWorkerId } : {}) }, h());
+      expect(res.status).toBe(201);
+      return { absenceId: res.data.data.absenceId, date };
+    };
     const url157 = (): string => `${base(sAbs)}/itinerary/allocations/${sAbs.segAllocations[0]}/absences`;
     const contagens = async (): Promise<{ pedidos: number; ausencias: number; logs: number }> => {
       const r = await pool.query<{ pedidos: number; ausencias: number; logs: number }>(
@@ -274,48 +280,50 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
 
     beforeAll(async () => {
       segunda1 = await proximoDia(pool, hoje, 1);
-      segunda2 = await somaDias(pool, segunda1, 7);
       terca = await proximoDia(pool, hoje, 2);
     });
 
     it('157 · 201 sem substituto: `{ absenceId, allocationId, date, substituteWorkerId: null, status: OPEN }`; grava ausência + pedido + registro ABSENCE', async () => {
       const antes = await contagens();
-      const res = await api.post(url157(), { date: segunda1, reasonCategory: MOTIVO }, h());
+      const date = await proximaSegunda();
+      const res = await api.post(url157(), { date, reasonCategory: MOTIVO }, h());
 
       expect(res.status).toBe(201);
       expect(res.data.success).toBe(true);
       expect(res.data.data).toEqual({
         absenceId: expect.stringMatching(UUID_RE),
         allocationId: sAbs.segAllocations[0],
-        date: segunda1,
+        date,
         substituteWorkerId: null,
         status: 'OPEN',
       });
-      absenceId1 = res.data.data.absenceId;
+      const absenceId1: string = res.data.data.absenceId;
       expect(await contagens()).toEqual({ pedidos: antes.pedidos + 1, ausencias: antes.ausencias + 1, logs: antes.logs + 1 });
       const ab = await pool.query(
         `SELECT to_char(on_date,'YYYY-MM-DD') AS d, substitute_worker_id, substitute_application_id FROM patient_itinerary_absence WHERE id = $1`,
         [absenceId1],
       );
-      expect(ab.rows[0]).toEqual({ d: segunda1, substitute_worker_id: null, substitute_application_id: null });
+      expect(ab.rows[0]).toEqual({ d: date, substitute_worker_id: null, substitute_application_id: null });
       const log = await pool.query(`SELECT kind, reason_code FROM patient_itinerary_change_log WHERE absence_id = $1`, [absenceId1]);
       expect(log.rows).toEqual([{ kind: 'ABSENCE', reason_code: MOTIVO }]);
     });
 
     it('157 · 201 com substituto (um Selecionado do serviço): grava `substitute_worker_id` e a candidatura dele', async () => {
-      const res = await api.post(url157(), { date: segunda2, reasonCategory: MOTIVO, substituteWorkerId: sAbs.selecionados[0] }, h());
+      const date = await proximaSegunda();
+      const res = await api.post(url157(), { date, reasonCategory: MOTIVO, substituteWorkerId: sAbs.selecionados[0] }, h());
 
       expect(res.status).toBe(201);
-      expect(res.data.data).toMatchObject({ allocationId: sAbs.segAllocations[0], date: segunda2, substituteWorkerId: sAbs.selecionados[0], status: 'OPEN' });
-      absenceId2 = res.data.data.absenceId;
+      expect(res.data.data).toMatchObject({ allocationId: sAbs.segAllocations[0], date, substituteWorkerId: sAbs.selecionados[0], status: 'OPEN' });
+      const absenceId2: string = res.data.data.absenceId;
       const ab = await pool.query(`SELECT substitute_worker_id, substitute_application_id FROM patient_itinerary_absence WHERE id = $1`, [absenceId2]);
       expect(ab.rows[0].substitute_worker_id).toBe(sAbs.selecionados[0]);
       expect(ab.rows[0].substitute_application_id).toMatch(UUID_RE);
     });
 
     it('157 · recusas NÃO gravam nada (contagem igual): 409 ABSENCE_ALREADY_EXISTS (mesmo dia), 422 ABSENCE_WEEKDAY_MISMATCH, 422 ABSENCE_DATE_IN_PAST, 422 REASON_REQUIRED, 422 REASON_INVALID', async () => {
+      const { date: jaAberto } = await abrirAusencia();
       const antes = await contagens();
-      const repetida = await api.post(url157(), { date: segunda1, reasonCategory: MOTIVO }, h());
+      const repetida = await api.post(url157(), { date: jaAberto, reasonCategory: MOTIVO }, h());
       expect([repetida.status, repetida.data]).toEqual([409, { success: false, code: 'ABSENCE_ALREADY_EXISTS' }]);
 
       const diaErrado = await api.post(url157(), { date: terca, reasonCategory: MOTIVO }, h());
@@ -324,10 +332,11 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
       const passada = await api.post(url157(), { date: await somaDias(pool, hoje, -7), reasonCategory: MOTIVO }, h());
       expect([passada.status, passada.data]).toEqual([422, { success: false, code: 'ABSENCE_DATE_IN_PAST' }]);
 
-      const semMotivo = await api.post(url157(), { date: await somaDias(pool, segunda2, 7) }, h());
+      const dataLivre = await proximaSegunda(); // livre de verdade: a recusa tem de ser pelo motivo, não pelo dia ocupado
+      const semMotivo = await api.post(url157(), { date: dataLivre }, h());
       expect([semMotivo.status, semMotivo.data]).toEqual([422, { success: false, code: 'REASON_REQUIRED' }]);
 
-      const motivoRuim = await api.post(url157(), { date: await somaDias(pool, segunda2, 7), reasonCategory: 'CODIGO_QUE_NAO_EXISTE' }, h());
+      const motivoRuim = await api.post(url157(), { date: dataLivre, reasonCategory: 'CODIGO_QUE_NAO_EXISTE' }, h());
       expect([motivoRuim.status, motivoRuim.data]).toEqual([422, { success: false, code: 'REASON_INVALID' }]);
 
       expect(await contagens()).toEqual(antes);
@@ -348,11 +357,12 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     });
 
     it('156 · 200 põe o substituto (`{ absenceId, allocationId, date, substituteWorkerId, status: OPEN }`) e 200 tira (`null`: o dia volta a ficar sem cobrir)', async () => {
+      const { absenceId: absenceId1, date } = await abrirAusencia();
       const poe = await api.patch(`${base(sAbs)}/itinerary/absences/${absenceId1}/substitute`, { substituteWorkerId: sAbs.selecionados[1] }, h());
       expect(poe.status).toBe(200);
       expect(poe.data).toEqual({
         success: true,
-        data: { absenceId: absenceId1, allocationId: sAbs.segAllocations[0], date: segunda1, substituteWorkerId: sAbs.selecionados[1], status: 'OPEN' },
+        data: { absenceId: absenceId1, allocationId: sAbs.segAllocations[0], date, substituteWorkerId: sAbs.selecionados[1], status: 'OPEN' },
       });
       const depoisDePor = await pool.query(`SELECT substitute_worker_id, substitute_application_id FROM patient_itinerary_absence WHERE id = $1`, [absenceId1]);
       expect(depoisDePor.rows[0].substitute_worker_id).toBe(sAbs.selecionados[1]);
@@ -366,6 +376,7 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     });
 
     it('156 · 404 NOT_FOUND para ausência inexistente; 400 `Invalid body` (sem a chave, string que não é UUID) e `Invalid params`; 401 sem token', async () => {
+      const { absenceId: absenceId1 } = await abrirAusencia();
       const nenhuma = await api.patch(`${base(sAbs)}/itinerary/absences/${UUID_INEXISTENTE}/substitute`, { substituteWorkerId: null }, h());
       expect([nenhuma.status, nenhuma.data]).toEqual([404, { success: false, code: 'NOT_FOUND' }]);
 
@@ -380,6 +391,8 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     });
 
     it('167 · 200 lista os pedidos criados pelas ausências (`upcoming` por padrão, mais próximo primeiro); `past` vem vazio', async () => {
+      const absenceId1 = (await abrirAusencia()).absenceId;
+      const absenceId2 = (await abrirAusencia(sAbs.selecionados[0])).absenceId;
       const res = await api.get(`${base(sAbs)}/substitution-requests`, h());
 
       expect(res.status).toBe(200);
@@ -390,8 +403,11 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
         [[absenceId1, absenceId2]],
       );
       const requests = res.data.data.requests as Array<{ requestId: string; outgoingWorkerId: string; reasonCode: string }>;
-      expect(requests.map((r) => r.requestId)).toEqual(pedidosNoBanco.rows.map((r) => r.request_id));
-      for (const r of requests) {
+      // a lista traz também os pedidos de OUTROS `it`s deste serviço: olha só os DESTE, na mesma ordem do banco (mais próximo primeiro)
+      const meus = pedidosNoBanco.rows.map((r) => r.request_id);
+      const doTeste = requests.filter((r) => meus.includes(r.requestId));
+      expect(doTeste.map((r) => r.requestId)).toEqual(meus);
+      for (const r of doTeste) {
         expect(r).toMatchObject({ outgoingWorkerId: sAbs.segWorkers[0], reasonCode: MOTIVO });
       }
 
@@ -423,6 +439,16 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     const ids = (lista: Array<{ workerId: string }>): string[] => lista.map((m) => m.workerId).sort();
     const rejeicoesAbertas = async (): Promise<number> =>
       contar(`SELECT count(*)::int AS n FROM contracted_service_rejections WHERE service_id = $1 AND reverted_at IS NULL`, [sTeam.serviceId]);
+    /** Rejeita pela API (176) o Selecionado 0: o estado de que 177 precisa nasce no PRÓPRIO `it`, não de um `it` anterior. */
+    const rejeitarSelecionado0 = async (): Promise<void> => {
+      const res = await api.post(`${teamUrl()}/reject`, { workerId: sTeam.selecionados[0], reasonCategory: 'OTHER' }, h());
+      expect(res.status).toBe(200);
+    };
+
+    // Cada `it` parte da equipe sem rejeição (o serviço é sintético, do próprio teste; o `DELETE` é só da massa, como o do `seedItinerarioB2`).
+    beforeEach(async () => {
+      await pool.query(`DELETE FROM contracted_service_rejections WHERE service_id = $1`, [sTeam.serviceId]);
+    });
 
     it('173 · 200 `{ serviceId, vacancyId, asOf, selected, inService, rejected }`: titular em inService com a faixa, os 2 Selecionados em selected, ninguém rejeitado', async () => {
       const res = await api.get(teamUrl(), h());
@@ -537,6 +563,7 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     });
 
     it('177 · recusas sem gravar: 422 SERVICE_TEAM_NOT_REJECTED (quem nunca foi rejeitado — LISTA: 422, não 404), 422 SERVICE_TEAM_REASON_INVALID (motivo de rejeitar não serve para reverter), 422 SERVICE_TEAM_REASON_REQUIRED, 400, 401', async () => {
+      await rejeitarSelecionado0();
       const antes = await rejeicoesAbertas();
       const nuncaRejeitado = await api.post(`${teamUrl()}/revert`, { workerId: sTeam.selecionados[1], reasonCategory: 'REAVALIACAO' }, h());
       expect([nuncaRejeitado.status, nuncaRejeitado.data]).toEqual([422, { success: false, code: 'SERVICE_TEAM_NOT_REJECTED' }]);
@@ -554,6 +581,7 @@ describe('L1 · itinerário + equipe do serviço — 11 rotas (caracterização 
     });
 
     it('177 · 200 desfaz a rejeição (REAVALIACAO): volta para selected, rejected vazio, a linha fica com `reverted_at` (histórico preservado); reverter de novo = 422', async () => {
+      await rejeitarSelecionado0();
       const res = await api.post(`${teamUrl()}/revert`, { workerId: sTeam.selecionados[0], reasonCategory: 'REAVALIACAO' }, h());
 
       expect(res.status).toBe(200);

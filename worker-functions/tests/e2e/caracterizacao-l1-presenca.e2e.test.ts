@@ -27,7 +27,10 @@ import { hojeAr } from './helpers/seedItinerarioB2';
 import { ATTENDANCE_STUB_URL, clienteApi, headersInternos, novoPool, UUID_INEXISTENTE } from './helpers/caracterizacaoL1';
 
 const stub = axios.create({ baseURL: ATTENDANCE_STUB_URL, validateStatus: () => true });
-const pedidosAoStub = async (): Promise<Array<Record<string, unknown>>> => (await stub.get('/_requests')).data;
+// O log do stub é global: um pedido tardio de outra suíte (outro caminho) não pode quebrar a igualdade exata. Só contam os caminhos que
+// as rotas DESTE arquivo chamam (`/internal/v1/presence/*`); dentro deles a asserção continua exata.
+const pedidosAoStub = async (): Promise<Array<Record<string, unknown>>> =>
+  ((await stub.get('/_requests')).data as Array<Record<string, unknown>>).filter((r) => String(r.path).startsWith('/internal/v1/presence/'));
 const soCaminhos = (rs: Array<Record<string, unknown>>): string[] => rs.map((r) => String(r.path));
 
 const CONTADORES_421 = [
