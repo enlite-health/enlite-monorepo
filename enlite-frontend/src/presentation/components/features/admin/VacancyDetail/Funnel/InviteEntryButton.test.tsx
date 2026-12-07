@@ -92,8 +92,15 @@ describe('InviteEntryButton (089 T030 — F0)', () => {
   });
 
   it('o aviso temporário aparece abaixo do botão (⚑1)', async () => {
-    mockGet.mockResolvedValue({ pendingInVacancyCount: 0 });
-    renderAt();
-    expect(await screen.findByTestId('invite-merge-notice')).toBeInTheDocument();
+    // O aviso expira em INVITE_MERGE_NOTICE_UNTIL: sem fixar o relógio, o teste quebra sozinho nessa data.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:00:00'));
+    try {
+      mockGet.mockResolvedValue({ pendingInVacancyCount: 0 });
+      renderAt();
+      expect(await screen.findByTestId('invite-merge-notice')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
