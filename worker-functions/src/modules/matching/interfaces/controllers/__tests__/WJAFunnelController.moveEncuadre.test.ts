@@ -617,6 +617,7 @@ describe('WJAFunnelController — moveEncuadre', () => {
       mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ worker_id: 'w-1', job_posting_id: 'jp-1' }] });
       mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
       mockQuery.mockResolvedValueOnce({ rows: [{ application_funnel_stage: 'REJECTED', source: 'talentum' }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ reached: true }] }); // já esteve em Completado nesta vaga
 
       const [req, res] = mockReqRes({ id: 'e1' }, { targetStage: 'COMPLETED' });
       await controller.moveEncuadre(req, res);
@@ -634,6 +635,7 @@ describe('WJAFunnelController — moveEncuadre', () => {
       mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ worker_id: 'w-1', job_posting_id: 'jp-1' }] });
       mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
       mockQuery.mockResolvedValueOnce({ rows: [{ application_funnel_stage: 'REJECTED', source: 'talentum' }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ reached: true }] }); // já esteve em Completado nesta vaga
       mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // upsert wja
       mockQuery.mockResolvedValueOnce({ rows: [{ id: 'ev-1' }] }); // INSERT domain_events
 
@@ -641,6 +643,20 @@ describe('WJAFunnelController — moveEncuadre', () => {
       await controller.moveEncuadre(req, res);
 
       expect(res.json).toHaveBeenCalledWith({ success: true, data: { encuadreId: 'e1', targetStage: 'COMPLETED' } });
+    });
+
+    it('sair de REJECTED para COMPLETED sem nunca ter estado em Completado → 422 COMPLETED_NOT_REACHED, nada escrito', async () => {
+      mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [{ worker_id: 'w-1', job_posting_id: 'jp-1' }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ application_funnel_stage: 'REJECTED', source: 'talentum' }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ reached: false }] });
+
+      const [req, res] = mockReqRes({ id: 'e1' }, { targetStage: 'COMPLETED', reasonCategory: 'REJEITADO_POR_ENGANO' });
+      await controller.moveEncuadre(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(422);
+      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'completed_not_reached', code: 'COMPLETED_NOT_REACHED' });
+      expect(mockQuery.mock.calls.some((c) => /INSERT INTO worker_job_applications/.test(String(c[0])))).toBe(false);
     });
 
     it('vizinho (mesma direção, 1 posição) sem motivo → 200 e nenhuma query de motivo', async () => {

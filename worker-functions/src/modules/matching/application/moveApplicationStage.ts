@@ -1,10 +1,12 @@
 import type { PoolClient } from 'pg';
 import { interviewDatetimeSql } from '../domain/interviewSchedule';
 import { emitFunnelStageEvent, isFunnelStage } from './FunnelStageEventEmitter';
+import { COMPLETED_COLUMN_STAGES } from '../domain/kanbanColumn';
 import {
   requiredMoveReason,
   isAllowedMoveReason,
   compatibleMoveRefusal,
+  requiresPriorCompletion,
   type CompatibleRefusal,
   type MoveReasonKind,
 } from '../domain/moveReason';
@@ -54,6 +56,7 @@ export interface MoveApplicationStageOptions {
 export type MoveApplicationStageResult =
   | { moved: true; previousStage: string | null; eventId: string | null }
   | { moved: false; code: 'COMPATIBLE_READ_ONLY'; reason: CompatibleRefusal }
+  | { moved: false; code: 'COMPLETED_NOT_REACHED' }
   | { moved: false; code: 'MOVE_REASON_REQUIRED' | 'MOVE_REASON_INVALID'; reason: MoveReasonKind };
 
 export async function moveApplicationStage(
@@ -97,6 +100,11 @@ export async function moveApplicationStage(
   const compatibleRefusal = compatibleMoveRefusal(origin, targetStage);
   if (compatibleRefusal) {
     return { moved: false, code: 'COMPATIBLE_READ_ONLY', reason: compatibleRefusal };
+  }
+
+  // Antes do motivo: recusar depois de a recrutadora escolher o motivo seria pedir uma resposta inútil.
+  if (requiresPriorCompletion(origin, targetStage) && !(await reachedCompletedBefore(client, workerId, jobPostingId))) {
+    return { moved: false, code: 'COMPLETED_NOT_REACHED' };
   }
 
   // Fase 4 (DX-4.6): a checagem roda ANTES do upsert — se recusar, nada é escrito.
@@ -171,4 +179,24 @@ export async function moveApplicationStage(
     : null;
 
   return { moved: true, previousStage, eventId };
+}
+
+/**
+ * A candidatura já esteve na coluna Completado nesta vaga? Prova pela trilha de etapas (gatilho da migration 169) OU por
+ * participação em evento de encuadre — só quem está em Completado é convocado (`listAvailableWorkers`), e a participação
+ * cobre candidatura anterior à trilha.
+ */
+async function reachedCompletedBefore(client: PoolClient, workerId: string, jobPostingId: string): Promise<boolean> {
+  const res = await client.query<{ reached: boolean }>(
+    `SELECT EXISTS (
+              SELECT 1 FROM worker_job_application_stage_history h
+                JOIN worker_job_applications wja ON wja.id = h.application_id
+               WHERE wja.worker_id = $1 AND wja.job_posting_id = $2
+                 AND h.field_name = 'application_funnel_stage' AND h.new_value = ANY($3::text[]))
+         OR EXISTS (
+              SELECT 1 FROM enquadre_event_participants p
+               WHERE p.worker_id = $1 AND p.job_posting_id = $2) AS reached`,
+    [workerId, jobPostingId, [...COMPLETED_COLUMN_STAGES]],
+  );
+  return res.rows[0]?.reached === true;
 }

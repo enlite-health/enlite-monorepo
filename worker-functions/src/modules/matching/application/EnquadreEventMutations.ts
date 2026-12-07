@@ -44,6 +44,7 @@ import {
 import { moveApplicationStage } from './moveApplicationStage';
 import { publishStageEvent } from './publishStageEvent';
 import { isEventNotFound } from './admissionCalendarSweeps';
+import { COMPLETED_NOT_REACHED_BODY } from '../domain/moveReason';
 
 export interface EnquadreEventMutationsDeps extends Pick<EnquadreEventServiceDeps, 'db' | 'calendar' | 'env' | 'impersonateEmail'> {
   /** Releitura do detalhe depois do COMMIT (o mesmo `getEvent` do serviço). */
@@ -151,6 +152,7 @@ export class EnquadreEventMutations {
         },
         { skipJumpReason: true, eventSource: column === 'CONVOKED' ? 'enquadre' : 'kanban' },
       );
+      if (!moved.moved && moved.code === 'COMPLETED_NOT_REACHED') throw new EnquadreMoveRefusedError(422, COMPLETED_NOT_REACHED_BODY);
       if (!moved.moved) throw refusalOf(moved.code, moved.reason);
       stageEventId = moved.eventId;
     });

@@ -280,3 +280,32 @@ describe('KanbanBoardShell — headerIcon (rodada 2, quadro C): repassa col.head
     expect(screen.getByTestId('icon-doing')).toBeInTheDocument();
   });
 });
+
+describe('KanbanBoardShell — droppableFrom (Rechazados → Completado)', () => {
+  const GATED: KanbanColumnSpec[] = [
+    { id: 'TODO', title: 'A fazer', color: 'bg-slate-400', droppable: true },
+    { id: 'DOING', title: 'Fazendo', color: 'bg-blue-400', droppable: false, droppableFrom: ['DONE'] },
+    { id: 'DONE', title: 'Feito', color: 'bg-green-500', droppable: true },
+  ];
+
+  it('coluna não-droppable aceita o drop vindo da coluna listada em droppableFrom', () => {
+    const { onDrop } = renderShell({ columns: GATED });
+    drag('c3', 'DOING');
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'c3', fromColumnId: 'DONE', toColumnId: 'DOING' }));
+  });
+
+  it('a mesma coluna recusa o drop vindo de qualquer outra coluna', () => {
+    const { onDrop } = renderShell({ columns: GATED });
+    drag('c1', 'DOING');
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('o alvo só fica habilitado enquanto o card arrastado vem da coluna listada', () => {
+    renderShell({ columns: GATED });
+    const last = () => droppableIds.filter((d) => d.id === 'DOING').slice(-1)[0]?.disabled;
+    expect(last()).toBe(true);
+    startDrag('c3');
+    expect(last()).toBe(false);
+  });
+});
+
