@@ -226,7 +226,7 @@ export async function grupoComCelulas(
  * `PERMISSION_CATALOG_SYNC_ENABLED`. `grupoComCelulas` falha alto se a célula
  * não existir, então quem monta grupo para uma célula NOVA precisa chamar
  * isto antes. `ON CONFLICT DO NOTHING`: idempotente entre suítes que
- * compartilham célula (ex.: `dedup:execute` é usada por `admin.dedup` E por
+ * compartilham célula (ex.: `dedup:read` é usada por `admin.dedup` E por
  * `admin.analytics`).
  */
 export async function garantirCelula(

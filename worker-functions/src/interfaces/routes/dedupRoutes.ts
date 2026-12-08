@@ -18,11 +18,6 @@
  * `delete` — mas desfazer depende de a trilha estar íntegra, então o custo de
  * errar aqui é o mais alto da task 3.5.
  *
- * ⚠️ A mesma célula `dedup:execute` também é exigida por
- * `POST /analytics/dedup/run`, que mora na família `admin.analytics` (A3, PR
- * #239). Célula é transversal; família é a unidade de rollout. Virar
- * `admin.dedup` NÃO alcança aquela rota, e vice-versa.
- *
  * ℹ️ O controller devolve telefone e nome. Isso é INERENTE à feature — deduplicar
  * é casar pessoas por telefone e nome —, não desalinhamento de célula: não existe
  * rota irmã com o mesmo payload sob célula mais forte (o teste da D127 passa).

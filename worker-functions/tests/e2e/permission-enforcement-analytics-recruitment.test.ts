@@ -6,8 +6,6 @@ import {
   limparIamFixtures,
   grupoComCelulas,
   garantirCelula,
-  limparTrilhaDrenada,
-  aguardarTrilhaQuieta,
   type AppDeFamilia,
 } from './helpers/permissionFamilyHarness';
 
@@ -15,21 +13,19 @@ import {
  * DUAS famílias num PR (task 3.5-A3) — HTTP real, banco real.
  *
  * Duas famílias pequenas juntas é desvio deliberado do "uma família por PR"
- * (design 6): 15 + 11 rotas com o padrão já fixado por quatro famílias não
+ * (design 6): 14 + 11 rotas com o padrão já fixado por quatro famílias não
  * justificam dois PRs. O que este arquivo prova, e é o que interessa aqui:
  *
  *  1. **As duas famílias são ligadas SEPARADAMENTE.** É a razão de a família
  *     existir como conceito: `PERMISSION_ENFORCED_ROUTES` liga uma e não a
  *     outra, e o app se comporta diferente nos dois prefixos ao mesmo tempo.
  *     Nenhuma família anterior pôde provar isso — todas as suítes tinham uma só.
- *  2. **`dedup:execute` mora em `admin.analytics`** — a célula destrutiva do A5
- *     aparece nesta família, e virar `admin.dedup` não a alcança.
+ *  2. **`POST /analytics/dedup/run` não existe mais** (D923: a rotina automática por LLM saiu) — quem tem
+ *     `dedup:execute` leva 404, não 200. A célula segue viva na família `admin.dedup` (fusão manual).
  *  3. **Células "vizinhas" não se cobrem**: `analytics:read` não abre o
  *     dashboard, e não abre `blocked-attempts` (`recruitment_blocked:read`).
  *     (O dashboard de recrutamento e a saúde saíram; `admin.recruitment` hoje
  *     governa só `blocked-attempts`.)
- *  4. **D-P4 pela AÇÃO**: `dedup:execute` é ação sensível → ALLOW vai à trilha,
- *     enquanto `analytics:read` não vai.
  *
  * ⚠️ Mock do jest é PROIBIDO aqui. A única substituição são os controllers.
  */
@@ -123,7 +119,7 @@ describe('famílias admin.analytics e admin.recruitment sob decisão por célula
     return {
       analytics: de(['getWorkerStats', 'getWorkersMissingDocuments', 'getWorkerVacancyEngagement',
         'listVacancies', 'getVacancyByCaseNumber', 'getVacancyIncompleteRegistrations', 'getVacancyById',
-        'getDedupCandidates', 'runDeduplication', 'getGlobalMetrics', 'getZoneMetrics',
+        'getDedupCandidates', 'getGlobalMetrics', 'getZoneMetrics',
         'getReemplazosMetrics', 'getManagementMetrics', 'getZoneAnalytics', 'getCaseMetrics']),
     };
   }
@@ -200,40 +196,16 @@ describe('famílias admin.analytics e admin.recruitment sob decisão por célula
     });
   });
 
-  describe('dedup:execute mora em admin.analytics', () => {
-    it('quem lê analytics não roda a deduplicação', async () => {
-      const res = await chamar('POST', '/analytics/dedup/run', U.analista);
-      expect(res.status).toBe(403);
-      expect(res.body).toMatchObject({ code: 'missing_cell' });
+  describe('a rotina automática de deduplicação saiu (D923)', () => {
+    it('POST /analytics/dedup/run responde 404 — nem quem tem dedup:execute a alcança', async () => {
+      expect((await chamar('POST', '/analytics/dedup/run', U.dedup)).status).toBe(404);
     });
 
-    it('quem tem dedup:execute roda — e quem só tem dedup:read vê os candidatos', async () => {
-      expect(await chamar('POST', '/analytics/dedup/run', U.dedup)).toMatchObject({
-        status: 200,
-        body: { chegou: 'runDeduplication' },
-      });
+    it('quem só tem dedup:read ainda vê os candidatos', async () => {
       expect(await chamar('GET', '/analytics/dedup/candidates', U.dedup)).toMatchObject({
         status: 200,
         body: { chegou: 'getDedupCandidates' },
       });
-    });
-  });
-
-  describe('trilha — D-P4 pela ação', () => {
-    it('o ALLOW de dedup:execute é registrado; o de analytics:read não', async () => {
-      await limparTrilhaDrenada(pool, [U.dedup, U.analista]);
-
-      await chamar('POST', '/analytics/dedup/run', U.dedup);
-      await chamar('GET', '/analytics/workers', U.analista);
-      const trilha = await aguardarTrilhaQuieta(
-        pool,
-        [U.dedup, U.analista],
-        1,
-        'user_id, resource, action, decision',
-      );
-      expect(trilha).toEqual([
-        expect.objectContaining({ user_id: U.dedup, resource: 'dedup', action: 'execute', decision: 'ALLOW' }),
-      ]);
     });
   });
 
@@ -270,9 +242,10 @@ describe('famílias admin.analytics e admin.recruitment sob decisão por célula
     it('com NENHUMA das duas enforced, tudo passa — o que torna este PR seguro de mergear', async () => {
       const nenhuma = await subirApp('admin.users');
       try {
-        expect(await chamar('POST', '/analytics/dedup/run', U.analista, nenhuma)).toMatchObject({
+        // `recrutamento` não tem `dashboard:read`: com a família fora do enforce, passa mesmo assim.
+        expect(await chamar('GET', '/analytics/dashboard/global', U.recrutamento, nenhuma)).toMatchObject({
           status: 200,
-          body: { chegou: 'runDeduplication' },
+          body: { chegou: 'getGlobalMetrics' },
         });
       } finally {
         await nenhuma.fechar();
