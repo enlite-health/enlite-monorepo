@@ -2,9 +2,11 @@ module "sql_enlite_ar_db" {
   source     = "../../modules/cloud-sql"
   project_id = var.project_id
   name       = "enlite-ar-db"
-  region     = "southamerica-west1"
-  zone       = "southamerica-west1-b"
-  tier       = "db-custom-1-3840"
+  # D920: backups da célula AR em país que a Argentina considera adequado (Canadá); antes iam para `us`.
+  backup_location = "northamerica-northeast2"
+  region          = "southamerica-west1"
+  zone            = "southamerica-west1-b"
+  tier            = "db-custom-1-3840"
 
   user_labels = { service = "enlite-ar-db", setor = "plataforma" }
 

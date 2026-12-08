@@ -7,9 +7,11 @@ module "sql_assistants" {
   source     = "../../modules/cloud-sql"
   project_id = var.project_id
   name       = "assistants-db"
-  region     = var.region
-  zone       = "${var.region}-b"
-  tier       = "db-f1-micro"
+  # D920: backups da célula AR em país que a Argentina considera adequado (Canadá); antes iam para `us`.
+  backup_location = "northamerica-northeast2"
+  region          = var.region
+  zone            = "${var.region}-b"
+  tier            = "db-f1-micro"
 
   database_version  = "POSTGRES_16"
   disk_size_gb      = 10
