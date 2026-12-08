@@ -1,0 +1,47 @@
+{
+  "inicio": "2026-11-30",
+  "gerado": "02/12/2026 18:10",
+  "agora": "2026-12-02 18:10",
+  "eventos": [
+    {"realizado": true, "criado": true, "dia_ev": "2026-12-01", "n": 2},
+    {"realizado": false, "criado": true, "dia_ev": "2026-12-09", "n": 1}
+  ],
+  "participantes": [
+    {"realizado": true, "criado": true, "dia_ev": "2026-12-01", "dia_p": "2026-11-30", "h": 10, "depois": false, "quem": "Fulana", "outcome": "selected", "release_kind": null, "n": 3},
+    {"realizado": true, "criado": true, "dia_ev": "2026-12-01", "dia_p": "2026-11-30", "h": 15, "depois": true, "quem": "Beltrano", "outcome": null, "release_kind": null, "n": 2},
+    {"realizado": false, "criado": true, "dia_ev": "2026-12-09", "dia_p": "2026-12-02", "h": 11, "depois": false, "quem": "Fulana", "outcome": null, "release_kind": "cancelled", "n": 1}
+  ],
+  "por_evento": [
+    {"realizado": true, "criado": true, "inicio": "2026-12-01 14:00", "criado_em": "2026-11-30 10:00", "codigo": "ENQ-TESTE-1", "vaga": 101,
+     "entradas": [{"dia": "2026-11-30", "h": 10, "depois": false, "n": 3}, {"dia": "2026-11-30", "h": 15, "depois": true, "n": 2}]},
+    {"realizado": false, "criado": true, "inicio": "2026-12-09 09:00", "criado_em": "2026-12-02 11:00", "codigo": "ENQ-TESTE-2", "vaga": null,
+     "entradas": [{"dia": "2026-12-02", "h": 11, "depois": false, "n": 1}]}
+  ],
+  "etapas": [
+    {"e": "invitados", "dia": "2026-11-30", "h": 9, "n": 4},
+    {"e": "iniciados", "dia": "2026-11-30", "h": 12, "n": 2},
+    {"e": "prescreening", "dia": "2026-12-01", "h": 16, "n": 1},
+    {"e": "completados", "dia": "2026-12-02", "h": 10, "n": 1}
+  ],
+  "convocacoes": [
+    {"dia": "2026-11-30", "h": 10, "n": 3},
+    {"dia": "2026-11-30", "h": 15, "n": 2},
+    {"dia": "2026-12-02", "h": 11, "n": 1}
+  ],
+  "conv_pessoa": [
+    {"dia": "2026-11-30", "h": 10, "quem": "Fulana", "n": 3},
+    {"dia": "2026-11-30", "h": 15, "quem": "Beltrano", "n": 2},
+    {"dia": "2026-12-02", "h": 11, "quem": "Fulana", "n": 1}
+  ],
+  "total": [
+    {"t": "2026-11-30T09", "n": 0},
+    {"t": "2026-11-30T10", "n": 0},
+    {"t": "2026-11-30T11", "n": 3},
+    {"t": "2026-11-30T15", "n": 3},
+    {"t": "2026-11-30T16", "n": 5}
+  ],
+  "links": [
+    {"dia": "2026-12-01", "h": 9, "canal": "whatsapp", "n": 2, "vagas": 1}
+  ],
+  "links_vagas": 1
+}

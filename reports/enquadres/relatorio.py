@@ -3,11 +3,15 @@
 
 Só contagens de prestador — nenhum nome, telefone ou texto de prestador sai daqui. Da EQUIPE sai só o primeiro nome
 (users.display_name de quem convocou, via enquadre_event_participants.added_by_uid), para o recorte por pessoa.
-Uso: relatorio.py [--semana AAAA-MM-DD] [--saida arquivo.html]
-  --semana: qualquer dia da semana desejada (padrão: hoje). A semana vai de segunda a domingo.
+Uso: relatorio.py [--semana AAAA-MM-DD] [--saida arquivo.html] [--enviar]
+  --semana: qualquer dia da semana desejada (padrão: hoje em Buenos Aires). A semana vai de segunda a domingo.
+  --enviar: manda o HTML anexo por e-mail (SendGrid) para REPORT_TO (1 a 5 endereços, separados por vírgula).
 Imprime na saída padrão um resumo de uma linha por bloco (a Evidência) e grava o HTML.
+Conexão: local sobe o cloud-sql-proxy e lê a senha por gcloud; com DB_SOCKET_DIR (Cloud Run Job) usa o socket
+/cloudsql e a senha de DB_PASSWORD. O SQL e o HTML são os mesmos nos dois modos.
 """
-import argparse, datetime as dt, html, json, os, socket, subprocess, sys, time
+import argparse, base64, datetime as dt, html, json, os, re, socket, subprocess, sys, time, urllib.error, urllib.request
+from zoneinfo import ZoneInfo
 
 TZ = "America/Argentina/Buenos_Aires"
 PORTA = 5436  # 5432/5433 são "docker local" para os guards do infra
@@ -110,7 +114,22 @@ def porta_aberta():
         return s.connect_ex(("127.0.0.1", PORTA)) == 0
 
 
+def psql(conexao, senha, dia):
+    out = subprocess.run(
+        ["psql", conexao, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=terse", "-v", f"d={dia}"],
+        input=SQL, capture_output=True, text=True, env={**os.environ, "PGPASSWORD": senha})
+    if out.returncode:
+        sys.exit("ERRO psql: " + out.stderr.strip().splitlines()[-1])
+    return json.loads(out.stdout)
+
+
 def consultar(dia):
+    socket_dir = os.environ.get("DB_SOCKET_DIR")
+    if socket_dir:  # Cloud Run Job: volume do Cloud SQL montado, senha injetada por secret
+        senha = os.environ.get("DB_PASSWORD")
+        if not senha:
+            sys.exit("ERRO: DB_SOCKET_DIR definido sem DB_PASSWORD")
+        return psql(f"host={socket_dir}/{INSTANCIA} user=enlite_app dbname=enlite_ar", senha, dia)
     proxy = None
     if not porta_aberta():
         proxy = subprocess.Popen(["cloud-sql-proxy", INSTANCIA, "--port", str(PORTA)],
@@ -126,13 +145,7 @@ def consultar(dia):
         senha = subprocess.run(["gcloud", "secrets", "versions", "access", "latest",
                                 "--secret=enlite-ar-db-password", "--project=enlite-prd"],
                                capture_output=True, text=True, check=True).stdout.strip()
-        out = subprocess.run(
-            ["psql", f"host=127.0.0.1 port={PORTA} user=enlite_app dbname=enlite_ar sslmode=disable",
-             "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=terse", "-v", f"d={dia}"],
-            input=SQL, capture_output=True, text=True, env={**os.environ, "PGPASSWORD": senha})
-        if out.returncode:
-            sys.exit("ERRO psql: " + out.stderr.strip().splitlines()[-1])
-        return json.loads(out.stdout)
+        return psql(f"host=127.0.0.1 port={PORTA} user=enlite_app dbname=enlite_ar sslmode=disable", senha, dia)
     finally:
         if proxy:
             proxy.terminate()
@@ -463,21 +476,84 @@ input[name=modo],.modo{{display:none}}
 </div><script>{GRAFICO_JS}</script></body></html>"""
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--semana", default=dt.datetime.now().strftime("%Y-%m-%d"))
-    ap.add_argument("--saida")
-    a = ap.parse_args()
-    dt.date.fromisoformat(a.semana)  # valida antes de tocar o banco
-    dados = consultar(a.semana)
-    saida = a.saida or f"relatorio-enquadres-{dados['inicio']}.html"
-    with open(saida, "w") as f:
-        f.write(renderizar(dados))
+def hoje_ba(agora=None):
+    """Hoje em Buenos Aires. O container do job roda em UTC: depois das 21h de BA o relógio dele já é o dia seguinte."""
+    return (agora or dt.datetime.now(dt.timezone.utc)).astimezone(ZoneInfo(TZ)).date()
+
+
+def evidencia(dados):
     real, cri = (recorte(dados, m)[0] for m in ("realizado", "criado"))
     fmt = lambda t: "/".join(f"{k}:{v}" for k, v in t.items())
-    print(f"semana_inicio={dados['inicio']} realizados={fmt(real)} criados={fmt(cri)} "
-          f"{' '.join(f'{e}=' + str(sum(c['n'] for c in dados['etapas'] if c['e'] == e)) for e in ('invitados', 'iniciados', 'prescreening', 'completados'))} convocacoes={sum(c['n'] for c in dados['convocacoes'])} "
-          f"links={sum(l['n'] for l in dados['links'])} equipe={'/'.join(f"{q}:{n}" for q, n in sorted(((q, sum(c['n'] for c in dados['conv_pessoa'] if c['quem'] == q)) for q in {c['quem'] for c in dados['conv_pessoa']}), key=lambda x: -x[1]))} html={os.path.abspath(saida)}")
+    return (f"semana_inicio={dados['inicio']} realizados={fmt(real)} criados={fmt(cri)} "
+            f"{' '.join(f'{e}=' + str(sum(c['n'] for c in dados['etapas'] if c['e'] == e)) for e in ('invitados', 'iniciados', 'prescreening', 'completados'))} convocacoes={sum(c['n'] for c in dados['convocacoes'])} "
+            f"links={sum(l['n'] for l in dados['links'])} equipe={'/'.join(f"{q}:{n}" for q, n in sorted(((q, sum(c['n'] for c in dados['conv_pessoa'] if c['quem'] == q)) for q in {c['quem'] for c in dados['conv_pessoa']}), key=lambda x: -x[1]))}")
+
+
+SENDGRID = "https://api.sendgrid.com/v3/mail/send"
+REMETENTE = "enlite@enlite.health"
+EMAIL = re.compile(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+")
+
+
+def destinatarios():
+    """REPORT_TO = 1 a 5 endereços separados por vírgula. As mensagens de erro nunca citam o endereço."""
+    lista = [e.strip() for e in os.environ.get("REPORT_TO", "").split(",") if e.strip()]
+    if not 1 <= len(lista) <= 5:
+        sys.exit(f"ERRO: REPORT_TO precisa de 1 a 5 endereços (tem {len(lista)})")
+    if not all(EMAIL.fullmatch(e) for e in lista):
+        sys.exit("ERRO: REPORT_TO tem endereço inválido")
+    return lista
+
+
+def enviar(dados, documento, lista):
+    """Um e-mail por destinatário, HTML anexo. Qualquer resposta ≠ 202 encerra com código ≠ 0. Devolve quantos saíram."""
+    chave = os.environ.get("SENDGRID_API_KEY")
+    if not chave:
+        sys.exit("ERRO: falta SENDGRID_API_KEY")
+    ini = dt.date.fromisoformat(dados["inicio"])
+    convocados = sum(c["n"] for c in dados["convocacoes"])
+    assunto = f"Enquadres — semana {ini:%d/%m} a {ini + dt.timedelta(6):%d/%m} · {convocados} convocados"
+    corpo = ("Relatório de enquadres da semana até agora (horário de Buenos Aires), gerado em " + dados["gerado"]
+             + ".\nAbra o anexo no navegador para ver tabelas e gráfico.\n\nTotais: " + evidencia(dados))
+    anexo = base64.b64encode(documento.encode()).decode()
+    enviados = 0
+    for para in lista:
+        msg = {"personalizations": [{"to": [{"email": para}]}], "from": {"email": REMETENTE, "name": "Enlite"},
+               "subject": assunto, "content": [{"type": "text/plain", "value": corpo}],
+               "attachments": [{"content": anexo, "type": "text/html", "disposition": "attachment",
+                                "filename": f"relatorio-enquadres-{dados['inicio']}.html"}]}
+        req = urllib.request.Request(SENDGRID, data=json.dumps(msg).encode(), method="POST",
+                                     headers={"Authorization": f"Bearer {chave}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                status = r.status
+        except urllib.error.HTTPError as e:  # o corpo do erro do SendGrid pode citar o destinatário: não sai
+            status = e.code
+        except urllib.error.URLError as e:
+            sys.exit(f"ERRO SendGrid: sem conexão ({type(e.reason).__name__}) enviados={enviados}")
+        if status != 202:
+            sys.exit(f"ERRO SendGrid: HTTP {status} enviados={enviados}")
+        enviados += 1
+    return enviados
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--semana")
+    ap.add_argument("--saida")
+    ap.add_argument("--enviar", action="store_true")
+    a = ap.parse_args(argv)
+    semana = a.semana or hoje_ba().isoformat()
+    dt.date.fromisoformat(semana)  # valida antes de tocar o banco
+    lista = destinatarios() if a.enviar else None  # valida antes de tocar o banco
+    dados = consultar(semana)
+    saida = a.saida or f"relatorio-enquadres-{dados['inicio']}.html"
+    documento = renderizar(dados)
+    with open(saida, "w") as f:
+        f.write(documento)
+    linha = evidencia(dados)
+    print(f"{linha} html={os.path.abspath(saida)}")
+    if a.enviar:
+        print(f"[reports/enquadres] done {linha} enviados={enviar(dados, documento, lista)}")
 
 
 if __name__ == "__main__":
