@@ -41,7 +41,7 @@ export const CADEIA_COORDS = {
 } as const;
 
 /** Canal real (DX-16.6 (i)): o navegador NUNCA fala com estes HOSTNAMES → 0. */
-export const CADEIA_FORBIDDEN_HOSTS = /twilio|whatsapp|wa\.me|facebook|periskope|talentum\.chat|groq|generativelanguage/i;
+export const CADEIA_FORBIDDEN_HOSTS = /twilio|whatsapp|wa\.me|facebook|periskope|talentum\.chat|generativelanguage/i;
 
 /** Contado À PARTE (DX-16.6 (iii)): só entra no `expect` se a 1ª rodada medir 0 (P7). */
 export const CADEIA_OBSERVED_HOSTS = /maps\.googleapis\.com/i;

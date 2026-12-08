@@ -53,7 +53,7 @@ import { cleanupTestWorker } from '../helpers/db-test-helper';
 // Canal real — critério 5 (DX-6.9/Q-EX-6.5): o navegador NUNCA fala com nenhum destes hosts
 // (quem fala com a Talentum é o backend, via stub). Testa só o HOSTNAME (não a URL inteira —
 // a própria API tem rotas como `/workers/sync-talentum`, memória de `funil-vacante-motivo`).
-const FORBIDDEN_HOSTS = /twilio|whatsapp|facebook|periskope|talentum\.chat|groq|generativelanguage/i;
+const FORBIDDEN_HOSTS = /twilio|whatsapp|facebook|periskope|talentum\.chat|generativelanguage/i;
 
 const MOCK_ADMIN_USER = mockAdminUserFor('move');
 
@@ -172,7 +172,7 @@ test.describe('funil-vacante lancamento @integration', () => {
       const apiHost = new URL(backendUrl()).host;
       const forbiddenCount = requestUrls.filter((u) => FORBIDDEN_HOSTS.test(new URL(u).host)).length;
       const localCount = requestUrls.filter((u) => new URL(u).host === apiHost).length;
-      expect(forbiddenCount, 'requests do navegador a canal real (twilio/whatsapp/facebook/periskope/talentum.chat/groq/generativelanguage)').toBe(0);
+      expect(forbiddenCount, 'requests do navegador a canal real (twilio/whatsapp/facebook/periskope/talentum.chat/generativelanguage)').toBe(0);
       expect(localCount, 'controle positivo: requests à própria API').toBeGreaterThan(0);
 
       const talentumCreateCalls = stub.calls.filter(

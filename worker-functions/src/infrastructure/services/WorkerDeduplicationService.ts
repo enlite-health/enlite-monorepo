@@ -2,7 +2,7 @@
  * WorkerDeduplicationService
  *
  * Fusão atômica de dois cadastros de worker (`mergeWorkers`), em transação PostgreSQL.
- * A rotina automática por LLM (Groq) e `POST /analytics/dedup/run` saíram (D923): hoje só há
+ * A rotina automática por LLM e `POST /analytics/dedup/run` saíram (D923): hoje só há
  * fusão manual/decidida por humano. Quem chama `mergeWorkers` decide o canônico e os dados.
  */
 

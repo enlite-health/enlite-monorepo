@@ -7,10 +7,10 @@
  *   Elimina candidatos incompatíveis por occupation, funnel_stage,
  *   blacklist e sobreposição mínima de disponibilidade.
  *
- * A fase 2 (structured score) e a fase 3 (LLM via Groq) foram REMOVIDAS em
+ * A fase 2 (structured score) e a fase 3 (LLM externo) foram REMOVIDAS em
  * 23/08/2026: `useScoring` tinha default `false` e nenhum caller no repo
  * mandava `use_scoring=true`, então o caminho nunca rodava em produção — mas
- * `score()` chamava `fetch` na api.groq.com sem guarda, e o diagnóstico do
+ * `score()` chamava `fetch` numa API de LLM externa sem guarda, e o diagnóstico do
  * paciente ia no prompt. Código morto que alcança terceiro é o pior formato:
  * ninguém mantém e ninguém percebe se disparar.
  */

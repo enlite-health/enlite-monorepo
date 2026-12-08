@@ -1,5 +1,5 @@
 /**
- * MatchmakingService — reescrito pelo PR #249 (remoção do ramo LLM/Groq) e, até
+ * MatchmakingService — reescrito pelo PR #249 (remoção do ramo LLM) e, até
  * este teste, com 0% de cobertura. Cobre as três responsabilidades que sobraram:
  *
  *   1. `matchWorkersForJob` — defaults de `MatchOptions` e delegação ao único path
