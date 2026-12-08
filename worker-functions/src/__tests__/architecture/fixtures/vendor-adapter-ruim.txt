@@ -1,0 +1,4 @@
+import { generateContentVertex } from './vertex-gemini';
+
+const sql = `SELECT p.diagnosis AS pathology FROM patients p`;
+const prompt = `- Patologías: ${row.pathology}`;

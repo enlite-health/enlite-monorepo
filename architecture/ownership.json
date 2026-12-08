@@ -1,0 +1,4662 @@
+{
+ "versao": 1,
+ "fonte": {
+  "migrations_sql": 522,
+  "rotas": "T101 origin/main b8709924",
+  "gerador": "architecture/ownership/gerar-ownership.py"
+ },
+ "tables": {
+  "agentes.avisos_enviados": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.luz_prueba_turnos": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-luz",
+   "extracted": false
+  },
+  "agentes.medicoes": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.pedido_atitudes": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.pedido_eventos": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.pedido_origens": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.pedidos": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.reporte_veredictos": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.reportes": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.veredicto_achados": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "agentes.veredictos": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "banco-sol",
+   "extracted": false
+  },
+  "iam.area_membership": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.contact_access_log": {
+   "owner": "audit",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.country_feature_changes": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.country_features": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.group_country_scopes": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.group_permissions": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.group_simulations": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.permission_audit_log": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.permission_group_changes": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.permission_groups": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.permissions": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.person": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.person_login": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.rollout_state": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.tenants": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.user_departments": {
+   "owner": "profile",
+   "origem": "classify",
+   "extracted": false
+  },
+  "iam.user_groups": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public._patient_address_match_audit": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.account_link_events": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.admission_appointments": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.admission_chrome_reports": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.admission_events": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.admission_messages": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.ai_prompt_audit_log": {
+   "owner": "scheduler",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.ai_prompts": {
+   "owner": "scheduler",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.ana_care_patient_document": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.anacare_directory_snapshot": {
+   "owner": "payer",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.anacare_patient_month": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.anacare_patient_month_provider": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.anacare_sync_run": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.axonico_comprobante_lancamento": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.blacklist": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.clickup_diagnosis_labels": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.contracted_service_authorization": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.contracted_service_contract": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.contracted_service_devices": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.contracted_service_providers": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.contracted_service_rejections": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.conversation_message_attachments": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.conversation_message_mentions": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.conversation_messages": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.conversation_read_marks": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.conversations": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.coordination_alert": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.coordination_alert_delivery": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.coordinator_weekly_schedules": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.coordinators": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_report_answer_picks": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_report_answers": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_report_scale_options": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_report_scale_reasons": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_report_scales": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.daily_reports": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.dedup_dismissed": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.device_type_aliases": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.device_types": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.domain_events": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.encuadre_ambiguity_queue": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.encuadres": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.encuadres_backup_pre_f5": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.encuadres_consolidation_audit": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.enquadre_event_documents": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.enquadre_event_participants": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.enquadre_event_trail": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.enquadre_events": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.funnel_stage_message_log": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.funnel_stage_messages": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.funnel_stage_messages_audit": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.import_jobs": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "DROP",
+   "extracted": false
+  },
+  "public.insurance_contract_terms": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.insurance_contracts": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.insurance_provider_aliases": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.insurance_provider_contacts": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.insurance_provider_payer_kind_history": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.insurance_providers": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.interview_hosts": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.interview_invite_skips": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.interview_slots": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.itinerary_daily_run": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.itinerary_uncovered_alert_dispatch": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_posting_audit_log": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_posting_comments": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_posting_notes": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_posting_prescreening_faq": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_posting_prescreening_questions": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_postings": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_postings_case_ordinal_before_563": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_postings_clickup_sync": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.job_postings_llm_enrichment_deprecated_20260417": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.message_template_drafts": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.message_templates": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.messaging_channel_pause": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.messaging_opt_out": {
+   "owner": "consent",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.messaging_outbox": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.messaging_variable_tokens": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.notification_events": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.notification_types": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.notifications": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.otp_challenges": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.otp_send_events": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.pathology_types": {
+   "owner": null,
+   "origem": "pendente",
+   "pendencia": "fora das 32 da D870 e sem regra no classify.py; catalogo depreciado pela migration 418; dono nao decidido",
+   "extracted": false
+  },
+  "public.patient_address_audit_log": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_addresses": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_chat_id_changes": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_chat_ids": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_chat_roles": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_contracted_services": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_coverage_emergency_contacts": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_device_types": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_diagnoses": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_documents": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_external_contacts": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_field_overrides_audit": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_field_provenance": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_identity_links": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_insurance_verified": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_absence": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_assembly": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_assignment": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_change_log": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_slot": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_itinerary_substitution_request": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_photo_orphans": {
+   "owner": "media",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_photos": {
+   "owner": "media",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_professionals": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_reconciliation_bulk_rules": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_reconciliation_decisions": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_reconciliation_items": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_responsibles": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_source_label_rejections": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_source_labels": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_source_runs": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_source_snapshots": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_status_history": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_status_transitions": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_therapeutic_project_contact_status": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_therapeutic_project_contacts": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_therapeutic_projects": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_tp_contact_reminder_cycles": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patient_tp_contact_reminders": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.patients": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.presentation_invite_log": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.presentation_invite_settings": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.presentation_invite_settings_audit": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.publications": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.rate_limit_counters": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.resource_access_log": {
+   "owner": "audit",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.service_exit_reasons": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.service_shift_template_items": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.service_shift_templates": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.service_team_contact_log": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.service_type_aliases": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "DROP",
+   "extracted": false
+  },
+  "public.service_types": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.shift_hours_validation": {
+   "owner": "payer",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.source_field_map": {
+   "owner": "FORA-DOS-13",
+   "origem": "D870",
+   "destino": "DROP",
+   "extracted": false
+  },
+  "public.staff_presence": {
+   "owner": "profile",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.stored_files": {
+   "owner": "media",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.tactiq_link_secrets": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.tactiq_links": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.tactiq_oauth_states": {
+   "owner": "patient",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.talentum_prescreening_responses": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.talentum_prescreenings": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.talentum_questions": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.talentum_webhook_alarm_state": {
+   "owner": "provider",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.talentum_webhook_divergences": {
+   "owner": "provider",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.talentum_webhook_inbox": {
+   "owner": "provider",
+   "origem": "D870",
+   "extracted": false
+  },
+  "public.therapeutic_activities": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.therapeutic_activity_icd_categories": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.therapeutic_objective_icd_categories": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.therapeutic_project_om_options": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.therapeutic_segments": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.therapeutic_specific_objectives": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.users": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.vacancy_relink_audit": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.vacancy_source_change_notices": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.webhook_partners": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.whatsapp_bulk_dispatch_logs": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.wja_contact_notes": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_additional_documents": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_admin_audit_log": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_availability": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_blocked_applications": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_case_memory": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_devices": {
+   "owner": "auth",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_documents": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_employment_history": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_job_application_stage_history": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_job_applications": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_locations": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_merge_audit": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_merge_snapshots": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_message_audit": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_payment_info": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_pending_profile_changes": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_phone_collisions": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_placement_audits": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_profile_changes_audit": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_reminder_state": {
+   "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_service_areas": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_status_history": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_tag_catalog": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_tags": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.workers": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "terminology.icd_entities": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "terminology.icd_releases": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  },
+  "terminology.icd_synonyms": {
+   "owner": "phi",
+   "origem": "classify",
+   "extracted": false
+  }
+ },
+ "routes": [
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/.well-known/permissions",
+   "declaracao": "worker-functions/src/modules/identity/permissions/interface/wellKnownPermissionsRoute.ts:33",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/.well-known/permissions/routes",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionRoutesInventoryRoute.ts:32",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/cases/:caseNumber",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:105",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/global",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:84",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/management",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:96",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/reemplazos",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:92",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/zone-analytics",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:101",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dashboard/zones",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:88",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/dedup/candidates",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:75",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/vacancies",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:58",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/vacancies/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:71",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/vacancies/:id/incomplete-registrations",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:67",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/vacancies/case/:caseNumber",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:63",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/workers",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:46",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/workers/:workerId/vacancies",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:54",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/analytics/workers/missing-documents",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/analyticsRoutes.ts:50",
+   "owner": null,
+   "pendencia": "analytics: 0 tabelas Postgres, \"fora (LISTA)\" no plan.md DS-3; o código mora em matching/ mas não há serviço-alvo definido"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/account-link/undo/:token",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:93",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/account-link/undo/:token",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:95",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/admission/hosts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:37",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/ai-prompts",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:43",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/ai-prompts/:slug",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:51",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/ai-prompts/:slug",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:59",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/ai-prompts/:slug/preview",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:81",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/ai-prompts/:slug/undo",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:70",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/ai-prompts/simulate-vacancy",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminAiPromptRoutes.ts:92",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/anacare-hours/months/:month",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:29",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/anacare-hours/months/:month/patients/:patientId",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:35",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/anacare-hours/patients/:patientId/export",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:44",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/anacare-hours/shifts/:shiftId/contest",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:64",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/anacare-hours/shifts/:shiftId/validate",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:58",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/anacare-hours/shifts/validate-batch",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursRoutes.ts:52",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/anacare-hours/sync",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursSyncRoutes.ts:20",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/area-memberships",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/adminAreaMembershipRoutes.ts:46",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/area-memberships",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/adminAreaMembershipRoutes.ts:59",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/area-memberships/:id/revoke",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/adminAreaMembershipRoutes.ts:62",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/area-memberships/people",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/adminAreaMembershipRoutes.ts:50",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/area-memberships/people/by-email",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/adminAreaMembershipRoutes.ts:53",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/assistants/count/patients",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:79",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/assistants/count/vacancies",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:80",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/assistants/count/workers",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:78",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/assistants/escalations",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:70",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/assistants/reach",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:68",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/assistants/scoreboard",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminAssistantsRoutes.ts:69",
+   "owner": null,
+   "pendencia": "assistants-service existe (plan.md:119) e este controller pode ser fachada dele; não confirmado no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/auth/profile",
+   "declaracao": "worker-functions/src/index.ts:668",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/auth/telemetry",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/authTelemetryRoutes.ts:25",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/catalogs/insurance-providers",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:129",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/catalogs/insurance-providers",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:133",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/chat-groups",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:142",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/costs/overview",
+   "declaracao": "worker-functions/src/modules/custos/interfaces/routes/adminCostsRoutes.ts:27",
+   "owner": null,
+   "pendencia": "custos (custo de IA): FORA-DOS-13 sem destino no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/country-features",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:258",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/country-features/:country/:featureKey",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:262",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dashboard/alerts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:220",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dashboard/conversion-by-channel",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:223",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dashboard/coordinator-capacity",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:217",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dedup/candidates",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:85",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/dedup/dismiss",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:65",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dedup/groups",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:50",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dedup/groups/:phoneNormalized",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:55",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dedup/history",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:75",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/dedup/imported-groups",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:80",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/dedup/manual-group",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:90",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/dedup/merge",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:60",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/dedup/merges/:auditId/undo",
+   "declaracao": "worker-functions/src/interfaces/routes/dedupRoutes.ts:70",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/encuadres/:id/move",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:190",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/encuadres/:id/result",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:145",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/enquadre-events",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventListRoutes.ts:25",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/funnel-stage-messages",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/funnelStageMessagesRoutes.ts:18",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/funnel-stage-messages/:stage",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/funnelStageMessagesRoutes.ts:19",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/insurance-contracts/:id",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:74",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/insurance-contracts/:id/terms",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:77",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/insurance-contracts/:id/terms/:termId/supersede",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:80",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:34",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:41",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/insurance-providers/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:44",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers/:code/contacts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:49",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/insurance-providers/:code/contacts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:52",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/insurance-providers/:code/contacts/:contactId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:55",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/insurance-providers/:code/contacts/:contactId/retire",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:58",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers/:code/contracts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:63",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/insurance-providers/:code/contracts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:67",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers/:code/patients",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:86",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/insurance-providers/for-service",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:38",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/integrations/anacare/backfill",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminIntegrationsRoutes.ts:61",
+   "owner": null,
+   "pendencia": "diagnóstico de integrações multi-dono (ClickUp/Ana Care/Talentum/Axonico): sem dono único no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/integrations/anacare/patient-document",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminIntegrationsRoutes.ts:120",
+   "owner": null,
+   "pendencia": "diagnóstico de integrações multi-dono (ClickUp/Ana Care/Talentum/Axonico): sem dono único no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/integrations/axonico/comprobante",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminIntegrationsRoutes.ts:81",
+   "owner": null,
+   "pendencia": "diagnóstico de integrações multi-dono (ClickUp/Ana Care/Talentum/Axonico): sem dono único no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/integrations/axonico/comprobante/lote",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/adminIntegrationsRoutes.ts:96",
+   "owner": null,
+   "pendencia": "diagnóstico de integrações multi-dono (ClickUp/Ana Care/Talentum/Axonico): sem dono único no inventário"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/interview-hosts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminInterviewHostRoutes.ts:22",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/interview-hosts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminInterviewHostRoutes.ts:30",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/interview-hosts/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminInterviewHostRoutes.ts:34",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/interview-hosts/:id/tactiq-seat",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminInterviewHostRoutes.ts:39",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/interview-hosts/candidates",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminInterviewHostRoutes.ts:26",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/interview-slots/:slotId",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:237",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/interview-slots/:slotId/book",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:234",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/luz-prueba/turn",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminLuzPruebaRoutes.ts:20",
+   "owner": "luz"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/map/corridor",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/transitCorridorRoutes.ts:47",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/me/presence",
+   "declaracao": "worker-functions/src/modules/presence/interfaces/routes/adminPresenceRoutes.ts:28",
+   "owner": "profile"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/me/tactiq-link",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/tactiqLinkRoutes.ts:28",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/me/tactiq-link",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/tactiqLinkRoutes.ts:35",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/me/tactiq-link/callback",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/tactiqLinkRoutes.ts:52",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/messaging/bulk-dispatch-incomplete",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:66",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/messaging/templates",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:53",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/messaging/templates",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:56",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/messaging/templates/:slug",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:62",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/messaging/templates/:slug",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:59",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/messaging/whatsapp/direct",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:50",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/messaging/whatsapp/vacancy-match",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/messagingRoutes.ts:47",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/notifications",
+   "declaracao": "worker-functions/src/modules/inapp-notification/interfaces/routes/adminNotificationRoutes.ts:43",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/notifications/:id/read",
+   "declaracao": "worker-functions/src/modules/inapp-notification/interfaces/routes/adminNotificationRoutes.ts:57",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/notifications/read-all",
+   "declaracao": "worker-functions/src/modules/inapp-notification/interfaces/routes/adminNotificationRoutes.ts:64",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/notifications/unread-count",
+   "declaracao": "worker-functions/src/modules/inapp-notification/interfaces/routes/adminNotificationRoutes.ts:50",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-chat-roles",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:113",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-chat-roles",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:116",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patient-chat-roles/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:122",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patient-chat-roles/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:119",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/apply",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:67",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/bulk-rules",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:62",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patient-reconciliation/bulk-rules/:ruleId",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:63",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/history",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:66",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/inventory",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:55",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/inventory/:set",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:56",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/items",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:59",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/items/:itemId/decide",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:61",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/links/:linkId/confirm",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:64",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/links/:linkId/deny",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:65",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/patients/diff",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:60",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/runs",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:53",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patient-reconciliation/runs/:id",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:54",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patient-reconciliation/runs/anacare",
+   "declaracao": "worker-functions/src/modules/reconciliation/interfaces/routes/patientReconciliationRoutes.ts:52",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:173",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:181",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:id",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:266",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:186",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/activate",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:238",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/admission-appointments",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:30",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/admission-appointments",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:44",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/admission-appointments/:apptId/cancel",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:51",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/admission-appointments/:apptId/messages/:kind/resend",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:58",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/admission-appointments/:apptId/paid-rehearsal",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:65",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/admission-appointments/:apptId/summary-retry",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminAdmissionRoutes.ts:72",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/chat-candidates",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:252",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/patients/:id/chat-ids",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:255",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/clinical",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:387",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:274",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:279",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/contracted-services/:sid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:282",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/activate-recruitment",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:304",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/allocation-options",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:33",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/authorizations",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:287",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/authorizations",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:290",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/authorizations/:aid/supersede",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:293",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/contract-link",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:92",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/contract-link/end",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:93",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/contract-link/supersede",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminInsuranceRoutes.ts:94",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/absences/:absenceId/cancel",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:93",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/absences/:absenceId/substitute",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:87",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/allocations/:allocationId/absences",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:81",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/allocations/:allocationId/end",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:63",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/allocations/:allocationId/replace",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:69",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/changes",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryChangesRoutes.ts:26",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/slots",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:39",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/slots/:slotId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:45",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/slots/:slotId/allocations",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:57",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/itinerary/slots/:slotId/end",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:51",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/link-existing-vacancy",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:321",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/link-existing-vacancy/preview",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:313",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:25",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:32",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/cover",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:34",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/undo",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:33",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests/outgoing-options",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:26",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/substitution-requests/preview",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminSubstitutionRequestRoutes.ts:29",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/team",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminServiceTeamRoutes.ts:30",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/team/:workerId/contact",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminServiceTeamContactRoutes.ts:25",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/team/:workerId/contact",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminServiceTeamContactRoutes.ts:31",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/team/reject",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminServiceTeamRoutes.ts:36",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/contracted-services/:sid/team/revert",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminServiceTeamRoutes.ts:42",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/conversation",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:44",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/conversation/files",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:87",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/conversation/files/:fileId/url",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:95",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/conversation/messages",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:58",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:id/conversation/messages/:mid",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:72",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/conversation/messages/:mid",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:65",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/conversation/messages/:mid/replies",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:51",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/patients/:id/conversation/read-mark",
+   "declaracao": "worker-functions/src/modules/conversation/interfaces/routes/adminConversationRoutes.ts:79",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/coverage",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:387",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/coverage-emergency-contacts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:413",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/coverage-emergency-contacts/:cid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:416",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/coverage-emergency-contacts/:cid/deactivate",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:419",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/diagnoses",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:351",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/diagnoses",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:354",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/diagnoses/:did",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:357",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/documents",
+   "declaracao": "worker-functions/src/modules/patient-documents/interfaces/routes/patientDocumentsRoutes.ts:38",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/documents",
+   "declaracao": "worker-functions/src/modules/patient-documents/interfaces/routes/patientDocumentsRoutes.ts:46",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:id/documents/:docId",
+   "declaracao": "worker-functions/src/modules/patient-documents/interfaces/routes/patientDocumentsRoutes.ts:61",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/documents/:docId",
+   "declaracao": "worker-functions/src/modules/patient-documents/interfaces/routes/patientDocumentsRoutes.ts:54",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/documents/:docId/url",
+   "declaracao": "worker-functions/src/modules/patient-documents/interfaces/routes/patientDocumentsRoutes.ts:68",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:id/emergency-contact",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:451",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/patients/:id/emergency-contact",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:448",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/external-contacts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:437",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/external-contacts/:xid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:440",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/external-contacts/:xid/deactivate",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:443",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/general",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:387",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/itinerary",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:335",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/itinerary/assemble",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminItineraryWriteRoutes.ts:75",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/itinerary/events",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:341",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:id/photo",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientPhotoRoutes.ts:44",
+   "owner": "media"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/photo",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientPhotoRoutes.ts:47",
+   "owner": "media"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/photo",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientPhotoRoutes.ts:37",
+   "owner": "media"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/professionals",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:426",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/professionals/:pid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:429",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/professionals/:pid/deactivate",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:432",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/responsibles",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:402",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/responsibles/:rid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:405",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/responsibles/:rid/deactivate",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:408",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/service",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:387",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/patients/:id/status",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:219",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/status-actions",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:223",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/status-actions",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:226",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/status-history",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:230",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/support-network",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:398",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:id/test-flag",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:262",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/therapeutic-projects",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:86",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/therapeutic-projects",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:93",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/therapeutic-projects/:vid",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:107",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:id/therapeutic-projects/:vid/annul",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:115",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:id/vacancies",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:207",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:patientId/addresses",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:191",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/:patientId/addresses",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:194",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/patients/:patientId/addresses/:addressId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:202",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/patients/:patientId/addresses/:addressId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:198",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/:patientId/daily-reports",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminDailyReportRoutes.ts:29",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/chat-map",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:159",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/funnel",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:152",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/kanban/services",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:169",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/patients/map",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:164",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/patients/stats",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:147",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/pedidos-ia",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:22",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/pedidos-ia/:id",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:25",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/pedidos-ia/:id/aceitar",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:26",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/pedidos-ia/:id/descrever",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:28",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/pedidos-ia/:id/negar",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:27",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/pedidos-ia/contadores",
+   "declaracao": "worker-functions/src/modules/agentes/interfaces/routes/adminPedidosIaRoutes.ts:24",
+   "owner": null,
+   "pendencia": "D870: agentes.pedidos* -> banco da Sol, qual banco = [NÃO SEI] (P-9)"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permission-audit",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:272",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/permission-audit/query",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:285",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permission-groups",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:216",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/permission-groups",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:171",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/permission-groups/:id",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:190",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permission-groups/:id",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:248",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/permission-groups/:id",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:179",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/permission-groups/:id/countries",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:217",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/permission-groups/:id/countries/:country",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:227",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/permission-groups/:id/members",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:250",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permission-groups/:id/members",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:231",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/permission-groups/:id/members",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:237",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/permission-groups/:id/permissions",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelWriteRoutes.ts:200",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permission-history",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:299",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/permissions/catalog",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/permissionPanelRoutes.ts:204",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence/exceptions/:eventId/decision",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceReviewRoutes.ts:24",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence/review-queue",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceReviewRoutes.ts:23",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presentation-invite/last",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/presentationInviteRoutes.ts:20",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presentation-invite/settings",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/presentationInviteRoutes.ts:18",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/presentation-invite/settings",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/presentationInviteRoutes.ts:19",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presentation-invite/stats",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/presentationInviteRoutes.ts:21",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/recruitment/activity-per-person",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/recruitmentRoutes.ts:43",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/recruitment/blocked-attempts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/recruitmentRoutes.ts:37",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/setup",
+   "declaracao": "worker-functions/src/index.ts:588",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/staff-directory",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminStaffDirectoryRoutes.ts:32",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/template-catalog",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateCatalogRoutes.ts:23",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/template-drafts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:33",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/template-drafts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:34",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/template-drafts/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:52",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/template-drafts/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:51",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/template-drafts/:id/duplicate",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:54",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/template-drafts/:id/submit",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:53",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/template-drafts/validar",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/templateDraftsRoutes.ts:50",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/terminology/search",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:363",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/test-fixtures/cleanup",
+   "declaracao": "worker-functions/src/interfaces/routes/testFixturesRoutes.ts:37",
+   "owner": null,
+   "pendencia": "fixtures de teste: infra de teste, sem dono de dado"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/activities",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:156",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/activities",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:159",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/therapeutic-catalogs/activities/:itemId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:162",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/activities/:itemId/categories",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:165",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/activities/:itemId/categories",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:168",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/therapeutic-catalogs/activities/:itemId/categories/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:171",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/cascade",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:126",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/icd-categories",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:133",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/service-exit-reasons",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:178",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/service-exit-reasons",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:181",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/therapeutic-catalogs/service-exit-reasons/:itemId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:184",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/service-exit-reasons/options",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:188",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/service-shift-templates",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:193",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/service-shift-templates",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:196",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/therapeutic-catalogs/service-shift-templates/:itemId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:199",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/service-shift-templates/options",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:202",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:137",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:140",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives/:itemId",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:143",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:146",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:149",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories/:code",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:152",
+   "owner": "phi"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/users",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminUsersRoutes.ts:47",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/users",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminUsersRoutes.ts:43",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/users/:id",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminUsersRoutes.ts:57",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/users/:id/reset-password",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminUsersRoutes.ts:61",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/users/by-email",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/routes/adminUsersRoutes.ts:53",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:83",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:114",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/vacancies/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:125",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:109",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/vacancies/:id",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:122",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/funnel",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:187",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/funnel-table",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:211",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/generate-ai-content",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:162",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/generate-talentum-description",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:156",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/interview-slots",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:231",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/interview-slots",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:228",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/match",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:142",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/match-results",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:139",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/notes",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:269",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/notes",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:275",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/prescreening-config",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:168",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/prescreening-config",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:174",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/vacancies/:id/publish-talentum",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:153",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/publish-talentum",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:150",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/resolve-address-review",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:133",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/social-links",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:179",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/social-links-stats",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:182",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/source-change-notices/:field/ack",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:129",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/vacancies/:id/talentum-description",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:159",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:id/talentum-status",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:171",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:30",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:72",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:58",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/cancel",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:93",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/close",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:107",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/participants",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:79",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/participants/:participantId/move",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:100",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/participants/:participantId/remove",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:86",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/:eventId/summary/url",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:65",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/available-workers",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:37",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/hosts",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:44",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/enquadre-events/hosts/:hostId/free-slots",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminEnquadreEventRoutes.ts:51",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:246",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:252",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes/:noteId",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:258",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/delivery-status",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:287",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/baja",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:119",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/blocked-applications/:blockedId/promote",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:205",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/blocked-applications/:blockedId/reject",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:195",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/blocked-applications/:blockedId/restore",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:199",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/by-address",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:106",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/cases-for-select",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:93",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/filter-options",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:97",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/in-progress",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:103",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/next-vacancy-number",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:89",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/pending-address-review",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:100",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/stats",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:86",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/sync-talentum",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:165",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/worker-tags",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:122",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/worker-tags",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:123",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/worker-tags/:id",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:125",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/worker-tags/:id",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:124",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:116",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:id",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:109",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:id/additional-documents",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:59",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/additional-documents",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:63",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/workers/:id/additional-documents/:docId",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:65",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/additional-documents/upload-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:61",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:id/available-vacancies",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerContextRoutes.ts:85",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:id/current-interview",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerContextRoutes.ts:78",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/workers/:id/documents/:type",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:36",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/workers/:id/documents/:type/validate",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:42",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/documents/:type/validate",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:39",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/documents/ingest-from-url",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerContextRoutes.ts:92",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/documents/save",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:30",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/documents/upload-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:27",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/documents/view-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerDocumentsRoutes.ts:33",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/workers/:id/profile",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:113",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/admin/workers/:id/service-area",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:115",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/admin/workers/:id/tags/:tagId",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:127",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:id/tags/:tagId",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:126",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PATCH",
+   "path": "/api/admin/workers/:id/test-flag",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:111",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:id/timeline",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:103",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:workerId/device/revoke",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:42",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/:workerId/device/status",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:36",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/:workerId/presentation-invite",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/presentationInviteRoutes.ts:22",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/by-phone",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:85",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/case-options",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:88",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/export",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:101",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/filter-options",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:90",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/map",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:97",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/workers/stats",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:70",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/workers/sync-talentum",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/adminWorkerRoutes.ts:99",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/auth/claim/confirm",
+   "declaracao": "worker-functions/src/modules/auth/interfaces/routes/claimRoutes.ts:86",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/auth/claim/start",
+   "declaracao": "worker-functions/src/modules/auth/interfaces/routes/claimRoutes.ts:78",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/cases/:caseNumber/encuadres",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:68",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/cases/:caseNumber/workers",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:71",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/docs",
+   "declaracao": "worker-functions/src/shared/openapi/swaggerRouter.ts:62",
+   "owner": null,
+   "pendencia": "infra transversal (swagger): vira lib por repo, não serviço (inventário: shared)"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/docs/_routes",
+   "declaracao": "worker-functions/src/shared/openapi/swaggerRouter.ts:52",
+   "owner": null,
+   "pendencia": "infra transversal (swagger): vira lib por repo, não serviço (inventário: shared)"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/docs/openapi.json",
+   "declaracao": "worker-functions/src/shared/openapi/swaggerRouter.ts:45",
+   "owner": null,
+   "pendencia": "infra transversal (swagger): vira lib por repo, não serviço (inventário: shared)"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/anacare-hours/sync",
+   "declaracao": "worker-functions/src/modules/anacare-hours/interfaces/routes/anacareHoursSyncRoutes.ts:31",
+   "owner": "payer"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/bulk-dispatch/process",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:74",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/bulk-dispatch/talentum-incomplete",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:79",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/daily-report/pending-alerts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/dailyReportPendingAlertsInternalRoutes.ts:12",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/internal/events/health",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:69",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/events/process",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:32",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/events/sweep",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:52",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/events/sweep-safe",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:64",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/itinerary/daily",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/itineraryDailyInternalRoutes.ts:12",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/admission-chrome-report",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/chromeReportRoutes.ts:8",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/admission-import",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/admissionImportRoutes.ts:8",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/admission-live",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/admissionLiveRoutes.ts:8",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/admission-post-call",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/admissionPostCallRoutes.ts:8",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/admission-tactiq-check",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/tactiqLinkRoutes.ts:68",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/enquadre-import",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/enquadreJobRoutes.ts:16",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/jobs/enquadre-post-call",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/enquadreJobRoutes.ts:9",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/messaging/retention",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:58",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/outbox/process",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:37",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/outbox/process-paced",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:42",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/outbox/sweep",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:47",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/presence/alerts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/presenceAlertsInternalRoutes.ts:11",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/reminders/admission-30min",
+   "declaracao": "worker-functions/src/index.ts:1054",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/talentum/inbox/process",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/talentumInboxInternalRoutes.ts:147",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/talentum/inbox/redrive",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/routes/talentumInboxInternalRoutes.ts:148",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/therapeutic-projects/contact-reminders/sweep",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/therapeuticContactRemindersInternalRoutes.ts:12",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/internal/vertex-health",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:20",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/workers/webhook",
+   "declaracao": "worker-functions/src/index.ts:561",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/jobs",
+   "declaracao": "worker-functions/src/index.ts:419",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "jobs-only",
+   "method": "GET",
+   "path": "/api/jobs",
+   "declaracao": "worker-functions/src/jobs-only.ts:25",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/jobs/refresh",
+   "declaracao": "worker-functions/src/index.ts:575",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "jobs-only",
+   "method": "POST",
+   "path": "/api/jobs/refresh",
+   "declaracao": "worker-functions/src/jobs-only.ts:31",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/public/v1/admission/book",
+   "declaracao": "worker-functions/src/index.ts:505",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/public/v1/admission/slots",
+   "declaracao": "worker-functions/src/index.ts:502",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/public/v1/jobs",
+   "declaracao": "worker-functions/src/index.ts:431",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/public/v1/leads",
+   "declaracao": "worker-functions/src/index.ts:446",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/test/auth/token",
+   "declaracao": "worker-functions/src/modules/identity/infrastructure/MockAuthMiddleware.ts:102",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/test/auth/verify",
+   "declaracao": "worker-functions/src/modules/identity/infrastructure/MockAuthMiddleware.ts:135",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/users/:userId",
+   "declaracao": "worker-functions/src/index.ts:556",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/users/me",
+   "declaracao": "worker-functions/src/index.ts:553",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/vacancies/:id",
+   "declaracao": "worker-functions/src/index.ts:415",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks-test/periskope/inbound",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:49",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks-test/talentum/prescreening",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:24",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks-test/twilio/inbound",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:40",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks-test/twilio/status",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:32",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/chatwoot/mirror",
+   "declaracao": "worker-functions/src/bootstrap/startServer.ts:103",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/periskope/inbound",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:49",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/talentum/prescreening",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:24",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/talentum/prescreening",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/talentumRoutes.ts:10",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/twilio/inbound",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:40",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/twilio/status",
+   "declaracao": "worker-functions/src/modules/integration/interfaces/webhooks/routes/webhookRoutes.ts:32",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/worker-applications/track-channel",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerApplicationsRoutes.ts:17",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/:id/cases",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:65",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/:id/doc-expiry",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:59",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/:id/encuadres",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:62",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/:id/occupation",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:53",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/:id/status",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:50",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/by-status/:status",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:47",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/docs-expiring",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:56",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/init",
+   "declaracao": "worker-functions/src/index.ts:372",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/lookup",
+   "declaracao": "worker-functions/src/index.ts:397",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me",
+   "declaracao": "worker-functions/src/index.ts:513",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/account-link/confirm",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:85",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/account-link/finalize",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:88",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/account-link/lookup",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:79",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/account-link/start",
+   "declaracao": "worker-functions/src/modules/account-link/accountLinkRoutes.ts:82",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/additional-documents",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:49",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/additional-documents",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:53",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/workers/me/additional-documents/:docId",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:55",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/additional-documents/upload-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:51",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/availability",
+   "declaracao": "worker-functions/src/index.ts:545",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/availability",
+   "declaracao": "worker-functions/src/index.ts:548",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/daily-report-scales",
+   "declaracao": "worker-functions/src/index.ts:526",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/daily-report-templates",
+   "declaracao": "worker-functions/src/index.ts:529",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/daily-reports/:reportId",
+   "declaracao": "worker-functions/src/index.ts:532",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/documents",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:37",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/workers/me/documents/:type",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:45",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/documents/save",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:41",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/documents/upload-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:39",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/documents/view-url",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/workerDocumentsRoutes.ts:43",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/general-info",
+   "declaracao": "worker-functions/src/index.ts:535",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/itinerary",
+   "declaracao": "worker-functions/src/index.ts:521",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/jobs",
+   "declaracao": "worker-functions/src/index.ts:518",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/phone-verification/confirm",
+   "declaracao": "worker-functions/src/modules/auth/interfaces/routes/phoneVerificationRoutes.ts:53",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/workers/me/phone-verification/start",
+   "declaracao": "worker-functions/src/modules/auth/interfaces/routes/phoneVerificationRoutes.ts:49",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/api/workers/me/photo",
+   "declaracao": "worker-functions/src/index.ts:539",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/service-area",
+   "declaracao": "worker-functions/src/index.ts:542",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/status-dashboard",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerEncuadreRoutes.ts:44",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/step",
+   "declaracao": "worker-functions/src/index.ts:510",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/health",
+   "declaracao": "worker-functions/src/index.ts:354",
+   "owner": null,
+   "pendencia": "infra (health/mock auth de teste): sem dono de dado"
+  },
+  {
+   "entry": "jobs-only",
+   "method": "GET",
+   "path": "/health",
+   "declaracao": "worker-functions/src/jobs-only.ts:20",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/mcp/v1",
+   "declaracao": "worker-functions/src/modules/mcp/interfaces/routes/mcpRoutes.ts:71",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/mcp/v1",
+   "declaracao": "worker-functions/src/modules/mcp/interfaces/routes/mcpRoutes.ts:67",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/mcp/v1",
+   "declaracao": "worker-functions/src/modules/mcp/interfaces/routes/mcpRoutes.ts:37",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/oauth/consent",
+   "declaracao": "worker-functions/src/modules/mcp/interfaces/oauth/consentRoutes.ts:48",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/me/areas",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/meAreasRoute.ts:61",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/me/authz",
+   "declaracao": "worker-functions/src/modules/identity/permissions/interface/meAuthzRoute.ts:59",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "DELETE",
+   "path": "/v1/me/simulation",
+   "declaracao": "worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:121",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/v1/me/simulation",
+   "declaracao": "worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:100",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/me/simulation/groups",
+   "declaracao": "worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:78",
+   "owner": "permission"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/persons/:pid/tree",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:16",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/workers/:workerId/device",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:22",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/v1/workers/:workerId/device",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:21",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/v1/workers/:workerId/device/wiped",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:23",
+   "owner": "auth"
+  }
+ ]
+}

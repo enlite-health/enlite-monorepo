@@ -285,7 +285,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'PUT /api/admin/encuadres/:id/result → funnel:update',
         'PUT /api/admin/vacancies/:id → vacancy:update',
         'PUT /api/admin/vacancies/:id/talentum-description → talentum:update',
-        // ── admin.analytics (15) + admin.recruitment (hoje só blocked-attempts; as outras 10 saíram com o dashboard) — a 5ª e a 6ª
+        // ── admin.analytics (14) + admin.recruitment (hoje só blocked-attempts; as outras 10 saíram com o dashboard) — a 5ª e a 6ª
         'GET /analytics/dashboard/cases/:caseNumber → dashboard:read',
         'GET /analytics/dashboard/global → dashboard:read',
         'GET /analytics/dashboard/management → dashboard:read',
@@ -304,7 +304,6 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/recruitment/blocked-attempts → recruitment_blocked:read',
         // Spec 081 (T064b, D602a): atividade por recrutadora e semana — célula só do Acesso Master.
         'GET /api/admin/recruitment/activity-per-person → recruitment_activity_per_person:read',
-        'POST /analytics/dedup/run → dedup:execute',
         // ── A4: admin.messaging (7) + admin.integrations (1) + admin.test_fixtures (1)
         'POST /api/admin/messaging/whatsapp/vacancy-match → messaging:send',
         'POST /api/admin/messaging/whatsapp/direct → messaging:send',

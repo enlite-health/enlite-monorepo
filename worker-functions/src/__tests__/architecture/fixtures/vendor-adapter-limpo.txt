@@ -1,0 +1,4 @@
+import { generateContentVertex } from './vertex-gemini';
+
+const sql = `SELECT p.dependency_level FROM patients p`;
+const prompt = `- Nivel de dependencia: ${row.level}`;

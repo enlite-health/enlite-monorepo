@@ -88,6 +88,8 @@ services:
     environment:
       NODE_ENV: test
       USE_MOCK_AUTH: "true"
+      # `vertex-gemini` não tem região default (PHI PR-A, DF-14); o preload acima intercepta a chamada, mas a URL ainda é montada.
+      VERTEX_LOCATION: global
       # Canal de e-mail DECLARADAMENTE ausente. O guard do EmailService já
       # recusa envio em NODE_ENV=test; isto é a segunda camada, para o dia em
       # que alguém rodar a stack com outro NODE_ENV. Antes a proteção era só a
