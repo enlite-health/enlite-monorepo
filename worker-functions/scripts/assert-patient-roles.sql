@@ -44,9 +44,11 @@ BEGIN
     END IF;
     -- D868 / PR-5: patients (colunas clínicas vivas) só depois do corte da PHI
     IF EXISTS (SELECT FROM unnest(ARRAY['patients','daily_reports','patient_documents','patient_professionals',
-                                        'patient_source_labels','patient_source_label_rejections']) t,
+                                        'patient_source_labels','patient_source_label_rejections',
+                                        'patient_field_overrides_audit','patient_source_snapshots',
+                                        'patient_reconciliation_items','patient_reconciliation_decisions']) t,
                           unnest(ARRAY['patient_runtime','patient_system','patient_owner']) r
-                WHERE has_table_privilege(r, 'public.' || t, 'SELECT')) THEN
+                WHERE has_table_privilege(r, 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE')) THEN
       RAISE EXCEPTION '[patient-roles] role do patient lê tabela com conteúdo clínico antes do corte da PHI (D868)';
     END IF;
     IF has_table_privilege('patient_runtime', 'public.workers', 'SELECT')
