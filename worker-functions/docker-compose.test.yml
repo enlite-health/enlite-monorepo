@@ -141,6 +141,12 @@ services:
       # O comportamento do cache é provado por unit (TTL, forceRefresh,
       # clearCache, truncada-não-cacheia). Aqui queremos determinismo.
       PERISKOPE_CHATS_CACHE_TTL_MS: ${PERISKOPE_CHATS_CACHE_TTL_MS:-0}
+      # Webhook de ENTRADA do Periskope (POST /api/webhooks{,-test}/periskope/inbound): a rota só existe com
+      # PERISKOPE_WEBHOOK_ENABLED=true (bootstrap/startServer.ts). Ligada aqui, com segredo FALSO, para o e2e de
+      # caracterização do notification-service (card #72, T283) alcançar o handler e provar a assinatura HMAC.
+      # É só rota de entrada: não envia nada para fora. Valores de produção ficam em backend-prd.yml.
+      PERISKOPE_WEBHOOK_ENABLED: ${PERISKOPE_WEBHOOK_ENABLED:-true}
+      PERISKOPE_WEBHOOK_SECRET: ${PERISKOPE_WEBHOOK_SECRET:-whsec-e2e-only}
       # Integração Axonico (change integracao-axonico, F1) — mesmo precedente do stub do
       # Periskope acima: AXONICO_BASE_URL aponta para um STUB local, nunca para
       # api.apiws.axonico.ar/api.his.axonico.ar. Não existe sandbox do Axonico — todo PUT real
