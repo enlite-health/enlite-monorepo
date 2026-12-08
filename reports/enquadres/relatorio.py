@@ -296,8 +296,9 @@ SAIDAS = ["selected", "quick_response", "rejected", "returned", "aberto", "cance
 SAIDAS_ROT = ["Selecionados", "Resposta rápida", "Rechazados", "Não marcados", "Em aberto", "Cancelados"]
 
 
-def recorte(dados, modo):
-    """Um recorte do switch (modo = 'realizado' | 'criado'): totais e o HTML dele. Participante removido não entra."""
+def recorte(dados, modo, email=False):
+    """Um recorte do switch (modo = 'realizado' | 'criado'): totais e o HTML dele. Participante removido não entra.
+    email=True tira o gráfico (o Gmail remove <script>)."""
     ps = [p for p in dados["participantes"] if p[modo]]
     ev_dia = {}
     for e in dados["eventos"]:
@@ -368,16 +369,17 @@ def recorte(dados, modo):
 <div class="box"><h2>Por dia em que o encuadre acontece</h2>
 <p class="sub">“Não marcados” = no fechamento a pessoa não estava como selecionada, resposta rápida nem rechazada e voltou para a fila: inclui quem faltou e quem foi mas não foi marcado. “Em aberto” = encuadre ainda não fechado. “Cancelados” = o encuadre foi cancelado.</p>
 <div class="scroll">{t_ev}</div></div>
-<div class="box"><h2>Linha do tempo de cada enquadre</h2>
+{"" if email else f"""<div class="box"><h2>Linha do tempo de cada enquadre</h2>
 <p class="sub">Uma linha por enquadre, agrupada pelo dia em que ele {graf["rotulo"].lower()}. Cada bolinha é uma entrada de prestadores, na hora em que aconteceu, com o número de quem entrou: <b style="color:#9ca3af">● cinza</b> = na criação, <b style="color:#1d4ed8">● azul</b> = adicionados depois. A barrinha escura é a hora do enquadre. Clique num dia para esconder ou mostrar; passe o mouse para ver dia e hora exatos.</p>
 <div class="graf" id="graf-{modo}"></div>
-<script type="application/json" id="dados-{modo}">{json.dumps(graf).replace("</", "<\\/")}</script></div>
+<script type="application/json" id="dados-{modo}">{json.dumps(graf).replace("</", "<\\/")}</script></div>"""}
 <div class="box"><h2>Por enquadre</h2>
 <p class="sub">Cada linha é um enquadre. Em “Entradas”, quantos prestadores entraram em cada dia e hora: <span class="chip">cinza</span> = na criação, <span class="chip dep">azul</span> = adicionados depois.</p>
 <div class="scroll">{t_por_ev}</div></div>"""
 
 
-def renderizar(dados):
+def renderizar(dados, email=False):
+    """email=True: versão para o corpo do e-mail — sem <script> e sem o switch de <input>, que o Gmail não roda; só a visão "realizados"."""
     ini = dt.date.fromisoformat(dados["inicio"])
     dias = [ini + dt.timedelta(i) for i in range(7)]
     fim = dias[-1]
@@ -391,8 +393,8 @@ def renderizar(dados):
         ("iniciados", "Foram para Iniciados por hora", "Prestador × vaga em que o prestador clicou em postularse na semana (conta a primeira vez na semana)."),
         ("prescreening", "Foram para PreScreening por hora", "Prestador × vaga que entrou em Pre Screening no Kanban na semana (conta a primeira vez na semana)."),
         ("completados", "Foram para Completado por hora", "Prestador × vaga que entrou em Completado no Kanban na semana (conta a primeira vez na semana). É quem ficou pronto para ser chamado.")])
-    t_real, h_real = recorte(dados, "realizado")
-    t_cri, h_cri = recorte(dados, "criado")
+    t_real, h_real = recorte(dados, "realizado", email)
+    t_cri, h_cri = recorte(dados, "criado", email)
     semana = f"entre {ini:%d/%m} (seg) e {fim:%d/%m} (dom)"
     lk = {}
     canal_tot = {}
@@ -463,17 +465,17 @@ input[name=modo],.modo{{display:none}}
 <div class="box"><h1>Enquadres — semana de {ini:%d/%m} (seg) a {fim:%d/%m/%Y} (dom)</h1>
 <p class="sub">Horário de Buenos Aires · dados de produção de {dados["gerado"]}</p>
 <table class="cards"><tr>{cards_html}</tr></table></div>
-<input type="radio" name="modo" id="m-realizado" checked><input type="radio" name="modo" id="m-criado">
+{f"""<p class="sub">Enquadres que ACONTECEM {semana}, criados em qualquer dia. A visão “criados na semana” e o gráfico da linha do tempo estão no anexo.</p>{h_real}""" if email else f"""<input type="radio" name="modo" id="m-realizado" checked><input type="radio" name="modo" id="m-criado">
 <div class="switch"><label for="m-realizado">Enquadres realizados na semana</label><label for="m-criado">Enquadres criados na semana</label></div>
 <div class="modo modo-realizado"><p class="sub">Enquadres que ACONTECEM {semana}, criados em qualquer dia.</p>{h_real}</div>
-<div class="modo modo-criado"><p class="sub">Enquadres CRIADOS {semana}, aconteçam quando acontecerem.</p>{h_cri}</div>
+<div class="modo modo-criado"><p class="sub">Enquadres CRIADOS {semana}, aconteçam quando acontecerem.</p>{h_cri}</div>"""}
 {mapas_etapa}
 <div class="box">{mapa_horas("Total de convocados em cada hora", "O número que aparece na plataforma naquela hora (ex.: coluna 10h = total às 10h00). Inclui convocações para encuadres de qualquer semana. ", tot_h, dias, total_col=False)}</div>
 <div class="box">{mapa_horas("Convocados em cada hora (a diferença)", "Total da hora seguinte menos o total desta hora. Ex.: coluna 10h = total às 11h menos total às 10h. A coluna Total é quantos foram convocados no dia.", dif, dias)}</div>
 {mapas_pessoa}
 <div class="box">{mapa_horas("Links de publicação de vacantes por hora", f"Links curtos criados por canal, em {dados['links_vagas']} vacante(s). {canais}", lk, dias)}
 <p class="nota">O link do canal “site” não fica na trilha de auditoria e por isso não entra nesta contagem.</p></div>
-</div><script>{GRAFICO_JS}</script></body></html>"""
+</div>{"" if email else f"<script>{GRAFICO_JS}</script>"}</body></html>"""
 
 
 def hoje_ba(agora=None):
@@ -504,8 +506,8 @@ def destinatarios():
     return lista
 
 
-def enviar(dados, documento, lista):
-    """Um e-mail por destinatário, HTML anexo. Qualquer resposta ≠ 202 encerra com código ≠ 0. Devolve quantos saíram."""
+def enviar(dados, documento, lista, corpo_html):
+    """Um e-mail por destinatário: corpo_html no corpo, documento completo anexo. Qualquer resposta ≠ 202 encerra com código ≠ 0. Devolve quantos saíram."""
     chave = os.environ.get("SENDGRID_API_KEY")
     if not chave:
         sys.exit("ERRO: falta SENDGRID_API_KEY")
@@ -513,12 +515,12 @@ def enviar(dados, documento, lista):
     convocados = sum(c["n"] for c in dados["convocacoes"])
     assunto = f"Enquadres — semana {ini:%d/%m} a {ini + dt.timedelta(6):%d/%m} · {convocados} convocados"
     corpo = ("Relatório de enquadres da semana até agora (horário de Buenos Aires), gerado em " + dados["gerado"]
-             + ".\nAbra o anexo no navegador para ver tabelas e gráfico.\n\nTotais: " + evidencia(dados))
+             + ".\nAbra o anexo no navegador para ver o gráfico e a visão dos criados na semana.\n\nTotais: " + evidencia(dados))
     anexo = base64.b64encode(documento.encode()).decode()
     enviados = 0
     for para in lista:
         msg = {"personalizations": [{"to": [{"email": para}]}], "from": {"email": REMETENTE, "name": "Enlite"},
-               "subject": assunto, "content": [{"type": "text/plain", "value": corpo}],
+               "subject": assunto, "content": [{"type": "text/plain", "value": corpo}, {"type": "text/html", "value": corpo_html}],
                "attachments": [{"content": anexo, "type": "text/html", "disposition": "attachment",
                                 "filename": f"relatorio-enquadres-{dados['inicio']}.html"}]}
         req = urllib.request.Request(SENDGRID, data=json.dumps(msg).encode(), method="POST",
@@ -553,7 +555,7 @@ def main(argv=None):
     linha = evidencia(dados)
     print(f"{linha} html={os.path.abspath(saida)}")
     if a.enviar:
-        print(f"[reports/enquadres] done {linha} enviados={enviar(dados, documento, lista)}")
+        print(f"[reports/enquadres] done {linha} enviados={enviar(dados, documento, lista, renderizar(dados, email=True))}")
 
 
 if __name__ == "__main__":
