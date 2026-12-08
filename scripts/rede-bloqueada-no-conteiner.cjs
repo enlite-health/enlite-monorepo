@@ -14,7 +14,7 @@ const dns = require('node:dns');
 const net = require('node:net');
 
 const ENDERECO_MORTO = '127.0.0.1';
-const TERCEIROS = ['mcp.tactiq.io', 'api.twilio.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'fcm.googleapis.com', 'identitytoolkit.googleapis.com'];
+const TERCEIROS = ['mcp.tactiq.io', 'api.twilio.com', 'oauth2.googleapis.com', 'www.googleapis.com', 'fcm.googleapis.com', 'identitytoolkit.googleapis.com', 'bigquery.googleapis.com'];
 const API = { host: '127.0.0.1', port: Number(process.env.PORT) || 8080 };
 
 function conectar(host, port) {

@@ -237,6 +237,9 @@ services:
       - "pubsub.googleapis.com:127.0.0.1"
       # Card #72 (T283, lote L5): FCM (push de dados do "celular perdido", `FcmPushSender`) sem porta de injeção na rota `POST /api/admin/workers/:id/device/revoke`.
       - "fcm.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote R3): BigQuery (leitor do billing export de `GET /api/admin/costs/overview`) sem porta de injeção na stack padrão. O emulador só existe no
+      # override `docker-compose.bigquery-emulator.yml` (job do painel de custos); aqui o host real resolve para o endereço morto.
+      - "bigquery.googleapis.com:127.0.0.1"
 
 volumes:
   firebase_emulator_data:
