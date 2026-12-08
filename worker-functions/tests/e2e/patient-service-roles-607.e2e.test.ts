@@ -31,7 +31,14 @@ const TABELAS_PATIENT = Object.entries(ownership.tables)
   .map(([k]) => k.replace(/^public\./, ''))
   .sort();
 // D868 / conformidade PR-5: `patients` ainda tem colunas clínicas vivas — só ganha GRANT depois do corte da PHI.
-const RETIDAS = ['patients'];
+const RETIDAS = [
+  'daily_reports', // narrative: texto clínico livre (mig 590)
+  'patient_documents', // dado sensível-saúde (mig 497)
+  'patient_professionals', // specialty: dado de saúde (mig 427)
+  'patient_source_label_rejections', // rótulo literal de campo clínico (mig 329)
+  'patient_source_labels', // rótulo literal de campo clínico (mig 304)
+  'patients', // colunas clínicas vivas
+];
 const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
 
 describe('migration 607 — roles do patient-service (banco real)', () => {
@@ -114,7 +121,8 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(verificadas).toBe(58 * 2 * 4);
+    expect(CONCEDIDAS.length).toBe(53);
+    expect(verificadas).toBe(53 * 2 * 4);
     expect(divergencias).toEqual([]);
     // controle positivo da matriz: o espelho não é vazio (senão "0 divergências" seria "não medi")
     expect(await priv('patient_runtime', 'patient_addresses', 'SELECT')).toBe(true);
@@ -125,13 +133,20 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     expect(await priv('patient_system', 'patient_status_history', 'DELETE')).toBe(false);
   });
 
-  it('D868: `patients` (colunas clínicas vivas) NÃO é concedida a nenhuma role do patient antes do corte da PHI', async () => {
-    for (const r of ROLES) {
-      for (const p of PRIVS) expect([r, p, await priv(r, 'patients', p)]).toEqual([r, p, false]);
+  it('D868: as 6 tabelas com conteúdo clínico NÃO são concedidas a nenhuma role do patient antes do corte da PHI', async () => {
+    let n = 0;
+    for (const t of RETIDAS) {
+      for (const r of ROLES) {
+        for (const p of PRIVS) {
+          expect([t, r, p, await priv(r, t, p)]).toEqual([t, r, p, false]);
+          n++;
+        }
+      }
     }
+    expect(n).toBe(6 * 3 * 4);
   });
 
-  it('nenhuma tabela fora das 58 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
+  it('nenhuma tabela fora das 53 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
     const { rows } = await pool.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT (c.relname = ANY($1))

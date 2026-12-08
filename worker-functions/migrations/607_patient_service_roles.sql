@@ -17,9 +17,11 @@
 -- Quem conecta é um usuário de LOGIN (IAM) membro de patient_runtime/patient_system — padrão da 269/273
 -- (grupo NOLOGIN + login membro). Criar o login e a senha/IAM NÃO é desta migration (nenhuma senha em arquivo).
 --
--- GRANTs: as tabelas com dono 'patient' em architecture/ownership.json MENOS `patients` (58 de 59; o teste
--- tests/e2e/patient-service-roles-607.e2e.test.ts compara esta lista com o JSON). `patients` ainda tem colunas
--- clínicas vivas: só passa ao patient-service depois do corte da PHI (D868; conformidade PR-5). Sem GRANT nela, o
+-- GRANTs: as tabelas com dono 'patient' em architecture/ownership.json MENOS as 6 com conteúdo clínico (53 de 59; o teste
+-- tests/e2e/patient-service-roles-607.e2e.test.ts compara esta lista com o JSON). Retidas até o corte da PHI (D868;
+-- conformidade PR-5): patients (colunas clínicas vivas), daily_reports (narrative = texto clínico livre, mig 590),
+-- patient_documents (dado sensível-saúde, mig 497), patient_professionals (specialty = dado de saúde, mig 427),
+-- patient_source_labels / patient_source_label_rejections (rótulo literal dos campos clínicos da origem, mig 304/329). Sem GRANT nela, o
 -- controle do card é `SELECT 1 FROM patients` como patient_runtime → permission denied. Cada role recebe,
 -- por tabela, SÓ o DML que o seu grupo (app_runtime / app_system) tem hoje nela — herda os REVOKEs
 -- append-only da 269 (trilhas de auditoria) em vez de reabri-los. GRANT direto é obrigatório com NOINHERIT.
@@ -39,17 +41,15 @@ DECLARE
     'contracted_service_devices', 'contracted_service_providers', 'contracted_service_rejections',
     'conversation_message_attachments', 'conversation_message_mentions', 'conversation_messages',
     'conversation_read_marks', 'conversations', 'coordinator_weekly_schedules',
-    'coordinators', 'daily_reports', 'device_type_aliases',
+    'coordinators', 'device_type_aliases',
     'device_types', 'itinerary_daily_run', 'patient_address_audit_log',
     'patient_addresses', 'patient_chat_id_changes', 'patient_chat_ids',
     'patient_chat_roles', 'patient_contracted_services', 'patient_coverage_emergency_contacts',
-    'patient_device_types', 'patient_documents', 'patient_external_contacts',
+    'patient_device_types', 'patient_external_contacts',
     'patient_field_overrides_audit', 'patient_field_provenance', 'patient_identity_links',
     'patient_itinerary_absence', 'patient_itinerary_assembly', 'patient_itinerary_assignment',
-    'patient_itinerary_change_log', 'patient_itinerary_slot', 'patient_itinerary_substitution_request',
-    'patient_professionals', 'patient_reconciliation_bulk_rules', 'patient_reconciliation_decisions',
-    'patient_reconciliation_items', 'patient_responsibles', 'patient_source_label_rejections',
-    'patient_source_labels', 'patient_source_runs', 'patient_source_snapshots',
+    'patient_itinerary_change_log', 'patient_itinerary_slot', 'patient_itinerary_substitution_request', 'patient_reconciliation_bulk_rules', 'patient_reconciliation_decisions',
+    'patient_reconciliation_items', 'patient_responsibles', 'patient_source_runs', 'patient_source_snapshots',
     'patient_status_history', 'patient_status_transitions',
     'service_exit_reasons', 'service_shift_template_items', 'service_shift_templates',
     'service_team_contact_log', 'service_types', 'tactiq_link_secrets',

@@ -43,9 +43,11 @@ BEGIN
       RAISE EXCEPTION '[patient-roles] GRANT em public.patient_addresses não está de pé';
     END IF;
     -- D868 / PR-5: patients (colunas clínicas vivas) só depois do corte da PHI
-    IF has_table_privilege('patient_runtime', 'public.patients', 'SELECT')
-       OR has_table_privilege('patient_system', 'public.patients', 'SELECT') THEN
-      RAISE EXCEPTION '[patient-roles] role do patient lê public.patients antes do corte da PHI (D868)';
+    IF EXISTS (SELECT FROM unnest(ARRAY['patients','daily_reports','patient_documents','patient_professionals',
+                                        'patient_source_labels','patient_source_label_rejections']) t,
+                          unnest(ARRAY['patient_runtime','patient_system','patient_owner']) r
+                WHERE has_table_privilege(r, 'public.' || t, 'SELECT')) THEN
+      RAISE EXCEPTION '[patient-roles] role do patient lê tabela com conteúdo clínico antes do corte da PHI (D868)';
     END IF;
     IF has_table_privilege('patient_runtime', 'public.workers', 'SELECT')
        OR has_table_privilege('patient_system', 'public.workers', 'SELECT') THEN
