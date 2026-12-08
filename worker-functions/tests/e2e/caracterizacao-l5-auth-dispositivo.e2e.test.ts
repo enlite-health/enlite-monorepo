@@ -328,7 +328,9 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
       expect(res.status).toBe(200);
       expect(res.data.data).toMatchObject({ sessionsRevoked: false, pushSent: false });
       expect(res.data.data.deviceId).toMatch(UUID_RE);
-      expect(Date.now() - t0).toBeLessThan(30000); // falha rápido (conexão recusada), não pendura
+      // no CI o DNS do Docker pode não responder ao host bloqueado e o SDK espera o próprio timeout (~30 s, medido 32,1 s em 08/12):
+      // o teto mede "não pendura indefinidamente", não latência.
+      expect(Date.now() - t0).toBeLessThan(60000);
       expect((await linhas(w.id))[0]).toMatchObject({ status: 'revogado', fcm_token_enc: b64('fcm-token-sintetico') });
     });
 
