@@ -235,6 +235,8 @@ services:
       - "cloudkms.googleapis.com:127.0.0.1"
       - "cloudtasks.googleapis.com:127.0.0.1"
       - "pubsub.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote L5): FCM (push de dados do "celular perdido", `FcmPushSender`) sem porta de injeção na rota `POST /api/admin/workers/:id/device/revoke`.
+      - "fcm.googleapis.com:127.0.0.1"
 
 volumes:
   firebase_emulator_data:
