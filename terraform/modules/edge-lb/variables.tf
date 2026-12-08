@@ -1,0 +1,60 @@
+variable "project_id" {
+  type = string
+}
+
+variable "name" {
+  type        = string
+  default     = "edge"
+  description = "Prefixo dos recursos do LB (um LB por ambiente)"
+}
+
+variable "region" {
+  type        = string
+  default     = "southamerica-west1"
+  description = "Região dos Cloud Run atrás dos serverless NEGs"
+}
+
+variable "lb_services" {
+  type = map(object({
+    host              = string # host público que o url_map roteia para este serviço
+    auth_paths_regex  = optional(string)
+    cloud_run_service = string # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
+  }))
+  description = "Serviços atrás do LB. auth_paths_regex (RE2 sobre request.path) liga a regra rate_based_ban de login/OTP; null = sem a regra."
+}
+
+variable "certificate_map" {
+  type        = string
+  default     = null
+  description = "ID do Certificate Manager certificate map (prd). Exclusivo com ssl_certificates."
+}
+
+variable "ssl_certificates" {
+  type        = list(string)
+  default     = []
+  description = "self_links de google_compute_ssl_certificate (stg, auto-assinado). Exclusivo com certificate_map."
+}
+
+variable "armor_preview" {
+  type        = bool
+  default     = true
+  description = "true = regras do Cloud Armor só registram (previewSecurityPolicy) e não bloqueiam. Virar false é PR próprio (F3 T321)."
+}
+
+variable "auth_rate_limit" {
+  type = object({
+    count            = number
+    interval_sec     = number
+    ban_count        = number
+    ban_interval_sec = number
+    ban_duration_sec = number
+  })
+  default = {
+    count            = 60
+    interval_sec     = 60
+    ban_count        = 300
+    ban_interval_sec = 600
+    ban_duration_sec = 300
+  }
+  description = "Limiares por IP da regra de login/OTP. Valores iniciais SEM medição (só preview): calibrar com o log de 7 dias antes do enforce."
+}
