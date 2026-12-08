@@ -31,13 +31,21 @@ resource "google_compute_ssl_certificate" "probe" {
   }
 }
 
+# SA própria (R-D3, guard-sa-per-service): o probe não chama nada do GCP, logo a SA não recebe papel nenhum.
+module "sa_lb_probe" {
+  source       = "../../modules/service-account"
+  project_id   = var.project_id
+  account_id   = "lb-probe"
+  display_name = "LB probe (borda F3, stg)"
+}
+
 module "cloud_run_lb_probe" {
   source                = "../../modules/cloud-run"
   project_id            = var.project_id
   name                  = "lb-probe"
   location              = "southamerica-west1"
   image                 = local.placeholder_image
-  service_account_email = local.default_compute_sa
+  service_account_email = module.sa_lb_probe.email
   cpu_limit             = "1"
   memory_limit          = "256Mi"
   max_scale             = 1
