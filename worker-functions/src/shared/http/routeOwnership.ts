@@ -81,14 +81,18 @@ export function loadRouteOwnership(file: string = process.env.ROUTE_OWNERSHIP_FI
     warn({ event: 'route_ownership_arquivo_invalido', reason: (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'ausente' : 'invalido' });
     return [];
   }
-  if (!Array.isArray(doc.routes)) {
+  if (!Array.isArray(doc?.routes)) {
     warn({ event: 'route_ownership_arquivo_invalido', reason: 'invalido' });
     return [];
   }
-  return (doc.routes as Array<OwnershipRoute & { entry?: string }>).filter((r) => r.entry !== 'jobs-only');
+  return (doc.routes as Array<OwnershipRoute & { entry?: string }>).filter((r) => r != null && r.entry !== 'jobs-only');
 }
 
-const norm = (p: string): string => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p).toLowerCase();
+// O inventário vivo devolve o path como fonte de regex do Express (`/\\.well-known`): desfaz o escape antes de comparar.
+const norm = (p: string): string => {
+  const s = p.replace(/\\(.)/g, '$1');
+  return (s.length > 1 && s.endsWith('/') ? s.slice(0, -1) : s).toLowerCase();
+};
 
 /** Rotas registradas no Express (`METHOD /path`) sem NENHUMA entrada (nem `owner: null` com pendência) no ownership. */
 export function findUnownedRoutes(registered: ReadonlyArray<{ method: string; path: string }>, routes: readonly OwnershipRoute[]): string[] {

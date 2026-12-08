@@ -214,6 +214,11 @@ describe('loadRouteOwnership', () => {
 });
 
 describe('findUnownedRoutes — rota registrada no Express sem entrada no ownership.json', () => {
+  it('path escapado como regex do Express (/\\.well-known) casa com a entrada sem escape', () => {
+    const routes = [{ method: 'GET', path: '/.well-known/permissions', owner: 'permission' }] as never;
+    expect(findUnownedRoutes([{ method: 'GET', path: '/\\.well-known/permissions' }], routes)).toEqual([]);
+  });
+
   it('lista só as que faltam (método + path), e rota com owner null + pendência conta como tendo entrada', () => {
     const registered = [
       { method: 'GET', path: '/api/admin/patients/:id' },
