@@ -212,6 +212,10 @@ services:
       - "oauth2.googleapis.com:127.0.0.1"
       - "www.googleapis.com:127.0.0.1"
       - "storage.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote L3a): hosts de terceiro SEM porta de injeção no código (scraper do portal de vagas e geocoding do Google).
+      # Sem isto, `GET /api/jobs` faria scraping real de jobs.enlite.health a cada rodada do CI.
+      - "jobs.enlite.health:127.0.0.1"
+      - "maps.googleapis.com:127.0.0.1"
       - "aiplatform.googleapis.com:127.0.0.1"
       - "meet.googleapis.com:127.0.0.1"
       - "routes.googleapis.com:127.0.0.1"
