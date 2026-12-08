@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { UNKNOWN_OUTCOME_PREFIX } from '../domain/outboxOutcome';
 
 const SLUG_COMPLETE   = 'ar_vacancy_match_complete';
 const SLUG_INCOMPLETE = 'ar_vacancy_match_incomplete';
@@ -129,7 +130,8 @@ export async function assertVacancyInviteAllowed(
       WHERE worker_id = $1
         AND job_posting_id = $2
         AND template_slug IN ('${SLUG_COMPLETE}', '${SLUG_INCOMPLETE}')
-        AND status IN ('pending', 'sent')
+        AND (status IN ('pending', 'sending', 'sent')
+             OR (status = 'failed' AND error LIKE '${UNKNOWN_OUTCOME_PREFIX}%'))
         AND created_at > NOW() - INTERVAL '7 days'
     ) AS exists`,
     [workerId, jobPostingId],

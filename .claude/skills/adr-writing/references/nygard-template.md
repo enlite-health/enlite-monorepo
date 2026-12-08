@@ -64,7 +64,7 @@ Listar mudanças concretas em bullets:
 
 - Migrations envolvidas: <lista ou omitir seção>
 - Feature flags: <nome + ramp date ou omitir>
-- Follow-up TD (em `docs/FOLLOWUPS.md`): TD-NNN (preenchido após Fase 4 da skill)
+- Follow-up TD (em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`): TD-NNN (preenchido após Fase 4 da skill)
 
 ## References
 

@@ -1,5 +1,6 @@
 import axios, { AxiosInstance } from 'axios';
 import { Pool } from 'pg';
+import { grantDefaultCountries } from './helpers/countryGrant';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const FIREBASE_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
@@ -22,8 +23,11 @@ export function createApiClient(): AxiosInstance {
  */
 export async function getMockToken(
   api: AxiosInstance,
-  opts: { uid: string; email: string; role?: string },
+  opts: { uid: string; email: string; role?: string; emailVerified?: boolean; countryGrant?: boolean },
 ): Promise<string> {
+  // Hotfix 18/11: ator staff herda AR+BR por grupo (helpers/countryGrant.ts). `countryGrant: false` = sem grant (testes de escopo).
+  const staff = (opts.role ?? 'worker') !== 'worker';
+  if (staff && opts.countryGrant !== false) await grantDefaultCountries(opts.uid);
   if (process.env.USE_FIREBASE_EMULATOR === 'true') {
     return getFirebaseEmulatorToken(opts);
   }
@@ -31,6 +35,8 @@ export async function getMockToken(
     uid: opts.uid,
     email: opts.email,
     role: opts.role || 'worker',
+    // DP-20: sem o campo, o mock é login verificado; `false` simula conta e-mail/senha sem verificar.
+    ...(opts.emailVerified !== undefined ? { email_verified: opts.emailVerified } : {}),
   });
   if (res.status !== 200) throw new Error(`Mock token failed: ${JSON.stringify(res.data)}`);
   return res.data.data.token;

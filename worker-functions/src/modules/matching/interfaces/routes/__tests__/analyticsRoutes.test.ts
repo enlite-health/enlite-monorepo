@@ -1,5 +1,5 @@
 /**
- * Família `admin.analytics` (task 3.5-A3): 15 rotas, 4 células, todas já no seed
+ * Família `admin.analytics` (task 3.5-A3): 14 rotas, 4 células, todas já no seed
  * da migration 206. Mesmo papel dos testes das famílias anteriores — varre o
  * router de verdade e afirma que TODA rota declara, e declara a célula do MAPA.
  */
@@ -30,7 +30,6 @@ const ESPERADO: Record<string, string> = {
   'GET /vacancies/:id/incomplete-registrations': 'analytics:read',
   'GET /vacancies/:id': 'analytics:read',
   'GET /dedup/candidates': 'dedup:read',
-  'POST /dedup/run': 'dedup:execute',
   'GET /dashboard/global': 'dashboard:read',
   'GET /dashboard/zones': 'dashboard:read',
   'GET /dashboard/reemplazos': 'dashboard:read',
@@ -48,7 +47,7 @@ function build(): express.Router {
   const controller = Object.fromEntries(
     ['getWorkerStats', 'getWorkersMissingDocuments', 'getWorkerVacancyEngagement', 'listVacancies',
      'getVacancyByCaseNumber', 'getVacancyIncompleteRegistrations', 'getVacancyById',
-     'getDedupCandidates', 'runDeduplication', 'getGlobalMetrics', 'getZoneMetrics',
+     'getDedupCandidates', 'getGlobalMetrics', 'getZoneMetrics',
      'getReemplazosMetrics', 'getManagementMetrics', 'getZoneAnalytics', 'getCaseMetrics']
       .map((m) => [m, responde(m)]),
   );
@@ -64,7 +63,7 @@ function declaradas(): Record<string, string | null> {
   );
 }
 
-describe('família admin.analytics — 15 rotas declaram célula', () => {
+describe('família admin.analytics — 14 rotas declaram célula', () => {
   it('a família é `admin.analytics` — o nome que PERMISSION_ENFORCED_ROUTES liga', () => {
     expect(ADMIN_ANALYTICS_FAMILY).toBe('admin.analytics');
   });
@@ -77,16 +76,19 @@ describe('família admin.analytics — 15 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 15 rotas — a conta que saiu do PENDING_DECLARATIONS', () => {
-    expect(scanExpressRouter(build())).toHaveLength(15);
+  it('a família soma exatamente 14 rotas — a conta que saiu do PENDING_DECLARATIONS', () => {
+    expect(scanExpressRouter(build())).toHaveLength(14);
   });
 
-  it('RODAR a deduplicação é dedup:execute — ver candidatos é dedup:read', () => {
-    // A célula destrutiva da família `admin.dedup` (A5) mora AQUI. Fica nesta
-    // família de propósito: família é o que a flag liga, e mover uma rota de
-    // família por causa da célula quebraria essa correspondência.
-    expect(declaradas()['POST /dedup/run']).toBe('dedup:execute');
+  it('ver candidatos é dedup:read — e a rota de RODAR a deduplicação automática não existe mais (D923)', () => {
     expect(declaradas()['GET /dedup/candidates']).toBe('dedup:read');
+    expect(declaradas()['POST /dedup/run']).toBeUndefined();
+  });
+
+  it('POST /analytics/dedup/run responde 404 — a rota (Groq) saiu do router (D923)', async () => {
+    const app = appDeRota('analytics', '/analytics', build);
+
+    await request(app).post('/analytics/dedup/run').expect(404);
   });
 
   it('o dashboard é dashboard:read — não analytics:read (e Zonas é dashboard_zones:read, bloco próprio)', () => {
@@ -113,7 +115,7 @@ describe('família admin.analytics — 15 rotas declaram célula', () => {
   });
 
   /**
-   * As 15 rotas chegam no MÉTODO certo. Exaustivo de propósito: é o que faz a
+   * As 14 rotas chegam no MÉTODO certo. Exaustivo de propósito: é o que faz a
    * cobertura per-file fechar em 100% e o que pega handler trocado de lugar,
    * que o tsc não vê porque todas as assinaturas são iguais.
    */
@@ -126,7 +128,6 @@ describe('família admin.analytics — 15 rotas declaram célula', () => {
     ['get', '/analytics/vacancies/v1/incomplete-registrations', 'getVacancyIncompleteRegistrations'],
     ['get', '/analytics/vacancies/v1', 'getVacancyById'],
     ['get', '/analytics/dedup/candidates', 'getDedupCandidates'],
-    ['post', '/analytics/dedup/run', 'runDeduplication'],
     ['get', '/analytics/dashboard/global', 'getGlobalMetrics'],
     ['get', '/analytics/dashboard/zones', 'getZoneMetrics'],
     ['get', '/analytics/dashboard/reemplazos', 'getReemplazosMetrics'],

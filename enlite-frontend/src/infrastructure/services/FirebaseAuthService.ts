@@ -8,6 +8,7 @@ import {
   User as FirebaseUser,
   getIdToken,
   sendEmailVerification,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import { getFirebaseAuth } from '../config/firebase';
 import { User } from '@domain/entities/User';
@@ -23,6 +24,26 @@ interface MockAuthState {
     accessToken: string;
     expirationTime: number;
   };
+}
+
+/** Mesmo molde para os e-mails de ação do Firebase (verificação e recuperação de senha): muda só a URL de retorno. */
+function actionCodeSettings(continuePath: string) {
+  return {
+    url: `${window.location.origin}${continuePath}`,
+    handleCodeInApp: true,
+    iOS: { bundleId: 'com.enlite.app' },
+    android: { packageName: 'com.enlite.app', installApp: false, minimumVersion: '1' },
+  };
+}
+
+/** Link de verificação de e-mail: um lugar só (cadastro e reenvio, DP-20). */
+function emailVerificationSettings() {
+  return actionCodeSettings('/login?verified=true');
+}
+
+/** Link de recuperação de senha: a pessoa define a senha nova em `/auth/action` e volta ao login. */
+function passwordResetSettings() {
+  return actionCodeSettings('/login');
 }
 
 export class FirebaseAuthService {
@@ -97,21 +118,7 @@ export class FirebaseAuthService {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     
     // Send verification email with actionCodeSettings for Identity Platform
-    const actionCodeSettings = {
-      url: `${window.location.origin}/login?verified=true`,
-      handleCodeInApp: true,
-      // iOS and Android settings (optional, but helps with delivery)
-      iOS: {
-        bundleId: 'com.enlite.app'
-      },
-      android: {
-        packageName: 'com.enlite.app',
-        installApp: false,
-        minimumVersion: '1'
-      },
-      // Dynamic link domain (if you have one configured)
-      // dynamicLinkDomain: 'enlite.page.link'
-    };
+    const actionCodeSettings = emailVerificationSettings();
     
     try {
       await sendEmailVerification(credential.user, actionCodeSettings);
@@ -295,6 +302,33 @@ export class FirebaseAuthService {
         }
       });
     });
+  }
+
+  /** Reenvia o link de verificação ao e-mail da sessão (DP-20: o init não religa sem `email_verified`). */
+  async resendEmailVerification(): Promise<void> {
+    const currentUser = getFirebaseAuth().currentUser;
+    if (!currentUser) throw new Error('No authenticated user');
+    await sendEmailVerification(currentUser, emailVerificationSettings());
+  }
+
+  /**
+   * Envia o link de recuperação de senha. Não decide o que mostrar à pessoa: relança o erro do Firebase
+   * (`auth/user-not-found`, `auth/invalid-email`, ...) para quem chama escolher a resposta neutra.
+   */
+  async sendPasswordResetEmail(email: string): Promise<void> {
+    await sendPasswordResetEmail(getFirebaseAuth(), email, passwordResetSettings());
+  }
+
+  /**
+   * Depois de clicar no link: recarrega a conta e força um token novo, que é o que leva
+   * `email_verified=true` ao backend. Devolve se o e-mail já está verificado.
+   */
+  async reloadAndRefreshToken(): Promise<boolean> {
+    const currentUser = getFirebaseAuth().currentUser;
+    if (!currentUser) return false;
+    await currentUser.reload();
+    await getIdToken(currentUser, true);
+    return currentUser.emailVerified;
   }
 
   async forceRefreshToken(): Promise<string | null> {

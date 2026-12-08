@@ -6,10 +6,23 @@ import { TokenService } from './TokenService';
 import { PERISKOPE_PAUSED_ERROR } from './RoutingMessagingService';
 import { loggingAls, logger, reportError } from '@shared/logging';
 import { optedOutExistsSql } from '@shared/database/messagingOptOutFilter';
+import { outboxDueAtSql, staleSendingSql } from '@shared/database/outboxStateSql';
+import {
+  MAX_PENDING_AGE_DAYS,
+  PROVIDER_NO_RESPONSE_ERROR,
+  SWEEP_BATCH_SIZE,
+  SWEEP_GRACE_MINUTES,
+  UNKNOWN_OUTCOME_CRASH,
+  UNKNOWN_OUTCOME_NO_RESPONSE,
+} from '../domain/outboxOutcome';
 
 const MAX_ATTEMPTS = 3;
-const BATCH_SIZE = 50;
-const MAX_PENDING_AGE_DAYS = 7;
+/** Espaço mínimo entre dois envios do sweep (DF-3): 25 × (2 s + envio) cabe no deadline do Scheduler. */
+const SWEEP_PACING_MS = 2000;
+
+const OUTBOX_COLUMNS = 'id, worker_id, job_posting_id, template_slug, variables, attempts, trace_id';
+
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface OutboxRow {
   id: string;
@@ -38,6 +51,7 @@ export class OutboxProcessor {
   constructor(
     private readonly messaging: IMessagingService,
     private readonly db: Pool,
+    private readonly sleep: (ms: number) => Promise<void> = defaultSleep,
   ) {
     this.encryptionService = new KMSEncryptionService();
     this.tokenService = new TokenService(db);
@@ -48,19 +62,23 @@ export class OutboxProcessor {
    * Retorna silenciosamente se a mensagem não existir ou já foi processada.
    */
   async processById(outboxId: string): Promise<void> {
-    // TD-024: filtro de idade também no processById — se Pub/Sub push entregar
-    // ID de row stale (improvável mas possível), não processa.
+    // DF-1: reserva atômica pending → sending. O UPDATE ... WHERE status='pending' é atômico por linha:
+    // a 2ª entrega (Cloud Tasks é at-least-once) não acha `pending` e não chega ao provedor.
+    // TD-024: filtro de idade também aqui — ID de row stale não é processado.
     const result = await this.db.query<OutboxRow>(
-      `SELECT id, worker_id, job_posting_id, template_slug, variables, attempts, trace_id
-       FROM messaging_outbox
+      `UPDATE messaging_outbox
+       SET status = 'sending', processed_at = NOW()
        WHERE id = $1
          AND status = 'pending'
          AND attempts < $2
          AND created_at > NOW() - ($3::text || ' days')::interval
-       LIMIT 1`,
+       RETURNING ${OUTBOX_COLUMNS}`,
       [outboxId, MAX_ATTEMPTS, MAX_PENDING_AGE_DAYS],
     );
-    if (result.rows.length === 0) return;
+    if (result.rows.length === 0) {
+      logger.info({ outboxId }, 'outbox.claim.lost');
+      return;
+    }
     const row = result.rows[0];
     await loggingAls.run(
       { traceId: row.trace_id ?? uuidv4(), workerId: row.worker_id },
@@ -68,7 +86,7 @@ export class OutboxProcessor {
     );
   }
 
-  /** Processa um batch de registros pending. Pode ser chamado diretamente nos testes. */
+  /** Processa um batch de registros pending (rede de segurança). Pode ser chamado diretamente nos testes. */
   async processBatch(): Promise<void> {
     // TD-023: auto-expire stale pending antes de processar (defesa contra
     // mensagens que ficaram presas por dias/semanas e perderam relevância).
@@ -77,11 +95,22 @@ export class OutboxProcessor {
     const rows = await this.fetchPending();
     if (rows.length === 0) return;
 
-    for (const row of rows) {
-      await loggingAls.run(
-        { traceId: row.trace_id ?? uuidv4(), workerId: row.worker_id },
-        () => this.processOne(row),
-      );
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (i > 0) await this.sleep(SWEEP_PACING_MS);
+      try {
+        await loggingAls.run(
+          { traceId: row.trace_id ?? uuidv4(), workerId: row.worker_id },
+          () => this.processOne(row),
+        );
+      } catch (err: unknown) {
+        // As linhas seguintes do lote já foram reservadas: abortar o laço as deixaria em `sending`.
+        // A linha com erro já foi tratada por processOne (solta antes do provedor, ou segue `sending` depois dele).
+        logger.warn(
+          { outboxId: row.id, errorName: err instanceof Error ? err.name : 'unknown' },
+          'outbox.sweep.row_failed',
+        );
+      }
     }
   }
 
@@ -107,25 +136,94 @@ export class OutboxProcessor {
         'OutboxProcessor: stale pending rows auto-failed',
       );
     }
+
+    // DF-7: `sending` há mais de STALE_SENDING_MINUTES = o processo pode ter morrido entre o provedor e o
+    // UPDATE final. Nunca volta a `pending`: o envio pode ter saído.
+    const crashed = await this.db.query<{ id: string }>(
+      `UPDATE messaging_outbox m
+       SET status = 'failed',
+           error = $1,
+           processed_at = NOW()
+       WHERE ${staleSendingSql('m')}
+       RETURNING m.id`,
+      [UNKNOWN_OUTCOME_CRASH],
+    );
+    if (crashed.rowCount && crashed.rowCount > 0) {
+      logger.warn({ count: crashed.rowCount }, 'OutboxProcessor: stale sending rows auto-failed (unknown outcome)');
+    }
   }
 
   private async fetchPending(): Promise<OutboxRow[]> {
-    // TD-024: defesa em profundidade — mesmo se markStalePendingAsFailed
-    // não rodou (ex: processById direto), nunca processar rows muito velhas.
+    // DF-2: reserva em lote. SKIP LOCKED: duas varreduras simultâneas não pegam a mesma linha.
+    // Só pega `pending` com mais de SWEEP_GRACE_MINUTES: abaixo disso a Cloud Task do automático ainda é a dona.
+    // TD-024: nunca processar rows muito velhas, mesmo se markStalePendingAsFailed não rodou.
     const result = await this.db.query<OutboxRow>(
-      `SELECT id, worker_id, job_posting_id, template_slug, variables, attempts, trace_id
-       FROM messaging_outbox
-       WHERE status = 'pending'
-         AND attempts < $1
-         AND created_at > NOW() - ($3::text || ' days')::interval
-       ORDER BY created_at
-       LIMIT $2`,
-      [MAX_ATTEMPTS, BATCH_SIZE, MAX_PENDING_AGE_DAYS],
+      `UPDATE messaging_outbox
+       SET status = 'sending', processed_at = NOW()
+       WHERE id IN (
+         SELECT mo.id FROM messaging_outbox mo
+         WHERE mo.status = 'pending'
+           AND mo.attempts < $1
+           AND mo.created_at > NOW() - ($3::text || ' days')::interval
+           AND ${outboxDueAtSql('mo')} < NOW() - (${SWEEP_GRACE_MINUTES} * INTERVAL '1 minute')
+         ORDER BY mo.created_at
+         LIMIT $2
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING ${OUTBOX_COLUMNS}`,
+      [MAX_ATTEMPTS, SWEEP_BATCH_SIZE, MAX_PENDING_AGE_DAYS],
     );
     return result.rows;
   }
 
+  /**
+   * Fecha o processamento de uma linha já reservada (`sending`).
+   * DF-5: exceção ANTES do provedor devolve a linha (attempts+1; `failed` se for a última) e relança, para a
+   * fila re-tentar como antes. Exceção DEPOIS que `sendWhatsApp` foi chamado NUNCA devolve a `pending`:
+   * a linha fica `sending` e cai na DF-7 (RF-2) — o provedor pode ter enviado.
+   */
   private async processOne(row: OutboxRow): Promise<void> {
+    const state = { providerCalled: false };
+    try {
+      await this.sendClaimed(row, state);
+    } catch (err: unknown) {
+      if (!state.providerCalled) await this.releaseAfterPreSendError(row, err);
+      throw err;
+    }
+  }
+
+  private async releaseAfterPreSendError(row: OutboxRow, err: unknown): Promise<void> {
+    const newAttempts = row.attempts + 1;
+    const isFinal = newAttempts >= MAX_ATTEMPTS;
+    // Só a CLASSE do erro: a mensagem pode carregar PII (telefone, nome).
+    const errorName = err instanceof Error ? err.name : 'unknown';
+    try {
+      await this.db.query(
+        `UPDATE messaging_outbox
+         SET attempts = $1,
+             status = $2,
+             error = $3,
+             processed_at = NOW()
+         WHERE id = $4 AND status = 'sending'`,
+        [newAttempts, isFinal ? 'failed' : 'pending', `pre-send error: ${errorName}`, row.id],
+      );
+    } catch (releaseErr: unknown) {
+      logger.warn(
+        { outboxId: row.id, errorName: releaseErr instanceof Error ? releaseErr.name : 'unknown' },
+        'outbox.release.failed',
+      );
+    }
+  }
+
+  /** DF-4: pausa/teto do canal não gastam tentativa; a linha volta a `pending`. */
+  private async releaseToPending(id: string): Promise<void> {
+    await this.db.query(
+      `UPDATE messaging_outbox SET status = 'pending' WHERE id = $1 AND status = 'sending'`,
+      [id],
+    );
+  }
+
+  private async sendClaimed(row: OutboxRow, state: { providerCalled: boolean }): Promise<void> {
     // Busca telefone do worker (prefere whatsapp_phone_encrypted, fallback para phone) +
     // messaging_channel do worker CANÔNICO: se este worker foi mesclado
     // (merged_into_id aponta pra outro), o canal que vale é o do worker
@@ -226,12 +324,15 @@ export class OutboxProcessor {
         { outboxId: row.id, workerId: row.worker_id },
         'OutboxProcessor: teto diário Periskope atingido, mensagem fica pending (retry futuro)',
       );
+      await this.releaseToPending(row.id);
       return;
     }
 
     // Resolve tokens PII (tk_*) para valores reais antes do envio
     const resolvedVariables = await this.tokenService.resolveVariables(row.variables ?? {});
 
+    // A partir daqui o provedor pode ter recebido a mensagem: nenhuma exceção devolve a linha a `pending`.
+    state.providerCalled = true;
     const result = await this.messaging.sendWhatsApp({
       to,
       templateSlug: row.template_slug,
@@ -247,11 +348,16 @@ export class OutboxProcessor {
           { outboxId: row.id, workerId: row.worker_id },
           'OutboxProcessor: canal periskope pausado, mensagem fica pending (retry futuro)',
         );
+        await this.releaseToPending(row.id);
         return;
       }
 
+      // DF-6: sem resposta do provedor (ou 5xx) = desfecho desconhecido. `failed` direto, sem retry:
+      // perder 1 mensagem é melhor que mandar 2. Recusa (4xx) segue a regra de retry de sempre.
+      const noResponse = result.error === PROVIDER_NO_RESPONSE_ERROR;
+      const errorText = noResponse ? UNKNOWN_OUTCOME_NO_RESPONSE : result.error;
       const newAttempts = row.attempts + 1;
-      const isFinal = newAttempts >= MAX_ATTEMPTS;
+      const isFinal = noResponse || newAttempts >= MAX_ATTEMPTS;
       await this.db.query(
         `UPDATE messaging_outbox
          SET attempts = $1,
@@ -259,17 +365,17 @@ export class OutboxProcessor {
              error = $3,
              processed_at = NOW()
          WHERE id = $4`,
-        [newAttempts, isFinal ? 'failed' : 'pending', result.error, row.id],
+        [newAttempts, isFinal ? 'failed' : 'pending', errorText, row.id],
       );
       if (isFinal) {
-        logger.warn({ outboxId: row.id, error: result.error }, 'OutboxProcessor falha definitiva');
+        logger.warn({ outboxId: row.id, error: errorText }, 'OutboxProcessor falha definitiva');
         // Log final failure in dispatch audit table — best-effort.
         // phone = NULL sempre (migration 475, mensageria-pii-e-retencao).
         await this.db.query(
           `INSERT INTO whatsapp_bulk_dispatch_logs
              (worker_id, job_posting_id, triggered_by, phone, template_slug, status, error_message, source)
            VALUES ($1, $2, $3, NULL, $4, 'error', $5, 'outbox')`,
-          [row.worker_id, row.job_posting_id, `system:outbox:${row.id}`, row.template_slug, result.error],
+          [row.worker_id, row.job_posting_id, `system:outbox:${row.id}`, row.template_slug, errorText],
         ).catch((err: unknown) => {
           const error = err instanceof Error ? err : new Error(String(err));
           logger.warn({ error: error.message, outboxId: row.id }, 'Falha ao gravar log outbox erro');

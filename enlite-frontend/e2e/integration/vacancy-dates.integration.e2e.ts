@@ -17,6 +17,7 @@
  * directly via Playwright's APIRequestContext. No Firebase, no UI.
  */
 
+import { tokenFor } from '../helpers/abac-stack-helper';
 import { test, expect } from '@playwright/test';
 import {
   insertTestPatient,
@@ -35,7 +36,7 @@ const MOCK_ADMIN = {
   role: 'admin',
 };
 const MOCK_TOKEN =
-  'mock_' + Buffer.from(JSON.stringify(MOCK_ADMIN), 'utf-8').toString('base64');
+  tokenFor(MOCK_ADMIN);
 
 const AUTH_HEADERS = {
   Authorization: `Bearer ${MOCK_TOKEN}`,
@@ -60,7 +61,6 @@ interface CreateVacancyBody {
   salary_text: string;
   payment_day: string | null;
   daily_obs: string | null;
-  status: string;
   published_at: string | null;
   closes_at: string | null;
 }
@@ -86,7 +86,6 @@ function buildBody(
     salary_text: 'A convenir',
     payment_day: null,
     daily_obs: null,
-    status: 'SEARCHING',
     published_at: null,
     closes_at: null,
     ...overrides,

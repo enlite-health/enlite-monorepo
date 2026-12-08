@@ -16,11 +16,15 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 import { AdminLayout } from './components/templates/AdminLayout/AdminLayout';
 import { AdminLoginRedirect } from './components/features/admin/AdminLoginRedirect';
 import { AuthActionPage } from './pages/auth/AuthActionPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { NoAccessPage } from './pages/NoAccessPage';
+import { WorkerAccountCheckPage } from './pages/WorkerAccountCheckPage';
+import { WORKER_ACCOUNT_CHECK_ROUTE } from './utils/workerInitOutcome';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminHomeRedirect } from './components/features/admin/AdminHomeRedirect';
 import { AccessPage, AreaMembershipsPage, GroupDetailPage, CountryFeaturesPage, PermissionHistoryPage } from './pages/admin/access';
 import { PedidosIaPage } from './pages/admin/pedidos-ia';
+import { PresenceReviewPage } from './pages/admin/presence-review';
 import { CustosPage } from './pages/admin/custos';
 import { AdminVacanciesPage } from './pages/admin/AdminVacanciesPage';
 import { ManagementDashboardPage } from './pages/admin/ManagementDashboardPage';
@@ -144,9 +148,11 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/no-access" element={<NoAccessPage />} />
+        <Route path={WORKER_ACCOUNT_CHECK_ROUTE} element={<WorkerAccountCheckPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/complete-whatsapp" element={<CompleteWhatsappPage />} />
         <Route path="/auth/action" element={<AuthActionPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route
           path="/vacantes/:id"
           element={
@@ -288,7 +294,6 @@ export function App() {
           <Route path="catalogos/actividades" element={<TherapeuticCatalogPage kind="activities" />} />
           <Route path="catalogos/motivos-de-salida" element={<TherapeuticCatalogPage kind="service-exit-reasons" />} />
           <Route path="catalogos/guardias" element={<TherapeuticCatalogPage kind="service-shift-templates" />} />
-          <Route path="catalogos/segmentos" element={<TherapeuticCatalogPage kind="segments" />} />
           <Route path="invitacion-presentacion" element={<PresentationInvitePage />} />
           {/* Perfil da conta logada (Identidade · Tactiq · Idioma · Accesos · Sair). Sem chave `screen:*`: é a conta do
               próprio operador, não uma tela por país. A seção Tactiq herda a célula própria `own_tactiq_link` (spec 049, F7). */}
@@ -299,6 +304,8 @@ export function App() {
           <Route path="dedup" element={<DedupCenterPage />} />
           {/* Spec 078 (M3b-1): pedidos do Sol. Sem chave `screen:*` nem FeatureRouteGate: a trava é a célula `pedidos_ia:read`, na página. */}
           <Route path="pedidos-ia" element={<PedidosIaPage />} />
+          {/* Emenda 077 §6: fila de revisão de presença da coordenação. Sem chave `screen:*`: a trava é a célula `presence_exception:review`, na página e na API (sem a célula, "Sin acceso"). */}
+          <Route path="presencia/revision" element={<PresenceReviewPage />} />
           {/* Spec 082 (painel de custos): só pela URL, SEM item de menu (DF-2). A trava é a célula `platform_costs:read`, na página e na API. */}
           <Route path="custos" element={<CustosPage />} />
           {/* Painel de acessos — cada página se fecha sozinha em `permission_management:read` (AccessGate). */}

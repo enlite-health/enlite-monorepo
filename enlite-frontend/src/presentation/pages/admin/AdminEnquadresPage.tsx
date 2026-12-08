@@ -4,12 +4,14 @@
  * (período, status, entrevistador, país, busca, página) mora na URL. Os totais vêm do servidor e valem para o conjunto filtrado
  * INTEIRO: a tela nunca soma a página. Esqueleto só na 1ª carga; depois `aria-busy`. Sem dado de paciente/convocado na tela.
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { Button } from '@presentation/components/atoms/Button';
+import { ActionButton } from '@presentation/components/features/access';
+import { CreateEnquadreFromListDrawer } from '@presentation/components/features/admin/EnquadresList/CreateEnquadreFromListDrawer';
 import { PageContainer } from '@presentation/components/atoms/PageContainer';
 import { TableSkeleton } from '@presentation/components/ui/skeletons';
 import { TablePagination } from '@presentation/components/molecules/TablePagination';
@@ -36,6 +38,7 @@ export default function AdminEnquadresPage() {
     if (!allowed) navigate('/admin', { replace: true });
   }, [allowed, navigate]);
 
+  const [createOpen, setCreateOpen] = useState(false);
   const filters = useMemo(() => parse(searchParams), [searchParams]);
   const update = useCallback(
     (next: Partial<EnquadresListFilters>) => setSearchParams(serialize({ ...filters, ...next })),
@@ -65,7 +68,13 @@ export default function AdminEnquadresPage() {
       <div data-testid="enquadres-page">
         {/* Cartão único (mesmas classes de Pacientes/Prestadores: fundo branco, borda #D9D9D9, raio 20px, px-7); título e ajuda juntos */}
         <div className="bg-white rounded-[20px] border-2 border-[#D9D9D9] px-7 py-5 mb-6">
-          <Heading level={1} className="text-[#737373] font-poppins text-2xl mb-1" data-testid="enquadres-title">{t('admin.enquadres.title')}</Heading>
+          <div className="flex items-start justify-between gap-3">
+            <Heading level={1} className="text-[#737373] font-poppins text-2xl mb-1" data-testid="enquadres-title">{t('admin.enquadres.title')}</Heading>
+            {/* Spec 113: sem `enquadre_event:create` o botão não aparece (ActionButton) — nenhuma permissão nova. */}
+            <ActionButton resource="enquadre_event" action="create" variant="primary" size="sm" onClick={() => setCreateOpen(true)} data-testid="enquadres-create-button">
+              {t('admin.enquadres.create.button')}
+            </ActionButton>
+          </div>
           <Text size="sm" color="muted" className="mb-4" data-testid="enquadres-help">{t('admin.enquadres.helpNotIndicator21')}</Text>
           <EnquadresFilters
             filters={filters}
@@ -115,6 +124,9 @@ export default function AdminEnquadresPage() {
               />
             </div>
           </div>
+        )}
+        {createOpen && (
+          <CreateEnquadreFromListDrawer onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); reload(); }} />
         )}
       </div>
     </PageContainer>

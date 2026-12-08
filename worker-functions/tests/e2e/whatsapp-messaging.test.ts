@@ -28,7 +28,9 @@ jest.mock('twilio', () => {
 import axios, { AxiosInstance } from 'axios';
 import { Pool } from 'pg';
 import twilio from 'twilio';
+import { grantDefaultCountries } from './helpers/countryGrant';
 import { TwilioMessagingService, MessageTemplateRepository } from '@modules/notification';
+import { PROVIDER_NO_RESPONSE_ERROR } from '../../src/modules/notification/domain/outboxOutcome';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL =
@@ -498,7 +500,20 @@ describe('TwilioMessagingService — template lookup + interpolação', () => {
     expect(getMockCreate()).not.toHaveBeenCalled();
   });
 
-  it('propaga erro do Twilio como Result.fail', async () => {
+  it('recusa do Twilio (status 4xx) → Result.fail "Twilio error:" (re-tentável)', async () => {
+    getMockCreate().mockRejectedValue(Object.assign(new Error('Account is suspended'), { status: 403 }));
+
+    const result = await service.sendWhatsApp({
+      to: '+5511999999999',
+      templateSlug: 'talent_search_welcome',
+      variables: { name: 'Test' },
+    });
+
+    expect(result.isFailure).toBe(true);
+    expect(result.error).toBe('Twilio error: Account is suspended');
+  });
+
+  it('erro do Twilio SEM status HTTP → PROVIDER_NO_RESPONSE_ERROR (desfecho desconhecido, spec 103 DF-6)', async () => {
     getMockCreate().mockRejectedValue(new Error('Account is suspended'));
 
     const result = await service.sendWhatsApp({
@@ -508,7 +523,7 @@ describe('TwilioMessagingService — template lookup + interpolação', () => {
     });
 
     expect(result.isFailure).toBe(true);
-    expect(result.error).toContain('Account is suspended');
+    expect(result.error).toBe(PROVIDER_NO_RESPONSE_ERROR);
   });
 });
 
@@ -603,6 +618,7 @@ async function getToken(
   email: string,
   role: 'admin' | 'worker',
 ): Promise<string> {
+  if (role !== 'worker') await grantDefaultCountries(uid, { force: true }); // token do mock fora das helpers: concede AR+BR por grupo
   const res = await api.post('/api/test/auth/token', { uid, email, role });
   if (res.status !== 200) throw new Error(`Token failed: ${JSON.stringify(res.data)}`);
   return res.data.data.token;

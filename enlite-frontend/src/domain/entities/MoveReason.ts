@@ -17,6 +17,8 @@ export const MOVE_REASON_REQUIRED = 'MOVE_REASON_REQUIRED';
  * (`messaged_at`); arrasto/menu para esse destino é recusado com `reason: 'INVITE_BY_SEND'`.
  */
 export const COMPATIBLE_READ_ONLY = 'COMPATIBLE_READ_ONLY';
+/** 422 da API: Rechazados → Completado de quem nunca esteve em Completado nesta vaga (pularia o pré-screening). */
+export const COMPLETED_NOT_REACHED = 'COMPLETED_NOT_REACHED';
 
 /**
  * Categorias de rejeição (9 valores) — saiu de `RejectionReasonSelect.tsx` (era `REJECTION_OPTIONS`

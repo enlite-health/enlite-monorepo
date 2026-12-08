@@ -1,0 +1,4 @@
+# Buckets clínicos SEM CMEK de propósito. Formato: <nome do bucket> <motivo>. Linha nova = decisão do Gabriel (card #30).
+# O ato de remover uma linha daqui é o que força o bucket a ganhar chave.
+enlite-patient-documents      T308 cobre só patient_photos; ampliar para documentos está em aberto (consolidado.md, infra NAO SEI 7)
+enlite-patient-documents-stg  idem, espelho de stg

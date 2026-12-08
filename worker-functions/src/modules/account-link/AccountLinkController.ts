@@ -26,6 +26,7 @@ const ERROR_HTTP: Record<AccountLinkErrorCode, number> = {
   EXPIRED_OTP: 400,
   INVALID_LINK_TOKEN: 401,
   WORKER_NOT_FOUND: 404,
+  PHONE_COUNTRY_NOT_SUPPORTED: 400,
 };
 
 export class AccountLinkController {
@@ -62,7 +63,7 @@ export class AccountLinkController {
     const uid = this.authUid(req);
     if (!uid) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
     try {
-      const data = await this.service.start(uid, String(req.body?.phone ?? ''));
+      const data = await this.service.start(uid, String(req.body?.phone ?? ''), (req as Request & { user?: { email?: string } }).user?.email);
       res.status(200).json({ success: true, data });
     } catch (err) { this.fail(res, err, 'AccountLinkController:start'); }
   }
@@ -70,13 +71,13 @@ export class AccountLinkController {
   async confirm(req: Request, res: Response): Promise<void> {
     const uid = this.authUid(req);
     if (!uid) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
-    const { phone, verificationSid, otp } = req.body ?? {};
+    const { phone, verificationSid, otp, preview } = req.body ?? {};
     if (!verificationSid || !otp) {
       res.status(400).json({ success: false, error: 'Missing verificationSid/otp' });
       return;
     }
     try {
-      const data = await this.service.confirm(uid, String(phone ?? ''), String(verificationSid), String(otp));
+      const data = await this.service.confirm(uid, String(phone ?? ''), String(verificationSid), String(otp), (req as Request & { user?: { email?: string } }).user?.email, { preview: preview === true });
       res.status(200).json({ success: true, data });
     } catch (err) { this.fail(res, err, 'AccountLinkController:confirm'); }
   }

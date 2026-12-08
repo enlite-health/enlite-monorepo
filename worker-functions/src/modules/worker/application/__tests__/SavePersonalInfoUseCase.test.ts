@@ -79,6 +79,7 @@ describe('SavePersonalInfoUseCase', () => {
           profession: 'CAREGIVER',
         })
       );
+      expect(repo.recalculateStatus).toHaveBeenCalledWith('worker-123', { flow: 'WIZARD_PERSONAL_INFO' });
     });
 
     it('NÃO deve chamar updateStep — sem avanço de step na edição por abas', async () => {
@@ -248,8 +249,8 @@ describe('SavePersonalInfoUseCase', () => {
     });
 
     it('falha com PHONE_NOT_AVAILABLE quando o número pertence a OUTRO worker', async () => {
+      // ficha SEM telefone (primeiro registro): a colisão ainda vale.
       const repo = makeRepository({
-        findById: jest.fn().mockResolvedValue(Result.ok({ ...mockWorker, phone: '1100000000' })),
         findByPhoneCandidates: jest
           .fn()
           .mockResolvedValue(Result.ok({ ...mockWorker, id: 'outro-worker-999' })),
@@ -264,8 +265,8 @@ describe('SavePersonalInfoUseCase', () => {
     });
 
     it('NÃO bloqueia quando o número "de outro" é na verdade o próprio worker', async () => {
+      // ficha SEM telefone (primeiro registro): a colisão ainda vale.
       const repo = makeRepository({
-        findById: jest.fn().mockResolvedValue(Result.ok({ ...mockWorker, phone: '1100000000' })),
         findByPhoneCandidates: jest
           .fn()
           .mockResolvedValue(Result.ok({ ...mockWorker, id: 'worker-123' })),
@@ -318,6 +319,33 @@ describe('SavePersonalInfoUseCase', () => {
       // Should not throw even if DB is unavailable
       const result = await useCase.execute(personalInfoPayload);
       expect(result.isFailure).toBe(false);
+    });
+
+    const enqueued = (pool: { query: jest.Mock }) =>
+      (pool.query.mock.calls as unknown[][]).some(([sql]) => String(sql).includes('INSERT INTO domain_events'));
+
+    it('T-F2b-04 canal app NÃO enfileira worker.mirror_requested nem publica', async () => {
+      const repo = makeRepository();
+      const pool = makePool();
+      const pubsub = makePubsub();
+      const useCase = new SavePersonalInfoUseCase(repo as any, pool as any, pubsub as unknown as PubSubClient);
+
+      const result = await useCase.execute(personalInfoPayload, 'app');
+
+      expect(result.isFailure).toBe(false);
+      expect(enqueued(pool)).toBe(false);
+      expect(pubsub.publish).not.toHaveBeenCalled();
+    });
+
+    it('T-F2b-04 canal platform segue enfileirando (controle)', async () => {
+      const repo = makeRepository();
+      const pool = makePool();
+      const pubsub = makePubsub();
+      const useCase = new SavePersonalInfoUseCase(repo as any, pool as any, pubsub as unknown as PubSubClient);
+
+      await useCase.execute(personalInfoPayload, 'platform');
+
+      expect(enqueued(pool)).toBe(true);
     });
   });
 
@@ -416,6 +444,21 @@ describe('SavePersonalInfoUseCase', () => {
 
       const result = await useCase.execute(personalInfoPayload);
       expect(result.isFailure).toBe(false);
+    });
+
+    it('T-F2b-03 canal app vai para a coluna source da trilha', async () => {
+      const repo = makeRepository();
+      const pool = makePool();
+      const useCase = new SavePersonalInfoUseCase(repo as any, pool as any);
+
+      await useCase.execute(personalInfoPayload, 'app');
+
+      const call = auditCall(pool);
+      expect(call).toBeDefined();
+      const values = call![1] as unknown[];
+      expect(values).toContain('app');
+      expect(values).toContain('worker_self');
+      expect(values).not.toContain('platform');
     });
   });
 });

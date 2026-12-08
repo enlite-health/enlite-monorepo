@@ -7,7 +7,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // Fora do CI: 1 worker. undefined = metade dos núcleos (~5 Chromium) e estourava a RAM local.
+  workers: 1,
   reporter: 'html',
 
   use: {
@@ -28,14 +29,14 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts'],
+      testIgnore: ['**/integration/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
     },
 
     // Chromium-admin — testes admin que fazem login manual (não usam o storageState do worker)
     {
       name: 'chromium-admin',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: ['**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/kanban-column-collapse.e2e.ts', '**/worker-detail-blocked-encuadre.e2e.ts', '**/prestadores-localidad-filter-visual.e2e.ts', '**/match-modal-select-and-totals.e2e.ts', '**/management-dashboard-visual.e2e.ts', '**/management-dashboard-por-prestador.e2e.ts', '**/management-dashboard-ayuda.e2e.ts', '**/kanban-role-modal.e2e.ts', '**/kanban-schedule-modal.e2e.ts', '**/fsm-picker-visual.e2e.ts'],
+      testMatch: ['**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/kanban-column-collapse.e2e.ts', '**/worker-detail-blocked-encuadre.e2e.ts', '**/prestadores-localidad-filter-visual.e2e.ts', '**/match-modal-select-and-totals.e2e.ts', '**/management-dashboard-visual.e2e.ts', '**/management-dashboard-por-prestador.e2e.ts', '**/management-dashboard-ayuda.e2e.ts', '**/kanban-role-modal.e2e.ts', '**/kanban-schedule-modal.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
     },
     {
       name: 'firefox',
@@ -51,7 +52,9 @@ export default defineConfig({
         // Baseline existe só para chromium-darwin, e o spec loga no EMULADOR
         // (os outros projetos dependem do `setup`, que loga de verdade).
         '**/fsm-picker-visual.e2e.ts',
-        '**/vacancy-enum-i18n-real.e2e.ts'],
+        '**/vacancy-enum-i18n-real.e2e.ts',
+        // Fila de revisão de presença (077 §6): stack local inteiro + login próprio — só no `chromium-admin`.
+        '**/admin-presence-review.e2e.ts'],
     },
     {
       name: 'webkit',
@@ -67,7 +70,9 @@ export default defineConfig({
         // Baseline existe só para chromium-darwin, e o spec loga no EMULADOR
         // (os outros projetos dependem do `setup`, que loga de verdade).
         '**/fsm-picker-visual.e2e.ts',
-        '**/vacancy-enum-i18n-real.e2e.ts'],
+        '**/vacancy-enum-i18n-real.e2e.ts',
+        // Fila de revisão de presença (077 §6): stack local inteiro + login próprio — só no `chromium-admin`.
+        '**/admin-presence-review.e2e.ts'],
     },
 
     // Integration — full-stack tests (real backend + real DB). No Firebase Emulator needed.

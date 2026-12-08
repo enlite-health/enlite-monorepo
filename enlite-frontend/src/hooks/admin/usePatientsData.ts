@@ -26,9 +26,25 @@ const STATS_FALLBACK: PatientStats = {
   createdLast7Days: 0,
 };
 
+// Filtros que o usuário digita/escolhe (não conta paginação nem o checkbox de baja).
+const ACTIVE_FILTER_KEYS = [
+  'search',
+  'needs_attention',
+  'attention_reason',
+  'clinical_specialty',
+  'dependency_level',
+  'case_number',
+  'country',
+] as const;
+
+const hasActiveFilter = (f?: UsePatientsDataFilters): boolean =>
+  !!f && ACTIVE_FILTER_KEYS.some((k) => !!f[k]);
+
 export function usePatientsData(filters?: UsePatientsDataFilters) {
   const [patients, setPatients] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  /** Pacientes em baja que casariam com o filtro atual (só consultado quando a lista vem vazia). */
+  const [dischargedMatches, setDischargedMatches] = useState(0);
   const [stats, setStats] = useState<PatientStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +53,10 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
   const refetch = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
+    // Resposta velha não pode sobrescrever a nova: o cleanup do efeito marca esta
+    // execução como obsoleta quando os filtros mudam antes da resposta chegar.
+    let cancelled = false;
+
     async function fetchData(): Promise<void> {
       try {
         setIsLoading(true);
@@ -47,17 +67,43 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
           AdminPatientsApiService.getPatientStats({ exclude_discharged: filters?.exclude_discharged }).catch(() => STATS_FALLBACK),
         ]);
 
+        if (cancelled) return;
+
+        // Lista vazia com filtro e baja escondida: o paciente pode existir em baja. Uma consulta
+        // extra (limit=1, só o total) evita o "no se encontraron" que esconde isso do usuário.
+        // Só na 1ª página: o backend devolve total 0 também quando a página passa do fim, e a
+        // consulta extra (offset 0) contaria pacientes ATIVOS como se estivessem em baja.
+        let discharged = 0;
+        if (
+          (patientsResult.total ?? 0) === 0 &&
+          filters?.exclude_discharged === 'true' &&
+          (!filters.offset || filters.offset === '0') &&
+          hasActiveFilter(filters)
+        ) {
+          const { exclude_discharged: _omit, ...semBaja } = filters;
+          discharged = await AdminPatientsApiService
+            .listPatients({ ...semBaja, limit: '1', offset: '0' })
+            .then((r) => r.total ?? 0)
+            .catch(() => 0);
+          if (cancelled) return;
+        }
+
+        setDischargedMatches(discharged);
         setPatients(patientsResult.data ?? []);
         setTotal(patientsResult.total ?? 0);
         setStats(statsResult);
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message || 'Failed to fetch patients');
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     fetchData();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     filters?.search,
@@ -74,5 +120,5 @@ export function usePatientsData(filters?: UsePatientsDataFilters) {
     refreshKey,
   ]);
 
-  return { patients, total, stats, isLoading, error, refetch };
+  return { patients, total, dischargedMatches, stats, isLoading, error, refetch };
 }

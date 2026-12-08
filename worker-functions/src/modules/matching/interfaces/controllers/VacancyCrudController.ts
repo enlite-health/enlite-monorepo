@@ -7,6 +7,7 @@ import {
   authorizeVacancyUpdate,
   buildInsertQuery,
   buildInsertParams,
+  clientStatusRefusal,
   FULL_ALLOWED_UPDATE_FIELDS,
   OPERATIONAL_EDITABLE_FIELDS,
   withEffectiveFields,
@@ -22,61 +23,21 @@ import {
   type HumanActor,
 } from './vacancyCrudAuditHelpers';
 import { sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
-import { EnsureVacancyShortLinkUseCase } from '../../application/EnsureVacancyShortLinkUseCase';
-import { PurgeVacancyShortLinksUseCase } from '../../application/PurgeVacancyShortLinksUseCase';
-import { ShortLinkService } from '../../infrastructure/shortlinks/ShortLinkService';
+import { tryEnsureShortLink, tryPurgeShortLinks } from '../../application/vacancyShortLinks';
 import { reportError, loggingAls } from '@shared/logging';
 import { withSystemDbContext } from '@shared/database/requestDbSession';
 import { vacancyRawColumnsSql } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { withActorContext } from '@shared/database/actorContext';
 import { countVigenteForVacancy } from '@modules/case';
-
-const PUBLIC_STATUSES = new Set([
-  'ACTIVE', 'SEARCHING', 'SEARCHING_REPLACEMENT', 'RAPID_RESPONSE',
-]);
-
-// Inactive statuses whose short links should be purged from Short.io to free quota.
-const INACTIVE_STATUSES = new Set(['CLOSED', 'SUSPENDED']);
+import { SyncVacancyContentToTalentumUseCase, TalentumDescriptionService } from '@modules/integration';
+import type { TalentumSyncResult } from '@modules/integration';
+import { propagateVacancyEditToTalentum } from '../../application/propagateVacancyEditToTalentum';
+import { deleteVacancyTalentumProject } from '../../application/deleteVacancyTalentumProject';
 
 // Guarda de vaga de teste/QA (migration 248) e is_draft de criação (só válido
 // junto com is_test=true, ver createVacancy). Opcional no body, default false
 // quando ausente/inválido — never blocks vacancy creation on a bad value.
 const OptionalBooleanSchema = z.boolean().optional();
-
-export async function tryEnsureShortLink(
-  pool: Pool,
-  vacancyId: string,
-  status: string | null | undefined,
-  isTest: boolean,
-): Promise<void> {
-  // Vaga is_test=true (fixture E2E/QA) NUNCA cria short link real: Short.io é
-  // terceiro sem teardown — o cleanup de fixtures apaga a vaga, mas o link
-  // órfão fica lá. Mesmo guard de PublicJobsQueryBuilder.ts (`jp.is_test = false`).
-  if (isTest) return;
-  if (!status || !PUBLIC_STATUSES.has(status)) return;
-  const svc = ShortLinkService.fromEnv();
-  if (!svc) {
-    return;
-  }
-  try {
-    const uc = new EnsureVacancyShortLinkUseCase(pool, svc);
-    await uc.execute(vacancyId, 'site');
-  } catch (err: unknown) {
-    reportError(err instanceof Error ? err : new Error(String(err)), { source: 'tryEnsureShortLink', vacancyId });
-  }
-}
-
-// Frees Short.io quota when a vacancy goes inactive. Fire-and-forget; errors are reported, never thrown.
-async function tryPurgeShortLinks(pool: Pool, vacancyId: string): Promise<void> {
-  const svc = ShortLinkService.fromEnv();
-  if (!svc) return;
-  try {
-    const uc = new PurgeVacancyShortLinksUseCase(pool, svc);
-    await uc.execute(vacancyId);
-  } catch (err: unknown) {
-    reportError(err instanceof Error ? err : new Error(String(err)), { source: 'tryPurgeShortLinks', vacancyId });
-  }
-}
 
 /**
  * Extracts the HumanActor from an authenticated admin request.
@@ -122,6 +83,14 @@ export class VacancyCrudController {
         status: bodyStatus, published_at, closes_at, updatePatient,
         is_test: bodyIsTest, is_draft: bodyIsDraft,
       } = req.body;
+
+      // semaforo-da-vaga F4: ninguém grava `status`; o default de criação (PENDING_ACTIVATION) é escrita de sistema.
+      const recusaDeStatus = clientStatusRefusal(bodyStatus);
+      if (recusaDeStatus) {
+        const { status: httpStatus, ...corpo } = recusaDeStatus;
+        res.status(httpStatus).json({ success: false, ...corpo });
+        return;
+      }
 
       const isTestParse = OptionalBooleanSchema.safeParse(bodyIsTest);
       if (!isTestParse.success) {
@@ -188,7 +157,6 @@ export class VacancyCrudController {
         worker_profile_sought, required_experience, worker_attributes,
         schedule, work_schedule, providers_needed, salary_text, payment_day,
         daily_obs, patient_address_id,
-        status: bodyStatus || undefined,
         published_at: published_at ?? null,
         closes_at: closes_at ?? null,
         is_test: isTest,
@@ -233,9 +201,7 @@ export class VacancyCrudController {
             const error = err instanceof Error ? err : new Error(String(err));
             reportError(error, { source: 'VacancyCrudController:domainEvent', jobPostingId: newVacancy.id });
           });
-
-          // try* nunca rejeita (auto-captura e reporta) — sem catch aqui.
-          await tryEnsureShortLink(this.db, newVacancy.id as string, newVacancy.status as string | undefined, newVacancy.is_test === true);
+          // Short link: a vaga nasce rascunho (fora do ar); o link nasce no publish e no PUT, quando ela é publicável.
         });
       });
 
@@ -245,6 +211,28 @@ export class VacancyCrudController {
       const msg = error instanceof Error ? error.message : String(error);
       reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyCrudController:createVacancy' });
       res.status(500).json({ success: false, error: 'Failed to create vacancy', details: msg });
+    }
+  }
+
+  /** Nunca lança: falha vira `talentumSync.status = FAILED` (a gravação local já foi commitada). */
+  private async propagateEditToTalentum(
+    id: string,
+    updated: Record<string, unknown>,
+    scheduleChanged: boolean,
+    actor: HumanActor,
+  ): Promise<TalentumSyncResult | null> {
+    if (!updated.talentum_project_id) return null; // rascunho/não publicada: nada a construir, nada a chamar
+    try {
+      return await propagateVacancyEditToTalentum(
+        { vacancyId: id, published: Boolean(updated.talentum_project_id), scheduleChanged, actor },
+        {
+          describer: new TalentumDescriptionService(),
+          content: new SyncVacancyContentToTalentumUseCase(this.db),
+        },
+      );
+    } catch (err) {
+      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'VacancyCrudController:propagateEditToTalentum' });
+      return { status: 'FAILED', message: 'Talentum propagation failed' };
     }
   }
 
@@ -299,24 +287,13 @@ export class VacancyCrudController {
         return;
       }
 
-      // Spec 084 F5: "Retomar" devolve ao status de antes do "En espera". Guarda ao entrar, limpa ao sair.
-      const nextStatus = updates.status;
-      if (typeof nextStatus === 'string' && allowedFields.includes('status')) {
-        if (nextStatus === 'ON_HOLD' && auth.currentStatus !== 'ON_HOLD') {
-          setClause.push(`status_before_hold = $${paramIndex}`);
-          values.push(auth.currentStatus);
-          paramIndex++;
-        } else if (nextStatus !== 'ON_HOLD' && auth.currentStatus === 'ON_HOLD') {
-          setClause.push('status_before_hold = NULL');
-        }
-      }
-
       const actor = extractHumanActor(req);
 
       // Wrap UPDATE + audit in a transaction to guarantee atomicity.
       // If audit INSERT fails, ROLLBACK the UPDATE too (preserves consistency).
       const client = await this.db.connect();
       let updated: Record<string, unknown> | undefined;
+      let scheduleChanged = false;
       try {
         await client.query('BEGIN');
 
@@ -344,6 +321,8 @@ export class VacancyCrudController {
           return;
         }
         updated = result.rows[0];
+        scheduleChanged = allowedFields.includes('schedule') && 'schedule' in updates
+          && JSON.stringify(before.schedule ?? null) !== JSON.stringify(updated.schedule ?? null);
 
         // auditVacancyUpdated uses logFieldChangesSafe (SAVEPOINT) — FK failure
         // cannot abort this transaction; the UPDATE always commits.
@@ -360,15 +339,17 @@ export class VacancyCrudController {
       if (updated) {
         setImmediate(() => {
           void withSystemDbContext('job:vacancy-postupdate', async () => {
-            if (INACTIVE_STATUSES.has(updated!.status as string)) {
-              await tryPurgeShortLinks(this.db, id);
-            } else {
-              // try* nunca rejeita (auto-captura e reporta) — sem catch aqui.
-              await tryEnsureShortLink(this.db, id, updated!.status as string, updated!.is_test === true);
-            }
+            // try* nunca rejeita (auto-captura e reporta) — sem catch aqui. Só cria o link se a vaga é publicável.
+            await tryEnsureShortLink(this.db, id);
           });
         });
-        res.status(200).json({ success: true, data: await withEffectiveFields(this.db, updated) });
+        // Vaga publicada: o banco já gravou; o que mudou (horário) segue ao Talentum e o resultado volta aditivo.
+        const talentumSync = await this.propagateEditToTalentum(id, updated, scheduleChanged, actor);
+        res.status(200).json({
+          success: true,
+          data: await withEffectiveFields(this.db, updated),
+          ...(talentumSync ? { talentumSync } : {}),
+        });
       }
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -381,6 +362,7 @@ export class VacancyCrudController {
     try {
       const { id } = req.params;
       const actor = extractHumanActor(req);
+      let talentumProjectId = null as string | null;
 
       await withActorContext(this.db, async (client) => {
         // Snapshot before soft-delete (FOR UPDATE: segura a vaga contra delete concorrente)
@@ -398,14 +380,18 @@ export class VacancyCrudController {
         // auditVacancyDeleted uses logEventSafe (SAVEPOINT) — FK failure cannot
         // abort this transaction; the soft-delete always commits.
         await auditVacancyDeleted(client, id, before, actor);
+        talentumProjectId = typeof before.talentum_project_id === 'string' && before.talentum_project_id ? before.talentum_project_id : null;
       });
+
+      // Regra do Gabriel (16/11): apagar a vaga apaga o projeto no Talentum. Depois do COMMIT; falha vira `talentumSync` (+ reportError), o delete não se desfaz.
+      const talentumSync = talentumProjectId ? await deleteVacancyTalentumProject({ vacancyId: id, projectId: talentumProjectId }) : null;
 
       // Free Short.io quota — the deleted vacancy's links will never be shared again.
       setImmediate(() => {
         void withSystemDbContext('job:vacancy-postdelete', () => tryPurgeShortLinks(this.db, id));
       });
 
-      res.status(200).json({ success: true, message: 'Vacancy deleted successfully' });
+      res.status(200).json({ success: true, message: 'Vacancy deleted successfully', ...(talentumSync ? { talentumSync } : {}) });
     } catch (error: unknown) {
       if (error instanceof VacancyNotFound) {
         res.status(404).json({ success: false, error: 'Vacancy not found' });

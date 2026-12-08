@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
 import { excludeDisabledWorkersSql } from '@shared/database/activeWorkerFilter';
+import { sameRealmAsVacancySql } from '@shared/database/testRealmSql';
 import { aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { reportError } from '@shared/logging';
@@ -33,6 +34,8 @@ import { candidateDistanceKmSql } from '../../infrastructure/candidateDistanceSq
 import {
   MoveReasonRequiredError,
   MoveReasonInvalidError,
+  CompletedNotReachedError,
+  COMPLETED_NOT_REACHED_BODY,
   compatibleMoveRefusal,
   CompatibleReadOnlyError,
   type CompatibleRefusal,
@@ -214,6 +217,7 @@ export class WJAFunnelController {
              -- worker que deu baixa na conta não pode aparecer no kanban da vaga
              -- (mesmo recorte de FunnelTableRepository/VacancyMatchController)
              AND ${excludeDisabledWorkersSql('w')}
+             AND ${sameRealmAsVacancySql('wja.worker_id', 'wja.job_posting_id')}
              -- M6b (D474): o convite do sistema some quando o par tem tentativa bloqueada;
              -- o card que fica é o bloqueado (blockedAttempts), em Iniciados.
              AND NOT ${wjaSupersededByBlockedSql('wja')}
@@ -575,6 +579,7 @@ export class WJAFunnelController {
         });
         if (!moved.moved) {
           if (moved.code === 'COMPATIBLE_READ_ONLY') throw new CompatibleReadOnlyError(moved.reason);
+          if (moved.code === 'COMPLETED_NOT_REACHED') throw new CompletedNotReachedError();
           if (moved.code === 'MOVE_REASON_REQUIRED') throw new MoveReasonRequiredError(moved.reason);
           throw new MoveReasonInvalidError(moved.reason);
         }
@@ -603,6 +608,10 @@ export class WJAFunnelController {
           code: 'MOVE_REASON_REQUIRED',
           reason: error.kind,
         });
+        return;
+      }
+      if (error instanceof CompletedNotReachedError) {
+        res.status(422).json(COMPLETED_NOT_REACHED_BODY);
         return;
       }
       if (error instanceof MoveReasonInvalidError) {

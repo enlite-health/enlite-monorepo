@@ -83,22 +83,28 @@ const FABRICAS = [
   'modules/anacare-hours/interfaces/routes/anacareHoursRoutes',
   'modules/anacare-hours/interfaces/routes/anacareHoursSyncRoutes',
   'modules/auth/interfaces/routes/claimRoutes',
+  'modules/auth/interfaces/routes/phoneVerificationRoutes',
+  'modules/case/interfaces/routes/adminDailyReportRoutes',
   'modules/case/interfaces/routes/adminInsuranceRoutes',
   'modules/case/interfaces/routes/adminItineraryChangesRoutes',
   'modules/case/interfaces/routes/adminItineraryWriteRoutes',
   'modules/case/interfaces/routes/adminPatientPhotoRoutes',
+  'modules/case/interfaces/routes/adminPresenceReviewRoutes',
   'modules/case/interfaces/routes/adminPatientsRoutes',
   'modules/case/interfaces/routes/adminServiceTeamContactRoutes',
   'modules/case/interfaces/routes/adminServiceTeamRoutes',
   'modules/case/interfaces/routes/adminSubstitutionRequestRoutes',
   'modules/case/interfaces/routes/adminTherapeuticProjectsRoutes',
+  'modules/case/interfaces/routes/dailyReportPendingAlertsInternalRoutes',
   'modules/case/interfaces/routes/itineraryDailyInternalRoutes',
+  'modules/case/interfaces/routes/presenceAlertsInternalRoutes',
   'modules/case/interfaces/routes/therapeuticContactRemindersInternalRoutes',
   'modules/conversation/interfaces/routes/adminConversationRoutes',
   'modules/custos/interfaces/routes/adminCostsRoutes',
   'modules/identity/interfaces/adminAreaMembershipRoutes',
   'modules/identity/interfaces/meAreasRoute',
   'modules/identity/interfaces/personTreeRoute',
+  'modules/identity/interfaces/workerDeviceRoutes',
   'modules/identity/interfaces/routes/adminStaffDirectoryRoutes',
   'modules/identity/interfaces/routes/adminUsersRoutes',
   'modules/identity/interfaces/routes/authTelemetryRoutes',
@@ -111,6 +117,7 @@ const FABRICAS = [
   'modules/inapp-notification/interfaces/routes/adminNotificationRoutes',
   'modules/integration/interfaces/routes/adminAiPromptRoutes',
   'modules/integration/interfaces/routes/adminIntegrationsRoutes',
+  'modules/integration/interfaces/routes/talentumInboxInternalRoutes',
   'modules/integration/interfaces/webhooks/routes/webhookRoutes',
   'modules/matching/interfaces/routes/adminAdmissionRoutes',
   'modules/matching/interfaces/routes/adminEnquadreEventListRoutes',
@@ -150,6 +157,8 @@ const FABRICAS = [
 const FORA_DO_ESCOPO: Record<string, string> = {
   'modules/matching/interfaces/routes/talentumRoutes':
     'exporta `router` default (`POST /prescreening`) que nenhum arquivo monta: só o índice do módulo reexporta (grep em src = 0 usos)',
+  'modules/identity/interfaces/routes/adminRecordCountryScopeRoutes':
+    'so `router.use` do guard global de escopo de pais (hotfix 18/11): nenhuma rota propria; a ordem de montagem e travada por adminRecordCountryScopeMountOrder.test.ts',
 };
 
 function arquivosComRouter(dir: string, out: string[] = []): string[] {
@@ -209,6 +218,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(443);
+    expect(total).toBe(463); // -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente)
   });
 });

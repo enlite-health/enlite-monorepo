@@ -89,3 +89,14 @@ export class WaiveContactForbiddenError extends Error {
     super('ptp_waive_contact_forbidden');
   }
 }
+
+/**
+ * KMS fora ao cifrar (ou decifrar) a lista de sinais da OM (D842): falha de UPSTREAM retentável — o controller reduz a 503, nunca a 500.
+ * Só a operação: nem o rótulo nem o ciphertext entram na mensagem. O texto nunca é gravado em claro como plano B.
+ */
+export class OmSignalsEncryptionError extends Error {
+  readonly code = 'om_signals_kms_unavailable';
+  constructor(readonly operation: 'encrypt' | 'decrypt') {
+    super(`om_signals_${operation}_failed`);
+  }
+}

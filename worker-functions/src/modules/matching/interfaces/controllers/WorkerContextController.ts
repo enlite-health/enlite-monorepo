@@ -27,7 +27,7 @@ const IngestBodySchema = z.object({
  *   1. triage-service rodar com `USE_MCP_GATEWAY=true` em produção ≥ 7 dias
  *   2. grep universal em `enlite-frontend/`, `n8n-workflows/`, scripts e
  *      qualquer outro consumidor confirmar zero referências aos paths.
- * Detalhes em docs/SPRINT_MCP_INTERNAL_SERVER.md §4.x.
+ * Detalhes em ebrain:docs/arquitetura/repos/infra/docs/SPRINT_MCP_INTERNAL_SERVER.md §4.x.
  */
 export class WorkerContextController {
   private readonly getCurrentInterview = new GetCurrentInterviewUseCase();

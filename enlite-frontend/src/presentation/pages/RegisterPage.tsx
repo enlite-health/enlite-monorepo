@@ -5,21 +5,24 @@ import { z } from 'zod';
 import { FirebaseError } from 'firebase/app';
 import { useRegisterUser } from '@presentation/hooks/useRegisterUser';
 import { useWorkerEmailLookup } from '@presentation/hooks/useWorkerEmailLookup';
-import { WorkerApiService, InitWorkerResponse } from '@infrastructure/http/WorkerApiService';
+import { WorkerApiService } from '@infrastructure/http/WorkerApiService';
 import { PhoneInputIntl } from '@presentation/components/shared/PhoneInputIntl';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { FormField, InputWithIcon, PasswordInput } from '@presentation/components/molecules';
 import { Button } from '@presentation/components/atoms/Button';
-import { Checkbox, Divider } from '@presentation/components/atoms';
+import { Divider } from '@presentation/components/atoms';
 import { AuthNavbar } from '@presentation/components/organisms/AuthNavbar';
 import { GoogleLoginButton } from '@presentation/components/features/auth/GoogleLoginButton';
-import { ClaimOtpModal } from '@presentation/components/features/auth/ClaimOtpModal';
+import { LgpdConsentCheckbox } from '@presentation/components/features/auth/LgpdConsentCheckbox';
+import { WorkerInitOutcomePanel } from '@presentation/components/features/auth/WorkerInitOutcomePanel';
+import { runWorkerInit, type WorkerInitOutcome } from '@presentation/utils/workerInitOutcome';
 import { getAuthErrorMessage } from '@presentation/utils/authErrorMapper';
+import { passwordSchema } from '@presentation/utils/passwordSchema';
 
 const registerSchema = z.object({
   email: z.string().min(1, 'login.emailRequired').email('register.invalidEmail'),
-  password: z.string().min(6, 'register.passwordTooShort'),
+  password: passwordSchema,
   confirmPassword: z.string().min(1, 'login.passwordRequired'),
   whatsapp: z.string().optional(),
   lgpdOptIn: z.boolean().refine((v) => v === true, 'register.lgpdRequired'),
@@ -28,14 +31,12 @@ const registerSchema = z.object({
   path: ['confirmPassword'],
 });
 
-// ── ClaimPending state ─────────────────────────────────────────────────────
+// ── Init pendente (DP-20) ───────────────────────────────────────────────────
 
-interface ClaimPendingState {
-  candidateWorkerId: string;
-  phoneMasked: string;
-  verificationSid: string;
-  authUid: string;
-  email: string;
+/** Resultado do init que não é `ok`, com a conta que o pediu (para refazer o init). */
+interface PendingInit {
+  outcome: Exclude<WorkerInitOutcome, { kind: 'ok' }>;
+  user: { id: string; email: string };
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export function RegisterPage() {
   const [lgpdOptIn, setLgpdOptIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lgpdError, setLgpdError] = useState<string | null>(null);
-  const [claimPending, setClaimPending] = useState<ClaimPendingState | null>(null);
+  const [pendingInit, setPendingInit] = useState<PendingInit | null>(null);
 
   const phoneDisabled = workerFound === true && !!phoneMasked;
 
@@ -80,43 +81,22 @@ export function RegisterPage() {
   }, [navigate, returnUrl]);
 
   /**
-   * Handles the InitWorkerResponse discriminated union.
-   * - 'ok' → navigate immediately
-   * - 'claim_pending' → open OTP modal
-   */
-  const handleInitResponse = useCallback(
-    (response: InitWorkerResponse, uid: string, userEmail: string) => {
-      if (response.status === 'ok') {
-        navigateAfterInit();
-        return;
-      }
-      // claim_pending
-      setClaimPending({
-        candidateWorkerId: response.candidateWorkerId,
-        phoneMasked: response.phoneMasked,
-        verificationSid: response.verificationSid,
-        authUid: uid,
-        email: userEmail,
-      });
-    },
-    [navigateAfterInit],
-  );
-
-  /**
    * Handles success for the email/password registration flow.
    * Receives the registered user explicitly so we never depend on stale React state.
+   * `ok` → navega; `claim_pending`/e-mail não verificado/429 → o painel único (DP-20).
    */
   const handleSuccess = async (registeredUser: { id: string; email: string }) => {
     try {
-      const response = await WorkerApiService.initWorker({
+      const outcome = await runWorkerInit(() => WorkerApiService.initWorker({
         authUid: registeredUser.id,
         email: registeredUser.email,
         phone: whatsapp || undefined,
         whatsappPhone: whatsapp || undefined,
         lgpdOptIn,
         country: 'AR',
-      });
-      handleInitResponse(response, registeredUser.id, registeredUser.email);
+      }));
+      if (outcome.kind === 'ok') navigateAfterInit();
+      else setPendingInit({ outcome, user: registeredUser });
     } catch (err) {
       console.error('[Register] Worker init failed:', err);
       // Non-blocking: worker init failing shouldn't prevent redirect
@@ -292,55 +272,11 @@ export function RegisterPage() {
               </FormField>
             </div>
 
-            <Checkbox
-              id="lgpdOptIn"
-              labelContent={
-                <div className="flex flex-col gap-0.5">
-                  <Text as="span" size="sm" weight="semibold" color="inherit">{t('register.lgpdOptIn')}</Text>
-                  <Text as="span" size="sm" color="secondary">{t('register.lgpdSubtitle')}</Text>
-                  <Text as="span" size="xs" color="secondary">
-                    {t('register.lgpdBody')
-                      .split('{termsLink}')
-                      .flatMap((partBeforeTerms, i) => {
-                        if (i > 0) return [partBeforeTerms];
-                        return [
-                          partBeforeTerms,
-                          <a
-                            key="terms"
-                            href="https://enlite.health/es/politica-de-privacidad/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline text-primary"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {t('register.lgpdTermsLinkText')}
-                          </a>,
-                        ];
-                      })
-                      .flatMap((part, i) => {
-                        if (typeof part !== 'string') return [part];
-                        const segments = part.split('{emailLink}');
-                        if (segments.length === 1) return [part];
-                        return [
-                          segments[0],
-                          <a
-                            key={`email-${i}`}
-                            href="mailto:enlite@enlite.health"
-                            className="underline text-primary"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            enlite@enlite.health
-                          </a>,
-                          segments[1],
-                        ];
-                      })}
-                  </Text>
-                </div>
-              }
+            <LgpdConsentCheckbox
               checked={lgpdOptIn}
-              onChange={(e) => {
-                setLgpdOptIn(e.target.checked);
-                if (e.target.checked) setLgpdError(null);
+              onChange={(checked) => {
+                setLgpdOptIn(checked);
+                if (checked) setLgpdError(null);
               }}
               error={lgpdError || undefined}
             />
@@ -382,17 +318,16 @@ export function RegisterPage() {
         </div>
       </div>
 
-      {/* OTP claim modal — shown when initWorker returns claim_pending */}
-      {claimPending && (
-        <ClaimOtpModal
-          open={true}
-          phoneMasked={claimPending.phoneMasked}
-          verificationSid={claimPending.verificationSid}
-          candidateWorkerId={claimPending.candidateWorkerId}
-          authUid={claimPending.authUid}
-          email={claimPending.email}
-          onConfirmed={() => navigateAfterInit()}
-          onClose={() => setClaimPending(null)}
+      {/* Init pendente (DP-20): código do claim, e-mail não verificado ou 429 — o painel único */}
+      {pendingInit && (
+        <WorkerInitOutcomePanel
+          outcome={pendingInit.outcome}
+          authUid={pendingInit.user.id}
+          email={pendingInit.user.email}
+          lgpdOptIn={lgpdOptIn}
+          onResolved={() => navigateAfterInit()}
+          onRetry={() => { setPendingInit(null); void handleSuccess(pendingInit.user); }}
+          onCancel={() => setPendingInit(null)}
         />
       )}
     </div>

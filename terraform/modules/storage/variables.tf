@@ -54,3 +54,9 @@ variable "force_destroy" {
   default     = false
   description = "Permite terraform destroy mesmo com objetos dentro. Manter false em prd."
 }
+
+variable "default_kms_key_name" {
+  type        = string
+  default     = null
+  description = "CMEK do bucket (id da chave Cloud KMS, na MESMA localização do bucket). null = chave gerenciada pelo Google. Só vale para objetos novos."
+}

@@ -94,7 +94,7 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
   {
     id: 'patients.detail',
     route: '/admin/patients/:id',
-    tabs: ['clinicalData', 'supportNetwork', 'documents', 'admission', 'contractedService', 'itinerary', 'history'],
+    tabs: ['clinicalData', 'supportNetwork', 'documents', 'admission', 'contractedService', 'itinerary', 'dailyReports', 'history'],
     containers: [
       c('identity', 'patient_identity', ['read', 'create', 'update']),
       c('clinical', 'patient_clinical', ['read', 'create', 'update'], 'clinicalData'),
@@ -127,6 +127,10 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
       c('contractValue', 'patient_contract_value', ['read'], 'contractedService'),
       // cadeia Fase 12 (D442): a ação de alocar; a leitura é `patient_services:read`.
       c('itinerary', 'patient_itinerary', ['update'], 'itinerary'),
+      // Spec 092 (T501): a aba "Informes diarios". `daily_report:read` = estrutura (data, prestador, respostas, sinal); o TEXTO é
+      // `daily_report_narrative:read` (container próprio na MESMA aba: o servidor redige o campo sem ela).
+      c('dailyReports', 'daily_report', ['read'], 'dailyReports'),
+      c('dailyReportNarrative', 'daily_report_narrative', ['read'], 'dailyReports'),
       // Spec 047 (F1): a aba Vacante saiu; o bloco desce para Serviço Contratado, abaixo dos serviços.
       // Célula e container NÃO mudam — só a aba a que pertencem (o card 5 cria a aba Admissão, com container próprio).
       c('vacancies', 'vacancy', ['read'], 'contractedService'),
@@ -143,7 +147,6 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
   { id: 'patients.catalogActivities', route: '/admin/catalogos/actividades', cells: ['catalog_therapeutic_activities:read', 'catalog_therapeutic_activities:create', 'catalog_therapeutic_activities:update'] },
   { id: 'patients.catalogServiceExitReasons', route: '/admin/catalogos/motivos-de-salida', cells: ['catalog_service_exit_reasons:read', 'catalog_service_exit_reasons:create', 'catalog_service_exit_reasons:update'] },
   { id: 'patients.catalogServiceShiftTemplates', route: '/admin/catalogos/guardias', cells: ['catalog_service_shift_templates:read', 'catalog_service_shift_templates:create', 'catalog_service_shift_templates:update'] },
-  { id: 'patients.catalogSegments', route: '/admin/catalogos/segmentos', cells: ['catalog_therapeutic_segments:read', 'catalog_therapeutic_segments:create', 'catalog_therapeutic_segments:update'] },
   // Spec 058 (Parte A): cadastro da obra social. A lista abre e cria (só o nome); o detalhe é uma página de CARTÕES, um container por
   // dado — cada um com a célula do que ele lê/escreve. O valor-hora do termo é `patient_contract_value` (a mesma da ficha do paciente).
   { id: 'insurance.providers', route: '/admin/obras-sociales', cells: ['catalog_insurance_providers:read', 'catalog_insurance_providers:create'] },
@@ -197,6 +200,9 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
       c('address', 'worker_address', ['read']),
       c('documents', 'worker_document', ['read', 'create', 'update', 'delete', 'validate'], 'documents'),
       c('encuadres', 'match', ['read'], 'encuadres'),
+      // "Celular perdido" (spec 077, D795): o botão e a linha de status usam a MESMA célula. Quem a recebe é
+      // decisão dos C-levels (nenhum grupo por migration); o botão exige a célula de verdade (`useHasCell`).
+      c('lostDevice', 'worker_device', ['revoke']),
     ],
   },
   // ── Vagas ──────────────────────────────────────────────────────────────────────────────────
@@ -287,6 +293,8 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
   { id: 'enquadres', route: '/admin/enquadres', cells: ['enquadre_event:read', 'vacancy:read'], openWith: 'all' },
   // Spec 078 (M3b-1): pedidos do Sol. `read` abre a tela; `decidir` mostra Aceitar / Negar / Descrever o que fazer.
   { id: 'pedidosIa', route: '/admin/pedidos-ia', cells: ['pedidos_ia:read', 'pedidos_ia:decidir'] },
+  // Emenda 077 §6: fila de revisão de presença da coordenação. A mesma célula abre a tela e libera Aprobar/Rechazar da exceção de lugar.
+  { id: 'presenceReview', route: '/admin/presencia/revision', cells: ['presence_exception:review'] },
   // Spec 082: painel de custos. Só-Master; NÃO entra em `adminNavigation.tsx` (DF-2) — acesso só pela URL digitada.
   { id: 'custos', route: '/admin/custos', cells: ['platform_costs:read'] },
   { id: 'access', route: '/admin/access', cells: ['permission_management:read', 'permission_management:write', 'area_membership:read', 'area_membership:write'] },

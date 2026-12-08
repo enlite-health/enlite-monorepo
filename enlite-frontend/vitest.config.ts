@@ -8,6 +8,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // Fora do CI: no máximo 2 forks. O default (1 por núcleo, ~10 jsdom) estourava a RAM da máquina de 18 GB.
+    ...(process.env.CI ? {} : { pool: 'forks' as const, poolOptions: { forks: { maxForks: 2, minForks: 1 } } }),
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

@@ -6,7 +6,7 @@ import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { useFeature } from '@presentation/hooks/useFeature';
 import { SCREEN_FEATURE_MAP } from './screenFeatureMap';
 import { ADMIN_USERS_PATH } from './adminHome';
-import { CalendarDays, Inbox, MapPin } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Inbox, MapPin } from 'lucide-react';
 
 export const useAdminNavItems = (): AppSidebarNavItem[] => {
   const { t } = useTranslation();
@@ -189,6 +189,12 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
       href: '/admin/pedidos-ia',
     },
     {
+      // Emenda 077 §6: fila de revisão de presença. O item some sem `presence_exception:review` (registro de telas → `screenVisibleFor`).
+      icon: <ClipboardCheck className="w-6 h-6" strokeWidth={2} />,
+      label: t('admin.nav.presenceReview', 'Revisión de presencia'),
+      href: '/admin/presencia/revision',
+    },
+    {
       icon: (
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
@@ -223,15 +229,6 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
       ),
       label: t('admin.nav.catalogServiceShiftTemplates', 'Guardias'),
       href: '/admin/catalogos/guardias',
-    },
-    {
-      icon: (
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-        </svg>
-      ),
-      label: t('admin.nav.catalogSegments', 'Segmentos (Ana Care)'),
-      href: '/admin/catalogos/segmentos',
     },
     {
       icon: (

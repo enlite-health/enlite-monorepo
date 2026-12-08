@@ -1,7 +1,7 @@
 /**
  * PublishVacancyToTalentumUseCase
  *
- * Orchestrates: generate description (Groq) → create prescreening (Talentum API v2: o `create` já
+ * Orchestrates: generate description (Gemini via Vertex) → create prescreening (Talentum API v2: o `create` já
  * publica — complete-submodule + init) → fetch o link WEB (`https://www.v2.talentum.chat/public/pre-screening/<publicId>/chat`,
  * gravado em `talentum_whatsapp_url`; nome do campo mantido, decisão (a)) → save references in job_postings.
  *
@@ -12,25 +12,23 @@
  * If the audit INSERT fails, only the audit row is rolled back — the surrounding
  * transaction (UPDATE job_postings) is NOT affected and always commits.
  *
- * 7. Pós-commit: `onVacancyLaunched` (paciente do funil → Búsqueda).
+ * (Não move o paciente: o foguete é o único gatilho de Búsqueda — estado-automatico-do-paciente, D1.)
  */
 
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { reportError } from '@shared/logging';
 import { TalentumDescriptionService } from '../infrastructure/TalentumDescriptionService';
 import { TalentumApiClient } from '../infrastructure/TalentumApiClient';
 import { isDeadProjectError } from '../domain/talentumErrors';
 import type { TalentumQuestion } from '../domain/ITalentumApiClient';
-import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
+import { rowToTalentumQuestion } from './prescreeningQuestionRows';
 import {
   JobPostingAuditRepository,
   type AuditActorType,
 } from '../../matching/infrastructure/JobPostingAuditRepository';
-// DX-6.1: chamado DEPOIS do commit do envio (nunca antes). `onVacancyLaunched` nunca lança
-// (DX-6.2) — o catch abaixo é a 2ª trava, não o contrato do gancho.
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
-import { onVacancyLaunched } from '../../case/application/VacancyLaunchHook';
+import type { VacancyPublishedPort } from '../ports/VacancyPublishedPort';
+import { reportError } from '@shared/logging';
 
 // ─────────────────────────────────────────────────────────────────
 // Input / Output types
@@ -64,12 +62,11 @@ export interface AuditActor {
 export class PublishVacancyToTalentumUseCase {
   private db: Pool;
   private auditRepo: JobPostingAuditRepository;
-  private launchHook: (jobPostingId: string) => Promise<unknown>;
 
-  constructor(launchHook: (jobPostingId: string) => Promise<unknown> = onVacancyLaunched) {
+  /** `afterPublish` (opcional): a marcação de pausa na transação do publish + o que roda DEPOIS do commit (pausa, short link do feed). Sem ele, nada. */
+  constructor(private readonly afterPublish?: VacancyPublishedPort) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
-    this.launchHook = launchHook;
   }
 
   /**
@@ -77,7 +74,7 @@ export class PublishVacancyToTalentumUseCase {
    *
    * Steps:
    *  1. Load vacancy + validate state
-   *  2. Generate description via Groq if missing
+   *  2. Generate description via Gemini (Vertex) if missing
    *  3. Load prescreening questions from DB (FAQ não vai: a v2 não tem — decisão (g))
    *  4. Create prescreening project on Talentum
    *  5. GET the project to obtain the web link (derivado do publicId, nunca wa.me) + slug
@@ -132,18 +129,7 @@ export class PublishVacancyToTalentumUseCase {
     }
 
     // 3. Map questions to Talentum format
-    const questions: TalentumQuestion[] = questionsResult.rows.map(row => ({
-      question: row.question,
-      type: 'text' as const,
-      // Ticket 86ajfm80t: envia o formato configurado (respeita só-texto
-      // deliberado); default seguro ['text','audio'] quando o dado é nulo/vazio.
-      responseType: normalizePrescreeningResponseType(row.response_type),
-      desiredResponse: row.desired_response,
-      weight: row.weight,
-      required: row.required,
-      analyzed: row.analyzed,
-      earlyStoppage: row.early_stoppage,
-    }));
+    const questions: TalentumQuestion[] = questionsResult.rows.map(rowToTalentumQuestion);
 
     // FAQ: a Talentum v2 não tem FAQ (spec 040, decisão (g)) — ela fica SÓ no nosso banco
     // (`job_posting_prescreening_faq`); não é lida aqui nem enviada ao create.
@@ -187,6 +173,7 @@ export class PublishVacancyToTalentumUseCase {
     }
 
     // 6. Save references + audit DRAFT_CHANGED (CA-4.7: transaction)
+    let pausedIds: string[] = [];
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
@@ -223,6 +210,20 @@ export class PublishVacancyToTalentumUseCase {
         });
       }
 
+      // I1: o paciente da vaga já está pausado → ela nasce PENDING_PAUSE (mesma transação, mesmo marcador do escritor de estado). Best-effort via
+      // SAVEPOINT, como a auditoria: o projeto JÁ existe no Talentum, então a falha daqui não pode desfazer o publish (ROLLBACK deixaria o
+      // projeto órfão); ela é reportada e o publish segue.
+      if (this.afterPublish) {
+        await client.query('SAVEPOINT publish_pause_mark');
+        try {
+          pausedIds = await this.afterPublish.markPauseInTx(client, jobPostingId);
+          await client.query('RELEASE SAVEPOINT publish_pause_mark');
+        } catch (err) {
+          await client.query('ROLLBACK TO SAVEPOINT publish_pause_mark');
+          reportError(err instanceof Error ? err : new Error(String(err)), { source: 'PublishVacancyToTalentumUseCase:markPause', jobPostingId });
+        }
+      }
+
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK');
@@ -231,19 +232,16 @@ export class PublishVacancyToTalentumUseCase {
       client.release();
     }
 
-    // invariante 7 (D434): o lançamento é o envio aceito — pós-commit, idempotente. O gancho
-    // não lança por contrato (DX-6.2); este catch é a 2ª trava: o envio JÁ está commitado e na
-    // Talentum — devolver 500 aqui faria o operador tentar de novo e levar 409.
-    try {
-      await this.launchHook(jobPostingId);
-    } catch (err: unknown) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      reportError(error, { source: 'PublishVacancyToTalentumUseCase:launchHook' });
-    }
-
     console.log(
       `[PublishVacancy] Published vacancy ${jobPostingId} → Talentum project ${projectId}`,
     );
+
+    // Depois do COMMIT, por porta: dispara a pausa marcada acima e cria o link `site` que o feed exige. Nunca rejeita.
+    try {
+      await this.afterPublish?.onPublished(jobPostingId, pausedIds);
+    } catch (err) {
+      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'PublishVacancyToTalentumUseCase:afterPublish', jobPostingId });
+    }
 
     return { projectId, publicId, whatsappUrl };
   }

@@ -2,7 +2,7 @@
  * talentum-outbound.test.ts — E2E Tests
  *
  * Tests the Talentum outbound endpoints against a real backend + DB.
- * External services (Talentum API, Groq) are NOT called — we test:
+ * External services (Talentum API, Vertex) are NOT called — we test:
  *
  *   1. Prescreening config CRUD (no external dependency at all)
  *   2. Publish/unpublish validation paths (fail before hitting external APIs)

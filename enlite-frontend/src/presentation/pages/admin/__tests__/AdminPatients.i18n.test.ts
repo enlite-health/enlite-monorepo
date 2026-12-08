@@ -141,6 +141,8 @@ describe('AdminPatients i18n — translations are user-friendly', () => {
     expect(ptBRPatients.title).toBe('Pacientes');
     expect(ptBRPatients.listTitle).toBe('Lista de Pacientes');
     expect(ptBRPatients.noPatients).toBe('Nenhum paciente encontrado');
+    expect(ptBRPatients.dischargedHint_one).toContain('{{count}}');
+    expect(ptBRPatients.dischargedHint_other).toContain('{{count}}');
     expect(ptBRPatients.table.name).toBe('Nome');
     expect(ptBRPatients.dependencyOptions.SEVERE).toBe('Grave');
     expect(ptBRPatients.dependencyOptions.VERY_SEVERE).toBe('Muito grave');
@@ -152,6 +154,8 @@ describe('AdminPatients i18n — translations are user-friendly', () => {
     expect(esPatients.title).toBe('Pacientes');
     expect(esPatients.listTitle).toBe('Lista de Pacientes');
     expect(esPatients.noPatients).toBe('No se encontraron pacientes');
+    expect(esPatients.dischargedHint_one).toContain('{{count}}');
+    expect(esPatients.dischargedHint_other).toContain('{{count}}');
     expect(esPatients.table.name).toBe('Nombre');
     expect(esPatients.dependencyOptions.SEVERE).toBe('Grave');
     expect(esPatients.dependencyOptions.VERY_SEVERE).toBe('Muy grave');

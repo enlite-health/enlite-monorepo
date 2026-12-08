@@ -1,5 +1,11 @@
 import { SaveServiceAreaUseCase } from '../SaveServiceAreaUseCase';
 import { Result } from '@shared/utils/Result';
+import type { ProfileEditAttribution } from '../../domain/profileEditSource';
+
+const mockRecordBatch = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../infrastructure/ProfileChangeAuditRepository', () => ({ ProfileChangeAuditRepository: jest.fn().mockImplementation(() => ({ recordBatch: mockRecordBatch })) }));
+jest.mock('@shared/database/DatabaseConnection', () => ({ DatabaseConnection: { getInstance: () => ({ getPool: () => ({}) }) } }));
+const ATTR: ProfileEditAttribution = { source: 'worker_self', actorUid: 'auth-123' };
 
 const mockWorker = {
   id: 'worker-123',
@@ -42,8 +48,7 @@ const makeWorkerRepo = (overrides = {}) => ({
 });
 
 const makeServiceAreaRepo = (overrides = {}) => ({
-  deleteByWorkerId: jest.fn().mockResolvedValue(Result.ok(undefined)),
-  create: jest.fn().mockResolvedValue(Result.ok(mockServiceArea)),
+  replaceByWorkerId: jest.fn().mockResolvedValue(Result.ok(mockServiceArea)),
   findByWorkerId: jest.fn(),
   ...overrides,
 });
@@ -59,16 +64,15 @@ const serviceAreaPayload = {
 
 describe('SaveServiceAreaUseCase', () => {
   describe('sucesso', () => {
-    it('deve deletar área anterior e criar nova', async () => {
+    it('deve trocar a área anterior pela nova (replaceByWorkerId)', async () => {
       const workerRepo = makeWorkerRepo();
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      const result = await useCase.execute(serviceAreaPayload);
+      const result = await useCase.execute(serviceAreaPayload, ATTR);
 
       expect(result.isFailure).toBe(false);
-      expect(serviceAreaRepo.deleteByWorkerId).toHaveBeenCalledWith('worker-123');
-      expect(serviceAreaRepo.create).toHaveBeenCalledWith(
+      expect(serviceAreaRepo.replaceByWorkerId).toHaveBeenCalledWith(
         expect.objectContaining({
           workerId: 'worker-123',
           address: 'Av. Corrientes 1234, Buenos Aires',
@@ -77,6 +81,7 @@ describe('SaveServiceAreaUseCase', () => {
           lng: -58.381592,
         })
       );
+      expect(workerRepo.recalculateStatus).toHaveBeenCalledWith('worker-123', { flow: 'WIZARD_SERVICE_AREA' });
     });
 
     it('NÃO deve chamar updateStep — sem avanço de step na edição por abas', async () => {
@@ -84,7 +89,7 @@ describe('SaveServiceAreaUseCase', () => {
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      await useCase.execute(serviceAreaPayload);
+      await useCase.execute(serviceAreaPayload, ATTR);
 
       expect(workerRepo.updateStep).not.toHaveBeenCalled();
     });
@@ -94,7 +99,7 @@ describe('SaveServiceAreaUseCase', () => {
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      const result = await useCase.execute(serviceAreaPayload);
+      const result = await useCase.execute(serviceAreaPayload, ATTR);
 
       expect(result.isFailure).toBe(false);
       const returnedWorker = result.getValue();
@@ -113,7 +118,7 @@ describe('SaveServiceAreaUseCase', () => {
         serviceRadiusKm: 5,
         lat: -34.0,
         lng: -58.0,
-      });
+      }, ATTR);
 
       expect(result.isFailure).toBe(false);
     });
@@ -128,9 +133,9 @@ describe('SaveServiceAreaUseCase', () => {
         city: 'Buenos Aires',
         postalCode: 'C1043',
         neighborhood: 'Palermo',
-      });
+      }, ATTR);
 
-      expect(serviceAreaRepo.create).toHaveBeenCalledWith(
+      expect(serviceAreaRepo.replaceByWorkerId).toHaveBeenCalledWith(
         expect.objectContaining({
           city: 'Buenos Aires',
           postalCode: 'C1043',
@@ -144,9 +149,9 @@ describe('SaveServiceAreaUseCase', () => {
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      await useCase.execute(serviceAreaPayload);
+      await useCase.execute(serviceAreaPayload, ATTR);
 
-      expect(serviceAreaRepo.create).toHaveBeenCalledWith(
+      expect(serviceAreaRepo.replaceByWorkerId).toHaveBeenCalledWith(
         expect.objectContaining({
           city: undefined,
           postalCode: undefined,
@@ -155,17 +160,44 @@ describe('SaveServiceAreaUseCase', () => {
       );
     });
 
-    it('deve garantir upsert: salvar 2x gera apenas 1 registro (delete + insert)', async () => {
+    it('salvar 2x chama a troca 2x', async () => {
       const workerRepo = makeWorkerRepo();
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      await useCase.execute(serviceAreaPayload);
-      await useCase.execute({ ...serviceAreaPayload, serviceRadiusKm: 20 });
+      await useCase.execute(serviceAreaPayload, ATTR);
+      await useCase.execute({ ...serviceAreaPayload, serviceRadiusKm: 20 }, ATTR);
 
-      // deleteByWorkerId deve ter sido chamado nas 2 saves
-      expect(serviceAreaRepo.deleteByWorkerId).toHaveBeenCalledTimes(2);
-      expect(serviceAreaRepo.create).toHaveBeenCalledTimes(2);
+      expect(serviceAreaRepo.replaceByWorkerId).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('complemento (D669)', () => {
+    const { addressComplement: _omit, ...semComplemento } = serviceAreaPayload;
+    const complementoEnviado = async (dto: Record<string, unknown>, attr: ProfileEditAttribution) => {
+      const serviceAreaRepo = makeServiceAreaRepo();
+      await new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any).execute(dto as any, attr);
+      return serviceAreaRepo.replaceByWorkerId.mock.calls[0][0].addressComplement;
+    };
+
+    it('app sem complemento: repassa undefined (o repositório mantém o gravado)', async () => {
+      expect(await complementoEnviado(semComplemento, { ...ATTR, channel: 'app' })).toBeUndefined();
+    });
+
+    it('app com complemento: repassa o novo', async () => {
+      expect(await complementoEnviado(serviceAreaPayload, { ...ATTR, channel: 'app' })).toBe('Piso 3');
+    });
+
+    it('app com complemento vazio explícito: repassa o vazio (apagar)', async () => {
+      expect(await complementoEnviado({ ...serviceAreaPayload, addressComplement: '' }, { ...ATTR, channel: 'app' })).toBe('');
+    });
+
+    it('Web sem complemento (campo esvaziado): repassa null = apagar, como sempre', async () => {
+      expect(await complementoEnviado(semComplemento, ATTR)).toBeNull();
+    });
+
+    it('Web com complemento: repassa o novo', async () => {
+      expect(await complementoEnviado(serviceAreaPayload, ATTR)).toBe('Piso 3');
     });
   });
 
@@ -177,12 +209,11 @@ describe('SaveServiceAreaUseCase', () => {
       const serviceAreaRepo = makeServiceAreaRepo();
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      const result = await useCase.execute(serviceAreaPayload);
+      const result = await useCase.execute(serviceAreaPayload, ATTR);
 
       expect(result.isFailure).toBe(true);
       expect(result.error).toBe('Worker not found');
-      expect(serviceAreaRepo.deleteByWorkerId).not.toHaveBeenCalled();
-      expect(serviceAreaRepo.create).not.toHaveBeenCalled();
+      expect(serviceAreaRepo.replaceByWorkerId).not.toHaveBeenCalled();
     });
   });
 
@@ -190,15 +221,63 @@ describe('SaveServiceAreaUseCase', () => {
     it('deve propagar erro do create', async () => {
       const workerRepo = makeWorkerRepo();
       const serviceAreaRepo = makeServiceAreaRepo({
-        create: jest.fn().mockResolvedValue(Result.fail('Failed to create service area')),
+        replaceByWorkerId: jest.fn().mockResolvedValue(Result.fail('Failed to create service area')),
       });
       const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
 
-      const result = await useCase.execute(serviceAreaPayload);
+      const result = await useCase.execute(serviceAreaPayload, ATTR);
 
       expect(result.isFailure).toBe(true);
       expect(result.error).toBe('Failed to create service area');
       expect(workerRepo.updateStep).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('trilha (FR-53)', () => {
+    beforeEach(() => mockRecordBatch.mockClear());
+
+    it('T-F2b-05 grava endereço mascarado, sem o valor em claro', async () => {
+      const serviceAreaRepo = makeServiceAreaRepo({ findByWorkerId: jest.fn().mockResolvedValue(Result.ok([])) });
+      const useCase = new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any);
+
+      await useCase.execute(serviceAreaPayload, ATTR);
+
+      expect(mockRecordBatch).toHaveBeenCalledTimes(1);
+      const entradas = mockRecordBatch.mock.calls[0][0];
+      expect(entradas).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ fieldName: 'serviceAddress', oldValueRedacted: null, newValueRedacted: '***', changedBy: 'worker_self', source: 'platform' }),
+        ]),
+      );
+      expect(JSON.stringify(entradas)).not.toContain('Corrientes');
+    });
+
+    it('T-F2b-05 não grava o que não mudou', async () => {
+      const serviceAreaRepo = makeServiceAreaRepo({ findByWorkerId: jest.fn().mockResolvedValue(Result.ok([mockServiceArea])) });
+      const useCase = new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any);
+
+      await useCase.execute(serviceAreaPayload, ATTR);
+
+      expect(mockRecordBatch).not.toHaveBeenCalled();
+    });
+
+    it('T-F2b-05 canal app vai para a coluna source', async () => {
+      const serviceAreaRepo = makeServiceAreaRepo({ findByWorkerId: jest.fn().mockResolvedValue(Result.ok([])) });
+      const useCase = new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any);
+
+      await useCase.execute(serviceAreaPayload, { ...ATTR, channel: 'app' });
+
+      expect(mockRecordBatch.mock.calls[0][0]).toEqual(expect.arrayContaining([expect.objectContaining({ source: 'app' })]));
+    });
+
+    it('T-F2b-05 falha ao ler o antes não derruba o save e pula a trilha', async () => {
+      const serviceAreaRepo = makeServiceAreaRepo({ findByWorkerId: jest.fn().mockRejectedValue(new Error('db down')) });
+      const useCase = new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any);
+
+      const result = await useCase.execute(serviceAreaPayload, ATTR);
+
+      expect(result.isFailure).toBe(false);
+      expect(mockRecordBatch).not.toHaveBeenCalled();
     });
   });
 });

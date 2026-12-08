@@ -130,7 +130,7 @@ jobs:
           # foi exatamente assim que o ensaio de rollback 1.R falhou em 14/08 (revert
           # tirou a flag do YAML, a revisão nasceu com enlite_app + flag herdada e o
           # assert de boot recusou). Rollback só funciona com overwrite.
-          # Stage não chama API real de terceiro (D458): sem Twilio, SendGrid, Groq, Google Maps,
+          # Stage não chama API real de terceiro (D458): sem Twilio, SendGrid, Google Maps,
           # Google Calendar (impersonate) nem credencial do Ana Care; ANACARE_HOURS_SOURCE=fake.
           # Com `overwrite`, tirar a chave daqui a remove da revisão.
           env_vars_update_strategy: overwrite
@@ -153,8 +153,9 @@ jobs:
             PERMISSION_ENFORCED_ROUTES=admin.analytics;admin.dedup;admin.encuadre;admin.integrations;admin.messaging;admin.patients;admin.permissions;admin.recruitment;admin.test_fixtures;admin.users;admin.vacancies;admin.workers
             DB_POOL_MAX=3
             DB_SYSTEM_POOL_MAX=1
-            USE_KMS_ENCRYPTION=false
+            USE_KMS_ENCRYPTION=true
             TWILIO_STATUS_CALLBACK_URL=https://worker-functions-vtf37eainq-tl.a.run.app/api/webhooks/twilio/status
+            OTP_GLOBAL_DAILY_MAX=99
             TWILIO_INBOUND_WEBHOOK_URL=https://worker-functions-vtf37eainq-tl.a.run.app/api/webhooks/twilio/inbound
             GOOGLE_CALENDAR_ID=primary
             GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
@@ -164,7 +165,7 @@ jobs:
             GEMINI_MODEL=${{ secrets.GEMINI_MODEL }}
             GEMINI_MODEL_FAST=gemini-2.5-flash
             VERTEX_LOCATION=global
-            ENCUADRE_WEEKLY_CAPACITY=36
+            ENCUADRE_WEEKLY_CAPACITY=90
             ANACARE_HOURS_SOURCE=fake
             ADMISSION_EXTERNALS=fake
             ENLITE_DEPLOY_ENV=stage
@@ -174,6 +175,7 @@ jobs:
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
             DB_MIGRATION_PASSWORD=enlite-ar-db-password:latest
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest
+            OTP_PHONE_PEPPER=otp-phone-pepper:latest
           flags: >-
             --allow-unauthenticated
             --service-account=enlite-functions-sa@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com

@@ -45,6 +45,8 @@ interface UseTalentumConfigState {
 
 interface UseTalentumConfigActions {
   setDescription: (v: string) => void;
+  setPrescreeningQuestions: (v: PrescreeningQuestion[]) => void;
+  setPrescreeningFaq: (v: FaqItem[]) => void;
   generateAIContent: () => Promise<void>;
   saveDescription: () => Promise<void>;
   savePrescreening: (data: { questions: PrescreeningQuestion[]; faq: FaqItem[] }) => Promise<void>;
@@ -63,7 +65,7 @@ function mapVacancyToSummary(raw: any): VacancySummaryData {
     vacancyNumber: raw.vacancy_number ?? null,
     patientFirstName: raw.patient_first_name ?? null,
     patientLastName: raw.patient_last_name ?? null,
-    status: raw.status ?? null,
+    lifecycle: raw.lifecycle ?? null,
     publishedAt: raw.talentum_published_at ?? null,
     closedAt: raw.closed_at ?? null,
   };
@@ -258,6 +260,8 @@ export function useTalentumConfig(
     isPublishing,
     publishError,
     setDescription: handleSetDescription,
+    setPrescreeningQuestions,
+    setPrescreeningFaq,
     generateAIContent,
     saveDescription,
     savePrescreening,

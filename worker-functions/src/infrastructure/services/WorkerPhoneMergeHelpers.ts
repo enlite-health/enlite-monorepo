@@ -394,7 +394,8 @@ interface IdentityFieldsRow {
 
 /**
  * MOVE (não copia) phone + ciphertext, whatsapp e ana_care_id do absorvido
- * para o sobrevivente quando o sobrevivente não os tem.
+ * para o sobrevivente quando o sobrevivente não os tem. Quando o sobrevivente JÁ tem phone,
+ * o phone do absorvido não é movido: é liberado (NULL) para o casco não segurar o índice único.
  *
  * idx_workers_phone_unique e idx_workers_ana_care_id_unique NÃO filtram
  * merged_into_id — o casco mergeado continua ocupando o slot. A ordem é
@@ -419,6 +420,9 @@ export async function moveUniqueIdentityFields(
 
   // phone e phone_encrypted viajam como unidade (gate no phone público)
   const moves: Array<{ col: keyof IdentityFieldsRow }> = [];
+  // Só o que a sobrevivente NÃO tem é movido. Quando ela JÁ tem phone, o do casco é DESCARTADO (D85: a sobrevivente
+  // mantém o dela) e o casco é liberado abaixo: o casco não é dono de telefone, só rastro (o valor vive no snapshot).
+  const releaseAbsorbedPhone = absorbed.phone != null && survivor.phone != null;
   if (absorbed.phone != null && survivor.phone == null) {
     moves.push({ col: 'phone' }, { col: 'phone_encrypted' });
   }
@@ -427,6 +431,14 @@ export async function moveUniqueIdentityFields(
   }
   if (absorbed.ana_care_id != null && survivor.ana_care_id == null) {
     moves.push({ col: 'ana_care_id' });
+  }
+  if (releaseAbsorbedPhone) {
+    // idx_workers_phone_unique não filtra merged_into_id: sem isto o casco seguraria T e o phone/confirm da
+    // sobrevivente com T voltaria PHONE_IN_USE. NULL (nunca ''), phone e ciphertext juntos; nada é gravado na sobrevivente.
+    await client.query(
+      `UPDATE workers SET phone = NULL, phone_encrypted = NULL, updated_at = NOW() WHERE id = $1::uuid`,
+      [absorbedId],
+    );
   }
   if (moves.length === 0) return { fieldsMoved: [] };
 

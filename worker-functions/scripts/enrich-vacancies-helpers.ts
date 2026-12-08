@@ -4,7 +4,7 @@
  * Validators, DB helpers, retry logic, and text builders for vacancy enrichment.
  *
  * The original CLI consumer (enrich-vacancies-with-gemini.ts) was removed in
- * 2026-05-01 — see docs/FOLLOWUPS.md TD-002. These helpers stay because their
+ * 2026-05-01 — see ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md TD-002. These helpers stay because their
  * E2E invariants (idempotency, fill-only, guard against invalid output) are
  * exercised by tests/e2e/phase3-enrichment-invariants.e2e.test.ts and
  * document the contract any future enrichment path must honor.

@@ -6,7 +6,7 @@
  * tradução. O vocabulário canônico coincide historicamente com os valores do
  * Talentum, mas é independente desse provider.
  *
- * Referência: docs/FOLLOWUPS.md TD-037
+ * Referência: ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md TD-037
  */
 
 export type FunnelStage =

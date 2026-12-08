@@ -131,7 +131,10 @@ export function AdminWorkersPage(): JSX.Element {
     ],
   );
 
-  const { workers: rawWorkers, total, stats, isLoading, error, refetch } = useWorkersData(filters);
+  const { workers: rawWorkers, total, stats, isLoading: isFetching, error, refetch } = useWorkersData(filters);
+  // Durante o debounce o input já mostra o valor novo mas a tabela ainda é da busca anterior:
+  // trata a janela como "carregando" para não exibir resultado que não corresponde ao filtro.
+  const isLoading = isFetching || searchInput !== debouncedSearch;
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);

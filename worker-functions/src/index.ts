@@ -19,8 +19,10 @@ process.on('uncaughtException', (err: Error) => {
 import express, { Request, Response, RequestHandler } from 'express';
 import { AnaCareHoursController, createAnaCareHoursRoutes, AnaCareHoursSyncController, createAnaCareHoursSyncAdminRoutes, createAnaCareHoursSyncInternalRoutes } from '@modules/anacare-hours';
 import { corsMiddleware } from '@shared/http/corsConfig';
+import { routeOwnership, loadRouteOwnership, upstreamUrlFromEnv } from '@shared/http/routeOwnership';
 import rateLimit from 'express-rate-limit';
-import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
+import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, WorkerProfilePhotoMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
+import { appChannel } from '@modules/worker/interfaces/middleware/appChannel';
 import {
   AdminPatientsController,
   AdminPatientChatIdsController,
@@ -29,8 +31,10 @@ import {
   AdminPatientAddressesController,
   AdminInsuranceProvidersController,
   AdminPatientContractedServicesController,
-  AdminTherapeuticProjectsController,
+  buildAdminTherapeuticProjectsController,
   createAdminTherapeuticProjectsRoutes,
+  createAdminDailyReportRoutes,
+  buildAdminDailyReportController,
   AdminServiceTeamController,
   createAdminServiceTeamRoutes,
   AdminServiceTeamContactController,
@@ -45,6 +49,12 @@ import {
   createTherapeuticContactRemindersInternalRoutes,
   ItineraryDailyInternalController,
   createItineraryDailyInternalRoutes,
+  PresenceAlertsInternalController,
+  DailyReportPendingAlertsInternalController,
+  mountDailyReportPendingAlertsInternal,
+  PresenceReviewController,
+  createAdminPresenceReviewRoutes,
+  createPresenceAlertsInternalRoutes,
   createAdminPatientsRoutes,
   createAdminInsuranceRoutes,
   AdminInsuranceProviderContactsController,
@@ -53,13 +63,16 @@ import {
   PublicLeadsController,
   createAdminPatientPhotoRoutes,
 } from '@modules/case';
+import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
+import { buildWorkerDailyReportController } from '@modules/case/interfaces/controllers/buildWorkerDailyReportController';
+import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
 import { createAdminNotificationRoutes } from '@modules/inapp-notification/interfaces/routes/adminNotificationRoutes';
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
-import { UserController, resolveCountryScope, sealUnclassifiedRoutes } from '@modules/identity';
-import { AdminController, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
+import { AdminController, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -86,6 +99,7 @@ import { OutboxProcessor } from '@modules/notification/infrastructure/OutboxProc
 import { BulkDispatchScheduler } from '@modules/notification/infrastructure/BulkDispatchScheduler';
 import { BulkDispatchTalentumScheduler } from '@modules/notification/infrastructure/BulkDispatchTalentumScheduler';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { txBoundPool } from '@shared/database/txBoundPool';
 import { createMeAreasRouter } from '@modules/identity/interfaces/meAreasRoute';
 import { createPersonTreeRouter } from '@modules/identity/interfaces/personTreeRoute';
 import { requirePersonTreeService } from '@modules/identity/interfaces/middleware/requirePersonTreeService';
@@ -110,6 +124,8 @@ import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogServ
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { TherapeuticContactReminderHealthService } from '@shared/events/TherapeuticContactReminderHealthService';
 import { ItineraryDailyRunHealthService } from '@shared/events/ItineraryDailyRunHealthService';
+import { TalentumWebhookHealthService } from '@shared/events/TalentumWebhookHealthService';
+import { TalentumWebhookAlarmNotifier } from '@modules/matching/application/TalentumWebhookAlarmNotifier';
 import { CloudTasksClient } from '@shared/events/CloudTasksClient';
 import { PubSubClient } from '@shared/events/PubSubClient';
 import { createVacancyAutoInviteHandler } from '@shared/events/handlers/VacancyAutoInviteHandler';
@@ -165,13 +181,18 @@ import { AdmissionEventRepository } from '@modules/matching/infrastructure/Admis
 import { createAdmissionExternals } from '@modules/matching/infrastructure/admissionExternals';
 import { createSwaggerRouter, shouldGateDocs } from '@shared/openapi/swaggerRouter';
 import { createClaimController } from './bootstrap/createClaimController';
-import { createClaimRoutes } from '@modules/auth/interfaces/routes/claimRoutes';
+import { createPhoneVerificationController } from './bootstrap/createPhoneVerificationController';
+import { createClaimRoutes, createWorkerInitOtpRateLimit } from '@modules/auth/interfaces/routes/claimRoutes';
+import { createPhoneVerificationRoutes } from '@modules/auth/interfaces/routes/phoneVerificationRoutes';
 import { AccountLinkController } from '@modules/account-link/AccountLinkController';
 import { createAccountLinkRoutes } from '@modules/account-link/accountLinkRoutes';
 import { registerAdminMaintenanceRoutes } from './bootstrap/registerAdminMaintenanceRoutes';
 import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissionInternalJobRoutes';
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
-import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController } from '@modules/integration';
+import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
+import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup } from '@modules/matching';
+import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
 import { registerFunnelStageHandlers } from './shared/events/registerFunnelStageHandlers';
@@ -189,6 +210,10 @@ app.use(corsMiddleware());
 
 // Cache-Control: no-store por default (rotas cacheáveis sobrescrevem). Ver shared/http/noStoreMiddleware.
 app.use(noStoreMiddleware);
+
+// DEC PR-2C (DF-4/DF-5): façade do strangler. ANTES do express.json (repassa o corpo cru). Com todas as rotas no monolito
+// (hoje: todas) é um `next()` — nunca bloqueia rota. Fonte: architecture/ownership.json.
+app.use(routeOwnership({ routes: loadRouteOwnership(), upstreamUrl: upstreamUrlFromEnv() }));
 
 app.use(express.json({
   limit: '60mb',
@@ -275,14 +300,24 @@ const authzEngine = process.env.PERMISSION_ENGINE_ENABLED === 'true'
 
 const authMiddleware = new AuthMiddleware(authService, authzEngine, permissionsBoundary.permissions.client);
 
+// Hotfix 18/11/2026: escopo de pais do registro individual (paciente/worker/vaga e filhas sob /api/admin). Tem de ser o
+// PRIMEIRO mount de rota do app — antes de qualquer router que sirva /api/admin/..., inclusive os montados em /api
+// (ex.: createWorkerDocumentsRoutes, /admin/workers/:id/additional-documents). Depois do dbSessionMiddleware (l.217).
+// O teste adminRecordCountryScopeMountOrder.test.ts morre se alguem montar rota antes daqui.
+app.use('/api/admin', createAdminRecordCountryScopeRoutes(authMiddleware, () => DatabaseConnection.getInstance().getPool()));
+
 // ── Controller instances ──────────────────────────────────────────────────────
 const workerController = new WorkerControllerV2();
 const userController = new UserController();
 const adminController = new AdminController();
 const jobsController = new JobsController();
 const workerDocumentsMeController = new WorkerDocumentsMeController();
+const workerItineraryMeController = new WorkerItineraryMeController();
+const workerDailyReportMeController = buildWorkerDailyReportController();
+const workerJobsByRadiusController = new WorkerJobsByRadiusController();
 const adminWorkerDocumentsController = new AdminWorkerDocumentsController();
 const workerAdditionalDocsMeController = new WorkerAdditionalDocsMeController();
+const workerProfilePhotoMeController = new WorkerProfilePhotoMeController();
 const adminAdditionalDocsController = new AdminAdditionalDocsController();
 const encuadreController = new EncuadreController();
 const analyticsController = new AnalyticsController();
@@ -311,6 +346,7 @@ const publicJobsController = new PublicJobsController();
 const workerContextController = new WorkerContextController();
 
 const claimController = createClaimController();
+const phoneVerificationController = createPhoneVerificationController();
 
 // Messaging: shared instance with OutboxProcessor
 const templateRepo = new MessageTemplateRepository();
@@ -337,7 +373,8 @@ createMockAuthEndpoints(app);
 // H2 (D650): exige token. Sem `publicContextMiddleware` de propósito: `requireAuth` carimba
 // `worker_self` (pool de runtime) — `workers` não tem RLS e `app_runtime` tem CRUD nela
 // (migrations 269), então o INSERT do 1º cadastro funciona; `public` seria o pool de sistema.
-app.post('/api/workers/init', routeClass('client-policy'), authMiddleware.requireAuth(), (req: Request, res: Response) => {
+// DP-20: o init dispara SMS (`claim_pending`); a cota de OTP do claim/start vale aqui também.
+app.post('/api/workers/init', routeClass('client-policy'), createWorkerInitOtpRateLimit(), authMiddleware.requireAuth(), appChannel(), (req: Request, res: Response) => {
   workerController.initWorker(req, res);
 });
 
@@ -481,16 +518,39 @@ app.put('/api/workers/step', routeClass('client-policy'), authMiddleware.require
 app.get('/api/workers/me', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
   workerController.getProgress(req, res);
 });
-app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+// Celular verificado (emenda 077 §2.4): start/confirm com limite de OTP por IP e por conta (plano B do canal não limita no banco).
+app.use('/api', createPhoneVerificationRoutes(phoneVerificationController, authMiddleware));
+app.get('/api/workers/me/jobs', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerJobsByRadiusController.listMine(req, res);
+});
+app.get('/api/workers/me/itinerary', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerItineraryMeController.getMine(req, res);
+});
+// spec 092: informe da guarda do prestador (escalas, molde por guarda, envio idempotente). Identidade só pelo token.
+// O param NÃO pode se chamar `:id`: o `requirePermission` o lê como o id do recurso `worker` (posse) — o id do informe não é de worker.
+app.get('/api/workers/me/daily-report-scales', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerDailyReportMeController.getScales(req, res);
+});
+app.get('/api/workers/me/daily-report-templates', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerDailyReportMeController.getTemplates(req, res);
+});
+app.put('/api/workers/me/daily-reports/:reportId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerDailyReportMeController.put(req, res);
+});
+app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveGeneralInfo(req, res);
 });
-app.put('/api/workers/me/service-area', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+// D815: a prestadora apaga a PRÓPRIA foto (o PUT general-info nunca apaga: COALESCE). Identidade só pelo token.
+app.delete('/api/workers/me/photo', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerProfilePhotoMeController.remove(req, res);
+});
+app.put('/api/workers/me/service-area', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveServiceArea(req, res);
 });
 app.get('/api/workers/me/availability', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
   workerController.getAvailability(req, res);
 });
-app.put('/api/workers/me/availability', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+app.put('/api/workers/me/availability', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveAvailability(req, res);
 });
 
@@ -553,6 +613,11 @@ app.use(
     AreaMembershipController.fromPool(DatabaseConnection.getInstance().getPool()),
   ),
 );
+// `POST /api/admin/workers/:workerId/device/revoke` (spec 077, D795) — "Celular perdido"; família `admin.workers`, célula NOVA
+// `worker_device:revoke` (nenhum grupo a recebe por migration; `untilEnforced: 'admin'` até a família virar). O router de serviço
+// (`/v1/workers/:workerId/device*`, guard OIDC + allowlist `WORKER_DEVICE_ALLOWED_SAS`, fail-closed) é montado junto da árvore de pessoas.
+const workerDeviceController = WorkerDeviceController.fromPool(DatabaseConnection.getInstance().getPool());
+app.use('/api/admin', createAdminWorkerDeviceRoutes(authMiddleware, permissionMiddleware, workerDeviceController));
 // `POST /api/admin/me/presence` (change 022-ux-mencao-e-notificacao, Rodada 2/R2-B) — heartbeat
 // de presença do painel admin aberto. Mesma família `admin.users`, célula `own_presence:update`
 // (nasce concedida a todo staff, mesma regra de `own_notifications`, D-07).
@@ -602,6 +667,8 @@ app.use('/v1', createMeSimulationRouter({
 app.use('/v1', createMeAreasRouter(authMiddleware.requireAuth(), DatabaseConnection.getInstance().getPool()));
 // `GET /v1/persons/:pid/tree` — árvore do `iam` para serviços (learn-service/spec B), guard OIDC + allowlist de SA fail-closed (T138).
 app.use('/v1', createPersonTreeRouter(requirePersonTreeService, DatabaseConnection.getInstance().getPool()));
+// Aparelho da cuidadora (spec 077, D795): BFF registra/lê/confirma apagamento. Fail-closed sem `WORKER_DEVICE_ALLOWED_SAS`.
+app.use('/v1', createWorkerDeviceServiceRoutes(requireWorkerDeviceService, workerDeviceController));
 // NOTE: requireAuth (not requireAdmin) — auto-provisioning on first Google login.
 app.get('/api/admin/auth/profile', routeClass('client-policy'), authMiddleware.requireAuth(), (req: Request, res: Response) => {
   adminController.getProfile(req, res);
@@ -764,8 +831,14 @@ app.use(
 // ========== Admin Therapeutic Projects (spec 017) ==========
 app.use(
   '/api/admin',
-  createAdminTherapeuticProjectsRoutes(new AdminTherapeuticProjectsController(), authMiddleware, permissionMiddleware),
+  createAdminTherapeuticProjectsRoutes(buildAdminTherapeuticProjectsController(), authMiddleware, permissionMiddleware),
 );
+
+// ========== Admin informes da guarda (spec 092) — leitura, com redação do texto por célula ==========
+app.use('/api/admin', createAdminDailyReportRoutes(buildAdminDailyReportController(), authMiddleware, permissionMiddleware));
+
+// ========== Fila de revisão de presença da coordenação (emenda 077 §6) — célula presence_exception:review ==========
+app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewController(), authMiddleware, permissionMiddleware));
 
 // ========== Quadro C — time do serviço contratado (cadeia Fase 10) ==========
 app.use('/api/admin', createAdminServiceTeamRoutes(new AdminServiceTeamController(), authMiddleware, permissionMiddleware));
@@ -891,7 +964,8 @@ const bulkDispatchTalentumScheduler = new BulkDispatchTalentumScheduler(dbPool, 
 const domainEventBacklogService = new DomainEventBacklogService(dbPool);
 const anaCareMirrorHealthService = new AnaCareMirrorHealthService(dbPool);
 const messagingRetentionService = new MessagingRetentionService(dbPool);
-const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool));
+const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
+const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
 app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController));
 app.use(
   '/api/internal',
@@ -913,6 +987,37 @@ app.use(
   systemContextMiddleware('job:itinerary-daily'),
   internalAuthMiddleware,
   createItineraryDailyInternalRoutes(new ItineraryDailyInternalController()),
+);
+
+// emenda 077 §5 (F6): alerta de presença à coordenação (turno sem saída 4 h depois do fim; entrada recusada sem entrada aceita). Cloud Scheduler a cada 15 min.
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:presence-alerts'),
+  internalAuthMiddleware,
+  createPresenceAlertsInternalRoutes(new PresenceAlertsInternalController()),
+);
+
+// change reporte-diario-pendente-om-cifra (D840/DC-5): alerta do informe pendente à coordenação. Agendador PRÓPRIO (o `presence-alerts` NÃO liga junto); o job nasce pausado no terraform.
+mountDailyReportPendingAlertsInternal(app, new DailyReportPendingAlertsInternalController()); // `/api/internal/daily-report/pending-alerts`, com `systemContextMiddleware` e `internalAuthMiddleware`
+
+// spec 095 T-095-31: processador da inbox do Talentum (push do Pub/Sub, só com o inboxId) + redrive manual. Mesmo guard dos jobs internos.
+const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
+  dbPool,
+  new TalentumInboxRepository(),
+  new ProcessTalentumPrescreening(new TalentumPrescreeningRepository(), new WorkerRepository(), new JobPostingLookup(dbPool), dbPool, pubsubClient, talentumAlarmNotifier),
+  {
+    // A busca no Talentum (prefetch) roda FORA da transação do processador; `execute` só grava no client dela (T-095-30).
+    prefetch: (data) => new CreateJobPostingFromTalentumUseCase(dbPool, talentumPrescreeningIdResolver).prefetch(data),
+    execute: (data, environment, client, prefetched) =>
+      new CreateJobPostingFromTalentumUseCase(client ? txBoundPool(client) : dbPool, talentumPrescreeningIdResolver)
+        .execute(data, environment, prefetched as CreateJobPostingFromTalentumPrefetch | undefined),
+  },
+);
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:talentum-inbox'),
+  internalAuthMiddleware,
+  createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
 );
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).

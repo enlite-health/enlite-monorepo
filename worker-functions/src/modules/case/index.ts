@@ -238,7 +238,8 @@ export { AdminPatientContractedServicesController } from './interfaces/controlle
 export { patientItineraryResponseSchema } from './interfaces/validators/itinerarySchemas';
 export { AdminTherapeuticProjectsController } from './interfaces/controllers/AdminTherapeuticProjectsController';
 export { AdminServiceShiftTemplatesController } from './interfaces/controllers/AdminServiceShiftTemplatesController';
-export { createAdminTherapeuticProjectsRoutes } from './interfaces/routes/adminTherapeuticProjectsRoutes';
+export { createAdminTherapeuticProjectsRoutes, buildAdminTherapeuticProjectsController } from './interfaces/routes/adminTherapeuticProjectsRoutes';
+export { createAdminDailyReportRoutes, buildAdminDailyReportController } from './interfaces/routes/adminDailyReportRoutes';
 // Cadeia Fase 10 (DX-10.7): quadro C (Servicio Contratado).
 export { AdminServiceTeamController } from './interfaces/controllers/AdminServiceTeamController';
 export { createAdminServiceTeamRoutes } from './interfaces/routes/adminServiceTeamRoutes';
@@ -286,3 +287,9 @@ export {
 export type { PublicLeadBody, LeadServiceSlug } from './interfaces/validators/publicLeadSchema';
 export { ServiceHoursSummaryReader } from './infrastructure/ServiceHoursSummaryReader';
 export { countVigenteForVacancy } from './infrastructure/VacancyAllocationProbe';
+export { PresenceAlertsInternalController } from './interfaces/controllers/PresenceAlertsInternalController';
+export { createPresenceAlertsInternalRoutes } from './interfaces/routes/presenceAlertsInternalRoutes';
+export { DailyReportPendingAlertsInternalController } from './interfaces/controllers/DailyReportPendingAlertsInternalController';
+export { createDailyReportPendingAlertsInternalRoutes, mountDailyReportPendingAlertsInternal } from './interfaces/routes/dailyReportPendingAlertsInternalRoutes';
+export { PresenceReviewController } from './interfaces/controllers/PresenceReviewController';
+export { createAdminPresenceReviewRoutes } from './interfaces/routes/adminPresenceReviewRoutes';

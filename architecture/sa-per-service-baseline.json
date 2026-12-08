@@ -1,0 +1,11 @@
+{
+ "versao": 1,
+ "compartilhadas": [
+  {
+   "env": "environments/stg",
+   "sa": "module.sa_enlite_functions",
+   "servicos": ["worker-functions", "worker-functions-mcp"],
+   "motivo": "Legado: o MCP e o monolito sao a mesma imagem/codigo em 2 services (terraform/environments/stg/cloud_run.tf) e usam a SA enlite-functions-sa. Separar e decisao de infra fora da PR-2B'; entrada some quando o worker-functions-mcp ganhar SA propria (o guard reprova baseline obsoleto)."
+  }
+ ]
+}

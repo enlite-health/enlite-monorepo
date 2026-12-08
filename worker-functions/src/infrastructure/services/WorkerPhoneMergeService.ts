@@ -52,6 +52,7 @@ import {
   discoverWorkerFkTables,
   type FkTableInfo,
 } from './WorkerPhoneMergeHelpers';
+import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';
 import { captureSnapshot } from './WorkerMergeSnapshotService';
 import { insertMergeAuditRow, type MergeAuditInput } from './WorkerMergeAuditWriter';
@@ -153,6 +154,7 @@ export class WorkerPhoneMergeService {
             category:             groupPlan.category as MergeCategory,
             legalFieldExceptions: groupPlan.legal_field_exceptions,
             discoveredFks,
+            flow:                 'PHONE_MERGE',
           });
           mergesExecuted++;
         } catch (err) {
@@ -178,6 +180,7 @@ export class WorkerPhoneMergeService {
           category:             'ghost',
           legalFieldExceptions: [],
           discoveredFks,
+          flow:                 'PHONE_MERGE',
         });
         mergesExecuted++;
       } catch (err) {
@@ -224,6 +227,15 @@ export class WorkerPhoneMergeService {
     discoveredFks?: FkTableInfo[];
     /** Contexto de auditoria (QUEM/DE ONDE/COMO). Ausente = merge automático em lote. */
     audit?: MergeAuditInput;
+    /**
+     * Client de uma transação JÁ ABERTA pelo chamador (ex.: `withActorContext`, com o contexto de ator/país
+     * carimbado). Presente: o merge roda NELE, sem BEGIN/COMMIT/ROLLBACK/release próprios — quem abriu decide o
+     * commit e o rollback; "já mergeado" vira erro (não dá para dar ROLLBACK parcial) e o recálculo de status
+     * pós-commit fica com o chamador. Ausente: comportamento de sempre (client e transação próprios).
+     */
+    client?: PoolClient;
+    /** Fluxo do CHAMADOR (spec 093, DF-8): vai ao log do recálculo de status. Obrigatório, sem default. */
+    flow: WorkerStatusFlow;
   }): Promise<{
     auditId: bigint | number;
     fieldsFilled: string[];
@@ -233,9 +245,10 @@ export class WorkerPhoneMergeService {
     const { survivorId, absorbedId, phoneNormalized, category, legalFieldExceptions } = params;
     const audit = params.audit ?? {};
 
-    const client: PoolClient = await this.pool.connect();
+    const external = params.client;
+    const client: PoolClient = external ?? (await this.pool.connect());
     try {
-      await client.query('BEGIN');
+      if (!external) await client.query('BEGIN');
 
       // Reparent de WJA dispara trg_enforce_worker_registered (mig 183/205). Como o
       // principal pode estar INCOMPLETE_REGISTER, o guard abortaria o merge (erro 23514).
@@ -248,6 +261,7 @@ export class WorkerPhoneMergeService {
         [absorbedId],
       );
       if (checkRow.rows[0]?.merged_into_id != null) {
+        if (external) throw new Error('MERGE_ABSORBED_ALREADY_MERGED');
         await client.query('ROLLBACK');
         log.info({ msg: 'merge_skip_already_merged', absorbedId, survivorId });
         return;
@@ -283,6 +297,10 @@ export class WorkerPhoneMergeService {
       //     os índices únicos não filtram merged_into_id, então o casco é limpo
       //     ANTES de gravar no sobrevivente, nesta mesma transação.
       const { fieldsMoved } = await moveUniqueIdentityFields(client, survivorId, absorbedId);
+
+      // 4c. A PROVA do celular e a dispensa por legado viajam com o phone (emenda 077 §2.2, §7.1): sem isso a sobrevivente
+      //     herdaria o número sem a prova (falha fechada: `unverified`, nunca verificado por engano).
+      await moveVerificationFields(client, survivorId, absorbedId, fieldsMoved.includes('phone'));
 
       // Atualiza fields_filled/fields_moved no audit agora que temos os valores reais
       await client.query(
@@ -328,7 +346,7 @@ export class WorkerPhoneMergeService {
         [absorbedId, survivorId, auditId],
       );
 
-      await client.query('COMMIT');
+      if (!external) await client.query('COMMIT');
 
       // AUDIT: log completo (Cloud Logging — fora do alcance de quem mexe no DB).
       log.info({
@@ -353,19 +371,21 @@ export class WorkerPhoneMergeService {
       // 7. Recalcula o status do sobrevivente FORA da transação de merge: com o
       //    telefone entrando via move, ele pode virar REGISTERED sem ação do
       //    usuário. Falha aqui não desfaz o merge (já commitado) — só loga.
-      try {
-        await recalculateWorkerStatus(this.pool, survivorId, null);
-      } catch (err) {
-        const e = err instanceof Error ? err : new Error(String(err));
-        log.warn({ msg: 'merge_status_recalc_failed', survivorId, reason: e.message });
+      if (!external) {
+        try {
+          await recalculateWorkerStatus(this.pool, survivorId, { flow: params.flow });
+        } catch (err) {
+          const e = err instanceof Error ? err : new Error(String(err));
+          log.warn({ msg: 'merge_status_recalc_failed', survivorId, reason: e.message });
+        }
       }
 
       return { auditId, fieldsFilled, fieldsMoved, rowsReparented };
     } catch (err) {
-      await client.query('ROLLBACK');
+      if (!external) await client.query('ROLLBACK');
       throw err;
     } finally {
-      client.release();
+      if (!external) client.release();
     }
   }
 
@@ -415,3 +435,46 @@ export {
   LEGAL_FIELDS,
   FK_TABLES_TO_REPARENT,
 };
+
+/**
+ * Move as 4 colunas `phone_verified_*` JUNTO com o `phone` (só quando o phone mudou de dono neste merge) e propaga a marca de
+ * dispensa (`phone_verification_waived_at`) se QUALQUER uma das duas fichas a tinha (é a mesma pessoa).
+ *  - Limpa o casco ANTES de gravar na sobrevivente: o índice único parcial do desafio não admite duas fichas com o mesmo desafio.
+ *  - A marca só passa pelo gatilho do T-F3c-132 com `enlite.merge_in_progress = 'on'` (o gatilho recusa tirar ou trocar a marca).
+ *  - A prova da sobrevivente sobre OUTRO telefone nunca é tocada: o phone dela não mudou.
+ */
+async function moveVerificationFields(client: PoolClient, survivorId: string, absorbedId: string, phoneMoved: boolean): Promise<void> {
+  if (phoneMoved) {
+    const proof = await client.query<{
+      phone_verified_normalized: string;
+      phone_verified_at: Date;
+      phone_verified_method: string;
+      phone_verified_otp_challenge_id: string | null;
+    }>(
+      `SELECT phone_verified_normalized, phone_verified_at, phone_verified_method, phone_verified_otp_challenge_id
+         FROM workers WHERE id = $1 AND phone_verified_normalized IS NOT NULL`,
+      [absorbedId],
+    );
+    const p = proof.rows[0];
+    if (p) {
+      await client.query(
+        `UPDATE workers SET phone_verified_normalized = NULL, phone_verified_at = NULL, phone_verified_method = NULL,
+                phone_verified_otp_challenge_id = NULL WHERE id = $1`,
+        [absorbedId],
+      );
+      await client.query(
+        `UPDATE workers SET phone_verified_normalized = $2, phone_verified_at = $3, phone_verified_method = $4,
+                phone_verified_otp_challenge_id = $5 WHERE id = $1`,
+        [survivorId, p.phone_verified_normalized, p.phone_verified_at, p.phone_verified_method, p.phone_verified_otp_challenge_id],
+      );
+    }
+  }
+  await client.query(`SELECT set_config('enlite.merge_in_progress', 'on', true)`);
+  await client.query(
+    `UPDATE workers s SET phone_verification_waived_at = a.phone_verification_waived_at
+       FROM workers a
+      WHERE s.id = $1 AND a.id = $2 AND s.phone_verification_waived_at IS NULL AND a.phone_verification_waived_at IS NOT NULL`,
+    [survivorId, absorbedId],
+  );
+  await client.query(`SELECT set_config('enlite.merge_in_progress', 'off', true)`);
+}

@@ -4,9 +4,8 @@
  *
  * (i)  lote por CLI: `WorkerPhoneMergeService.execute()` com grupo *ghost* de uid REAL (e-mail @enlite.import) →
  *      `iam.person.merged_into_id` preenchido para a pessoa do ghost, com o auditId do merge.
- * O caminho do dedup por LLM (`WorkerDeduplicationService.mergeWorkers`) NÃO tem e2e aqui: `POST /analytics/dedup/run`
- * não fecha contra o schema migrado (defeito pré-existente, na LISTA da T130). A ordem do gancho nele é provada por
- * unit: src/infrastructure/services/__tests__/worker-deduplication-merge-person.test.ts.
+ * O caminho `WorkerDeduplicationService.mergeWorkers` NÃO tem e2e aqui (a rota `POST /analytics/dedup/run`, que o
+ * chamava, saiu na D923). A ordem do gancho nele é provada por unit: src/infrastructure/services/__tests__/worker-deduplication-merge-person.test.ts.
  *
  * Fixtures sintéticas (`@enlite.test`/`@enlite.import`, sufixo único); iam.* é append-only e não é apagado.
  */

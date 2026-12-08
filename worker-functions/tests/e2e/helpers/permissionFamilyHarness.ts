@@ -20,6 +20,7 @@ import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
+import { testeGerenciaOsProprioEscopo } from './countryGrant';
 import type { AuthMiddleware, PermissionMiddleware } from '@modules/identity';
 import type { PermissionsModule } from '@modules/identity/permissions';
 
@@ -182,7 +183,8 @@ export async function limparIamFixtures(
  */
 export async function grupoComCelulas(
   pool: Pool,
-  args: { nome: string; uid: string; celulas: Array<[string, string]> },
+  /** `paises`: padrao AR+BR (hotfix 18/11), EXCETO em teste que ele mesmo declara escopo (ver testeGerenciaOsProprioEscopo); `[]` = grupo SEM pais. */
+  args: { nome: string; uid: string; celulas: Array<[string, string]>; paises?: Array<'AR' | 'BR'> },
 ): Promise<string> {
   const grupo = await pool.query(
     `INSERT INTO iam.permission_groups (tenant_id, name, description) VALUES ($1, $2, 'e2e') RETURNING id`,
@@ -202,6 +204,13 @@ export async function grupoComCelulas(
     }
   }
 
+  for (const pais of args.paises ?? (testeGerenciaOsProprioEscopo() ? [] : (['AR', 'BR'] as const))) {
+    await pool.query(
+      `INSERT INTO iam.group_country_scopes (group_id, country, granted_by, reason) VALUES ($1, $2, 'e2e-default', 'padrao dos e2e')`,
+      [id, pais],
+    );
+  }
+
   await pool.query(`INSERT INTO iam.user_groups (user_id, group_id, tenant_id) VALUES ($1, $2, $3)`, [
     args.uid,
     id,
@@ -217,7 +226,7 @@ export async function grupoComCelulas(
  * `PERMISSION_CATALOG_SYNC_ENABLED`. `grupoComCelulas` falha alto se a célula
  * não existir, então quem monta grupo para uma célula NOVA precisa chamar
  * isto antes. `ON CONFLICT DO NOTHING`: idempotente entre suítes que
- * compartilham célula (ex.: `dedup:execute` é usada por `admin.dedup` E por
+ * compartilham célula (ex.: `dedup:read` é usada por `admin.dedup` E por
  * `admin.analytics`).
  */
 export async function garantirCelula(

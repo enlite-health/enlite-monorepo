@@ -5,7 +5,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import { Button } from '@presentation/components/atoms/Button';
 import { KanbanBoard } from '@presentation/components/features/admin/Kanban/KanbanBoard';
 import { useWJAFunnel, MoveEncuadreError } from '@hooks/admin/useWJAFunnel';
-import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY } from '@domain/entities/MoveReason';
+import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY, COMPLETED_NOT_REACHED } from '@domain/entities/MoveReason';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { InviteBlockedError, blockedReasonMessage } from '@infrastructure/http/AdminMessagingApiService';
 import type { EncuadreRole } from '@domain/entities/EncuadreRole';
@@ -160,7 +160,9 @@ export function VacancyFunnelKanban({
                   })
                 : moveError.code === COMPATIBLE_READ_ONLY
                   ? t('admin.vacancyDetail.funnelView.kanban.compatibleReadOnlyInviteBySend')
-                  : moveError.message}
+                  : moveError.code === COMPLETED_NOT_REACHED
+                    ? t('admin.vacancyDetail.funnelView.kanban.completedNotReached')
+                    : moveError.message}
             </Text>
           </div>
           <button

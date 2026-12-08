@@ -2,7 +2,7 @@
  * worker-profile-wizard.integration.e2e.ts @integration
  *
  * Real-stack proof for the central P0 of the UX review
- * (docs/features/worker-registration-ux/ux-review-2026-06-28.md):
+ * (ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md):
  *
  *   "Guardar não conduz: após salvar o app não avança de etapa e não há botão
  *    visível de continuar."

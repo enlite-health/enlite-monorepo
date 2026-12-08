@@ -95,9 +95,10 @@ describe('evento de enquadre — HTTP real, banco real, engine LIGADO (spec 052,
    */
   async function novoWorker(email?: string, docs: AptoDocs = 'validated'): Promise<string> {
     seq += 1;
+    // D664/T-F2a-66: a vaga é is_test (migration 248, auto-invite) → worker no mesmo realm, senão some do funil e dos convocáveis
     const { rows } = await admin.query(
-      `INSERT INTO workers (auth_uid, email, country, timezone, status, first_name_encrypted, last_name_encrypted)
-       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'cipher', 'cipher') RETURNING id`,
+      `INSERT INTO workers (auth_uid, email, country, timezone, status, first_name_encrypted, last_name_encrypted, is_test)
+       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'cipher', 'cipher', true) RETURNING id`,
       [`enq052-${RUN}-${seq}`, email ?? `worker${seq}.e2e052.${RUN}@example.test`],
     );
     const id = rows[0].id as string;
@@ -551,5 +552,27 @@ describe('evento de enquadre — HTTP real, banco real, engine LIGADO (spec 052,
     const rej = await http('PUT', `${base()}/${eventId}/participants/${pid(b)}/move`, { column: 'REJECTED', reason: 'DISTANCE' });
     expect(rej.status).toBe(200);
     expect(await stageOf(b)).toBe('REJECTED');
+  });
+
+  it('spec 113 (A1/A3). enquadre SEM convocado: 201, open, meet_link e 0 participações; depois +1 Completado → 1 participação e convite pelo dublê', async () => {
+    const calAntes = calendar.created.length;
+    const res = await create([]);
+    expect(res.status).toBe(201);
+    const eventId = res.body.data.id as string;
+    const row = await eventRow(eventId);
+    expect(row.status).toBe('open');
+    expect(row.meet_link).toMatch(/^https:\/\/meet\.google\.com\//);
+    expect(await participantsOf(eventId)).toHaveLength(0);
+    const sent = calendar.created[calAntes];
+    expect([sent.coHostEmail, ...(sent.extraAttendeeEmails ?? [])]).toEqual([HOST_OK]);
+
+    const w = await novoWorker();
+    const email = (await admin.query(`SELECT email FROM workers WHERE id = $1`, [w])).rows[0].email as string;
+    const updAntes = calendar.attendeeUpdates.length;
+    const add = await http('POST', `${base()}/${eventId}/participants`, { workerIds: [w] });
+    expect(add.status).toBe(200);
+    expect((await participantsOf(eventId)).map((p) => p.worker_id)).toEqual([w]);
+    expect(calendar.attendeeUpdates).toHaveLength(updAntes + 1);
+    expect(calendar.attendeeUpdates[updAntes].attendeeEmails).toContain(email);
   });
 });
