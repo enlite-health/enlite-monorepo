@@ -144,23 +144,6 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: 'post',
-  path: '/analytics/dedup/run',
-  tags: ['Analytics · Deduplication'],
-  summary: 'Executa deduplicação de workers (admin)',
-  description:
-    'Dispara o processo de merge de workers duplicados detectados. ' +
-    'Operação exclusiva de admin — irreversível após merge.',
-  security: [{ firebaseAuth: [] }],
-  responses: {
-    200: { description: 'Resultado da deduplicação.', content: { 'application/json': { schema: OkMessage } } },
-    401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    403: { description: 'Sem permissão de admin.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-  },
-});
-
-registry.registerPath({
   method: 'get',
   path: '/analytics/dashboard/global',
   tags: ['Analytics · Dashboard'],

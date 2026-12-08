@@ -21,10 +21,9 @@ import {
  *  1. **Ver duplicados ≠ fundir duplicados.** `dedup:read` abre o Centro inteiro
  *     e não executa NENHUMA das 4 rotas que mudam cadastro — inclusive o `undo`,
  *     que também é `execute`.
- *  2. **A célula é TRANSVERSAL à família.** A mesma `dedup:execute` é exigida por
- *     `POST /analytics/dedup/run`, que mora em `admin.analytics` (A3). Virar
- *     `admin.dedup` não alcança aquela rota — e este teste prova a distinção
- *     entre "ter a célula" e "a família estar enforçada".
+ *  2. **Ter a célula ≠ a família estar enforçada.** Com `admin.dedup` fora de
+ *     `PERMISSION_ENFORCED_ROUTES`, a decisão por célula não vale ainda (D923 tirou de
+ *     `admin.analytics` a rota `POST /analytics/dedup/run`, que também exigia `dedup:execute`).
  *  3. **D-P4**: `execute` é ação sensível → o ALLOW vai à trilha, com o id do alvo.
  *
  * ⚠️ Mock do jest é PROIBIDO. A única substituição é o controller — e aqui isso
@@ -182,9 +181,8 @@ describe('família admin.dedup sob a decisão real por célula (HTTP real, banco
 
   describe('a célula é transversal à família', () => {
     it('ter dedup:execute não basta se a FAMÍLIA da rota não está enforçada', async () => {
-      // `POST /analytics/dedup/run` exige a MESMA célula, mas mora em
-      // `admin.analytics`. Aqui a app só monta `admin.dedup`; o que se prova é o
-      // inverso — com `admin.dedup` FORA da lista, a auditora executa tudo.
+      // Aqui a app só monta `admin.dedup`; com `admin.dedup` FORA da lista de
+      // enforce, a auditora executa tudo.
       const outra = await subirApp('admin.analytics');
       try {
         expect(await chamar('POST', '/api/admin/dedup/merge', U.auditora, outra)).toMatchObject({
