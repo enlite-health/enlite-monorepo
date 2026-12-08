@@ -45,7 +45,9 @@ import { waitForBackend } from './helpers';
 const api = clienteApi();
 // no CI o DNS do Docker às vezes não responde a tempo para o host inexistente → o SDK estoura o próprio timeout em vez do ENOTFOUND;
 // o destino continua sendo o `firebase-emulator` interno (e os hosts reais do Google seguem em 127.0.0.1 por `extra_hosts`).
-const ERRO_FIREBASE = /^Error while making request: .*(ENOTFOUND|ECONNREFUSED|timeout of \d+ms exceeded)/;
+// qualquer falha de DNS/conexão que NOMEIE o host interno (ENOTFOUND, EAI_AGAIN, ECONNREFUSED… — varia no CI) ou o timeout do SDK:
+// o que importa é o destino ser o emulador ausente, não o errno.
+const ERRO_FIREBASE = /^Error while making request: (.*\bfirebase-emulator\b.*|timeout of \d+ms exceeded\.?)$/;
 const tokenWorker = headersPrestador('crl5-us-worker');
 
 describe('L5 · auth · contas de staff e telemetria — 6 rotas (caracterização pela borda)', () => {
