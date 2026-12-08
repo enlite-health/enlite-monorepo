@@ -536,7 +536,7 @@ describe('PatientItineraryTab — a aba do itinerário (spec 069)', () => {
       expect(screen.queryByTestId('itinerario-quitar-painel')).toBeNull();
     });
 
-    it('422 por CÓDIGO: agendamento → mensagem de produto no painel (sem id cru) e o painel continua aberto', async () => {
+    it('422 por CÓDIGO: ainda em outras faixas do serviço → mensagem de produto no painel (sem id cru) e o painel continua aberto', async () => {
       mockEndAllocation.mockRejectedValue(Object.assign(new Error('x'), { code: 'SERVICE_TEAM_WORKER_ALLOCATED', status: 422 }));
       mockUsePatientItinerary.mockReturnValue(hookState({ itinerary: WITH_TITULAR }));
       abrirHorarioFijo();
@@ -545,7 +545,9 @@ describe('PatientItineraryTab — a aba do itinerário (spec 069)', () => {
       fireEvent.click(screen.getByTestId('itinerario-quitar-confirmar'));
 
       const erro = await screen.findByTestId('itinerario-quitar-erro');
-      expect(erro).toHaveTextContent('tiene atenciones agendadas; cancele antes');
+      // O 422 vem de o prestador seguir vigente em OUTRA faixa do serviço, não de agendamento (relato do Javi, 08/12).
+      expect(erro).toHaveTextContent('sigue en otras franjas de este servicio');
+      expect(erro.textContent).not.toMatch(/atenciones agendadas/);
       expect(erro.textContent).not.toMatch(/w-titular|alloc-1|svc-1|SERVICE_TEAM_WORKER_ALLOCATED/);
       expect(screen.getByTestId('itinerario-quitar-painel')).toBeInTheDocument();
     });
