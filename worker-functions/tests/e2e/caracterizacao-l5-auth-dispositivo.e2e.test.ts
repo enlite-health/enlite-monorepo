@@ -36,14 +36,13 @@
  *   - `requestedByName` do painel vem de `users.display_name` do operador (`null` se o operador não tem linha em `users`).
  *   - recrutadora recebe 403 `Admin access required` (célula `worker_device:revoke` sob `untilEnforced: 'admin'`, engine desligado na stack de teste).
  */
-import net from 'net';
 import express from 'express';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { clienteApi, novoPool, UUID_INEXISTENTE, UUID_RE } from './helpers/caracterizacaoL1';
-import { semearUsuarioStaff, semearWorkerSintetico, limparWorkersSinteticos } from './helpers/caracterizacaoL5';
+import { espiarSockets, headersPrestador, semearUsuarioStaff, semearWorkerSintetico, limparWorkersSinteticos } from './helpers/caracterizacaoL5';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { waitForBackend } from './helpers';
 
@@ -54,7 +53,7 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
   let pool: Pool;
   let admin: StaffAuth;
   let recrutadora: StaffAuth;
-  let tokenWorker: { headers: { Authorization: string } };
+  const tokenWorker = headersPrestador('crl5-dev-worker');
   const workers: string[] = [];
 
   async function novoWorker(): Promise<{ id: string; authUid: string }> {
@@ -80,7 +79,6 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
     await waitForBackend(api);
     admin = await staffAuth('crl5-dev-admin', 'admin', 'AR');
     recrutadora = await staffAuth('crl5-dev-rec', 'recruiter', 'AR');
-    tokenWorker = { headers: { Authorization: 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: 'crl5-dev-worker', email: 'crl5-dev-worker@e2e.local', role: 'worker' })).toString('base64') } };
     await semearUsuarioStaff(pool, admin.uid, { nome: 'Operador Sintetico', role: 'admin' });
   });
   afterAll(async () => {
@@ -401,14 +399,7 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
       await new Promise<void>((r) => servidor.once('listening', () => r()));
       const porta = (servidor.address() as AddressInfo).port;
 
-      const destinos: string[] = [];
-      const original = net.Socket.prototype.connect;
-      const espia = jest.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
-        const primeiro = Array.isArray(args[0]) ? args[0][0] : args[0];
-        const alvo = primeiro as { host?: string; path?: string } | number | string;
-        destinos.push(typeof alvo === 'object' && alvo !== null ? (alvo.host ?? alvo.path ?? 'localhost') : String(args[1] ?? 'localhost'));
-        return (original as (...a: unknown[]) => net.Socket).apply(this, args);
-      } as never);
+      const espiao = espiarSockets();
       try {
         const w = await novoWorker();
         const inst = randomUUID();
@@ -420,11 +411,12 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
         expect([post.status, get.status, wiped.status, reva.status]).toEqual([201, 200, 200, 200]);
         expect(reva.data.data).toMatchObject({ sessionsRevoked: false, pushSent: false });
       } finally {
-        espia.mockRestore();
+        await espiao.controleDoControle(porta);
+        espiao.restaurar();
         await new Promise<void>((r) => servidor.close(() => r()));
       }
-      expect(destinos.length).toBeGreaterThan(0); // loopback/banco aparecem: zero não seria prova
-      expect(destinos.filter((d) => !/^(127\.0\.0\.1|localhost|::1|::ffff:127\.0\.0\.1)$/.test(d) && !d.startsWith('/'))).toEqual([]);
+      expect(espiao.destinos.length).toBeGreaterThan(0); // loopback/banco aparecem: zero não seria prova
+      expect(espiao.foraDeLoopback()).toEqual([]);
     });
   });
 });

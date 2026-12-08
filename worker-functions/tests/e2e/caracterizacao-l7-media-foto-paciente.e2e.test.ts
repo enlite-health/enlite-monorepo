@@ -30,13 +30,12 @@
 import FormData from 'form-data';
 import { Pool } from 'pg';
 import { clienteApi, novoPool, UUID_INEXISTENTE } from './helpers/caracterizacaoL1';
+import { headersPrestador } from './helpers/caracterizacaoL5';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { createPatientFixture, waitForBackend } from './helpers';
 
 const api = clienteApi();
-const tokenWorker = {
-  headers: { Authorization: 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: 'crl7-ph-worker', email: 'crl7-ph-worker@e2e.local', role: 'worker' })).toString('base64') },
-};
+const tokenWorker = headersPrestador('crl7-ph-worker');
 const LIMITE = 5 * 1024 * 1024;
 
 describe('L7 · media · foto do paciente — rota 209, ramos de recusa (caracterização pela borda)', () => {

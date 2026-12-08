@@ -28,10 +28,10 @@ process.env.E2E_OTP_CODE = '123456';
 const SEGREDO_DA_STACK = 'local-fullstack-e2e-secret';
 process.env.ACCOUNT_LINK_TOKEN_SECRET = SEGREDO_DA_STACK;
 
-import net from 'net';
 import { Pool } from 'pg';
 import { randomUUID } from 'crypto';
 import { clienteApi, novoPool } from './helpers/caracterizacaoL1';
+import { espiarSockets } from './helpers/caracterizacaoL5';
 import { signLinkToken, UNDO_TOKEN_TTL_MS, type LinkTokenPayload } from '../../src/modules/account-link/linkToken';
 import { AccountLinkService } from '../../src/modules/account-link/AccountLinkService';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
@@ -39,13 +39,11 @@ import { waitForBackend } from './helpers';
 
 const api = clienteApi();
 const STAMP = `crl5al_${Date.now().toString(36)}`;
-const LOOPBACK = /^(127\.0\.0\.1|localhost|::1|::ffff:127\.0\.0\.1)$/;
 
 describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterização pela borda)', () => {
   let pool: Pool;
   const workers: string[] = [];
-  const destinos: string[] = [];
-  let espia: jest.SpyInstance;
+  const espiao = espiarSockets();
 
   async function novoWorker(p: { sufixo: string; phone?: string }): Promise<{ id: string; authUid: string }> {
     const id = randomUUID();
@@ -83,16 +81,9 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
     pool = novoPool();
     (DatabaseConnection.getInstance() as unknown as { pool: Pool }).pool = pool;
     await waitForBackend(api);
-    const original = net.Socket.prototype.connect;
-    espia = jest.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
-      const primeiro = Array.isArray(args[0]) ? args[0][0] : args[0];
-      const alvo = primeiro as { host?: string; path?: string } | number | string;
-      destinos.push(typeof alvo === 'object' && alvo !== null ? (alvo.host ?? alvo.path ?? 'localhost') : String(args[1] ?? 'localhost'));
-      return (original as (...a: unknown[]) => net.Socket).apply(this, args);
-    } as never);
   });
   afterAll(async () => {
-    espia.mockRestore();
+    espiao.restaurar();
     if (workers.length > 0) {
       await pool.query(`DELETE FROM account_link_events WHERE worker_id = ANY($1::uuid[]) OR other_worker_id = ANY($1::uuid[])`, [workers]);
       await pool.query(`DELETE FROM worker_merge_snapshots WHERE absorbed_worker_id = ANY($1::uuid[])`, [workers]);
@@ -215,17 +206,14 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
 
   describe('0 chamada real', () => {
     it('durante os merges em processo (OTP em bypass) e as chamadas às 2 rotas, nenhum socket do teste saiu de loopback (o espião enxerga o tráfego)', async () => {
-      const antes = destinos.length;
+      const antes = espiao.destinos.length;
       const m = await mergeReal('z', `549774${Date.now().toString().slice(-7)}`);
       const token = tokenUndo({ survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId });
       expect((await api.get(`/api/account-link/undo/${token}`)).status).toBe(200);
       expect((await api.post(`/api/account-link/undo/${token}`)).status).toBe(200);
-      // Controle do controle: um connect loopback de propósito TEM de aparecer no espião (as conexões do pool/keep-alive já estavam abertas).
-      const sock = net.connect({ host: '127.0.0.1', port: Number(new URL(process.env.API_URL || 'http://localhost:8080').port) });
-      await new Promise<void>((r) => sock.once('connect', () => r()));
-      sock.destroy();
-      expect(destinos.length).toBeGreaterThan(antes);
-      expect(destinos.filter((d) => !LOOPBACK.test(d) && !d.startsWith('/'))).toEqual([]);
+      await espiao.controleDoControle(Number(new URL(process.env.API_URL || 'http://localhost:8080').port));
+      expect(espiao.destinos.length).toBeGreaterThan(antes);
+      expect(espiao.foraDeLoopback()).toEqual([]);
     });
   });
 });

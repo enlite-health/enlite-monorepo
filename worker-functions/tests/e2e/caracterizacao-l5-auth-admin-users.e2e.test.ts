@@ -38,15 +38,13 @@
  */
 import { Pool } from 'pg';
 import { clienteApi, novoPool } from './helpers/caracterizacaoL1';
-import { semearUsuarioStaff } from './helpers/caracterizacaoL5';
+import { headersPrestador, semearUsuarioStaff } from './helpers/caracterizacaoL5';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { waitForBackend } from './helpers';
 
 const api = clienteApi();
 const ERRO_FIREBASE = /^Error while making request: .*(ENOTFOUND|ECONNREFUSED)/;
-const tokenWorker = {
-  headers: { Authorization: 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: 'crl5-us-worker', email: 'crl5-us-worker@e2e.local', role: 'worker' })).toString('base64') },
-};
+const tokenWorker = headersPrestador('crl5-us-worker');
 
 describe('L5 · auth · contas de staff e telemetria — 6 rotas (caracterização pela borda)', () => {
   let pool: Pool;

@@ -25,10 +25,9 @@
  *   - `/.well-known/permissions` lista as células DEPRECADAS também (`deprecated:true`); quem consome precisa filtrar.
  *   - o 403 do catálogo é `{ error: 'Forbidden' }` (sem `success`), igual para segredo errado, sem segredo e token de admin.
  */
-import net from 'net';
 import { Pool } from 'pg';
 import { clienteApi, headersInternos, novoPool, UUID_RE } from './helpers/caracterizacaoL1';
-import { semearUsuarioStaff, TENANT_L5 } from './helpers/caracterizacaoL5';
+import { espiarSockets, headersPrestador, semearUsuarioStaff, TENANT_L5 } from './helpers/caracterizacaoL5';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { waitForBackend } from './helpers';
 
@@ -36,10 +35,7 @@ const api = clienteApi();
 const MASTER_ID = 'a0000000-0000-0000-0000-000000000001';
 const U = { master: 'crl5-pm-master', outroMaster: 'crl5-pm-master2', staff: 'crl5-pm-staff' };
 const GRUPOS = { b: 'CRL5 PM Grupo B', a: 'CRL5 PM Grupo A', arquivado: 'CRL5 PM Grupo Arquivado' };
-const tokenWorker = {
-  headers: { Authorization: 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: 'crl5-pm-worker', email: 'crl5-pm-worker@e2e.local', role: 'worker' })).toString('base64') },
-};
-const LOOPBACK = /^(127\.0\.0\.1|localhost|::1|::ffff:127\.0\.0\.1)$/;
+const tokenWorker = headersPrestador('crl5-pm-worker');
 
 describe('L6 · permission · catálogo publicado e simulação de grupo — 3 rotas (caracterização pela borda)', () => {
   let pool: Pool;
@@ -49,8 +45,7 @@ describe('L6 · permission · catálogo publicado e simulação de grupo — 3 r
   let grupoA = '';
   let grupoB = '';
   let grupoArquivado = '';
-  const destinos: string[] = [];
-  let espia: jest.SpyInstance;
+  const espiao = espiarSockets();
 
   const simulacoes = async (uid: string): Promise<Array<{ aberta: boolean }>> =>
     (await pool.query(`SELECT ended_at IS NULL AS aberta FROM iam.group_simulations WHERE user_id = $1 ORDER BY started_at, id`, [uid])).rows;
@@ -79,17 +74,9 @@ describe('L6 · permission · catálogo publicado e simulação de grupo — 3 r
     grupoB = (await pool.query(`INSERT INTO iam.permission_groups (tenant_id, name, description) VALUES ($1, $2, 'crl5') RETURNING id`, [TENANT_L5, GRUPOS.b])).rows[0].id;
     grupoA = (await pool.query(`INSERT INTO iam.permission_groups (tenant_id, name, description) VALUES ($1, $2, 'crl5') RETURNING id`, [TENANT_L5, GRUPOS.a])).rows[0].id;
     grupoArquivado = (await pool.query(`INSERT INTO iam.permission_groups (tenant_id, name, description, archived_at) VALUES ($1, $2, 'crl5', now()) RETURNING id`, [TENANT_L5, GRUPOS.arquivado])).rows[0].id;
-
-    const original = net.Socket.prototype.connect;
-    espia = jest.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
-      const primeiro = Array.isArray(args[0]) ? args[0][0] : args[0];
-      const alvo = primeiro as { host?: string; path?: string } | number | string;
-      destinos.push(typeof alvo === 'object' && alvo !== null ? (alvo.host ?? alvo.path ?? 'localhost') : String(args[1] ?? 'localhost'));
-      return (original as (...a: unknown[]) => net.Socket).apply(this, args);
-    } as never);
   });
   afterAll(async () => {
-    espia.mockRestore();
+    espiao.restaurar();
     await limpar();
     await pool.end();
   });
@@ -224,12 +211,10 @@ describe('L6 · permission · catálogo publicado e simulação de grupo — 3 r
 
   describe('0 chamada real', () => {
     it('as chamadas deste arquivo não abriram socket fora de loopback (controle do controle: um connect loopback de propósito aparece no espião)', async () => {
-      const antes = destinos.length;
-      const sock = net.connect({ host: '127.0.0.1', port: Number(new URL(process.env.API_URL || 'http://localhost:8080').port) });
-      await new Promise<void>((r) => sock.once('connect', () => r()));
-      sock.destroy();
-      expect(destinos.length).toBeGreaterThan(antes);
-      expect(destinos.filter((d) => !LOOPBACK.test(d) && !d.startsWith('/'))).toEqual([]);
+      const antes = espiao.destinos.length;
+      await espiao.controleDoControle(Number(new URL(process.env.API_URL || 'http://localhost:8080').port));
+      expect(espiao.destinos.length).toBeGreaterThan(antes);
+      expect(espiao.foraDeLoopback()).toEqual([]);
     });
   });
 });
