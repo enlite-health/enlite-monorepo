@@ -63,7 +63,7 @@ export interface VacancyInsertParams {
    * (ver buildInsertParams) — vaga real sempre nasce is_draft=true (DEFAULT
    * da migration 168), porque só o publish no Talentum pode destravar isso.
    * Existe para a fixture de E2E: ela precisa de uma vaga publicável sem
-   * tocar Talentum/Groq (canal real proibido em teste).
+   * tocar Talentum/Vertex (canal real proibido em teste).
    */
   is_draft?: boolean;
   /**
@@ -451,7 +451,7 @@ export function buildInsertParams(p: VacancyInsertParams): unknown[] {
 
   // Vaga real SEMPRE nasce is_draft=true (mesmo comportamento de sempre — só
   // o publish no Talentum destrava). A exceção é restrita a is_test=true:
-  // fixture de E2E precisa nascer publicável sem tocar Talentum/Groq.
+  // fixture de E2E precisa nascer publicável sem tocar Talentum/Vertex.
   const isDraft = !(p.is_test === true && p.is_draft === false);
 
   // As 13 colunas que vêm do paciente/serviço (SOURCE_LOCKED_FIELDS) são lidas

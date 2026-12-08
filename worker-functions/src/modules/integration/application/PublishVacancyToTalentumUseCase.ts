@@ -1,7 +1,7 @@
 /**
  * PublishVacancyToTalentumUseCase
  *
- * Orchestrates: generate description (Groq) → create prescreening (Talentum API v2: o `create` já
+ * Orchestrates: generate description (Gemini via Vertex) → create prescreening (Talentum API v2: o `create` já
  * publica — complete-submodule + init) → fetch o link WEB (`https://www.v2.talentum.chat/public/pre-screening/<publicId>/chat`,
  * gravado em `talentum_whatsapp_url`; nome do campo mantido, decisão (a)) → save references in job_postings.
  *
@@ -74,7 +74,7 @@ export class PublishVacancyToTalentumUseCase {
    *
    * Steps:
    *  1. Load vacancy + validate state
-   *  2. Generate description via Groq if missing
+   *  2. Generate description via Gemini (Vertex) if missing
    *  3. Load prescreening questions from DB (FAQ não vai: a v2 não tem — decisão (g))
    *  4. Create prescreening project on Talentum
    *  5. GET the project to obtain the web link (derivado do publicId, nunca wa.me) + slug

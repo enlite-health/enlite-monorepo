@@ -16,7 +16,7 @@
  * Segurança:
  *   - Idempotente: saveMatchResults usa ON CONFLICT.
  *   - Sem mutação do schema — só insere em worker_job_applications.
- *   - useScoring=false (default) — não chama Groq / LLM, só hard filter.
+ *   - useScoring=false (default) — não chama LLM, só hard filter.
  */
 
 import { MatchmakingService } from '../src/modules/matching/infrastructure/MatchmakingService';
