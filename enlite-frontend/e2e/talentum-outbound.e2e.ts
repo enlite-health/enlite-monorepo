@@ -7,7 +7,7 @@
  *   3. VacancyTalentumCard — switch publicar/despublicar + link WhatsApp
  *
  * Todas as chamadas à API backend são mockadas via page.route().
- * Comunicação com Talentum/Groq nunca ocorre.
+ * Comunicação com Talentum/Vertex nunca ocorre.
  */
 
 import { test, expect, Page } from '@playwright/test';

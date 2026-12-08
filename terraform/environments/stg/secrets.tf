@@ -1,9 +1,10 @@
 # Estrutura espelhada de prd. Valores são populados separadamente
 # (manual ou via pipeline de bootstrap stg).
 
+# groq-api-key saiu da lista (card #15). ANTES de qualquer `terraform apply` aqui: `terraform state rm 'module.secrets_automatic["groq-api-key"]'`
+# (o `removed {}` não aceita chave de instância); sem isso o apply APAGA o secret.
 locals {
   automatic_secrets = [
-    "groq-api-key",
     "internal-token-secret",
     "sendgrid-api-key",
     "short-io-api-key",
