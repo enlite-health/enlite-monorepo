@@ -47,10 +47,12 @@ jobs:
       # do mapa de dono TÊM de estar no terraform de prd. Mesmo desenho do passo acima: roda em todo PR, segundos,
       # e `gate` reprova se `changes` falhar (por isso passo e não job: `gate.needs` é 1 linha e não pode ser editada
       # sem remover linha de workflow).
-      - name: borda-guard (Cloud Run, filas e tópicos sob terraform)
+      - name: borda-guard (Cloud Run, filas e tópicos sob terraform; TLS >= 1.2 e Cloud Armor no LB, R-B1)
         run: |
           bash scripts/guard-run-in-tf.test.sh
           bash scripts/guard-run-in-tf.sh terraform/ .github/workflows/
+          bash scripts/guard-borda.test.sh
+          bash scripts/guard-borda.sh terraform/
 
       - id: filtro
         run: |
