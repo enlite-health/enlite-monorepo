@@ -82,7 +82,21 @@ class EnvioSoComFlag(Base):
         self.assertEqual(corpo["subject"], "Enquadres — semana 30/11 a 06/12 · 6 convocados")
         anexo = corpo["attachments"][0]
         self.assertEqual(anexo["filename"], "relatorio-enquadres-2026-11-30.html")
-        self.assertIn("<!DOCTYPE html>", relatorio.base64.b64decode(anexo["content"]).decode())
+        completo = relatorio.base64.b64decode(anexo["content"]).decode()
+        self.assertIn("<!DOCTYPE html>", completo)
+        self.assertIn("<script>", completo)  # o anexo segue com gráfico e switch
+
+    def test_html_no_corpo_sem_script_nem_switch(self):
+        # o Gmail tira <script> e não roda o switch de <input>: o corpo é a versão estática, visão "realizados"
+        self.rodar("--enviar")
+        corpo = json.loads(self.http.call_args_list[0].args[0].data)
+        tipos = [c["type"] for c in corpo["content"]]
+        self.assertEqual(tipos, ["text/plain", "text/html"])
+        h = corpo["content"][1]["value"]
+        for proibido in ("<script", "<input", 'class="modo', "Enquadres CRIADOS"):
+            self.assertNotIn(proibido, h)
+        for t in ("Enquadres que ACONTECEM", "Encuadres criados por hora", "Completado", "Por enquadre", "anexo"):
+            self.assertIn(t, h)
 
 
 class FalhaNaoESilenciosa(Base):
