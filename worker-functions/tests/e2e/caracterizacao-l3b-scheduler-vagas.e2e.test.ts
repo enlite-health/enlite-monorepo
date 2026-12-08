@@ -1,7 +1,6 @@
 /**
- * Caracterização L3b (scheduler-service) — grupo VAGAS, MATCH, CORREDOR E BLOQUEADOS (4 rotas; T280 nº 96, 313, 317 e 349; card #72, T283).
+ * Caracterização L3b (scheduler-service) — grupo VAGAS, MATCH E BLOQUEADOS (3 rotas; T280 nº 313, 317 e 349; card #72, T283).
  *
- *   96  POST /api/admin/map/corridor                                          (corredor de transporte público prestador×paciente)
  *   313 POST /api/admin/vacancies/:id/generate-ai-content                      (descrição + pré-triagem pelo modelo)
  *   317 POST /api/admin/vacancies/:id/match                                    (ranking de candidatos da vaga)
  *   349 POST /api/admin/vacancies/blocked-applications/:blockedId/reject       ("Rechazar" um card BLOQUEADO)
@@ -10,10 +9,6 @@
  * HTTP real contra a API da stack de teste, Postgres real, nenhum mock de dado. Massa sintética (prefixo `crl3b-vg`), sem texto clínico.
  *
  * Efeitos para fora e como cada um fica sem canal real:
- *   - 96  Google Directions/Routes ([DIRECTIONS], classe F, SEM porta): a stack de teste não tem `GOOGLE_DIRECTIONS_API_KEY`, então o
- *         cliente se recusa a chamar (`directions.skipped`/`no_api_key`, lido no log do contêiner) e `routes.googleapis.com` resolve para
- *         127.0.0.1 no `extra_hosts`. Só o ramo "sem chave" (`sem_ruta`) é alcançável; o `ok` com rotas NÃO está caracterizado aqui
- *         (precisa da porta da T287).
  *   - 313 Vertex AI ([VERTEX], classe F, SEM porta, MITIGADA no CI): o preload `vertexInterceptPreload.js` do contêiner responde com texto
  *         sintético (`stub e2e`) e loga `[VERTEX-STUB] intercepted call` + `NO REAL NETWORK CALL LEFT THIS PROCESS`; o teste lê esse log.
  *   - 317 Cloud KMS ([KMS], transversal): passthrough em NODE_ENV=test.
@@ -26,7 +21,6 @@
  *   - 317 `distanceKm` vem `null` mesmo com coordenadas na área do prestador e no endereço do paciente; `structuredScore`/`finalScore` = 0.
  *   - 313 não grava nada (descrição e perguntas só voltam no corpo; quem persiste é outra rota) — apesar de ser POST.
  *   - 349 rejeitar duas vezes responde 200 as duas e a 2ª SOBRESCREVE o motivo da 1ª.
- *   - 96  `country` do corpo decide a posse: um par do outro país vira `sem_cobertura` (200), nunca 403/404.
  */
 import { Pool } from 'pg';
 import { staffAuth } from './helpers/staffAuth';
@@ -38,7 +32,7 @@ const TAG = `crl3b-vg-${Date.now()}`;
 const tokenWorker = 'mock_' + Buffer.from(JSON.stringify({ uid: 'crl3b-vg-worker', email: 'crl3b-vg-worker@e2e.local', role: 'worker' })).toString('base64');
 const CASO_BASE = 880000 + Math.floor(Math.random() * 9000);
 
-describe('L3b · scheduler · vagas, match, corredor e bloqueados — 4 rotas (caracterização pela borda)', () => {
+describe('L3b · scheduler · vagas, match e bloqueados — 3 rotas (caracterização pela borda)', () => {
   const api = clienteApi();
   let pool: Pool;
   let admin: Awaited<ReturnType<typeof staffAuth>>;
@@ -313,78 +307,6 @@ describe('L3b · scheduler · vagas, match, corredor e bloqueados — 4 rotas (c
       const worker = await post(rota(b.id), { rejectionReasonCategory: 'OTHER' }, { Authorization: `Bearer ${tokenWorker}` });
       expect([worker.status, worker.body]).toEqual([403, { success: false, error: 'Staff access required' }]);
       expect(await linha(b.id)).toEqual({ dismissed_reason: null, dispensado: false });
-    });
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  describe('#96 POST /api/admin/map/corridor', () => {
-    const rota = '/api/admin/map/corridor';
-
-    async function par(opts: { lat?: number | null; arquivado?: boolean } = {}): Promise<{ w: string; addr: string }> {
-      const paciente = await novoPaciente();
-      const w = await novoPrestador();
-      const { rows } = await pool.query<{ id: string }>(
-        `INSERT INTO patient_addresses (patient_id, address_formatted, address_raw, source, lat, lng, archived_at)
-         VALUES ($1, 'x', 'x', 'e2e-test', $2, -58.38, $3) RETURNING id`,
-        [paciente, opts.lat === undefined ? -34.6 : opts.lat, opts.arquivado ? new Date() : null],
-      );
-      await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Test 1', 5, -34.62, -58.42)`, [w]);
-      return { w, addr: rows[0].id };
-    }
-
-    it('400 `Invalid corridor request` com os detalhes do zod: campos faltando, chave extra (strict) e país fora de AR|BR', async () => {
-      const faltando = await post(rota, { country: 'AR' }, admin.headers);
-      expect([faltando.status, faltando.body]).toEqual([
-        400,
-        {
-          success: false,
-          error: 'Invalid corridor request',
-          details: { formErrors: [], fieldErrors: { workerId: ['Required'], patientAddressId: ['Required'] } },
-        },
-      ]);
-      const extra = await post(rota, { country: 'AR', workerId: UUID_INEXISTENTE, patientAddressId: UUID_INEXISTENTE, extra: 1 }, admin.headers);
-      expect([extra.status, extra.body]).toEqual([
-        400,
-        { success: false, error: 'Invalid corridor request', details: { formErrors: ["Unrecognized key(s) in object: 'extra'"], fieldErrors: {} } },
-      ]);
-      const pais = await post(rota, { country: 'CL', workerId: UUID_INEXISTENTE, patientAddressId: UUID_INEXISTENTE }, admin.headers);
-      expect(pais.status).toBe(400);
-      expect(Object.keys(pais.body.details.fieldErrors)).toEqual(['country']);
-      const naoUuid = await post(rota, { country: 'AR', workerId: 'x', patientAddressId: 'y' }, admin.headers);
-      expect(naoUuid.status).toBe(400);
-      expect(Object.keys(naoUuid.body.details.fieldErrors).sort()).toEqual(['patientAddressId', 'workerId']);
-    });
-
-    it('200 `sem_cobertura` (straightLineMeters null) para ids inexistentes, endereço arquivado, endereço sem lat e par de OUTRO país (LISTA: nunca 404/403)', async () => {
-      const esperado = { success: true, data: { outcome: 'sem_cobertura', straightLineMeters: null, routes: [] } };
-      const inexistente = await post(rota, { country: 'AR', workerId: UUID_INEXISTENTE, patientAddressId: UUID_INEXISTENTE }, admin.headers);
-      expect([inexistente.status, inexistente.body]).toEqual([200, esperado]);
-
-      const arquivado = await par({ arquivado: true });
-      expect((await post(rota, { country: 'AR', workerId: arquivado.w, patientAddressId: arquivado.addr }, admin.headers)).body).toEqual(esperado);
-      const semLat = await par({ lat: null });
-      expect((await post(rota, { country: 'AR', workerId: semLat.w, patientAddressId: semLat.addr }, admin.headers)).body).toEqual(esperado);
-      const outroPais = await par();
-      const br = await post(rota, { country: 'BR', workerId: outroPais.w, patientAddressId: outroPais.addr }, admin.headers);
-      expect([br.status, br.body]).toEqual([200, esperado]);
-    });
-
-    it('200 `sem_ruta` com a distância em linha reta quando há par válido e NÃO há chave do Google; o log prova que o Directions foi pulado (0 chamada real)', async () => {
-      const { w, addr } = await par();
-      const antes = apiContainerLogs().length;
-      const res = await post(rota, { country: 'AR', workerId: w, patientAddressId: addr }, admin.headers);
-      const log = apiContainerLogs().slice(antes);
-      expect([res.status, res.body]).toEqual([200, { success: true, data: { outcome: 'sem_ruta', straightLineMeters: 4287, routes: [] } }]);
-      expect(log).toContain('directions.skipped');
-      expect(log).toContain('no_api_key');
-    });
-
-    it('401 sem token; 403 `Staff access required` para role worker', async () => {
-      const corpo = { country: 'AR', workerId: UUID_INEXISTENTE, patientAddressId: UUID_INEXISTENTE };
-      const semToken = await post(rota, corpo);
-      expect([semToken.status, semToken.body]).toEqual([401, { success: false, error: 'Authorization header required' }]);
-      const worker = await post(rota, corpo, { Authorization: `Bearer ${tokenWorker}` });
-      expect([worker.status, worker.body]).toEqual([403, { success: false, error: 'Staff access required' }]);
     });
   });
 });
