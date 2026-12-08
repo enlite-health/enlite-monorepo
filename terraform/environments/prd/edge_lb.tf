@@ -16,7 +16,7 @@ locals {
       host              = "api.enlite.health"
       cloud_run_service = module.cloud_run["worker-functions"].name
       # Rotas de login/OTP/verificação de worker-functions (evidencias/rotas-auth.md, T105).
-      auth_paths_regex = "^/api/(workers/init|auth/claim/(start|confirm)|workers/me/phone-verification/(start|confirm))$"
+      auth_paths_regex = "^/api/(?:workers/init|auth/claim/(?:start|confirm)|workers/me/phone-verification/(?:start|confirm))$"
     }
   }
 }
