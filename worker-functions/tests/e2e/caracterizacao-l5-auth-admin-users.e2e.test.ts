@@ -43,7 +43,9 @@ import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { waitForBackend } from './helpers';
 
 const api = clienteApi();
-const ERRO_FIREBASE = /^Error while making request: .*(ENOTFOUND|ECONNREFUSED)/;
+// no CI o DNS do Docker às vezes não responde a tempo para o host inexistente → o SDK estoura o próprio timeout em vez do ENOTFOUND;
+// o destino continua sendo o `firebase-emulator` interno (e os hosts reais do Google seguem em 127.0.0.1 por `extra_hosts`).
+const ERRO_FIREBASE = /^Error while making request: .*(ENOTFOUND|ECONNREFUSED|timeout of \d+ms exceeded)/;
 const tokenWorker = headersPrestador('crl5-us-worker');
 
 describe('L5 · auth · contas de staff e telemetria — 6 rotas (caracterização pela borda)', () => {
