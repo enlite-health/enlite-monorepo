@@ -241,6 +241,12 @@ jobs:
           set -euo pipefail
           git fetch --quiet origin "${{ github.base_ref }}"
           bash scripts/guard-domain-ownership.sh --all --base "origin/${{ github.base_ref }}"
+      # DEC PR-2B' (R-D3): uma service account por servico Cloud Run (HCL de terraform/environments). Legado em
+      # `architecture/sa-per-service-baseline.json`. `servicos_cloud_run=N` na saida prova que o guard leu a arvore (0 = exit 2).
+      - name: Teste do guard-sa-per-service
+        run: bash scripts/guard-sa-per-service.test.sh
+      - name: Guard de SA por servico (R-D3)
+        run: bash scripts/guard-sa-per-service.sh
 
   # O agregador. `if: always()` é o que garante que ele reporta mesmo quando
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
