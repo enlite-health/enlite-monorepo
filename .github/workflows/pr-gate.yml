@@ -214,11 +214,30 @@ jobs:
       # (`_frontend-integration.yml`), onde o `grep` já o casa.
       grep: 'worker-profile-fields-persist|worker-completude-vitrine|027-public-jobs-search-en-code|vacancy-locked-fields|vacancy-servico-horario-link|vaga-le-servico-fecho|vacancy-schedule-hydration|draft-wizard-locked|027-vacancy-case-select|vacancy-de-baja|patient-status-suspendido-saida-motivo|patient-status-acoes-humano|estado-automatico-cadeia-humano|estado-automatico-sem-botao-humano|patient-status-aguardando-financeiro|kanban-pacientes|funil-vacante|lista-vacantes|cid-na-vaga-publica|postularse-iniciado-043|kanban-iniciado-blocked-columns|kanban-blocked-live-missing-fields|enderecos-faturamento-044|servico-dados-recrutamento|patient-kanban-suspendido-saida-motivo|patient-itinerary|kanban-bloqueados-067|gestao-a-vista-bloqueados-067|ficha-prestador-bloqueado-067|home-postularse-can-apply-067|jobs-card-apply-label|home-vagas-api-publica|postularse-journey|catalogo-terapeutico-humano|pti-cascata-cid-091|catalogo-cid-vinculos-091|pedidos-ia\.integration|assistants\.integration|unified-login|worker-nunca-entra-no-admin|area-switcher-sobre-modal|worker-init-pendente-humano|phone-verification\.integration|account-link-real|talentum-webhook-095|semaforo-da-vaga-humano|vaga-sem-estado-manual'
 
+  # DEC PR-2B (R-D1, R-D2, R-D5): dono de dominio das tabelas. Roda em TODO PR (sem `paths:`, segundos) porque a regra vale para
+  # `worker-functions/src` e para migration nova, e um PR de workflow nao pode desligar o guard sem que ele rode. Fonte dos donos:
+  # `architecture/ownership.json` (PR-2A); ratchet: `architecture/ownership-baseline.json`. A linha `writers_outside_owner=N` so existe
+  # quando o guard rodou (e a prova de que o job nao foi pulado).
+  ownership-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Teste do guard-domain-ownership
+        run: bash scripts/guard-domain-ownership.test.sh
+      - name: Guard de dono de dominio (R-D1, R-D2, R-D5)
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "${{ github.base_ref }}"
+          bash scripts/guard-domain-ownership.sh --all --base "origin/${{ github.base_ref }}"
+
   # O agregador. `if: always()` é o que garante que ele reporta mesmo quando
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
   # existe para resolver.
   gate:
-    needs: [changes, backend-quality, backend-e2e, frontend-quality, frontend-integration]
+    needs: [changes, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -231,6 +250,7 @@ jobs:
           echo "backend-e2e:      ${{ needs.backend-e2e.result }}"
           echo "frontend-quality: ${{ needs.frontend-quality.result }}"
           echo "frontend-integr.: ${{ needs.frontend-integration.result }}"
+          echo "ownership-guard:  ${{ needs.ownership-guard.result }}"
 
           # `skipped` é resultado legítimo (a área não foi tocada). Qualquer
           # outra coisa que não seja `success` reprova — inclusive `cancelled`,
@@ -240,7 +260,8 @@ jobs:
                    "${{ needs.backend-quality.result }}" \
                    "${{ needs.backend-e2e.result }}" \
                    "${{ needs.frontend-quality.result }}" \
-                   "${{ needs.frontend-integration.result }}"; do
+                   "${{ needs.frontend-integration.result }}" \
+                   "${{ needs.ownership-guard.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) FALHOU=1 ;;
