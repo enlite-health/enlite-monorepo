@@ -21,6 +21,12 @@ variable "lb_services" {
     cloud_run_service = string # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
   }))
   description = "Serviços atrás do LB. auth_paths_regex (RE2 sobre request.path) liga a regra rate_based_ban de login/OTP; null = sem a regra."
+
+  # O Cloud Armor recusa grupo de captura em request.path.matches ("Capture Groups"); só o apply em prd acusava.
+  validation {
+    condition     = alltrue([for s in values(var.lb_services) : s.auth_paths_regex == null || length(regexall("\\([^?]", s.auth_paths_regex)) == 0])
+    error_message = "auth_paths_regex não pode ter grupo de captura: use (?:...) — o Cloud Armor recusa ( ... )."
+  }
 }
 
 variable "certificate_map" {
