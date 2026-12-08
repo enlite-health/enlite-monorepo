@@ -153,7 +153,7 @@ jobs:
             PERMISSION_ENFORCED_ROUTES=admin.analytics;admin.dedup;admin.encuadre;admin.integrations;admin.messaging;admin.patients;admin.permissions;admin.recruitment;admin.test_fixtures;admin.users;admin.vacancies;admin.workers
             DB_POOL_MAX=3
             DB_SYSTEM_POOL_MAX=1
-            USE_KMS_ENCRYPTION=false
+            USE_KMS_ENCRYPTION=true
             TWILIO_STATUS_CALLBACK_URL=https://worker-functions-vtf37eainq-tl.a.run.app/api/webhooks/twilio/status
             OTP_GLOBAL_DAILY_MAX=99
             TWILIO_INBOUND_WEBHOOK_URL=https://worker-functions-vtf37eainq-tl.a.run.app/api/webhooks/twilio/inbound

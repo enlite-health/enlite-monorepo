@@ -31,6 +31,10 @@ module "bucket_patient_photos" {
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   soft_delete_retention_days  = 0
+  default_kms_key_name        = google_kms_crypto_key.patient_photos.id
+
+  # Objetos antigos só ganham a chave com reescrita (ato do apply); o grant do agente tem de existir antes.
+  depends_on = [google_kms_crypto_key_iam_member.patient_photos_gcs_agent]
 }
 
 resource "google_storage_bucket_iam_member" "patient_photos_functions_sa" {

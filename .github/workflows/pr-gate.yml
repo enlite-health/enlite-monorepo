@@ -223,6 +223,19 @@ jobs:
       # (`_frontend-integration.yml`), onde o `grep` já o casa.
       grep: 'worker-profile-fields-persist|worker-completude-vitrine|027-public-jobs-search-en-code|vacancy-locked-fields|vacancy-servico-horario-link|vaga-le-servico-fecho|vacancy-schedule-hydration|draft-wizard-locked|027-vacancy-case-select|vacancy-de-baja|patient-status-suspendido-saida-motivo|patient-status-acoes-humano|estado-automatico-cadeia-humano|estado-automatico-sem-botao-humano|patient-status-aguardando-financeiro|kanban-pacientes|funil-vacante|lista-vacantes|cid-na-vaga-publica|postularse-iniciado-043|kanban-iniciado-blocked-columns|kanban-blocked-live-missing-fields|enderecos-faturamento-044|servico-dados-recrutamento|patient-kanban-suspendido-saida-motivo|patient-itinerary|kanban-bloqueados-067|gestao-a-vista-bloqueados-067|ficha-prestador-bloqueado-067|home-postularse-can-apply-067|jobs-card-apply-label|home-vagas-api-publica|postularse-journey|catalogo-terapeutico-humano|pti-cascata-cid-091|catalogo-cid-vinculos-091|pedidos-ia\.integration|assistants\.integration|unified-login|worker-nunca-entra-no-admin|area-switcher-sobre-modal|worker-init-pendente-humano|phone-verification\.integration|account-link-real|talentum-webhook-095|semaforo-da-vaga-humano|vaga-sem-estado-manual'
 
+  # R-3 (spec phi-para-cloud-healthcare-api, T309): dado clínico não nasce sem chave nossa (CMEK). Roda em TODO PR (segundos,
+  # sem `paths:`): o teste prova que o guard reprova bucket de fotos sem `default_kms_key_name`, dataset sem `encryption_spec`
+  # e rotação fora da doc; o guard lê a árvore do PR. Sem isto, o CMEK do PR-B era só convenção.
+  phi-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Teste do guard-cmek
+        run: bash scripts/guard-cmek.test.sh
+      - name: guard-cmek na árvore do PR
+        run: bash scripts/guard-cmek.sh terraform
+
   # DEC PR-2B (R-D1, R-D2, R-D5): dono de dominio das tabelas. Roda em TODO PR (sem `paths:`, segundos) porque a regra vale para
   # `worker-functions/src` e para migration nova, e um PR de workflow nao pode desligar o guard sem que ele rode. Fonte dos donos:
   # `architecture/ownership.json` (PR-2A); ratchet: `architecture/ownership-baseline.json`. A linha `writers_outside_owner=N` so existe
@@ -252,7 +265,7 @@ jobs:
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
   # existe para resolver.
   gate:
-    needs: [changes, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard]
+    needs: [changes, phi-guard, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -261,6 +274,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "changes:          ${{ needs.changes.result }}"
+          echo "phi-guard:        ${{ needs.phi-guard.result }}"
           echo "backend-quality:  ${{ needs.backend-quality.result }}"
           echo "backend-e2e:      ${{ needs.backend-e2e.result }}"
           echo "frontend-quality: ${{ needs.frontend-quality.result }}"
@@ -272,6 +286,7 @@ jobs:
           # para que corrida cancelada nunca passe por verde.
           FALHOU=0
           for r in "${{ needs.changes.result }}" \
+                   "${{ needs.phi-guard.result }}" \
                    "${{ needs.backend-quality.result }}" \
                    "${{ needs.backend-e2e.result }}" \
                    "${{ needs.frontend-quality.result }}" \
