@@ -443,7 +443,7 @@ describe('AdminItineraryWriteController', () => {
       [
         new ServiceTeamWorkerAllocatedError(PATIENT_ID, SERVICE_ID, WORKER_ID),
         422,
-        { success: false, code: 'SERVICE_TEAM_WORKER_ALLOCATED', error: 'tiene atenciones agendadas; cancele antes' },
+        { success: false, code: 'SERVICE_TEAM_WORKER_ALLOCATED', error: 'sigue en otras franjas de este servicio; quitalo de esas primero' },
       ],
     ])('%p → status %i', async (err, status, body) => {
       removeUseCase.execute.mockRejectedValueOnce(err);
