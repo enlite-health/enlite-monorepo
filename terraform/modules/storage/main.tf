@@ -11,6 +11,14 @@ resource "google_storage_bucket" "this" {
     retention_duration_seconds = var.soft_delete_retention_days * 86400
   }
 
+  # CMEK opcional: null = chave do Google (os buckets que não passam o argumento não mudam).
+  dynamic "encryption" {
+    for_each = var.default_kms_key_name == null ? [] : [var.default_kms_key_name]
+    content {
+      default_kms_key_name = encryption.value
+    }
+  }
+
   dynamic "cors" {
     for_each = var.cors
     content {
