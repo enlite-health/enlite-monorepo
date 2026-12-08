@@ -30,6 +30,9 @@ const TABELAS_PATIENT = Object.entries(ownership.tables)
   .filter(([, v]) => v.owner === 'patient')
   .map(([k]) => k.replace(/^public\./, ''))
   .sort();
+// D868 / conformidade PR-5: `patients` ainda tem colunas clínicas vivas — só ganha GRANT depois do corte da PHI.
+const RETIDAS = ['patients'];
+const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
 
 describe('migration 607 — roles do patient-service (banco real)', () => {
   let pool: Pool;
@@ -101,7 +104,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
   it('matriz: para cada tabela do patient (ownership.json) × role × DML, o real = o do grupo', async () => {
     const divergencias: string[] = [];
     let verificadas = 0;
-    for (const t of TABELAS_PATIENT) {
+    for (const t of CONCEDIDAS) {
       for (const [role, grupo] of PARES) {
         for (const p of PRIVS) {
           const esperado = await priv(grupo, t, p);
@@ -111,18 +114,24 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(verificadas).toBe(59 * 2 * 4);
+    expect(verificadas).toBe(58 * 2 * 4);
     expect(divergencias).toEqual([]);
     // controle positivo da matriz: o espelho não é vazio (senão "0 divergências" seria "não medi")
-    expect(await priv('patient_runtime', 'patients', 'SELECT')).toBe(true);
-    expect(await priv('patient_system', 'patients', 'SELECT')).toBe(true);
+    expect(await priv('patient_runtime', 'patient_addresses', 'SELECT')).toBe(true);
+    expect(await priv('patient_system', 'patient_addresses', 'SELECT')).toBe(true);
     // append-only da 269 preservado: INSERT sim, UPDATE/DELETE não
     expect(await priv('patient_runtime', 'patient_status_history', 'INSERT')).toBe(true);
     expect(await priv('patient_runtime', 'patient_status_history', 'UPDATE')).toBe(false);
     expect(await priv('patient_system', 'patient_status_history', 'DELETE')).toBe(false);
   });
 
-  it('nenhuma tabela de OUTRO dono é concedida: fora das 59, nem SELECT nem INSERT nem UPDATE nem DELETE', async () => {
+  it('D868: `patients` (colunas clínicas vivas) NÃO é concedida a nenhuma role do patient antes do corte da PHI', async () => {
+    for (const r of ROLES) {
+      for (const p of PRIVS) expect([r, p, await priv(r, 'patients', p)]).toEqual([r, p, false]);
+    }
+  });
+
+  it('nenhuma tabela fora das 58 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
     const { rows } = await pool.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT (c.relname = ANY($1))
@@ -131,7 +140,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
           AND EXISTS (SELECT 1 FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p,
                               unnest(ARRAY['patient_owner','patient_runtime','patient_system']) r
                        WHERE has_table_privilege(r, c.oid, p))`,
-      [TABELAS_PATIENT],
+      [CONCEDIDAS],
     );
     const total = (await pool.query(`SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                                       WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m')`)).rows[0].n;
@@ -146,7 +155,12 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
       });
       await como(role, async (c) => {
         await c.query(`SELECT set_config('app.user_country', 'AR', true), set_config('app.system_context', 'on', true)`);
-        await expect(c.query('SELECT count(*) FROM patients')).resolves.toBeDefined();
+        // catálogo do patient sem RLS: as filhas de `patients` (ex.: patient_addresses) têm policy que lê `patients` e,
+        // sem o GRANT nela (D868), também negam — o serviço só opera de verdade depois do corte da PHI.
+        await expect(c.query('SELECT count(*) FROM service_types')).resolves.toBeDefined();
+      });
+      await como(role, async (c) => {
+        await expect(c.query('SELECT 1 FROM patients LIMIT 1')).rejects.toMatchObject({ code: '42501' });
       });
     }
     // patient_owner ainda não tem nada: não é o dono de tabela alguma nesta migration
@@ -183,6 +197,6 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     const sql = readFileSync(join(__dirname, '..', '..', 'migrations', '607_patient_service_roles.sql'), 'utf8');
     const bloco = sql.slice(sql.indexOf('tabelas TEXT[] := ARRAY['), sql.indexOf('];', sql.indexOf('tabelas TEXT[] := ARRAY[')));
     const naMigration = [...bloco.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]).sort();
-    expect(naMigration).toEqual(TABELAS_PATIENT);
+    expect(naMigration).toEqual(CONCEDIDAS);
   });
 });

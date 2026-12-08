@@ -38,15 +38,20 @@ BEGIN
 
   SELECT pg_has_role(current_user, c.relowner, 'MEMBER') INTO dono_ok FROM pg_class c WHERE c.oid = 'public.patients'::regclass;
   IF dono_ok THEN
-    IF NOT (has_table_privilege('patient_runtime', 'public.patients', 'SELECT')
-        AND has_table_privilege('patient_system', 'public.patients', 'SELECT')) THEN
-      RAISE EXCEPTION '[patient-roles] GRANT em public.patients não está de pé';
+    IF NOT (has_table_privilege('patient_runtime', 'public.patient_addresses', 'SELECT')
+        AND has_table_privilege('patient_system', 'public.patient_addresses', 'SELECT')) THEN
+      RAISE EXCEPTION '[patient-roles] GRANT em public.patient_addresses não está de pé';
+    END IF;
+    -- D868 / PR-5: patients (colunas clínicas vivas) só depois do corte da PHI
+    IF has_table_privilege('patient_runtime', 'public.patients', 'SELECT')
+       OR has_table_privilege('patient_system', 'public.patients', 'SELECT') THEN
+      RAISE EXCEPTION '[patient-roles] role do patient lê public.patients antes do corte da PHI (D868)';
     END IF;
     IF has_table_privilege('patient_runtime', 'public.workers', 'SELECT')
        OR has_table_privilege('patient_system', 'public.workers', 'SELECT') THEN
       RAISE EXCEPTION '[patient-roles] role do patient lê public.workers (tabela de outro dono) — NOINHERIT furado';
     END IF;
-    RAISE NOTICE '[patient-roles] OK: 3 roles, NOINHERIT, membership, GRANT em patients e negação em workers';
+    RAISE NOTICE '[patient-roles] OK: 3 roles, NOINHERIT, membership, GRANT nas tabelas do patient, negação em patients (D868) e em workers';
   ELSE
     RAISE NOTICE '[patient-roles] roles+membership OK; GRANT de tabela NÃO verificado: % não é dono — rodar de novo como enlite_app', current_user;
   END IF;
