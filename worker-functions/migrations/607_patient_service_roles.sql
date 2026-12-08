@@ -69,7 +69,8 @@ BEGIN
   FOREACH nome IN ARRAY ARRAY['patient_owner', 'patient_runtime', 'patient_system'] LOOP
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = nome) THEN
       IF pode_criar THEN
-        EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE', nome);
+        EXECUTE format('CREATE ROLE %I NOLOGIN NOBYPASSRLS NOCREATEDB NOCREATEROLE %s', nome,
+                       CASE WHEN nome = 'patient_owner' THEN '' ELSE 'NOINHERIT' END);
       ELSE
         pendente := pendente + 1;
         RAISE WARNING '[patient-roles] role % NÃO criada: % sem CREATEROLE. Rodar scripts/assert-patient-roles.sql como admin.', nome, current_user;
@@ -84,11 +85,17 @@ BEGIN
 
   -- 2. NOINHERIT + membership nos grupos de RLS (idempotente: GRANT de membership existente é no-op).
   -- (ALTER sem SUPERUSER/BYPASSRLS: exigiria superuser; o CREATE acima já os nega e o teste confere.)
+  -- Só mexe no que falta: re-execução por um dono com CREATEROLE mas sem ADMIN OPTION sobre a role (criada por
+  -- outro admin — CI, PG16+) daria "permission denied to alter role" num ALTER/GRANT que não mudaria nada.
   FOREACH nome IN ARRAY ARRAY['patient_runtime', 'patient_system'] LOOP
-    EXECUTE format('ALTER ROLE %I NOINHERIT', nome);
+    IF (SELECT rolinherit FROM pg_roles WHERE rolname = nome) THEN
+      EXECUTE format('ALTER ROLE %I NOINHERIT', nome);
+    END IF;
   END LOOP;
-  FOREACH nome IN ARRAY ARRAY['patient_runtime', 'patient_system'] LOOP
-    EXECUTE format('GRANT %I TO %I', CASE nome WHEN 'patient_runtime' THEN 'app_runtime' ELSE 'app_system' END, nome);
+  FOREACH par SLICE 1 IN ARRAY pares LOOP
+    IF NOT EXISTS (SELECT FROM pg_auth_members m WHERE m.member = par[1]::regrole AND m.roleid = par[2]::regrole) THEN
+      EXECUTE format('GRANT %I TO %I', par[2], par[1]);
+    END IF;
   END LOOP;
 
   -- 3. Schemas: a policy de país chama iam.session_may_see_country (spike #20: sem USAGE em iam, nega).
