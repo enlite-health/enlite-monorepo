@@ -30,6 +30,7 @@ resource "google_sql_database_instance" "this" {
     backup_configuration {
       enabled                        = true
       start_time                     = var.backup_start_time
+      location                       = var.backup_location
       transaction_log_retention_days = var.transaction_log_retention_days
 
       backup_retention_settings {

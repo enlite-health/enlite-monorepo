@@ -42,6 +42,12 @@ variable "availability_type" {
   default = "ZONAL"
 }
 
+variable "backup_location" {
+  description = "Região onde o Cloud SQL guarda os backups automáticos. null = padrão do Google (multi-região mais próxima: `us` para a América do Sul)."
+  type        = string
+  default     = null
+}
+
 variable "backup_start_time" {
   type    = string
   default = "03:00"
