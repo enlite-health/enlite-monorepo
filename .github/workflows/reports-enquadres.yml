@@ -1,0 +1,103 @@
+name: Reports — relatório diário de enquadres
+
+# Spec 112 (RF-7). Molde: e2e-prod-monitor.yml.
+# - PR que toca reports/enquadres/**: build da imagem e testes DENTRO dela (mesmo Python e psql do job de prd).
+# - Push na main: build, testes, push de :sha e :latest no Artifact Registry `reports` e troca da imagem do
+#   Cloud Run Job reports-enquadres. Env, secrets, SA, Scheduler e destinatários são do terraform
+#   (terraform/environments/prd/reports_enquadres.tf), nunca deste workflow.
+# Auth: o mesmo WIF dos outros deploys (github-deploy-sa já tem artifactregistry.writer + run.admin no projeto).
+
+on:
+  pull_request:
+    paths:
+      - 'reports/enquadres/**'
+      - '.github/workflows/reports-enquadres.yml'
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'reports/enquadres/**'
+      - '.github/workflows/reports-enquadres.yml'
+  workflow_dispatch: {}
+
+concurrency:
+  group: reports-enquadres-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGION: southamerica-west1
+  REPO: reports
+  IMAGE_NAME: enquadres
+  JOB_NAME: reports-enquadres
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: 'read'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 'Build da imagem + testes dentro dela'
+        working-directory: reports/enquadres
+        run: |
+          set -euo pipefail
+          docker build -t reports-enquadres:ci .
+          docker run --rm --entrypoint python3 -w /app reports-enquadres:ci -m unittest -v test_relatorio
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: reports/enquadres
+    permissions:
+      contents: 'read'
+      id-token: 'write'   # exigido pelo WIF (google-github-actions/auth)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: 'auth'
+        name: 'Authenticate to Google Cloud'
+        uses: 'google-github-actions/auth@v2'
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_WIF_SA_EMAIL }}
+
+      - name: 'Set up Cloud SDK'
+        uses: 'google-github-actions/setup-gcloud@v2'
+
+      - name: 'Docker Auth (Artifact Registry)'
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: 'Build + push da imagem'
+        run: |
+          set -euo pipefail
+          IMAGE_BASE="${REGION}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${REPO}/${IMAGE_NAME}"
+          IMAGE="${IMAGE_BASE}:${{ github.sha }}"
+          docker build -t "${IMAGE}" -t "${IMAGE_BASE}:latest" .
+          docker push "${IMAGE}"
+          docker push "${IMAGE_BASE}:latest"
+          echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      # Na primeira publicação o job ainda não existe: a ordem de apply da spec 112 é repositório -> imagem -> job.
+      # O terraform cria o job já apontando para :latest; daí em diante este passo troca a imagem a cada push.
+      - name: 'Atualiza a imagem do Cloud Run Job'
+        run: |
+          set -euo pipefail
+          # Só "job não existe" pula; qualquer outro erro (permissão, rede) falha o passo.
+          if ! ERRO=$(gcloud run jobs describe "${JOB_NAME}" --project="${{ secrets.GCP_PROJECT_ID }}" --region="${REGION}" --format='value(name)' 2>&1); then
+            if grep -q "Cannot find job" <<<"${ERRO}"; then
+              echo "Job ${JOB_NAME} ainda não existe (primeiro push, antes do apply): só a imagem foi publicada." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "${ERRO}" >&2
+            exit 1
+          fi
+          gcloud run jobs update "${JOB_NAME}" \
+            --project="${{ secrets.GCP_PROJECT_ID }}" \
+            --region="${REGION}" \
+            --image="${IMAGE}"
+          echo "Job ${JOB_NAME} atualizado para ${IMAGE}." >> "$GITHUB_STEP_SUMMARY"
