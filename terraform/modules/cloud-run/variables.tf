@@ -62,3 +62,9 @@ variable "ingress" {
   type    = string
   default = "INGRESS_TRAFFIC_ALL"
 }
+
+variable "execution_environment" {
+  type        = string
+  default     = null
+  description = "EXECUTION_ENVIRONMENT_GEN1|GEN2. null = não declara (stg). Em prd o vivo é GEN2 em 5 serviços; sem declarar, o plan pede para zerar."
+}

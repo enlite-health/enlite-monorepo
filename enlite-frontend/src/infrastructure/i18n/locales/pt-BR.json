@@ -4365,7 +4365,7 @@
             "REASON_REQUIRED": "Escolha um motivo para continuar.",
             "REASON_INVALID": "Esse motivo não é válido.",
             "DESTINATION_REQUIRED": "Escolha o destino do prestador.",
-            "SERVICE_TEAM_WORKER_ALLOCATED": "Este prestador tem atendimentos agendados; cancele antes de tirá-lo do encuadre.",
+            "SERVICE_TEAM_WORKER_ALLOCATED": "Este prestador continua em outras faixas deste serviço. Tire-o primeiro dessas escolhendo «Continua como reserva» e escolha «Sai do encuadre deste serviço» na última.",
             "SERVICE_TEAM_NOT_SELECTED": "Este prestador não está mais em Selecionados.",
             "SERVICE_TEAM_ALREADY_REJECTED": "Este prestador já está rejeitado.",
             "NOT_SELECTED_FOR_SERVICE": "Este prestador não está mais em Selecionado para este serviço.",

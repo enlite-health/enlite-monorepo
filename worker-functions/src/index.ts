@@ -19,6 +19,7 @@ process.on('uncaughtException', (err: Error) => {
 import express, { Request, Response, RequestHandler } from 'express';
 import { AnaCareHoursController, createAnaCareHoursRoutes, AnaCareHoursSyncController, createAnaCareHoursSyncAdminRoutes, createAnaCareHoursSyncInternalRoutes } from '@modules/anacare-hours';
 import { corsMiddleware } from '@shared/http/corsConfig';
+import { routeOwnership, loadRouteOwnership, upstreamUrlFromEnv } from '@shared/http/routeOwnership';
 import rateLimit from 'express-rate-limit';
 import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, WorkerProfilePhotoMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
 import { appChannel } from '@modules/worker/interfaces/middleware/appChannel';
@@ -209,6 +210,10 @@ app.use(corsMiddleware());
 
 // Cache-Control: no-store por default (rotas cacheáveis sobrescrevem). Ver shared/http/noStoreMiddleware.
 app.use(noStoreMiddleware);
+
+// DEC PR-2C (DF-4/DF-5): façade do strangler. ANTES do express.json (repassa o corpo cru). Com todas as rotas no monolito
+// (hoje: todas) é um `next()` — nunca bloqueia rota. Fonte: architecture/ownership.json.
+app.use(routeOwnership({ routes: loadRouteOwnership(), upstreamUrl: upstreamUrlFromEnv() }));
 
 app.use(express.json({
   limit: '60mb',

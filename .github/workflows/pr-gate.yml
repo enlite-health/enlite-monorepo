@@ -43,6 +43,15 @@ jobs:
       - name: Teste do script mesmo-tree-do-pr
         run: bash scripts/mesmo-tree-do-pr.test.sh
 
+      # borda-guard (spec borda-e-seguranca-operacao F2, R-B4): serviço de prd que um workflow deploya, fila e tópico
+      # do mapa de dono TÊM de estar no terraform de prd. Mesmo desenho do passo acima: roda em todo PR, segundos,
+      # e `gate` reprova se `changes` falhar (por isso passo e não job: `gate.needs` é 1 linha e não pode ser editada
+      # sem remover linha de workflow).
+      - name: borda-guard (Cloud Run, filas e tópicos sob terraform)
+        run: |
+          bash scripts/guard-run-in-tf.test.sh
+          bash scripts/guard-run-in-tf.sh terraform/ .github/workflows/
+
       - id: filtro
         run: |
           set -euo pipefail
@@ -245,6 +254,12 @@ jobs:
           set -euo pipefail
           git fetch --quiet origin "${{ github.base_ref }}"
           bash scripts/guard-domain-ownership.sh --all --base "origin/${{ github.base_ref }}"
+      # DEC PR-2B' (R-D3): uma service account por servico Cloud Run (HCL de terraform/environments). Legado em
+      # `architecture/sa-per-service-baseline.json`. `servicos_cloud_run=N` na saida prova que o guard leu a arvore (0 = exit 2).
+      - name: Teste do guard-sa-per-service
+        run: bash scripts/guard-sa-per-service.test.sh
+      - name: Guard de SA por servico (R-D3)
+        run: bash scripts/guard-sa-per-service.sh
 
   # O agregador. `if: always()` é o que garante que ele reporta mesmo quando
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
