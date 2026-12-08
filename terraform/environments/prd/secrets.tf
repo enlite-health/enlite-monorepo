@@ -1,10 +1,9 @@
 # Os valores dos secrets NÃO ficam no Terraform. O TF cria a estrutura;
 # valores são populados via gcloud secrets versions add (manual ou CI/CD).
 
-# groq-api-key saiu da lista (card #15). ANTES de qualquer `terraform apply` aqui: `terraform state rm 'module.secrets_automatic["groq-api-key"]'`
-# (o `removed {}` não aceita chave de instância); sem isso o apply APAGA o secret.
 locals {
   automatic_secrets = [
+    "groq-api-key",
     "internal-token-secret",
     "sendgrid-api-key",
     "short-io-api-key",
