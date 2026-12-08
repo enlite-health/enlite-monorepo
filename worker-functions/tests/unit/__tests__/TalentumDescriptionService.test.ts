@@ -570,15 +570,22 @@ describe('TalentumDescriptionService', () => {
       expect(body.contents[0].parts[0].text).toContain('Zona: No especificado');
     });
 
-    it('includes pathology_types in prompt when provided', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [makeVacancyRow({ pathology_types: 'Alzheimer leve' })] });
+    // PHI PR-A (T203): texto clínico nunca sai para o vendor. A sentinela é sintética.
+    it('NÃO envia o diagnóstico ao Vertex: sentinela ausente do payload inteiro e da SQL', async () => {
+      const SENTINELA = 'SENTINELA_CLINICA_XYZ';
+      mockQuery.mockResolvedValueOnce({
+        rows: [makeVacancyRow({ pathology_types: SENTINELA, diagnosis: SENTINELA })],
+      });
       mockFetch.mockResolvedValueOnce(mockGeminiResponse('text'));
 
       const service = createService();
       await service.generateDescription('job-pathology');
 
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(body.contents[0].parts[0].text).toContain('Patologías: Alzheimer leve');
+      // fronteira de saída: dublê do fetch (Vertex) recebeu o payload inteiro (systemInstruction + user prompt)
+      expect(mockFetch.mock.calls[0][1].body).not.toContain(SENTINELA);
+      expect(mockFetch.mock.calls[0][1].body).not.toContain('Patolog');
+      // e a leitura nem traz a coluna clínica
+      expect(mockQuery.mock.calls[0][0]).not.toMatch(/p\.diagnosis/);
     });
 
     it('prompt carries the EFFECTIVE schedule, providers and age range of the row (vaga-le-servico)', async () => {
