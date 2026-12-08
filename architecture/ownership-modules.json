@@ -1,0 +1,26 @@
+{
+ "versao": 1,
+ "nota": "Heuristica do guard (R-D2): modulo de worker-functions/src -> donos (de ownership.json) cujas tabelas ele pode escrever. Modulo fora do mapa, ou diretorio fora de modules/ (application, infrastructure, shared, ...), nao e casa de ninguem. Mapa por onde as rotas de cada modulo moram (T101); NAO e a tabela de donos.",
+ "modules": {
+  "modules/account-link": ["auth"],
+  "modules/agentes": ["FORA-DOS-13"],
+  "modules/anacare-hours": ["payer"],
+  "modules/audit": ["audit"],
+  "modules/auth": ["auth"],
+  "modules/case": ["patient", "payer", "phi", "media"],
+  "modules/consent": ["consent"],
+  "modules/conversation": ["patient"],
+  "modules/diagnosis": ["phi"],
+  "modules/identity": ["auth", "permission"],
+  "modules/inapp-notification": ["notification"],
+  "modules/integration": ["scheduler", "provider", "notification"],
+  "modules/matching": ["scheduler"],
+  "modules/mcp": ["provider"],
+  "modules/notification": ["notification"],
+  "modules/patient-documents": ["patient", "media"],
+  "modules/presence": ["profile"],
+  "modules/reconciliation": ["patient"],
+  "modules/terminology": ["phi"],
+  "modules/worker": ["provider"]
+ }
+}
