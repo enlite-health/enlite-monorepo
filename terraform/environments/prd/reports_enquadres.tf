@@ -83,7 +83,7 @@ resource "google_cloud_run_v2_job" "reports_enquadres" {
         }
         env {
           name  = "REPORT_TO"
-          value = "marcel@enlite.health,gabriel.g.stein@gmail.com"
+          value = "marcel@enlite.health,gabriel.g.stein@gmail.com,javierbernal@enlite.health"
         }
         env {
           name = "DB_PASSWORD"
