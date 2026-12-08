@@ -26,6 +26,7 @@ import {
   retryMissingFields,
 } from './GeminiVacancyParserHelpers';
 import { generateContentVertex } from './vertex-gemini';
+import { redactClinicalLines } from './clinicalRedactor';
 
 // ─────────────────────────────────────────────────────────────────
 // Types
@@ -43,7 +44,7 @@ export interface ParsedVacancyResult {
     worker_attributes: string | null;
     schedule: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
     work_schedule: string | null;
-    /** Transit field: passed to patients.diagnosis via createWithPatientUpdate. Not persisted in job_postings. */
+    /** Transit field (model OUTPUT, not sent to the vendor): goes to the patient diagnosis column via createWithPatientUpdate. Not persisted in job_postings. */
     pathology_types?: string | null;
     /** Transit field: passed to patients.dependency_level via createWithPatientUpdate. Not persisted in job_postings. */
     dependency_level?: string | null;
@@ -77,6 +78,15 @@ export interface ParsedVacancyResult {
 
 export type WorkerType = 'AT' | 'CUIDADOR';
 
+export class PdfParseUnavailableError extends Error {
+  readonly statusCode = 422;
+  readonly code = 'pdf_parse_unavailable';
+  constructor() {
+    super('pdf_parse_unavailable');
+    this.name = 'PdfParseUnavailableError';
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────
 // Service
 // ─────────────────────────────────────────────────────────────────
@@ -99,23 +109,13 @@ export class GeminiVacancyParserService {
       `[GeminiParser] Parsing vacancy text, workerType=${workerType}, len=${text.length}`,
     );
 
-    const userParts = [{ text }];
+    const userParts = [{ text: redactClinicalLines(text) }];
     return this.callGeminiAndParse(userParts, workerType, promptBodyOverride);
   }
 
-  async parseFromPdf(
-    pdfBase64: string,
-    workerType: WorkerType,
-  ): Promise<ParsedVacancyResult> {
-    const sizeKB = Math.round((pdfBase64.length * 3) / 4 / 1024);
-    console.log(
-      `[GeminiParser] Parsing PDF, workerType=${workerType}, sizeKB=${sizeKB}`,
-    );
-
-    const userParts = [
-      { inlineData: { mimeType: 'application/pdf', data: pdfBase64 } },
-    ];
-    return this.callGeminiAndParse(userParts, workerType);
+  /** PHI PR-A (DF-15): PDF livre não tem redação determinística; recusa até o P-2. */
+  async parseFromPdf(_pdfBase64: string, _workerType: WorkerType): Promise<ParsedVacancyResult> {
+    throw new PdfParseUnavailableError();
   }
 
   /**
@@ -141,7 +141,6 @@ export class GeminiVacancyParserService {
       daily_obs?: string | null;
     },
     patient: {
-      diagnosis?: string | null;
       dependency_level?: string | null;
       service_type?: string[] | null;
     },
@@ -174,7 +173,6 @@ export class GeminiVacancyParserService {
       `Prestadores necesarios: ${vacancy.providers_needed ?? 1}`,
       `Salario: ${vacancy.salary_text || 'A convenir'}`,
       `Día de pago: ${vacancy.payment_day || 'No especificado'}`,
-      `Patologías: ${patient.diagnosis || 'No especificadas'}`,
       `Nivel de dependencia: ${patient.dependency_level || 'No especificado'}`,
       `Tipo de servicio: ${(patient.service_type ?? []).join(', ') || 'No especificado'}`,
       `Zona: ${[address.city, address.state].filter(Boolean).join(', ') || address.address_formatted || 'No especificada'}`,
@@ -190,7 +188,7 @@ export class GeminiVacancyParserService {
     description: string,
     title: string,
   ): Promise<ParsedVacancyResult['vacancy']> {
-    return parseFromTalentumDescriptionHelper(this.model, description, title);
+    return parseFromTalentumDescriptionHelper(this.model, redactClinicalLines(description), title);
   }
 
   private async callGeminiAndParse(

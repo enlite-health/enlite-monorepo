@@ -31,7 +31,7 @@ export async function loadVacancyForAiContent(db: Pool, id: string) {
        ${vacancyEffectiveProvidersNeededSql('jp')} AS providers_needed, jp.salary_text,
        ${vacancyEffectivePaymentDaySql('jp')} AS payment_day, jp.daily_obs,
        pa.address_formatted, pa.city, pa.state,
-       p.diagnosis, p.dependency_level, p.service_type
+       p.dependency_level, p.service_type
      FROM job_postings jp
      ${vacancyEffectiveJoinSql('jp')}
      LEFT JOIN patient_addresses pa ON jp.patient_address_id = pa.id
@@ -52,7 +52,7 @@ export async function loadVacancyForAiContent(db: Pool, id: string) {
     providers_needed: row.providers_needed, salary_text: row.salary_text,
     payment_day: row.payment_day, daily_obs: row.daily_obs,
   };
-  const patientData = { diagnosis: row.diagnosis, dependency_level: row.dependency_level, service_type: row.service_type };
+  const patientData = { dependency_level: row.dependency_level, service_type: row.service_type };
   const addressData = { address_formatted: row.address_formatted, city: row.city, state: row.state };
   return { vacancyData, patientData, addressData };
 }
