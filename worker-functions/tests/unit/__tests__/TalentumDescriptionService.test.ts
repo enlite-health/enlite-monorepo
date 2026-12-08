@@ -570,15 +570,22 @@ describe('TalentumDescriptionService', () => {
       expect(body.contents[0].parts[0].text).toContain('Zona: No especificado');
     });
 
-    it('includes pathology_types in prompt when provided', async () => {
-      mockQuery.mockResolvedValueOnce({ rows: [makeVacancyRow({ pathology_types: 'Alzheimer leve' })] });
+    // PHI PR-A (T203): texto clínico nunca sai para o vendor. A sentinela é sintética.
+    it('NÃO envia o diagnóstico ao Vertex: sentinela ausente do payload inteiro e da SQL', async () => {
+      const SENTINELA = 'SENTINELA_CLINICA_XYZ';
+      mockQuery.mockResolvedValueOnce({
+        rows: [makeVacancyRow({ pathology_types: SENTINELA, diagnosis: SENTINELA })],
+      });
       mockFetch.mockResolvedValueOnce(mockGeminiResponse('text'));
 
       const service = createService();
       await service.generateDescription('job-pathology');
 
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(body.contents[0].parts[0].text).toContain('Patologías: Alzheimer leve');
+      // fronteira de saída: dublê do fetch (Vertex) recebeu o payload inteiro (systemInstruction + user prompt)
+      expect(mockFetch.mock.calls[0][1].body).not.toContain(SENTINELA);
+      expect(mockFetch.mock.calls[0][1].body).not.toContain('Patolog');
+      // e a leitura nem traz a coluna clínica
+      expect(mockQuery.mock.calls[0][0]).not.toMatch(/p\.diagnosis/);
     });
 
     it('prompt carries the EFFECTIVE schedule, providers and age range of the row (vaga-le-servico)', async () => {
@@ -600,6 +607,47 @@ describe('TalentumDescriptionService', () => {
       expect(prompt).toContain('- Horarios: Mié: 14:15-18:45');
       expect(prompt).toContain('- Cantidad de prestadores: 3');
       expect(prompt).toContain('- Rango etario del prestador: De 20 a 30 años');
+    });
+  });
+
+  // ── Regra dura: texto clínico nunca em log ───────────────────────
+  describe('logs never carry LLM content (clinical text)', () => {
+    const MARCADOR = 'DIAG_MARCADOR_XYZ';
+    let logSpy: jest.SpyInstance;
+    let errSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+    });
+
+    function allLogged(): string {
+      return [...logSpy.mock.calls, ...errSpy.mock.calls]
+        .map((args) => args.map((a: unknown) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '))
+        .join('\n');
+    }
+
+    it('success path: does not log the generated content', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [makeVacancyRow()] });
+      mockFetch.mockResolvedValueOnce(
+        mockGeminiResponse({ propuesta: `Caso con ${MARCADOR}`, perfilProfesional: 'Perfil.' }),
+      );
+      await createService().generateDescription('job-log-ok');
+      expect(logSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(allLogged()).not.toContain(MARCADOR);
+    });
+
+    it('parse-failure path: does not log the unparseable content', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [makeVacancyRow()] });
+      mockFetch.mockResolvedValueOnce(mockGeminiResponse({ rawText: `no es json ${MARCADOR}` }));
+      await expect(createService().generateDescription('job-log-bad'))
+        .rejects.toThrow('non-JSON');
+      expect(errSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(allLogged()).not.toContain(MARCADOR);
     });
   });
 });

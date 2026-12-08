@@ -45,6 +45,23 @@ export function validateRange(from: string, to: string): RangeErrorCode | null {
   return null;
 }
 
+/** O `<input type="date">` emite `0002-10-26` enquanto a pessoa ainda digita o ano: antes de 1900 é digitação em curso, não período. */
+const MIN_TYPED_YEAR = 1900;
+const addDays = (ymd: string, days: number): string => new Date((dayNumber(ymd) + days) * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Período resultante de editar UMA ponta (`edited`) com o valor `value`, mantendo `other` (a outra ponta já efetiva).
+ * Intervalo invertido não trava: a ponta oposta vira 6 dias depois/antes da editada (uma semana); acima de 92 dias, a oposta
+ * encosta no teto. `null` = valor vazio/incompleto/inválido em qualquer ponta — quem chama não dispara a API.
+ */
+export function resolveRangeEdit(edited: 'from' | 'to', value: string, other: string): { from: string; to: string } | null {
+  if (!isDay(value) || !isDay(other) || Number(value.slice(0, 4)) < MIN_TYPED_YEAR || Number(other.slice(0, 4)) < MIN_TYPED_YEAR) return null;
+  const diff = edited === 'from' ? dayNumber(other) - dayNumber(value) : dayNumber(value) - dayNumber(other);
+  if (diff >= 0 && diff <= MAX_RANGE_DAYS - 1) return edited === 'from' ? { from: value, to: other } : { from: other, to: value };
+  const span = diff < 0 ? 6 : MAX_RANGE_DAYS - 1;
+  return edited === 'from' ? { from: value, to: addDays(value, span) } : { from: addDays(value, -span), to: value };
+}
+
 const positiveInt = (v: string | null, fallback: number): number => {
   const n = Number(v);
   return Number.isInteger(n) && n >= 1 ? n : fallback;

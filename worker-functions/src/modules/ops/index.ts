@@ -1,7 +1,7 @@
 /**
  * ops module — scaffold placeholder (Passo 7 da migração modular).
  *
- * Domínio previsto pelo diagrama 7C (architecture/diagrams/stack/7C_backend.drawio):
+ * Domínio previsto pelo diagrama 7C (ebrain:docs/arquitetura/repos/infra/architecture/diagrams/stack/7C_backend.drawio):
  *   - Check-in/Check-out GPS de ATs durante jornada
  *   - Relatórios diários de atendimento
  *   - Automação de folha de ponto

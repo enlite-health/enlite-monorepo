@@ -3,7 +3,7 @@
  *
  * Prova real-stack das reclamações FALADAS na narração do vídeo
  * `docs/adr/Registro de prestador UX.webm` (review em
- * docs/features/worker-registration-ux/ux-review-2026-06-28.md) que não são o
+ * ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md) que não são o
  * P0 (esse está em worker-profile-wizard.integration.e2e.ts):
  *
  *   - transcript:13-16 "profesión / nivel de estudios seleccionado por defecto

@@ -43,6 +43,15 @@ jobs:
       - name: Teste do script mesmo-tree-do-pr
         run: bash scripts/mesmo-tree-do-pr.test.sh
 
+      # borda-guard (spec borda-e-seguranca-operacao F2, R-B4): serviço de prd que um workflow deploya, fila e tópico
+      # do mapa de dono TÊM de estar no terraform de prd. Mesmo desenho do passo acima: roda em todo PR, segundos,
+      # e `gate` reprova se `changes` falhar (por isso passo e não job: `gate.needs` é 1 linha e não pode ser editada
+      # sem remover linha de workflow).
+      - name: borda-guard (Cloud Run, filas e tópicos sob terraform)
+        run: |
+          bash scripts/guard-run-in-tf.test.sh
+          bash scripts/guard-run-in-tf.sh terraform/ .github/workflows/
+
       - id: filtro
         run: |
           set -euo pipefail
@@ -202,13 +211,61 @@ jobs:
       # `/admin/login` neste job; passou a `loginComoStaffMock` (o mesmo do irmão `patient-status-suspendido-saida-motivo`).
       # `catalogo-terapeutico-humano` ENTROU (spec 061): o e2e HUMANO do catálogo de objetivos/atividades (lista A–Z, cria, duplicado 409, desativa) nunca rodava no CI —
       # usava `loginComoHumano` (emulador do Firebase, que não existe aqui). Trocado pelo login do mock do CI (`loginComoStaffMock`), job padrão, engine OFF.
-      grep: 'worker-profile-fields-persist|worker-completude-vitrine|027-public-jobs-search-en-code|vacancy-locked-fields|vacancy-servico-horario-link|vaga-le-servico-fecho|vacancy-schedule-hydration|draft-wizard-locked|027-vacancy-case-select|vacancy-de-baja|patient-status-suspendido-saida-motivo|patient-status-aguardando-financeiro|kanban-pacientes|funil-vacante|lista-vacantes|cid-na-vaga-publica|postularse-iniciado-043|kanban-iniciado-blocked-columns|kanban-blocked-live-missing-fields|enderecos-faturamento-044|servico-dados-recrutamento|patient-kanban-suspendido-saida-motivo|patient-itinerary|kanban-bloqueados-067|gestao-a-vista-bloqueados-067|ficha-prestador-bloqueado-067|home-postularse-can-apply-067|jobs-card-apply-label|home-vagas-api-publica|postularse-journey|catalogo-terapeutico-humano|pedidos-ia\.integration|assistants\.integration|unified-login|worker-nunca-entra-no-admin|area-switcher-sobre-modal'
+      # `worker-init-pendente-humano` ENTROU (DP-20, #871): o e2e de tela do init pendente no 1º login (código no modal, "Revisá tu correo",
+      # espera do 429) — mesmo Auth forjado do `unified-login`, API e banco reais, OTP pelo bypass do stack (nenhum SMS real).
+      # `phone-verification\.integration` e `account-link-real` ENTRARAM (emenda 077 §6, T-F3c-148; gate do PR #922 os achou em
+      # "NÃO exercitados" do job 139145738508): API e banco reais, OTP pelo bypass declarado do stack (`E2E_OTP_BYPASS`,
+      # docker-compose.test.yml — nenhum WhatsApp/SMS real), vínculo de contas LIGADO como em prd (`docker-compose.accountlink.yml`
+      # no passo que sobe a API). Login pelo `loginNewWorker` (token mock, sem emulador), job padrão, engine OFF — rota de prestador.
+      # `vaga-sem-estado-manual` ENTROU (semaforo-da-vaga F4): o e2e de tela da vaga SEM estado manual (ficha sem seletor, wizard sem campo de estado e
+      # PUT sem `status`, baixa com selo). Job padrão, engine OFF, login pelo token mock, SQL pelo `docker exec` (`runSQL`) — nenhum canal real.
+      # O reescrito `vaga-estado-do-paciente-humano` (alt 1 mede o "—" sem `patient:read`) precisa do engine ligado: roda SÓ no job ABAC
+      # (`_frontend-integration.yml`), onde o `grep` já o casa.
+      grep: 'worker-profile-fields-persist|worker-completude-vitrine|027-public-jobs-search-en-code|vacancy-locked-fields|vacancy-servico-horario-link|vaga-le-servico-fecho|vacancy-schedule-hydration|draft-wizard-locked|027-vacancy-case-select|vacancy-de-baja|patient-status-suspendido-saida-motivo|patient-status-acoes-humano|estado-automatico-cadeia-humano|estado-automatico-sem-botao-humano|patient-status-aguardando-financeiro|kanban-pacientes|funil-vacante|lista-vacantes|cid-na-vaga-publica|postularse-iniciado-043|kanban-iniciado-blocked-columns|kanban-blocked-live-missing-fields|enderecos-faturamento-044|servico-dados-recrutamento|patient-kanban-suspendido-saida-motivo|patient-itinerary|kanban-bloqueados-067|gestao-a-vista-bloqueados-067|ficha-prestador-bloqueado-067|home-postularse-can-apply-067|jobs-card-apply-label|home-vagas-api-publica|postularse-journey|catalogo-terapeutico-humano|pti-cascata-cid-091|catalogo-cid-vinculos-091|pedidos-ia\.integration|assistants\.integration|unified-login|worker-nunca-entra-no-admin|area-switcher-sobre-modal|worker-init-pendente-humano|phone-verification\.integration|account-link-real|talentum-webhook-095|semaforo-da-vaga-humano|vaga-sem-estado-manual'
+
+  # R-3 (spec phi-para-cloud-healthcare-api, T309): dado clínico não nasce sem chave nossa (CMEK). Roda em TODO PR (segundos,
+  # sem `paths:`): o teste prova que o guard reprova bucket de fotos sem `default_kms_key_name`, dataset sem `encryption_spec`
+  # e rotação fora da doc; o guard lê a árvore do PR. Sem isto, o CMEK do PR-B era só convenção.
+  phi-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Teste do guard-cmek
+        run: bash scripts/guard-cmek.test.sh
+      - name: guard-cmek na árvore do PR
+        run: bash scripts/guard-cmek.sh terraform
+
+  # DEC PR-2B (R-D1, R-D2, R-D5): dono de dominio das tabelas. Roda em TODO PR (sem `paths:`, segundos) porque a regra vale para
+  # `worker-functions/src` e para migration nova, e um PR de workflow nao pode desligar o guard sem que ele rode. Fonte dos donos:
+  # `architecture/ownership.json` (PR-2A); ratchet: `architecture/ownership-baseline.json`. A linha `writers_outside_owner=N` so existe
+  # quando o guard rodou (e a prova de que o job nao foi pulado).
+  ownership-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Teste do guard-domain-ownership
+        run: bash scripts/guard-domain-ownership.test.sh
+      - name: Guard de dono de dominio (R-D1, R-D2, R-D5)
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "${{ github.base_ref }}"
+          bash scripts/guard-domain-ownership.sh --all --base "origin/${{ github.base_ref }}"
+      # DEC PR-2B' (R-D3): uma service account por servico Cloud Run (HCL de terraform/environments). Legado em
+      # `architecture/sa-per-service-baseline.json`. `servicos_cloud_run=N` na saida prova que o guard leu a arvore (0 = exit 2).
+      - name: Teste do guard-sa-per-service
+        run: bash scripts/guard-sa-per-service.test.sh
+      - name: Guard de SA por servico (R-D3)
+        run: bash scripts/guard-sa-per-service.sh
 
   # O agregador. `if: always()` é o que garante que ele reporta mesmo quando
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
   # existe para resolver.
   gate:
-    needs: [changes, backend-quality, backend-e2e, frontend-quality, frontend-integration]
+    needs: [changes, phi-guard, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -217,20 +274,24 @@ jobs:
         run: |
           set -euo pipefail
           echo "changes:          ${{ needs.changes.result }}"
+          echo "phi-guard:        ${{ needs.phi-guard.result }}"
           echo "backend-quality:  ${{ needs.backend-quality.result }}"
           echo "backend-e2e:      ${{ needs.backend-e2e.result }}"
           echo "frontend-quality: ${{ needs.frontend-quality.result }}"
           echo "frontend-integr.: ${{ needs.frontend-integration.result }}"
+          echo "ownership-guard:  ${{ needs.ownership-guard.result }}"
 
           # `skipped` é resultado legítimo (a área não foi tocada). Qualquer
           # outra coisa que não seja `success` reprova — inclusive `cancelled`,
           # para que corrida cancelada nunca passe por verde.
           FALHOU=0
           for r in "${{ needs.changes.result }}" \
+                   "${{ needs.phi-guard.result }}" \
                    "${{ needs.backend-quality.result }}" \
                    "${{ needs.backend-e2e.result }}" \
                    "${{ needs.frontend-quality.result }}" \
-                   "${{ needs.frontend-integration.result }}"; do
+                   "${{ needs.frontend-integration.result }}" \
+                   "${{ needs.ownership-guard.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) FALHOU=1 ;;

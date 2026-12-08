@@ -8,7 +8,7 @@
  * que o EXISTS da lista e o LATERAL do mapa compartilham.
  */
 import { buildWorkerListWhereClause, locationMatchSql } from '../AdminWorkersListHelpers';
-import { resolveLocationFilter } from '@shared/utils/normalizeLocationValue';
+import { resolveLocationFilter, resolveProvinceFilter } from '@shared/utils/normalizeLocationValue';
 
 const PAGE = { limit: '10', offset: '0' };
 const statusMentions = (sql: string): number => (sql.match(/w\.status/g) ?? []).length;
@@ -139,5 +139,44 @@ describe('locationMatchSql — o predicado compartilhado por EXISTS (lista) e LA
     const pred = locationMatchSql('wsa', params, 1, 'state', resolveLocationFilter('Córdoba')).sql;
     const { whereClause } = buildWorkerListWhereClause({ ...PAGE, state: 'Córdoba' });
     expect(whereClause).toContain(`EXISTS (SELECT 1 FROM worker_service_areas wsa WHERE wsa.worker_id = w.id AND ${pred})`);
+  });
+
+  it('provincia PBA: chaves das 2 grafias + "Buenos Aires" cru só quando a city NÃO é Buenos Aires', () => {
+    const params: unknown[] = [];
+    const { sql } = locationMatchSql('wsa', params, 1, 'state', resolveProvinceFilter('Buenos Aires'));
+    expect(params).toEqual([['provincia de buenos aires', 'buenos aires province']]);
+    expect(sql).toContain(
+      "(lower(btrim(wsa.state)) = 'buenos aires' AND NOT lower(btrim(COALESCE(wsa.city, ''))) = 'buenos aires')",
+    );
+  });
+
+  it('provincia CABA: "Buenos Aires" cru só quando a city É Buenos Aires', () => {
+    const params: unknown[] = [];
+    const { sql } = locationMatchSql('wsa', params, 1, 'state', resolveProvinceFilter('CABA'));
+    expect(sql).toContain(
+      "(lower(btrim(wsa.state)) = 'buenos aires' AND lower(btrim(COALESCE(wsa.city, ''))) = 'buenos aires')",
+    );
+  });
+
+  it('o par state+city só vale para a coluna state (localidad "Buenos Aires" não ganha o ramo)', () => {
+    const params: unknown[] = [];
+    const { sql } = locationMatchSql('wsa', params, 1, 'city', { exactKeys: ['x'], containsPatterns: [], bareBuenosAires: 'pba' });
+    expect(sql).not.toContain("= 'buenos aires'");
+  });
+
+  it('a LISTA aplica o filtro de provincia por resolveProvinceFilter (opção "Buenos Aires" → grafias da PBA)', () => {
+    const { whereClause, params } = buildWorkerListWhereClause({ ...PAGE, state: 'Buenos Aires' });
+    expect(params).toContainEqual(['provincia de buenos aires', 'buenos aires province']);
+    expect(whereClause).toContain("lower(btrim(wsa.state)) = 'buenos aires'");
+  });
+
+  it('T-F2a-69 lista de prestadores', () => {
+    const semFiltro = buildWorkerListWhereClause({ ...PAGE });
+    const comDisabled = buildWorkerListWhereClause({ ...PAGE, status: 'DISABLED' });
+
+    expect(semFiltro.whereClause).toContain('COALESCE(w.is_test, false) = false');
+    expect(comDisabled.whereClause).toContain('COALESCE(w.is_test, false) = false');
+    expect(semFiltro.params).toEqual([]);
+    expect(comDisabled.params).toEqual(['DISABLED']);
   });
 });

@@ -16,6 +16,7 @@
  * 10. renderMessage — sem botões retorna só o body interpolado
  */
 
+import { PROVIDER_NO_RESPONSE_ERROR } from '../../domain/outboxOutcome';
 import { PeriskopeMessagingService } from '../PeriskopeMessagingService';
 
 const mockPost = jest.fn();
@@ -132,17 +133,36 @@ describe('PeriskopeMessagingService', () => {
     expect(result.error).toContain("'missing'");
   });
 
-  it('retorna fail em erro da API Periskope', async () => {
+  it.each([
+    ['400 (recusa)', 400, false],
+    ['429 (recusa)', 429, false],
+    ['503 (pode ter processado)', 503, true],
+  ])('classifica a falha da API Periskope com resposta: %s', async (_nome, status, ambiguo) => {
     mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 'welcome', body: 'Hola!', buttons: null });
-    mockPost.mockRejectedValue(Object.assign(new Error('Request failed'), {
-      response: { data: { error: 'rate limited' } },
+    mockPost.mockRejectedValue(Object.assign(new Error('Request failed +5491112345678'), {
+      response: { status, data: { error: 'invalid chat +5491112345678' } },
     }));
 
     const result = await service.sendWhatsApp({ to: '+5491112345678', templateSlug: 'welcome' });
 
     expect(result.isFailure).toBe(true);
-    expect(result.error).toContain('Periskope error');
-    expect(result.error).toContain('rate limited');
+    if (ambiguo) {
+      expect(result.error).toBe(PROVIDER_NO_RESPONSE_ERROR);
+    } else {
+      // DF-6b: só o status; mensagem e corpo da resposta podem ecoar o número.
+      expect(result.error).toBe(`Periskope error: ${status}`);
+      expect(result.error).not.toContain('5491112345678');
+    }
+  });
+
+  it('sem resposta HTTP (timeout/conexão caída) → PROVIDER_NO_RESPONSE_ERROR', async () => {
+    mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 'welcome', body: 'Hola!', buttons: null });
+    mockPost.mockRejectedValue(Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }));
+
+    const result = await service.sendWhatsApp({ to: '+5491112345678', templateSlug: 'welcome' });
+
+    expect(result.isFailure).toBe(true);
+    expect(result.error).toBe(PROVIDER_NO_RESPONSE_ERROR);
   });
 
   it('bloqueia variáveis com tokens PII não resolvidos', async () => {

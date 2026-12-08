@@ -1,5 +1,7 @@
 // Prod (Cloud Run) roda em UTC; dev em São Paulo (-03 = Buenos Aires) mascarava bug de fuso. Fixar UTC nos testes.
 process.env.TZ = 'UTC';
+// `vertex-gemini` não tem região default (PHI PR-A, DF-14); os testes declaram a mesma que a produção (D921).
+process.env.VERTEX_LOCATION = process.env.VERTEX_LOCATION || 'global';
 
 module.exports = {
   preset: 'ts-jest',

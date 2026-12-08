@@ -24,7 +24,7 @@ Backend Node.js/Express/TypeScript/PostgreSQL que gerencia o ciclo de vida de Ac
 - LLM nunca no path síncrono — sempre background
 - Migrações são aditivas: nunca dropar coluna/tabela sem deprecação
 - Testes de repositório usam banco real — nunca mock
-- **Logging**: `logger`/`reportError` de `@shared/logging` — nunca `console.*` em código novo. Padrão completo em [`docs/runbooks/RUNBOOK_OBSERVABILITY.md`](../docs/runbooks/RUNBOOK_OBSERVABILITY.md).
+- **Logging**: `logger`/`reportError` de `@shared/logging` — nunca `console.*` em código novo. Padrão completo em [`ebrain:docs/arquitetura/repos/infra/docs/runbooks/RUNBOOK_OBSERVABILITY.md`](../docs/runbooks/RUNBOOK_OBSERVABILITY.md).
 
 ## Logger / Observabilidade
 
@@ -94,7 +94,7 @@ Toda vez que um controller, route, use case ou converter for criado ou modificad
 
 **ATENÇÃO:** scripts em `scripts/import-encuadres-from-clickup.ts` (e similares de planilha operativa) são **legados e em deprecação**. Não devem ser executados regularmente.
 
-A função `EncuadreRepository.syncToWorkerJobApplications` foi deprecada em F6 (2026-05-24) — pipeline reverso `encuadres → WJA` está morto. WJAs são populadas exclusivamente via webhook Talentum, matchmaking automático, self-service de link público, ou drag manual no Kanban. Ver `docs/features/worker-job-applications/README.md`.
+A função `EncuadreRepository.syncToWorkerJobApplications` foi deprecada em F6 (2026-05-24) — pipeline reverso `encuadres → WJA` está morto. WJAs são populadas exclusivamente via webhook Talentum, matchmaking automático, self-service de link público, ou drag manual no Kanban. Ver `ebrain:docs/arquitetura/repos/infra/docs/features/worker-job-applications/README.md`.
 
 Se precisar rodar import histórico (backfill manual), executar com cuidado e confirmar com PO antes.
 

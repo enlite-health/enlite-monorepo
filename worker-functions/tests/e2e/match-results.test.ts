@@ -287,7 +287,7 @@ describe('GET /api/admin/vacancies/:id/match-results', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  // Integração com POST /match (se Groq não configurado, verifica estrutura)
+  // Integração com POST /match (verifica estrutura)
   // ─────────────────────────────────────────────────────────────────────────
   describe('integração POST /match → GET /match-results', () => {
     it('GET /match-results após POST /match reflete estado da tabela', async () => {
@@ -301,14 +301,14 @@ describe('GET /api/admin/vacancies/:id/match-results', () => {
       );
       expect(before.data.data.candidates).toHaveLength(0);
 
-      // POST /match pode retornar 200 (sem workers disponíveis) ou 502 (Groq não configurado)
+      // POST /match pode retornar 200 (sem workers disponíveis) ou 5xx
       // Em ambos os casos, o endpoint de match-results deve permanecer funcional
       const matchRes = await api.post(
         `/api/admin/vacancies/${vacancyId}/match`,
         {},
         authHeaders(adminToken),
       );
-      // Aceita 200 (match rodou), 500 (Groq não configurado), 404 (sem workers)
+      // Aceita 200 (match rodou), 5xx, 404 (sem workers)
       expect([200, 404, 500, 502]).toContain(matchRes.status);
 
       // GET /match-results continua acessível independente do match ter funcionado

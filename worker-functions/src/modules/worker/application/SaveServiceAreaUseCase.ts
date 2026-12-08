@@ -2,13 +2,17 @@ import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { IServiceAreaRepository } from '../ports/IServiceAreaRepository';
 import { SaveServiceAreaDTO, Worker } from '../domain/Worker';
 import { Result } from '@shared/utils/Result';
+import type { WorkerServiceArea } from '../domain/WorkerServiceArea';
+import { APP_CHANNEL, type ProfileEditAttribution } from '../domain/profileEditSource';
+import { changedFields, recordProfileEditTrail } from './profileEditTrail';
+
 export class SaveServiceAreaUseCase {
   constructor(
     private workerRepository: IWorkerRepository,
     private serviceAreaRepository: IServiceAreaRepository,
   ) {}
 
-  async execute(data: SaveServiceAreaDTO): Promise<Result<Worker>> {
+  async execute(data: SaveServiceAreaDTO, attribution: ProfileEditAttribution): Promise<Result<Worker>> {
     const workerResult = await this.workerRepository.findById(data.workerId);
     
     if (workerResult.isFailure) {
@@ -20,12 +24,17 @@ export class SaveServiceAreaUseCase {
       return Result.fail<Worker>('Worker not found');
     }
 
-    await this.serviceAreaRepository.deleteByWorkerId(data.workerId);
+    // "Antes" da trilha (FR-53), lido ANTES da troca. undefined = leitura falhou (trilha pulada); null = não havia zona.
+    const before = await this.readBeforeSafe(data.workerId);
 
-    const createResult = await this.serviceAreaRepository.create({
+    // O app (BFF) não envia o complemento: ausente = manter o que a Web gravou. Web/admin mandam o
+    // formulário inteiro e omitem o campo para apagá-lo (ServiceAddressTab / WorkerEditModal): ausente = apagar.
+    const keepComplement = attribution.channel === APP_CHANNEL;
+
+    const createResult = await this.serviceAreaRepository.replaceByWorkerId({
       workerId: data.workerId,
       address: data.address,
-      addressComplement: data.addressComplement,
+      addressComplement: keepComplement ? data.addressComplement : (data.addressComplement ?? null),
       serviceRadiusKm: data.serviceRadiusKm,
       lat: data.lat,
       lng: data.lng,
@@ -38,8 +47,25 @@ export class SaveServiceAreaUseCase {
       return Result.fail<Worker>(createResult.error!);
     }
 
-    await this.workerRepository.recalculateStatus(data.workerId);
+    if (before !== undefined) {
+      await recordProfileEditTrail(data.workerId, changedFields([
+        ['serviceAddress', before?.address, data.address],
+        ['serviceRadiusKm', before?.serviceRadiusKm, data.serviceRadiusKm],
+      ]), attribution);
+    }
+
+    await this.workerRepository.recalculateStatus(data.workerId, { flow: 'WIZARD_SERVICE_AREA' });
 
     return Result.ok<Worker>(worker);
+  }
+
+  private async readBeforeSafe(workerId: string): Promise<WorkerServiceArea | null | undefined> {
+    try {
+      const r = await this.serviceAreaRepository.findByWorkerId(workerId);
+      if (r.isFailure) return undefined;
+      return r.getValue()[0] ?? null;
+    } catch {
+      return undefined;
+    }
   }
 }

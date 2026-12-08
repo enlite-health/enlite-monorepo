@@ -1,7 +1,7 @@
 /**
  * consent module — scaffold placeholder (Passo 7 da migração modular).
  *
- * Domínio previsto pelo diagrama 7C (architecture/diagrams/stack/7C_backend.drawio):
+ * Domínio previsto pelo diagrama 7C (ebrain:docs/arquitetura/repos/infra/architecture/diagrams/stack/7C_backend.drawio):
  *   - Autorização do paciente / responsável titular
  *   - Termos de consentimento (LGPD Art. 7º-II, HIPAA Authorization)
  *   - Gestão de revogação de consent

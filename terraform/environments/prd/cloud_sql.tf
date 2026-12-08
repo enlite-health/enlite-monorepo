@@ -2,11 +2,17 @@ module "sql_enlite_ar_db" {
   source     = "../../modules/cloud-sql"
   project_id = var.project_id
   name       = "enlite-ar-db"
-  region     = "southamerica-west1"
-  zone       = "southamerica-west1-b"
-  tier       = "db-custom-1-3840"
+  # D920: backups da célula AR em país que a Argentina considera adequado (Canadá); antes iam para `us`.
+  backup_location = "northamerica-northeast2"
+  region          = "southamerica-west1"
+  zone            = "southamerica-west1-b"
+  tier            = "db-custom-1-3840"
 
   user_labels = { service = "enlite-ar-db", setor = "plataforma" }
+
+  # spec 077 FND-6: cloudsql.iam_authentication não reinicia (doc de flags, Restart Required? = No). Apply pós-merge com tf-admin (D664).
+  # P8 (29/10): a role attendance_runtime autentica por IAM; o usuário IAM está em attendance_services.tf (T294).
+  database_flags = [{ name = "cloudsql.iam_authentication", value = "on" }]
 
   # authorized_networks fica no default do módulo: [] — NENHUMA rede autorizada.
   #

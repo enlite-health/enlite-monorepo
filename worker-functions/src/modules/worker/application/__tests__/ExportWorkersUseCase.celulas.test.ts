@@ -72,7 +72,7 @@ async function csvDe(result: { csvLines?: AsyncGenerator<string> }): Promise<str
 
 function rodar(cells: string[] | null, columns: WorkerExportColumnKey[]) {
   return new ExportWorkersUseCase().execute({
-    format: 'csv', columns, filters: {}, cells,
+    format: 'csv', columns, filters: { countries: ['AR'] }, cells,
   });
 }
 
@@ -143,5 +143,12 @@ describe('export — a célula decide a COLUNA, e decide antes do KMS', () => {
     const csv = await csvDe(await rodar(['worker:export'], ['first_name', 'whatsapp_phone']));
     expect(csv).toContain(PRESTADOR_CANARIO.primeiroNome);
     expect(mockKmsDecrypt).toHaveBeenCalledTimes(2);
+  });
+
+  it('T-F2a-69 export', async () => {
+    await csvDe(await rodar(['worker:export'], ['status']));
+
+    const sqls = mockQuery.mock.calls.map((c) => String(c[0]));
+    expect(sqls.some((s) => s.includes('COALESCE(w.is_test, false) = false'))).toBe(true);
   });
 });

@@ -2,13 +2,15 @@
  * Pure functions for auth-related worker queries/updates.
  * Delegated from WorkerRepository to keep that file under 400 lines.
  */
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { Worker } from '../domain/Worker';
 import { Result } from '@shared/utils/Result';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { toStoredPhone } from '@shared/utils/phoneNormalization';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { isValidIsoBirthDate } from '@shared/utils/isValidIsoBirthDate';
+import { withActorContext } from '@shared/database/actorContext';
+import { IMPORT_PREFIXES } from '../application/isClaimableWorker';
 
 // ─── findByAuthUid ────────────────────────────────────────────────────────────
 
@@ -39,7 +41,7 @@ export async function findByAuthUid(
         w.years_experience as "yearsExperience",
         w.preferred_types as "preferredTypes",
         w.preferred_age_range as "preferredAgeRange",
-        w.country, w.timezone, w.status,
+        w.country, w.timezone, w.status, w.is_test as "isTest",
         w.created_at as "createdAt", w.updated_at as "updatedAt",
         sa.address_line as "serviceAddress",
         sa.address_complement as "serviceAddressComplement",
@@ -126,6 +128,8 @@ export async function findByAuthUid(
       // `status` faz parte do tipo Worker mas não era mapeado aqui — o cast do retorno escondia a
       // lacuna, e quem lê `/api/workers/me` recebia `undefined`. O e2e da reativação pegou.
       status: row.status,
+      // Ficha de teste (D662/E5): o OTP da própria ficha de teste é suprimido (não conta no teto).
+      isTest: row.isTest === true,
       createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt),
       serviceAddress: row.serviceAddress || undefined,
       serviceAddressComplement: row.serviceAddressComplement || undefined,
@@ -148,6 +152,23 @@ export async function findByAuthUid(
 
 // ─── updateAuthUid ────────────────────────────────────────────────────────────
 
+/**
+ * Aceite da política na ficha JÁ existente (init pelo app, D514: o dono do consentimento é o trio
+ * `lgpd_consent_at`/`terms_accepted_at`/`privacy_accepted_at` de `workers`, o mesmo do cadastro web).
+ * COALESCE: o primeiro aceite vale e nunca é sobrescrito. `false` = ficha não achada (ou absorvida).
+ */
+export async function recordConsentIfMissing(pool: Pool, workerId: string, consentAt: Date): Promise<boolean> {
+  const result = await pool.query(
+    `UPDATE workers
+        SET lgpd_consent_at = COALESCE(lgpd_consent_at, $2),
+            terms_accepted_at = COALESCE(terms_accepted_at, $2),
+            privacy_accepted_at = COALESCE(privacy_accepted_at, $2)
+      WHERE id = $1 AND merged_into_id IS NULL`,
+    [workerId, consentAt],
+  );
+  return (result.rowCount ?? 0) === 1;
+}
+
 export async function updateAuthUid(
   pool: Pool,
   encryptionService: KMSEncryptionService,
@@ -162,7 +183,7 @@ export async function updateAuthUid(
 
     if (phone) {
       // Normaliza phone na borda do update para manter unicidade semântica.
-      const normalizedPhone = normalizePhoneAR(phone) || phone;
+      const normalizedPhone = toStoredPhone(phone) || phone;
       params.push(normalizedPhone);
       setClauses.push(`phone = $${params.length}`);
     }
@@ -204,13 +225,39 @@ export async function updateAuthUid(
   }
 }
 
+// ─── setPhoneIfNull ───────────────────────────────────────────────────────────
+
+/** Atômico: o `AND (phone IS NULL OR phone = '')` decide, não uma leitura anterior. Erro do banco sobe. */
+export async function setPhoneIfNull(pool: Pool, workerId: string, phone: string): Promise<Worker | null> {
+  const result = await pool.query(
+    `UPDATE workers SET phone = $2, updated_at = NOW()
+     WHERE id = $1 AND (phone IS NULL OR phone = '')
+     RETURNING id, auth_uid as "authUid", email, phone, country, timezone, status,
+               created_at as "createdAt", updated_at as "updatedAt"`,
+    [workerId, phone],
+  );
+  return result.rows.length === 0 ? null : (result.rows[0] as Worker);
+}
+
 // ─── updateImportedWorkerData ─────────────────────────────────────────────────
+
+/** Código estável devolvido quando a prova do celular não entrou junto da ligação da conta (nada foi gravado). */
+export const CLAIM_ADOPT_PROOF_FAILED = 'CLAIM_PROOF_NOT_WRITTEN';
+
+/** O gancho `afterUpdate` falhou: a transação inteira (inclusive o `auth_uid`) desfaz. Carrega só o código do Postgres, nunca a mensagem. */
+export class AfterUpdateFailed extends Error {
+  constructor(public readonly pgCode?: string) {
+    super('AFTER_UPDATE_FAILED');
+  }
+}
 
 export async function updateImportedWorkerData(
   pool: Pool,
   encryptionService: KMSEncryptionService,
   workerId: string,
   data: { authUid: string; email: string; consentAt?: Date },
+  /** Roda na MESMA transação do UPDATE, depois dele: o que falhar aqui desfaz a ligação da conta (ex.: gravar a prova do celular, D797). */
+  afterUpdate?: (tx: PoolClient) => Promise<void>,
 ): Promise<Result<Worker>> {
   try {
     const setClauses: string[] = ['auth_uid = $1', 'email = $2', 'updated_at = NOW()'];
@@ -226,11 +273,17 @@ export async function updateImportedWorkerData(
 
     params.push(workerId);
     const whereIdx = params.length;
+    params.push(IMPORT_PREFIXES);
+    const prefixesIdx = params.length;
 
+    // A ligação é condicional NO PRÓPRIO UPDATE (D797 adendo 2): só pega a ficha se o `auth_uid` ainda for o sintético de
+    // importação (a mesma lista do isClaimableWorker). Dois logins em corrida: o segundo re-avalia o WHERE sobre a linha já
+    // gravada pelo primeiro e afeta 0 linhas — nada de ler-e-depois-escrever.
     const query = `
       UPDATE workers
       SET ${setClauses.join(', ')}
       WHERE id = $${whereIdx}
+        AND EXISTS (SELECT 1 FROM unnest($${prefixesIdx}::text[]) AS p(prefix) WHERE starts_with(workers.auth_uid, p.prefix))
       RETURNING id, auth_uid as "authUid", email, phone,
                 whatsapp_phone_encrypted as "whatsappPhoneEnc",
                 lgpd_consent_at as "lgpdConsentAt",
@@ -238,10 +291,25 @@ export async function updateImportedWorkerData(
                 created_at as "createdAt", updated_at as "updatedAt"
     `;
 
-    const result = await pool.query(query, params);
+    const result = afterUpdate
+      ? await withActorContext(pool, async (tx) => {
+          const updated = await tx.query(query, params);
+          if (updated.rows.length === 1) {
+            try {
+              await afterUpdate(tx);
+            } catch (err: unknown) {
+              // O texto do Postgres ecoa a linha (PII): só o código do erro sobe (D797).
+              throw new AfterUpdateFailed((err as { code?: string }).code);
+            }
+          }
+          return updated;
+        })
+      : await pool.query(query, params);
 
+    // 0 linhas: a ficha não é (mais) importada — outro login a pegou entre a leitura do caso de uso e este UPDATE. Nada foi
+    // gravado: nem aceite (está no mesmo SET), nem prova (o gancho só roda com 1 linha).
     if (result.rows.length === 0) {
-      return Result.fail<Worker>('Worker not found');
+      return Result.fail<Worker>('NOT_IMPORTABLE');
     }
 
     const row = result.rows[0];
@@ -250,6 +318,7 @@ export async function updateImportedWorkerData(
 
     return Result.ok<Worker>(row);
   } catch (error: any) {
+    if (error instanceof AfterUpdateFailed) return Result.fail<Worker>(CLAIM_ADOPT_PROOF_FAILED);
     return Result.fail<Worker>(`Failed to update imported worker: ${error.message}`);
   }
 }

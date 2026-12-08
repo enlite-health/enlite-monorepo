@@ -7,17 +7,22 @@ import {
   sortByCreatedDesc,
   versionLabel,
   currentVersionOf,
-  macroFieldsChanged,
+  layoutNameOf,
+  objectivesLayoutFor,
   type CatalogSnapshotItem,
   type ContactRef,
   type PathologySegment,
   type TherapeuticCatalogSnapshotItem,
   type TherapeuticDiagnosis,
-  type TherapeuticMacroField,
   type TherapeuticModality,
   type TherapeuticProjectVersion,
+  type VersionObjectivesBody,
+  type SnapshotColumns,
 } from '../domain/TherapeuticProject';
-import { TherapeuticCatalogRepository } from './TherapeuticCatalogRepository';
+import type { DiagnosisPlanInput, DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
+import { BuildDiagnosisPlans } from '../application/buildDiagnosisPlans';
+import { ResolveDiagnosisCategories } from '../application/resolveDiagnosisCategories';
+import { PgTherapeuticCatalogCascade } from './PgTherapeuticCatalogCascade';
 import { TherapeuticProjectContactStatusRepository } from './TherapeuticProjectContactStatusRepository';
 import { TherapeuticContactReminderRepository } from './TherapeuticContactReminderRepository';
 import { planContactStatuses, type ContactStatusMap } from '../domain/TherapeuticContactStatus';
@@ -25,6 +30,8 @@ import { canWaiveContact } from '../application/therapeuticProjectAccess';
 import { createTerminologyPort } from '@modules/terminology/infrastructure/TerminologyPortFactory';
 import type { TerminologyPort } from '@modules/terminology/domain/TerminologyPort';
 import { derivePathologySegments } from '../application/pathologySegments';
+import { TherapeuticProjectOmSignalsStore } from './TherapeuticProjectOmSignalsStore';
+import type { OmSignalsItemInput, OmSignalsView } from '../domain/TherapeuticOmSignals';
 
 interface VersionRow {
   id: string;
@@ -41,8 +48,10 @@ interface VersionRow {
   specific_objectives: TherapeuticCatalogSnapshotItem[];
   activities: TherapeuticCatalogSnapshotItem[];
   pathology_types: PathologySegment[];
-  /** `NULL` em versão anterior à 496 (spec 030). */
+  /** `NULL` em versão anterior à 496 (spec 030) e em todo versão do formato por diagnóstico (091). */
   segment: CatalogSnapshotItem | null;
+  /** Blocos por diagnóstico (091); `NULL` = formato plano (antigo). */
+  diagnosis_plans?: DiagnosisPlanSnapshot[] | null;
   start_date: string;
   end_date: string;
   annulled_at: string | null;
@@ -55,14 +64,12 @@ interface VersionRow {
   created_at: string;
 }
 
-export interface TherapeuticProjectVersionInput {
+export interface TherapeuticProjectBaseInput {
   contractedServiceId: string;
   modality: TherapeuticModality;
   diagnoses: TherapeuticDiagnosis[];
   clinicalContext: string;
   generalObjective: string;
-  specificObjectiveIds: string[];
-  activityIds: string[];
   startDate: string;
   endDate: string;
   /** MICRO (D328/SUP-24) — só ids; a linha de origem tem de estar ATIVA (trigger 429). */
@@ -70,10 +77,15 @@ export interface TherapeuticProjectVersionInput {
   careTeamIds: string[];
   /** spec 048: estado explícito por campo ("Todavía no hay registro" / "No necesita"); `{}` = nenhum. */
   contactStatus: ContactStatusMap;
+  /** Lista de sinais da OM (D842, DC-19): ausente = herdar da origem (só `edit`; em `new` = nenhuma); presente = exatamente esse conjunto. */
+  omSignals?: readonly OmSignalsItemInput[];
 }
 
-/** `mode:'new'` carrega o `segmentId` (MACRO, spec 030) — o `{id,label}` é congelado AQUI, do catálogo ativo. */
-export type NewTherapeuticProjectVersionInput = TherapeuticProjectVersionInput & { segmentId: string };
+/** `mode:'edit'` (091, §9.4): a forma-base + ids planos OU blocos por diagnóstico, no formato da origem (senão 422 `ptp_format_mismatch`). */
+export type TherapeuticProjectVersionInput = TherapeuticProjectBaseInput & VersionObjectivesBody;
+
+/** `mode:'new'` (091): sempre por diagnóstico — o `{id,label}` dos itens é congelado AQUI, do catálogo ativo do serviço. */
+export type NewTherapeuticProjectVersionInput = TherapeuticProjectBaseInput & { diagnosisPlans: DiagnosisPlanInput[] };
 
 /** `cells`: células do ator (D113: `null`/ausente = o engine não decidiu → passa). Só decide `NOT_NEEDED` novo. */
 export type CreateVersionCommand =
@@ -107,6 +119,12 @@ const SELECT_VERSION = `
          (SELECT u.display_name FROM users u WHERE u.firebase_uid = v.annulled_by) AS annulled_by_name
     FROM patient_therapeutic_projects v`;
 
+/** Ids do plano GRAVADO (derivados pela Strategy do formato: por diagnóstico ou plano) — o que a lista de sinais pode referenciar. */
+function planItemIdsOf(columns: SnapshotColumns): { objectiveIds: Set<string>; activityIds: Set<string> } {
+  const flat = objectivesLayoutFor(layoutNameOf(columns.diagnosisPlans)).project(columns);
+  return { objectiveIds: new Set(flat.specificObjectives.map((o) => o.id)), activityIds: new Set(flat.activities.map((a) => a.id)) };
+}
+
 function toVersion(r: VersionRow): TherapeuticProjectVersion {
   return {
     id: r.id,
@@ -125,6 +143,8 @@ function toVersion(r: VersionRow): TherapeuticProjectVersion {
     activities: r.activities,
     pathologyTypes: r.pathology_types,
     segment: r.segment ?? null,
+    diagnosisPlans: r.diagnosis_plans ?? null,
+    objectivesLayout: layoutNameOf(r.diagnosis_plans),
     startDate: isoDate(r.start_date),
     endDate: isoDate(r.end_date),
     annulledAt: isoTs(r.annulled_at),
@@ -148,11 +168,12 @@ export class TherapeuticProjectRepository {
   private poolMemo?: Pool;
 
   constructor(
-    private readonly catalogs: TherapeuticCatalogRepository = new TherapeuticCatalogRepository(),
     /** Resolve o capítulo CID-11 de cada diagnóstico — o "tipo de patologia" é derivado, não escolhido. */
     private readonly terminology: TerminologyPort = createTerminologyPort(process.env),
     private readonly statuses: TherapeuticProjectContactStatusRepository = new TherapeuticProjectContactStatusRepository(),
     private readonly reminders: TherapeuticContactReminderRepository = new TherapeuticContactReminderRepository(),
+    /** Lista de sinais da OM (cifrada, migration 601): a store cifra FORA da transação e grava DENTRO dela (DC-20). */
+    private readonly omSignals: TherapeuticProjectOmSignalsStore = new TherapeuticProjectOmSignalsStore(),
   ) {}
 
   private get pool(): Pool {
@@ -166,12 +187,19 @@ export class TherapeuticProjectRepository {
     return sortByCreatedDesc(res.rows.map(toVersion));
   }
 
+  /** Listas de sinais da OM DECIFRADAS de várias versões (D842). O chamador só invoca com `patient_clinical:read`. */
+  omSignalsOf(versionIds: readonly string[]): Promise<Map<string, OmSignalsView[]>> {
+    return this.omSignals.read(this.pool, versionIds);
+  }
+
   async findById(patientId: string, versionId: string): Promise<TherapeuticProjectVersion | null> {
     const res = await this.pool.query<VersionRow>(`${SELECT_VERSION} WHERE v.patient_id = $1 AND v.id = $2`, [patientId, versionId]);
     return res.rows[0] ? toVersion(res.rows[0]) : null;
   }
 
   async createVersion(cmd: CreateVersionCommand): Promise<TherapeuticProjectVersion> {
+    // DC-20: KMS (rede) ANTES de qualquer transação — dentro dela seguraria `SELECT … FOR UPDATE` e uma das 5 conexões do pool.
+    const omEncrypted = await this.omSignals.encrypt(cmd.version.omSignals);
     try {
       const row = await withActorContext(this.pool, async (cli) => {
         // As 4 FKs de contato da 429 (`ptpc_resp_fk`/`ptpc_ext_fk`/`ptpc_cov_fk`/`ptpc_pro_fk`) são
@@ -200,12 +228,12 @@ export class TherapeuticProjectRepository {
 
         let number: { major: number; minor: number };
         let editedFrom: string | null = null;
-        // Segmento (030): `new` congela o do catálogo ATIVO; `edit` COPIA o da origem (MACRO não muda;
-        // origem anterior à 496 → `null`).
-        let segment: CatalogSnapshotItem | null;
+        // Snapshot de objetivos/atividades/segmento/blocos: `new` monta do catálogo ativo DO SERVIÇO (091, §9.6);
+        // `edit` COPIA o da origem pela Strategy do formato dela (DD-6), sem reler o catálogo.
+        let columns: SnapshotColumns;
         if (cmd.mode === 'new') {
           number = nextMajor(existing);
-          segment = await this.catalogs.snapshotSegment(cmd.version.segmentId, cli);
+          columns = await this.newSnapshot(cli, cmd.patientId, cmd.version);
         } else {
           const source = existing.find((v) => v.id === cmd.fromVersionId && v.annulledAt === null);
           if (!source) throw new SourceVersionNotFoundError();
@@ -213,56 +241,41 @@ export class TherapeuticProjectRepository {
           // editada — 409, nunca "edita como se fosse a última minor da major".
           const current = currentVersionOf(existing);
           if (!current || current.id !== source.id) throw new VersionNotCurrentError();
+          const layout = objectivesLayoutFor(source.objectivesLayout);
+          layout.assertAccepts(cmd.version);
           // D328: MACRO só muda em versão NOVA — edição recusa alteração de MACRO (422, só nomes).
-          const changedMacro = macroFieldsChanged(
-            {
-              contractedServiceId: source.contractedServiceId,
-              diagnosisUris: source.diagnoses.map((d) => d.uri),
-              clinicalContext: source.clinicalContext,
-              generalObjective: source.generalObjective,
-              specificObjectiveIds: source.specificObjectives.map((o) => o.id),
-              activityIds: source.activities.map((a) => a.id),
-            },
-            {
-              contractedServiceId: cmd.version.contractedServiceId,
-              diagnoses: cmd.version.diagnoses,
-              clinicalContext: cmd.version.clinicalContext,
-              generalObjective: cmd.version.generalObjective,
-              specificObjectiveIds: cmd.version.specificObjectiveIds,
-              activityIds: cmd.version.activityIds,
-            },
-          );
+          const changedMacro = layout.macroChanged(source, cmd.version);
           if (changedMacro.length > 0) throw new MacroFieldsLockedError(changedMacro);
           number = nextMinorOf(existing, source.major);
           editedFrom = source.id;
-          segment = source.segment;
+          columns = layout.copyFromOrigin(source);
         }
 
-        // Snapshot montado AQUI, do catálogo (lex C19): o cliente manda ids, a versão congela texto.
         // O tipo de patologia é DERIVADO dos CID-11 (capítulo, via porta de terminologia) — D163/D164.
-        const [specificObjectives, activities, pathologyTypes] = await Promise.all([
-          this.catalogs.snapshotOf('specific-objectives', cmd.version.specificObjectiveIds, cli),
-          this.catalogs.snapshotOf('activities', cmd.version.activityIds, cli),
-          derivePathologySegments(this.terminology, cmd.version.diagnoses),
-        ]);
+        const pathologyTypes = await derivePathologySegments(this.terminology, cmd.version.diagnoses);
 
         const ins = await cli.query<{ id: string }>(
           `INSERT INTO patient_therapeutic_projects
              (patient_id, major, minor, edited_from_version_id, contracted_service_id, diagnoses,
               clinical_context, general_objective, specific_objectives, activities, pathology_types,
-              start_date, end_date, created_by, modality, segment)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16::jsonb)
+              start_date, end_date, created_by, modality, segment, diagnosis_plans)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12, $13, $14, $15, $16::jsonb, $17::jsonb)
            RETURNING id`,
           [
             cmd.patientId, number.major, number.minor, editedFrom, cmd.version.contractedServiceId,
             JSON.stringify(cmd.version.diagnoses), cmd.version.clinicalContext, cmd.version.generalObjective,
-            JSON.stringify(specificObjectives), JSON.stringify(activities), JSON.stringify(pathologyTypes),
+            JSON.stringify(columns.specificObjectives), JSON.stringify(columns.activities), JSON.stringify(pathologyTypes),
             cmd.version.startDate, cmd.version.endDate, cmd.actorUid, cmd.version.modality,
-            segment === null ? null : JSON.stringify(segment),
+            columns.segment === null ? null : JSON.stringify(columns.segment),
+            columns.diagnosisPlans === null ? null : JSON.stringify(columns.diagnosisPlans),
           ],
         );
         // SUP-26: a ligação só nasce NESTA transação, com a versão já gravada — nunca "adicionar
         // depois" numa versão antiga. Erro daqui vira 422/404 (lex #7 C7: nunca nome/telefone).
+        await this.omSignals.write(cli, {
+          versionId: ins.rows[0].id, editedFrom, encrypted: omEncrypted,
+          plan: planItemIdsOf(columns),
+        });
         await this.insertContacts(cli, ins.rows[0].id, cmd.patientId, cmd.version.contactRefs, cmd.version.careTeamIds);
         // Ordem fixa: o trigger do status recusa status + contato no MESMO campo, então os contatos entram ANTES.
         await this.statuses.insertStatuses(cli, ins.rows[0].id, cmd.patientId, statusPlan.rows);
@@ -284,6 +297,22 @@ export class TherapeuticProjectRepository {
       if (isServiceOfOtherPatient(err)) throw new ServiceNotOfPatientError();
       throw err;
     }
+  }
+
+  /**
+   * `mode:'new'` (§9.6): o `service_code` é lido AQUI, na transação, filtrando por paciente (sem o filtro burlaria a posse que
+   * o trigger 417 confere); os blocos nascem de `BuildDiagnosisPlans` sobre a cascata ligada ao client da transação.
+   * As listas planas ficam `[]` e `segment` NULL (formato exclusivo, DD-7).
+   */
+  private async newSnapshot(cli: PoolClient, patientId: string, input: NewTherapeuticProjectVersionInput): Promise<SnapshotColumns> {
+    const svc = await cli.query<{ service_code: string }>(
+      'SELECT service_code FROM patient_contracted_services WHERE id = $1 AND patient_id = $2',
+      [input.contractedServiceId, patientId],
+    );
+    if (svc.rows.length === 0) throw new ServiceNotOfPatientError();
+    const build = new BuildDiagnosisPlans(new ResolveDiagnosisCategories(this.terminology), new PgTherapeuticCatalogCascade(cli));
+    const diagnosisPlans = await build.execute(svc.rows[0].service_code, input.diagnosisPlans);
+    return { specificObjectives: [], activities: [], segment: null, diagnosisPlans };
   }
 
   /**

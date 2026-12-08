@@ -6,8 +6,10 @@
  * O que vai ao servidor é a hora de PAREDE digitada (`YYYY-MM-DDTHH:mm`, sem `Date`): o fuso é decidido lá.
  * Erro do `createEvent` (ex.: Google Calendar) fica DENTRO do drawer: ele não fecha e a seleção não se perde; o texto
  * diz que nada foi gravado. Sucesso: `onCreated()` (a aba fecha e recarrega lista e contador).
+ *
+ * Prestador é OPCIONAL (spec 113): o enquadre pode nascer vazio na reunião semanal; os convocados entram depois.
  */
-import { useState, type JSX } from 'react';
+import { useState, type JSX, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
@@ -36,9 +38,11 @@ interface Props {
   onStaleData?: () => void;
   /** Relógio injetável (teste e harness). */
   now?: () => Date;
+  /** Bloco acima da entrevistadora (spec 113: a vacante escolhida na lista global, com "Cambiar"). */
+  header?: ReactNode;
 }
 
-export function CreateEnquadreEventDrawer({ vacancyId, workers, workersStatus, onCreated, onClose, onStaleData, now = () => new Date() }: Props): JSX.Element {
+export function CreateEnquadreEventDrawer({ vacancyId, workers, workersStatus, onCreated, onClose, onStaleData, now = () => new Date(), header }: Props): JSX.Element {
   const { t } = useTranslation();
   const te = (key: string, opts?: Record<string, unknown>): string => t(`admin.vacancyDetail.enquadre.${key}`, opts);
   const { hosts, status: hostsStatus, reload: reloadHosts } = useEnquadreHosts(vacancyId);
@@ -54,7 +58,7 @@ export function CreateEnquadreEventDrawer({ vacancyId, workers, workersStatus, o
   const wall = toWallClock(date, time);
   const minutes = Number(duration);
   const freeSlots = useEnquadreFreeSlots(vacancyId, hostId, date, minutes);
-  const canSubmit = !busy && hostId !== null && wall !== null && workerIds.length > 0 && Number.isInteger(minutes) && minutes > 0;
+  const canSubmit = !busy && hostId !== null && wall !== null && Number.isInteger(minutes) && minutes > 0;
 
   const submit = async (): Promise<void> => {
     if (!canSubmit || !wall || !hostId) return;
@@ -89,6 +93,7 @@ export function CreateEnquadreEventDrawer({ vacancyId, workers, workersStatus, o
       </div>
 
       <div className="px-6 py-5 flex flex-col gap-5 overflow-y-auto flex-1">
+        {header}
         <fieldset className="flex flex-col gap-2" data-testid="enquadre-create-host-list" disabled={busy}>
           <legend className="mb-1"><Text as="span" size="2xs" color="primary" className="uppercase">{te('create.host')}</Text></legend>
           {hostsStatus === 'loading' && <Text size="sm" color="secondary" data-testid="enquadre-create-hosts-loading">{te('create.hostsLoading')}</Text>}
@@ -181,7 +186,7 @@ export function CreateEnquadreEventDrawer({ vacancyId, workers, workersStatus, o
           </div>
           {workersStatus === 'loading' && <Text size="sm" color="secondary" data-testid="enquadre-create-workers-loading">{te('create.workersLoading')}</Text>}
           {workersStatus === 'error' && <Text color="inherit" size="sm" role="alert" className="text-red-800" data-testid="enquadre-create-workers-error">{te('create.workersError')}</Text>}
-          {workersStatus === 'ok' && workers.length === 0 && <Text size="sm" color="secondary" data-testid="enquadre-create-workers-empty">{te('convoked.noneAvailable')}</Text>}
+          {workersStatus === 'ok' && workers.length === 0 && <Text size="sm" color="secondary" data-testid="enquadre-create-workers-empty">{te('create.convokeLater')}</Text>}
           {workersStatus === 'ok' && workers.length > 0 && (
             <EnquadreWorkerPicker
               options={workers}

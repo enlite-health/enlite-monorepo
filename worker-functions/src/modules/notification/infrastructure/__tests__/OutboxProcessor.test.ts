@@ -15,6 +15,7 @@
  */
 
 import { OutboxProcessor } from '../OutboxProcessor';
+import { PROVIDER_NO_RESPONSE_ERROR } from '../../domain/outboxOutcome';
 
 // Mock KMSEncryptionService
 jest.mock('@shared/security/KMSEncryptionService', () => ({
@@ -53,6 +54,7 @@ describe('OutboxProcessor', () => {
   let mockQuery: jest.Mock;
   let mockDb: { query: jest.Mock };
   let processor: OutboxProcessor;
+  let mockSleep: jest.Mock;
 
   beforeEach(() => {
     mockMessaging = {
@@ -63,7 +65,8 @@ describe('OutboxProcessor', () => {
     };
     mockQuery = jest.fn();
     mockDb = { query: mockQuery };
-    processor = new OutboxProcessor(mockMessaging as any, mockDb as any);
+    mockSleep = jest.fn().mockResolvedValue(undefined);
+    processor = new OutboxProcessor(mockMessaging as any, mockDb as any, mockSleep);
   });
 
   afterEach(() => {
@@ -302,9 +305,10 @@ describe('OutboxProcessor', () => {
       ];
 
       mockQuery
-        // markStalePendingAsFailed (TD-023)
+        // markStalePendingAsFailed (TD-023) + ramo `sending` velho (DF-7)
         .mockResolvedValueOnce({ rows: [], rowCount: 0 })
-        // fetchPending
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        // fetchPending (reserva em lote, DF-2)
         .mockResolvedValueOnce({ rows })
         // processOne row 1: SELECT worker
         .mockResolvedValueOnce({ rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100003333' }] })
@@ -322,11 +326,15 @@ describe('OutboxProcessor', () => {
       await processor.processBatch();
 
       expect(mockMessaging.sendWhatsApp).toHaveBeenCalledTimes(2);
+      // DF-3: espaça os envios (n-1 pausas de >= 2 s)
+      expect(mockSleep).toHaveBeenCalledTimes(1);
+      expect(mockSleep.mock.calls[0][0]).toBeGreaterThanOrEqual(2000);
     });
 
     it('não faz nada quando não há mensagens pending', async () => {
       mockQuery
         // markStalePendingAsFailed (TD-023) — 0 rows neutralizadas
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
         .mockResolvedValueOnce({ rows: [], rowCount: 0 })
         // fetchPending — vazio
         .mockResolvedValueOnce({ rows: [] });
@@ -334,13 +342,14 @@ describe('OutboxProcessor', () => {
       await processor.processBatch();
 
       expect(mockMessaging.sendWhatsApp).not.toHaveBeenCalled();
-      expect(mockQuery).toHaveBeenCalledTimes(2);
+      expect(mockQuery).toHaveBeenCalledTimes(3);
     });
 
     it('TD-023: loga warn quando markStalePendingAsFailed neutraliza rows velhas', async () => {
       mockQuery
         // markStalePendingAsFailed neutraliza 3 rows
         .mockResolvedValueOnce({ rows: [{ id: 'old-1' }, { id: 'old-2' }, { id: 'old-3' }], rowCount: 3 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
         // fetchPending — vazio (todas as velhas foram marcadas)
         .mockResolvedValueOnce({ rows: [] });
 
@@ -350,7 +359,8 @@ describe('OutboxProcessor', () => {
       // Confirma que primeira query é o UPDATE de markStale, segunda é o SELECT de pending
       const calls = mockQuery.mock.calls;
       expect(calls[0][0]).toContain("auto-failed: pending exceeded");
-      expect(calls[1][0]).toContain("FROM messaging_outbox");
+      expect(calls[1][0]).toContain("status = 'sending'");
+      expect(calls[2][0]).toContain("FROM messaging_outbox");
     });
   });
 
@@ -510,6 +520,128 @@ describe('OutboxProcessor', () => {
     });
   });
 
+  // ─── Reserva e soltura (spec 103) ─────────────────────────────────
+
+  describe('reserva (claim) e soltura', () => {
+    const row = { id: 'ob-c', worker_id: 'w-c', job_posting_id: null, template_slug: 'tpl', variables: {}, attempts: 0, trace_id: null };
+    const workerOk = { rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100005555', messaging_channel: 'twilio', opted_out: false, is_test: false }] };
+
+    it('DF-1: processById reserva com UPDATE ... WHERE status = pending ... RETURNING', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+      await processor.processById('ob-c');
+      const [sql] = mockQuery.mock.calls[0];
+      expect(sql).toContain("SET status = 'sending'");
+      expect(sql).toContain("status = 'pending'");
+      expect(sql).toContain('RETURNING');
+    });
+
+    it('claim perdido → loga outbox.claim.lost só com o id e não envia', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+      await processor.processById('ob-lost');
+      expect(logger.info).toHaveBeenCalledWith({ outboxId: 'ob-lost' }, 'outbox.claim.lost');
+      expect(mockMessaging.sendWhatsApp).not.toHaveBeenCalled();
+    });
+
+    it('DF-2: fetchPending reserva com SKIP LOCKED, carência de 15 min e limite de 25', async () => {
+      mockQuery.mockResolvedValue({ rows: [], rowCount: 0 });
+      await processor.processBatch();
+      const claim = mockQuery.mock.calls[2];
+      expect(claim[0]).toContain('FOR UPDATE SKIP LOCKED');
+      expect(claim[0]).toContain("15 * INTERVAL '1 minute'");
+      expect(claim[0]).not.toContain('undefined');
+      expect(claim[1][1]).toBe(25);
+    });
+
+    it('DF-7: o ramo sending velho usa 10 min e marca failed com unknown outcome: crash', async () => {
+      mockQuery.mockResolvedValue({ rows: [], rowCount: 0 });
+      await processor.processBatch();
+      const [sql, params] = mockQuery.mock.calls[1];
+      expect(sql).toContain("10 * INTERVAL '1 minute'");
+      expect(sql).not.toContain('undefined');
+      expect(params).toEqual(['unknown outcome: crash during send']);
+    });
+
+    it('DF-5: exceção ANTES do provedor devolve a pending (attempts+1), grava só o nome da classe e relança', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockRejectedValueOnce(Object.assign(new TypeError('segredo +5491100005555'), {}))
+        .mockResolvedValueOnce({ rows: [] }); // release
+
+      await expect(processor.processById('ob-c')).rejects.toThrow(TypeError);
+
+      expect(mockMessaging.sendWhatsApp).not.toHaveBeenCalled();
+      const [sql, params] = mockQuery.mock.calls[2];
+      expect(sql).toContain("status = 'sending'");
+      expect(params).toEqual([1, 'pending', 'pre-send error: TypeError', 'ob-c']);
+      expect(JSON.stringify(params)).not.toContain('5491100005555');
+    });
+
+    it('DF-5: exceção antes do provedor na ÚLTIMA tentativa → failed', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ ...row, attempts: 2 }] })
+        .mockRejectedValueOnce(new Error('kms'))
+        .mockResolvedValueOnce({ rows: [] });
+      await expect(processor.processById('ob-c')).rejects.toThrow();
+      expect(mockQuery.mock.calls[2][1]).toEqual([3, 'failed', 'pre-send error: Error', 'ob-c']);
+    });
+
+    it('CA-11 (unit): exceção DEPOIS do provedor NÃO devolve a pending — nenhuma query de soltura', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce(workerOk)
+        .mockRejectedValueOnce(new Error('db caiu no UPDATE sent'));
+
+      await expect(processor.processById('ob-c')).rejects.toThrow('db caiu');
+
+      expect(mockMessaging.sendWhatsApp).toHaveBeenCalledTimes(1);
+      expect(mockQuery).toHaveBeenCalledTimes(3);
+      const sqls = mockQuery.mock.calls.map((c) => String(c[0]));
+      expect(sqls.some((q) => q.includes("SET status = 'pending'"))).toBe(false);
+    });
+
+    it('DF-6: PROVIDER_NO_RESPONSE_ERROR → failed direto (sem retry), unknown outcome, mesmo na 1ª tentativa', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce(workerOk)
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
+      mockMessaging.sendWhatsApp.mockResolvedValueOnce({ isFailure: true, error: PROVIDER_NO_RESPONSE_ERROR });
+
+      await processor.processById('ob-c');
+
+      expect(mockQuery.mock.calls[2][1]).toEqual([1, 'failed', 'unknown outcome: provider no response', 'ob-c']);
+      expect(mockQuery.mock.calls[3][1][4]).toBe('unknown outcome: provider no response');
+    });
+
+    it('recusa comum (4xx) na 1ª tentativa continua voltando a pending com attempts+1', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce(workerOk)
+        .mockResolvedValueOnce({ rows: [] });
+      mockMessaging.sendWhatsApp.mockResolvedValueOnce({ isFailure: true, error: 'Twilio error: x' });
+
+      await processor.processById('ob-c');
+
+      expect(mockQuery.mock.calls[2][1]).toEqual([1, 'pending', 'Twilio error: x', 'ob-c']);
+    });
+
+    it('erro numa linha do sweep não aborta as demais já reservadas', async () => {
+      const r2 = { ...row, id: 'ob-d' };
+      mockQuery
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [row, r2] })
+        .mockRejectedValueOnce(new Error('x')) // worker select da 1ª
+        .mockResolvedValueOnce({ rows: [] }) // release da 1ª
+        .mockResolvedValueOnce(workerOk) // 2ª
+        .mockResolvedValue({ rows: [] });
+
+      await processor.processBatch();
+
+      expect(mockMessaging.sendWhatsApp).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // ─── Verifica que não existem mais start/stop/timer ───────────────
 
   describe('API surface', () => {
@@ -587,13 +719,17 @@ describe('OutboxProcessor', () => {
         .mockResolvedValueOnce({ rows: [baseRow] })
         .mockResolvedValueOnce({ rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100005555', messaging_channel: 'periskope' }] })
         // COUNT >= cap
-        .mockResolvedValueOnce({ rows: [{ count: '5' }] });
+        .mockResolvedValueOnce({ rows: [{ count: '5' }] })
+        .mockResolvedValueOnce({ rows: [] }); // devolve a pending (DF-4)
 
       await processor.processById('ob-ch-1');
 
       expect(mockMessaging.sendWhatsApp).not.toHaveBeenCalled();
-      // Nenhuma UPDATE em messaging_outbox foi feita (row continua pending, reprocessável)
-      expect(mockQuery).toHaveBeenCalledTimes(3);
+      // Só a devolução `sending -> pending`; `attempts` não é tocado
+      expect(mockQuery).toHaveBeenCalledTimes(4);
+      const [sql] = mockQuery.mock.calls[3];
+      expect(sql).toContain("SET status = 'pending'");
+      expect(sql).not.toContain('attempts');
     });
 
     it('teto diário ausente (env não setada) → NÃO verifica cap, envia normalmente', async () => {
@@ -628,7 +764,8 @@ describe('OutboxProcessor', () => {
       mockQuery
         .mockResolvedValueOnce({ rows: [baseRow] })
         .mockResolvedValueOnce({ rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100005555', messaging_channel: 'periskope' }] })
-        .mockResolvedValueOnce({ rows: [{ count: '0' }] });
+        .mockResolvedValueOnce({ rows: [{ count: '0' }] })
+        .mockResolvedValueOnce({ rows: [] }); // devolve a pending (DF-4)
 
       mockMessaging.sendWhatsApp.mockResolvedValueOnce({
         isFailure: true,
@@ -637,8 +774,12 @@ describe('OutboxProcessor', () => {
 
       await processor.processById('ob-ch-1');
 
-      // 3 queries apenas: outbox select, worker select, COUNT cap — nenhuma UPDATE/INSERT
-      expect(mockQuery).toHaveBeenCalledTimes(3);
+      // CA-4: claim, worker, COUNT cap, devolução a pending — sem attempts+1, sem failed, sem INSERT de log
+      expect(mockQuery).toHaveBeenCalledTimes(4);
+      const [sql, params] = mockQuery.mock.calls[3];
+      expect(sql).toContain("SET status = 'pending'");
+      expect(sql).not.toContain('attempts');
+      expect(params).toEqual(['ob-ch-1']);
     });
   });
 });

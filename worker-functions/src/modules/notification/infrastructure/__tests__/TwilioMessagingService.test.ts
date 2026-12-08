@@ -21,7 +21,9 @@
  * 15. interpolate — mantém placeholder se variável não fornecida
  */
 
+import { PROVIDER_NO_RESPONSE_ERROR } from '../../domain/outboxOutcome';
 import { TwilioMessagingService } from '../TwilioMessagingService';
+import { classifyMessagingFailureReason } from '../../domain/messagingFailureReason';
 
 // Mock twilio
 const mockCreate = jest.fn();
@@ -191,7 +193,7 @@ describe('TwilioMessagingService', () => {
         contentSid: null,
         isActive: true,
       });
-      mockCreate.mockRejectedValueOnce(new Error('Rate limit exceeded'));
+      mockCreate.mockRejectedValueOnce(Object.assign(new Error('Rate limit exceeded'), { status: 429 }));
 
       const result = await service.sendWhatsApp({
         to: '+5491100001111',
@@ -201,6 +203,23 @@ describe('TwilioMessagingService', () => {
 
       expect(result.isFailure).toBe(true);
       expect(result.error).toContain('Rate limit exceeded');
+    });
+
+    // CA-8 (spec 103, DF-6): só a recusa (4xx) é re-tentável; sem resposta ou 5xx = desfecho desconhecido.
+    it.each([
+      ['status 400 (recusa)', { status: 400 }, false],
+      ['status 429 (recusa)', { status: 429 }, false],
+      ['status 504 (gateway: pode ter processado)', { status: 504 }, true],
+      ['sem status (timeout/conexão caída)', {}, true],
+    ])('classifica a falha do Twilio: %s', async (_nome, extra, ambiguo) => {
+      mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 'welcome', body: 'Hola', contentSid: null, isActive: true });
+      mockCreate.mockRejectedValueOnce(Object.assign(new Error('boom'), extra));
+
+      const result = await service.sendWhatsApp({ to: '+5491100001111', templateSlug: 'welcome' });
+
+      expect(result.isFailure).toBe(true);
+      if (ambiguo) expect(result.error).toBe(PROVIDER_NO_RESPONSE_ERROR);
+      else expect(result.error).toBe('Twilio error: boom');
     });
 
     it('inclui statusCallback quando TWILIO_STATUS_CALLBACK_URL configurado', async () => {
@@ -569,6 +588,74 @@ describe('TwilioMessagingService', () => {
       const oldArgs = warnSpy.mock.calls[0];
       expect(String(oldArgs[0])).toContain(SENSITIVE_PHONE); // confirma: o formato antigo vazava
       warnSpy.mockRestore();
+    });
+  });
+
+  // ─── PII: nenhum valor de variável nem telefone em log/erro ─────
+  describe('PII — log do envio e erro de telefone inválido', () => {
+    const NAME_SENTINEL = 'ZZSENTINELA Prestador';
+    const INVALID_PHONE_SENTINEL = '987654321'; // 9 dígitos → normalizeNumber devolve null
+
+    it('log do envio não carrega valor de variável nem telefone (nome sentinela)', async () => {
+      const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m =>
+        jest.spyOn(console, m).mockImplementation(),
+      );
+      mockTemplateRepo.findBySlug.mockResolvedValue({
+        slug: 'talentum_incomplete_reminder',
+        body: 'Hola {{worker_name}}',
+        contentSid: 'HXabc',
+      });
+      mockCreate.mockResolvedValue({ sid: 'SMok', status: 'queued' });
+
+      const result = await service.sendWhatsApp({
+        to: '+5491155550000',
+        templateSlug: 'talentum_incomplete_reminder',
+        variables: { worker_name: NAME_SENTINEL },
+      });
+
+      expect(result.isSuccess).toBe(true);
+      const logged = JSON.stringify(spies.flatMap(s => s.mock.calls));
+      expect(logged).toContain('talentum_incomplete_reminder'); // o log ainda existe e traz o slug
+      expect(logged).not.toContain('ZZSENTINELA');
+      expect(logged).not.toContain('5491155550000');
+      spies.forEach(s => s.mockRestore());
+    });
+
+    it('telefone inválido (sendWhatsApp) → error não contém o telefone e segue classificado INVALID_PHONE', async () => {
+      const result = await service.sendWhatsApp({
+        to: INVALID_PHONE_SENTINEL,
+        templateSlug: 'x',
+        variables: { worker_name: NAME_SENTINEL },
+      });
+
+      expect(result.isFailure).toBe(true);
+      expect(result.error).not.toContain(INVALID_PHONE_SENTINEL);
+      expect(classifyMessagingFailureReason(result.error)).toBe('INVALID_PHONE');
+    });
+
+    it('telefone inválido (sendWithContentSid) → error não contém o telefone e segue classificado INVALID_PHONE', async () => {
+      const result = await service.sendWithContentSid(INVALID_PHONE_SENTINEL, 'HXabc', { '1': 'a' });
+
+      expect(result.isFailure).toBe(true);
+      expect(result.error).not.toContain(INVALID_PHONE_SENTINEL);
+      expect(classifyMessagingFailureReason(result.error)).toBe('INVALID_PHONE');
+    });
+
+    it('erro do SDK que ecoa o telefone → redigido, e a classificação não muda (PROVIDER_ERROR)', async () => {
+      const raw = "The 'To' number +5491112345678 is not a valid phone number. (21211)";
+      mockTemplateRepo.findBySlug.mockResolvedValue({ slug: 's', body: 'Hola', contentSid: 'HXabc' });
+      mockCreate.mockRejectedValue(Object.assign(new Error(raw), { status: 400 }));
+
+      const result = await service.sendWhatsApp({ to: '+5491155550000', templateSlug: 's' });
+      const viaContentSid = await service.sendWithContentSid('+5491155550000', 'HXabc', { '1': 'a' });
+
+      for (const r of [result, viaContentSid]) {
+        expect(r.isFailure).toBe(true);
+        expect(r.error).not.toContain('5491112345678');
+        expect(r.error).toContain('21211');
+        expect(classifyMessagingFailureReason(r.error)).toBe(classifyMessagingFailureReason(`Twilio error: ${raw}`));
+        expect(classifyMessagingFailureReason(r.error)).toBe('PROVIDER_ERROR');
+      }
     });
   });
 

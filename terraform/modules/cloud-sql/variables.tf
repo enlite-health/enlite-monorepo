@@ -42,6 +42,12 @@ variable "availability_type" {
   default = "ZONAL"
 }
 
+variable "backup_location" {
+  description = "Região onde o Cloud SQL guarda os backups automáticos. null = padrão do Google (multi-região mais próxima: `us` para a América do Sul)."
+  type        = string
+  default     = null
+}
+
 variable "backup_start_time" {
   type    = string
   default = "03:00"
@@ -95,4 +101,13 @@ variable "user_labels" {
   type        = map(string)
   default     = {}
   description = "Labels da instância (settings.user_labels)"
+}
+
+variable "database_flags" {
+  type = list(object({
+    name  = string
+    value = string
+  }))
+  default     = []
+  description = "Flags do banco (settings.database_flags). Default vazio = nenhuma flag; cada ambiente passa as suas."
 }

@@ -1,6 +1,6 @@
 ---
 name: adr-writer
-description: "Persiste ADRs em docs/adr/ com numeração sequencial via filesystem e cross-link com docs/FOLLOWUPS.md. Invocado pelo Claude principal (orquestrador) com conteúdo já formulado pelo architect (Mode 3). NÃO decide conteúdo arquitetural."
+description: "Persiste ADRs em docs/adr/ com numeração sequencial via filesystem e cross-link com ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md. Invocado pelo Claude principal (orquestrador) com conteúdo já formulado pelo architect (Mode 3). NÃO decide conteúdo arquitetural."
 model: sonnet
 tools:
   - Read
@@ -34,7 +34,7 @@ Receber conteúdo de ADR já formulado e persistir em `docs/adr/NNN-titulo.md`, 
 
 - **Não decide** conteúdo arquitetural — esse papel é do agente `architect` via skill `architect-planning` Mode 3
 - **Não modifica** o conteúdo recebido (só persiste literalmente)
-- **Não escreve fora de `docs/adr/`** (única exceção: `docs/FOLLOWUPS.md` para cross-link)
+- **Não escreve fora de `docs/adr/`** (única exceção: `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` para cross-link)
 - **Não aprova/rejeita** ADR — humano (PO ou Gabriel) faz isso editando o campo `Status:`
 
 ## Uso obrigatório da skill `adr-writing`
@@ -108,7 +108,7 @@ Se houve erro ou recusa de persistência, bloco "ERRO ao persistir ADR" com caus
 | `Glob` / `Grep` | Sim | Sem restrição |
 | `Bash` | Sim | Apenas `ls`, `test`, `grep`, `mkdir -p docs/adr` — proibido qualquer mutação fora de `docs/` |
 | `Write` | Sim | **Apenas em `docs/adr/`** |
-| `Edit` | Sim | **Apenas em `docs/adr/` e `docs/FOLLOWUPS.md`** |
+| `Edit` | Sim | **Apenas em `docs/adr/` e `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`** |
 
 Se houver necessidade de tocar arquivo fora desses paths, **devolver ao caller** explicando — não fazer.
 

@@ -19,6 +19,8 @@ import { Text } from '@presentation/components/atoms/Text';
 import { ProfileWizardFooter } from '@presentation/components/molecules/ProfileWizardFooter';
 import { ProfileCompletionSummary } from '@presentation/components/organisms/ProfileCompletionSummary';
 import type { TabId } from '@presentation/utils/incompleteFieldDestinations';
+import { WorkerInitOutcomePanel } from '@presentation/components/features/auth/WorkerInitOutcomePanel';
+import { runWorkerInit, type WorkerInitOutcome } from '@presentation/utils/workerInitOutcome';
 
 const VALID_TABS: TabId[] = ['general', 'address', 'availability', 'documents'];
 
@@ -33,7 +35,7 @@ function isValidTab(value: string | null): value is TabId {
 
 export function WorkerProfilePage(): JSX.Element {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navItems = useWorkerNavItems();
   const { getProgress, initWorker } = useWorkerApi();
   const [searchParams] = useSearchParams();
@@ -53,6 +55,12 @@ export function WorkerProfilePage(): JSX.Element {
   );
   const [isInitializing, setIsInitializing] = useState(true);
   const [initError, setInitError] = useState<string | null>(null);
+  // DP-20: init que não deu `ok` (código do claim, e-mail não verificado, 429) — o mesmo painel do 1º login.
+  const [initOutcome, setInitOutcome] = useState<Exclude<WorkerInitOutcome, { kind: 'ok' }> | null>(null);
+  const [initAttempt, setInitAttempt] = useState(0);
+  const retryInit = (): void => { setInitOutcome(null); setInitAttempt((n) => n + 1); };
+  // Só há wizard com ficha (progress lido ou init `ok`): sem ela cada salvamento das abas volta 403.
+  const [hasWorker, setHasWorker] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
   const didRekey = useRef(false);
@@ -75,6 +83,7 @@ export function WorkerProfilePage(): JSX.Element {
     const init = async () => {
       setIsInitializing(true);
       setInitError(null);
+      setHasWorker(false);
       setMode('self');
 
       try {
@@ -82,13 +91,13 @@ export function WorkerProfilePage(): JSX.Element {
         if (!cancelled) {
           hydrateFromServer(progress);
           setReadonlyFields(['email', 'fullName']);
+          setHasWorker(true);
         }
       } catch {
         try {
-          const initResponse = await initWorker({});
-          // Onda 2: initWorker returns { status: 'ok', worker } or { status: 'claim_pending', ... }
-          // WorkerProfilePage only proceeds if status is 'ok'.
-          const newWorker = initResponse.status === 'ok' ? initResponse.worker : null;
+          const outcome = await runWorkerInit(() => initWorker({}));
+          if (!cancelled && outcome.kind !== 'ok') setInitOutcome(outcome);
+          const newWorker = outcome.kind === 'ok' ? outcome.response.worker : null;
           if (!cancelled && newWorker) {
             hydrateFromServer(newWorker);
             updateGeneralInfo({
@@ -96,6 +105,7 @@ export function WorkerProfilePage(): JSX.Element {
               fullName: user.name || '',
             });
             setReadonlyFields(['email']);
+            setHasWorker(true);
           }
         } catch (err) {
           if (!cancelled) {
@@ -112,7 +122,7 @@ export function WorkerProfilePage(): JSX.Element {
     init();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, initAttempt]);
 
   // Sync tab from searchParams when they change (e.g., deep link from modal)
   useEffect(() => {
@@ -218,6 +228,18 @@ export function WorkerProfilePage(): JSX.Element {
           {t('profile.title', 'Meu Perfil')}
         </Heading>
 
+        {initOutcome && user && (
+          <WorkerInitOutcomePanel
+            outcome={initOutcome}
+            authUid={user.id}
+            email={user.email}
+            onResolved={retryInit}
+            onRetry={retryInit}
+            // Fechou o código sem confirmar: segue sem ficha, então sem wizard — sai da sessão (a rota protegida leva ao /login).
+            onCancel={() => { setInitOutcome(null); void logout(); }}
+          />
+        )}
+
         {initError && (
           <div className="mb-6 p-4 rounded-lg bg-red-100 border border-red-400 text-red-700">
             {initError}
@@ -235,7 +257,7 @@ export function WorkerProfilePage(): JSX.Element {
             <div className="h-10 bg-gray-200 rounded-lg w-full" />
             <div className="h-64 bg-gray-200 rounded-lg w-full" />
           </div>
-        ) : (
+        ) : hasWorker && (
           <>
             {/* Mobile: carousel de navegação entre tabs */}
             <div

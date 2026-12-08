@@ -88,14 +88,15 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   // Spec 017 (D299.3): o projeto terapêutico e os seus 2 catálogos, na MESMA família admin.patients.
   // `catalog_pathology_types` SAIU (08/09): tipo de patologia deriva do CID-11 — o sync marca a célula deprecada.
   patient_therapeutic_project: 'Pacientes',
+  // Spec 092 (F2): informe da guarda enviado pelo prestador. A estrutura e o TEXTO clínico têm células separadas (o texto é dado de saúde livre).
+  daily_report: 'Pacientes',
+  daily_report_narrative: 'Pacientes',
   catalog_therapeutic_objectives: 'Pacientes',
   catalog_therapeutic_activities: 'Pacientes',
   // Motivos de saída do serviço (migration 492): catálogo global de categorias genéricas, sem dado de saúde.
   catalog_service_exit_reasons: 'Pacientes',
   // Guardias predefinidas (migration 550, spec 074): catálogo global de modelos de turnos, sem dado de saúde.
   catalog_service_shift_templates: 'Pacientes',
-  // US-17 (spec 018, PR-7, migration 430): catálogo dos segmentos da Ana Care, mesma família.
-  catalog_therapeutic_segments: 'Pacientes',
   // Spec `anacare-conferencia-de-horas`, fase 1 (D344/D345): célula PRÓPRIA, fora de qualquer
   // grupo padrão — vizinho de paciente (turnos/horas do Ana Care), não um container da ficha.
   anacare_hours: 'Pacientes',
@@ -136,6 +137,12 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   // Spec 080 (assistants in the app) — same home as `pedidos_ia`: routes in the `admin.integrations` family.
   // Spec 086 (Luz em prueba) — Acesso Master only; rota em `adminLuzPruebaRoutes.ts`, família `admin.integrations`.
   luz_prueba: 'Operações',
+  // Emenda 077 §5.4 (F-g) — aviso de presença sem furo à coordenação; consumidor: `PresenceAlertRecipients` (`cells.includes`), sem rota.
+  presence_alert: 'Operações',
+  // Change reporte-diario-pendente-om-cifra (D840/DC-4) — aviso do informe da guarda pendente à coordenação; consumidor: `DailyReportPendingRecipients` (`cells.includes`), sem rota.
+  daily_report_pending: 'Operações',
+  // Emenda 077 §6 — fila de revisão de presença da coordenação (painel); rotas em `adminPresenceReviewRoutes.ts`, família `admin.patients`.
+  presence_exception: 'Operações',
   assistant_maria: 'Operações',
   assistant_lucero: 'Operações',
   assistant_candela: 'Operações',
@@ -165,6 +172,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   interview_host: 'Administração',
   // acesso-do-cliente (F1, T111): registro de vínculos pessoa × área × papel (`/api/admin/area-memberships`).
   area_membership: 'Administração',
+  // Spec 077 (D795): "Celular perdido" na ficha da cuidadora — rota em `workerDeviceRoutes.ts`, família `admin.workers`.
+  worker_device: 'Trabalhadores',
 };
 
 /**
@@ -306,6 +315,12 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
     'Ver e editar o VALOR-HORA dos serviços contratados: o preço do contrato cobrado à família ou '
     + 'obra social. Quem não tem a célula vê o campo redigido e não consegue gravá-lo.',
   // ── Spec 017 (D299; lex 08/09 C7): projeto terapêutico versionado e os seus catálogos ──
+  'daily_report:read':
+    'Ver os INFORMES DA GUARDA do paciente enviados pelos prestadores: data, prestador, respostas por objetivo e atividade, nota, atraso e o sinal '
+    + 'de aviso imediato. O RELATÓRIO DESCRITIVO (texto livre) só sai com `daily_report_narrative:read`. Dado sensível de saúde.',
+  'daily_report_narrative:read':
+    'Ler o TEXTO do relatório descritivo do informe da guarda (texto clínico livre escrito ou ditado pelo prestador). Exige também `daily_report:read`. '
+    + 'Sem esta célula o informe aparece com o texto oculto. Dado sensível de saúde.',
   'patient_therapeutic_project:read':
     'Ver o PROJETO TERAPÊUTICO do paciente: versões (major.minor), prazos, autor, serviço contratado '
     + 'escolhido, objetivos e atividades. A síntese clínica, o objetivo geral, o CID-11 e o tipo de patologia '
@@ -339,10 +354,6 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
     'Ver o catálogo de MOTIVOS DE SAÍDA do serviço (lista global de categorias genéricas, sem dado de paciente).',
   'catalog_service_shift_templates:read':
     'Ver o catálogo de GUARDIAS PREDEFINIDAS (modelos globais de turnos, sem dado de paciente).',
-  'catalog_therapeutic_segments:read':
-    'Ver o catálogo de SEGMENTOS da Ana Care (US-17, lista global, sem dado de paciente).',
-  // `catalog_therapeutic_segments:write` REMOVIDA (change `catalogo-de-permissoes-derivado-do-codigo`,
-  // fase 1, F8/F9): órfã — coberta por `catalog_therapeutic_segments:create`/`update` explícitos.
 
   // ── spec 018, PR-8b (ADR-2, SUP-30): split `<recurso>:write` → `<recurso>:create` +
   // `<recurso>:update` para os 19 recursos com `write` LITERAL na rota (20 − permission_management)
@@ -433,6 +444,10 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'area_membership:write':
     'Conceder e revogar o vínculo de ÁREA de uma pessoa. Conceder abre o acesso à área na próxima renovação do token; revogar encerra '
     + 'as sessões dela já (motivo obrigatório). Quais perfis recebem esta célula é decisão da operação, nunca de migration.',
+  'worker_device:revoke':
+    'Marcar o celular da cuidadora como perdido: o aparelho ativo é revogado, as sessões dela caem e o app recebe a ordem de '
+    + 'apagar os dados do aparelho (sem aviso na tela). Não desativa a conta. Registra quem pediu e quando. Quais perfis recebem '
+    + 'esta célula é decisão dos C-levels, nunca de migration.',
   'staff_directory:read':
     'Buscar staff ativo por nome ou e-mail para o autocomplete de menção do chat interno do paciente. '
     + 'Devolve apenas UID e nome de exibição — nunca e-mail, telefone ou papel (D-06).',
@@ -497,8 +512,6 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'catalog_service_exit_reasons:update': 'Renomear e desativar motivo de saída do catálogo (backoffice).',
   'catalog_service_shift_templates:create': 'Adicionar guardia predefinida ao catálogo (backoffice).',
   'catalog_service_shift_templates:update': 'Renomear, trocar os turnos e desativar guardia predefinida (backoffice).',
-  'catalog_therapeutic_segments:create': 'Adicionar segmento novo ao catálogo (backoffice).',
-  'catalog_therapeutic_segments:update': 'Renomear e desativar segmento do catálogo (backoffice).',
   'user_management:create': 'Criar conta nova de staff.',
   'user_management:update': 'Resetar a senha de uma conta de staff existente.',
   'vacancy:create': 'Criar vaga nova, gerar link social e conteúdo por IA no momento da criação.',
@@ -589,6 +602,12 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   // ── Spec 080 — chat with the assistants in the app. Acesso Master only (phase A).
   // ── Spec 086 — Acesso Master only: conversar com a Luz real no papel da prestadora sintética (modo prueba, nada sai a WhatsApp).
   'luz_prueba:chat': 'Luz (prueba): conversar como la prestadora sintética',
+  // ── Emenda 077 §5.4 — recebe o alerta de presença (turno sem saída 4 h depois do fim; entrada recusada sem entrada aceita). Só este aviso; NÃO é patient_itinerary:update.
+  'presence_alert:receive': 'Recibir el aviso a coordinación cuando un turno queda sin salida registrada o con la entrada rechazada y sin entrada aceptada (solo ids y horarios, sin datos de persona).',
+  // ── Change reporte-diario-pendente-om-cifra (D840) — recebe o aviso do informe da guarda sem envio 4 h depois da saída. Só este aviso; nenhum grupo a recebe até a operação conceder.
+  'daily_report_pending:receive': 'Recibir el aviso a coordinación cuando el informe de una guardia sigue sin enviarse 4 horas después de la salida del prestador (solo ids y horarios, sin datos de persona).',
+  // ── Emenda 077 §6 — ver a fila de revisão de presença (nome do prestador e nº do caso) e decidir as exceções de lugar (aprobar/rechazar com código de resolução).
+  'presence_exception:review': 'Revisar la fila de presencia: ver prestador y caso de cada turno y aprobar o rechazar las excepciones de lugar con un código de resolución.',
   'assistant_maria:chat': 'Conversar con la asistente de gestión de reclutamiento',
   'assistant_lucero:chat': 'Conversar con Lucero (gestora clínica, solo estados y conteos)',
   'assistant_candela:chat': 'Conversar con Candela (gestora de coordinación)',
@@ -603,18 +622,11 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'knowledge_technical:read': 'Leer la gaveta de conocimiento técnico',
   'knowledge_product_meetings:read': 'Leer la gaveta de conocimiento de reuniones de producto',
   // ── Spec 051 (F1 / PR-A): trocar o status do paciente por FORA do fluxo normal de transições.
-  //    Uma célula por DESTINO. Nenhuma rota as exige neste PR: o consumidor é a função pura
-  //    `decidirTrocaForaDoFluxo` (`case/domain/trocaForaDoFluxo.ts`), ainda não ligada ao writer.
+  //    Uma célula por DESTINO HUMANO (on_hold, suspended, alta, discharged). Consumidor: a função pura
+  //    `decidirTrocaForaDoFluxo` (`case/domain/trocaForaDoFluxo.ts`), via `avaliarTroca` no escritor.
   //    Nenhuma entra em grupo por padrão; o Acesso Master as recebe pelo sync do catálogo.
-  'patient_status:move_to_searching':
-    'Trocar o paciente para BÚSQUEDA (procurando prestador) por FORA do fluxo normal de transições, '
-    + 'a partir de qualquer estado clínico. Exige a ficha completa para o novo estado. Não vem em nenhum grupo por padrão.',
-  'patient_status:move_to_active':
-    'Trocar o paciente para ATIVO (em atendimento) por FORA do fluxo normal de transições, '
-    + 'a partir de qualquer estado clínico. Exige a ficha completa para o novo estado. Não vem em nenhum grupo por padrão.',
-  'patient_status:move_to_replacement':
-    'Trocar o paciente para REEMPLAZO (troca de prestador) por FORA do fluxo normal de transições, '
-    + 'a partir de qualquer estado clínico. Exige a ficha completa para o novo estado. Não vem em nenhum grupo por padrão.',
+  //    estado-automatico-do-paciente F5: `move_to_{searching,active,replacement}` deixaram de ser declaradas — esses três estados só
+  //    saem do fluxo automático; o sync do boot marca `deprecated_at` nas linhas antigas de `iam.permissions`.
   'patient_status:move_to_on_hold':
     'Trocar o paciente para EN ESPERA por FORA do fluxo normal de transições, a partir de qualquer '
     + 'estado clínico. Continua exigindo o motivo da espera. Não vem em nenhum grupo por padrão.',
@@ -681,7 +693,6 @@ export const SPLIT_RESOURCES: ReadonlySet<string> = new Set([
   'patient_therapeutic_project',
   'catalog_therapeutic_objectives',
   'catalog_therapeutic_activities',
-  'catalog_therapeutic_segments',
   'catalog_service_exit_reasons',
   'catalog_service_shift_templates',
 ]);

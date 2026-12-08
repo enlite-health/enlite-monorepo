@@ -74,7 +74,6 @@ export interface GenerateDescriptionInput {
   state?: string;
   neighborhood?: string;
   serviceDeviceTypes?: string[];
-  pathologyTypes?: string;
   dependencyLevel?: string;
   salaryText?: string;
   paymentDay?: string;
@@ -101,7 +100,7 @@ export interface GeneratedDescription {
  * Exported so the single-source e2e can prove the READ (effective schedule / providers / age range)
  * without reaching Gemini.
  * Loads vacancy + patient data needed to build the Talentum prompt.
- * city/state/service_device_types/pathology_types/dependency_level were
+ * city/state/service_device_types/dependency_level were
  * dropped from job_postings in migration 152 — sourced from
  * patient_addresses (pa) and patients (p) via FKs.
  */
@@ -117,7 +116,6 @@ export async function loadVacancyDescriptionInput(db: Pool, jobPostingId: string
        ${vacancyEffectiveWorkScheduleSql('jp')} AS work_schedule,
        jp.salary_text, ${vacancyEffectivePaymentDaySql('jp')} AS payment_day,
        pa.city, pa.state, pa.neighborhood,
-       p.diagnosis AS pathology_types,
        p.dependency_level,
        p.service_type AS service_device_types
      FROM job_postings jp
@@ -149,7 +147,6 @@ export async function loadVacancyDescriptionInput(db: Pool, jobPostingId: string
     state: row.state ?? undefined,
     neighborhood: row.neighborhood ?? undefined,
     serviceDeviceTypes: row.service_device_types ? [row.service_device_types] : undefined,
-    pathologyTypes: row.pathology_types ?? undefined,
     dependencyLevel: row.dependency_level ?? undefined,
     salaryText: row.salary_text ?? undefined,
     paymentDay: row.payment_day ?? undefined,
@@ -298,7 +295,6 @@ Datos de la vacante:
 - Dispositivo de servicio: ${devices}
 - Jornada: ${input.workSchedule || 'No especificado'}
 - Horarios: ${this.formatSchedule(input.schedule)}
-- Patologías: ${input.pathologyTypes || 'No especificado'}
 - Nivel de dependencia: ${input.dependencyLevel || 'No especificado'}
 - Salario: ${input.salaryText || 'A convenir'}
 - Día de pago: ${input.paymentDay || 'No especificado'}`;
@@ -363,10 +359,10 @@ Datos de la vacante:
       );
     }
 
-    // Log JSON-stringified to survive Docker log multiline truncation
+    // Regra dura: o texto gerado deriva do diagnóstico do paciente (texto
+    // clínico) e NUNCA vai para log — só metadados.
     console.log(
-      `[TalentumDesc] Raw LLM content (${content.length} chars):`,
-      JSON.stringify(content),
+      `[TalentumDesc] LLM content received (${content.length} chars, finishReason=${finishReason ?? 'unknown'})`,
     );
 
     // Strip markdown code fences if the model wrapped the JSON despite
@@ -380,7 +376,9 @@ Datos de la vacante:
     try {
       parsed = JSON.parse(cleaned);
     } catch (err) {
-      console.error('[TalentumDesc] Failed to parse Gemini JSON:', JSON.stringify(cleaned));
+      console.error(
+        `[TalentumDesc] Failed to parse Gemini JSON (${cleaned.length} chars, finishReason=${finishReason ?? 'unknown'})`,
+      );
       throw new Error('Gemini returned non-JSON content for description');
     }
 

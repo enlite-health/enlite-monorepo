@@ -1,7 +1,7 @@
 /**
  * AnalyticsController
  *
- * Endpoints de BI e deduplicação de workers.
+ * Endpoints de BI e candidatos a duplicata de workers.
  * Dashboard endpoints live in AnalyticsDashboardController (base class).
  *
  * Rotas sugeridas (registrar no router):
@@ -13,7 +13,6 @@
  *   GET  /analytics/vacancies/case/:caseNumber
  *   GET  /analytics/vacancies/:id/incomplete-registrations
  *   GET  /analytics/dedup/candidates
- *   POST /analytics/dedup/run
  *   GET  /analytics/dashboard/global       (inherited)
  *   GET  /analytics/dashboard/cases/:id    (inherited)
  *   GET  /analytics/dashboard/zones        (inherited)
@@ -22,17 +21,14 @@
 
 import { Request, Response } from 'express';
 import { AnalyticsRepository } from '../../../../infrastructure/repositories/AnalyticsRepository';
-import { WorkerDeduplicationService } from '../../../../infrastructure/services/WorkerDeduplicationService';
 import { AnalyticsDashboardController } from './AnalyticsDashboardController';
 
 export class AnalyticsController extends AnalyticsDashboardController {
   private analyticsRepo: AnalyticsRepository;
-  private dedupService: WorkerDeduplicationService;
 
   constructor() {
     super();
     this.analyticsRepo = new AnalyticsRepository();
-    this.dedupService  = new WorkerDeduplicationService();
   }
 
   // ── Workers ───────────────────────────────────────────────────────────────
@@ -174,22 +170,6 @@ export class AnalyticsController extends AnalyticsDashboardController {
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
       const candidates = await this.analyticsRepo.findDuplicateCandidates(limit);
       res.json({ success: true, count: candidates.length, data: candidates });
-    } catch (err) {
-      res.status(500).json({ success: false, error: (err as Error).message });
-    }
-  }
-
-  /**
-   * POST /analytics/dedup/run
-   * Body: { dryRun?: boolean, confidence?: number, limit?: number }
-   * Executa o pipeline completo: detecta candidatos → analisa com LLM → mescla confirmados.
-   */
-  async runDeduplication(req: Request, res: Response): Promise<void> {
-    try {
-      const { dryRun = true, confidence = 0.85, limit = 10 } = req.body ?? {};
-      console.log(`[Analytics] Iniciando deduplicação | dryRun=${dryRun} confidence=${confidence} limit=${limit}`);
-      const report = await this.dedupService.runDeduplication({ dryRun, confidence, limit });
-      res.json({ success: true, data: report });
     } catch (err) {
       res.status(500).json({ success: false, error: (err as Error).message });
     }

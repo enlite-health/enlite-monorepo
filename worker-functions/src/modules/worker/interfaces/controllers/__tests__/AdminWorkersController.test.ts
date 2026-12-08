@@ -22,6 +22,8 @@
 const mockQuery = jest.fn();
 const mockDecrypt = jest.fn();
 
+// Hotfix 18/11: o escopo de pais e resolvido por resolveCountriesOrRespond (testado a parte).
+jest.mock('@modules/identity', () => ({ ...jest.requireActual('@modules/identity'), resolveCountriesOrRespond: jest.fn().mockResolvedValue(['AR']) }));
 jest.mock('@shared/logging', () => ({
   logger: {
     child: jest.fn().mockReturnValue({
@@ -2306,7 +2308,8 @@ describe('AdminWorkersController — listWorkers novos filtros de perfil', () =>
     expect(sql).toContain('lower(btrim(wsa.state)) = ANY(');
     const params = mockQuery.mock.calls[0][1] as unknown[];
     // normalized to lowercased equality key(s)
-    expect(params).toContainEqual(['buenos aires']);
+    // 'Buenos Aires' é alias da PBA: o filtro expande para as grafias da província
+    expect(params).toContainEqual(['provincia de buenos aires', 'buenos aires province']);
   });
 
   // ── city ────────────────────────────────────────────────────────────────────
@@ -2458,10 +2461,33 @@ describe('AdminWorkersController — listWorkers novos filtros de perfil', () =>
       expect(res.status).toHaveBeenCalledWith(200);
       const body = (res.json as jest.Mock).mock.calls[0][0];
       expect(body.success).toBe(true);
-      expect(body.data.states).toEqual(['Buenos Aires', 'Córdoba']);
+      expect(body.data.states).toEqual(['Córdoba', 'Provincia de Buenos Aires']);
       expect(body.data.cities).toEqual(['Palermo', 'Recoleta']);
       expect(body.data.experienceTypes).toEqual(['TEA', 'DOWN']);
       expect(body.data.preferredTypes).toEqual(['home', 'institutional']);
+    });
+
+    it('provincia: "Buenos Aires", "Provincia de Buenos Aires" e "Buenos Aires Province" viram UMA opção; city=Buenos Aires é CABA', async () => {
+      mockQuery
+        .mockResolvedValueOnce({
+          rows: [
+            { state: 'Buenos Aires', city: 'Lanús' },
+            { state: 'Provincia de Buenos Aires', city: 'Quilmes' },
+            { state: 'Buenos Aires Province', city: 'Lanús' },
+            { state: 'Buenos Aires', city: 'Buenos Aires' },
+            { state: 'Córdoba Province', city: 'Villa Carlos Paz' },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] }) // work_zone
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
+
+      const [req, res] = mockReqRes({});
+      await auxController.getFilterOptions(req, res);
+
+      const body = (res.json as jest.Mock).mock.calls[0][0];
+      expect(body.data.states).toEqual(['CABA', 'Córdoba', 'Provincia de Buenos Aires']);
     });
 
     it('remove códigos CPA lixo (AEJ/BSI) do dropdown de localidades', async () => {

@@ -186,7 +186,10 @@ export class AuthMiddleware {
             },
           };
           (req as any).authContext = authContext;
-          (req as any).user = { uid: mockUser.uid, email: mockUser.email, role: mockUser.role, roles, accountType };
+          (req as any).user = {
+            uid: mockUser.uid, email: mockUser.email, role: mockUser.role, roles, accountType,
+            emailVerified: mockUser.emailVerified === true,
+          };
           rememberActorInAls(mockUser.uid, mockUser.email, authContext.principal, mockUser.country);
           await this.attachEffectiveAuthz(authContext.principal);
           return next();
@@ -228,6 +231,7 @@ export class AuthMiddleware {
         (req as any).user = {
           uid: authContext.principal.id,
           ...emailOfPrincipal(authContext.principal),
+          emailVerified: authContext.principal.emailVerified === true,
           type: authContext.principal.type,
           roles: authContext.principal.roles,
           accountType: authContext.principal.accountType,
@@ -272,11 +276,12 @@ export class AuthMiddleware {
           return;
         }
 
+        // O DONO do recurso nunca vem do pedido (corpo/params): quem decide posse é o motor, pelo recurso real no
+        // banco (`ClientEntityLoader`: `Worker.owner`) ou pelo token. Um `ownerId` aqui seria afirmado pelo cliente.
         const resource = {
           type: resourceType,
           id: req.params.id,
           attrs: {
-            ownerId: req.body.workerId || req.params.workerId,
             tenantId: req.headers['x-tenant-id'],
           },
         };

@@ -423,4 +423,27 @@ test.describe('enquadre-052 — aba Encuadre da vaga: criar, marcar, encerrar, f
     expect(scalar(`SELECT coalesce(outcome, 'null') FROM enquadre_event_participants WHERE id = '${pa}'`)).toBe('null');
     expect(scalar(`SELECT count(*) FROM worker_job_application_stage_history h JOIN worker_job_applications wja ON wja.id = h.application_id WHERE wja.job_posting_id = '${sc.vacancyId}'`)).toBe(historicoAntes);
   });
+
+  test('enquadre-052 spec 113 (A5): vacante SEM Completado — o drawer avisa que dá para convocar depois, cria o evento vazio e ele aparece com 0 convocados', async ({ page }) => {
+    const sc = seedScenario(0);
+    await loginAs(page, staff);
+    await abrirAbaEncuadre(page, sc);
+    await expect(page.getByTestId('enquadre-unassigned-count')).toHaveAttribute('data-count', '0');
+
+    await preencherDrawer(page, hostOkId, []);
+    await expect(page.getByTestId('enquadre-create-workers-empty')).toHaveText(
+      'Todavía no hay completados disponibles. Podés crear el evento igual y convocar después.',
+    );
+    const criou = page.waitForResponse((r) => r.request().method() === 'POST' && CREATE_ROUTE.test(r.url()));
+    await page.getByTestId('enquadre-create-submit').click();
+    expect((await criou).status()).toBe(201);
+    await expect(page.getByTestId('enquadre-create-drawer')).toHaveCount(0);
+
+    const eventId = scalar(`SELECT id FROM enquadre_events WHERE job_posting_id = '${sc.vacancyId}'`);
+    await expect(page.getByTestId(`enquadre-event-row-${eventId}`)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId(`enquadre-event-convoked-${eventId}`)).toHaveText('0');
+    expect(scalar(`SELECT status || '|' || (meet_link IS NOT NULL) FROM enquadre_events WHERE id = '${eventId}'`)).toBe('open|true');
+    expect(participantsOf(sc)).toBe(0);
+    await expect(page.getByTestId('enquadre-tab')).toHaveScreenshot('enquadre-113-evento-vazio.png', { maxDiffPixelRatio: 0.05 });
+  });
 });

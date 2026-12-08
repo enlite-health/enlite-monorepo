@@ -16,6 +16,7 @@
  * adicionado aqui de propósito.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const SRC = path.resolve(__dirname, '../../../..');
@@ -76,6 +77,67 @@ const ALLOWED_FILES: Record<string, string> = {
     'canonicaliza addressType só para comparar fontes internamente (staff/admin) — módulo reconciliation, rotas admin ainda não montadas em nenhum bootstrap; nunca projeta pra rota pública/prestador.',
 };
 
+/**
+ * Spec 077 (§8.3 + decisão P3, 29/10): superfície do ITINERÁRIO do prestador (`GET /api/workers/me/itinerary`).
+ * Não está em `publicSurface()` (vive em modules/case), então entra na varredura do teste 2 por nome.
+ */
+function itinerarySurface(): string[] {
+  return walk(SRC).filter((p) => /WorkerItinerary/.test(path.basename(p)));
+}
+
+/**
+ * Exceção NOMEADA da 077 — vale SÓ para `pa.lat`/`pa.lng` (nunca address_formatted/address_raw, nunca as strings do teste 1,
+ * nunca texto de endereço). Por arquivo, sem exceção por pasta. O controller só repassa o envelope: não precisa de entrada.
+ */
+const POINT_EXCEPTION_FILES: Record<string, string> = {
+  'src/modules/case/infrastructure/WorkerItineraryReader.ts':
+    'spec 077 §8.3 + decisão P3 29/10: sai só `patient_point` lat/lng DEGRADADO a 20 m (`degradePoint20m`), para o attendance-service; nenhum texto de endereço.',
+};
+
+/**
+ * Exceção NOMEADA da 077 F4 (FR-44 + FR-47 condição 3, D634) — vale SÓ para `address_formatted` e SÓ no Reader: o item leva o
+ * endereço completo (rua e número, piso/depto, bairro, cidade) apenas nas ocorrências de [hoje, hoje+7] da alocação ACTIVE.
+ * `address_raw` (texto livre do operador) segue proibido em todos os arquivos, inclusive no Reader; as strings do teste 1
+ * (notas de acesso, corredor, tipo) também. Por arquivo, sem exceção por pasta.
+ */
+const ADDRESS_EXCEPTION_FILES: Record<string, string> = {
+  'src/modules/case/infrastructure/WorkerItineraryReader.ts':
+    'FR-44: [hoje, hoje+7] ACTIVE (D634): lê address_formatted/complement/city do endereço padrão ativo e só os devolve como `address` nessa janela.',
+};
+
+/** Arquivos da superfície que projetam texto/coordenada de `patient_addresses` fora das exceções nomeadas (teste 3). */
+function pointAndAddressOffenders(files: string[]): string[] {
+  return files.filter((p) => {
+    const s = fs.readFileSync(p, 'utf8');
+    if (!/patient_addresses/.test(s)) return false;
+    const rel = path.relative(path.dirname(SRC), p).replace(/\\/g, '/');
+    const pointOk = Object.keys(POINT_EXCEPTION_FILES).some((suffix) => rel.endsWith(suffix));
+    const addressOk = Object.keys(ADDRESS_EXCEPTION_FILES).some((suffix) => rel.endsWith(suffix));
+    return /address_raw/.test(s) || (!addressOk && /address_formatted/.test(s)) || (!pointOk && /\bpa\.lat\b|\bpa\.lng\b/.test(s));
+  });
+}
+
+/** Texto de endereço que a P3 proíbe na superfície do itinerário do prestador. */
+const ADDRESS_TEXT_STRINGS = ['address_summary', 'addressSummary', 'neighborhood', 'locality'];
+
+/**
+ * Exceção NOMEADA da 077 v3 (FR-39, DT-21) — vale SÓ para `neighborhood` (o bairro, o mesmo dado que o feed público já mostra)
+ * e SÓ no Reader. `address_summary`/`locality` seguem proibidos em todos os arquivos; o controller segue sem nenhuma das strings.
+ */
+const NEIGHBORHOOD_EXCEPTION_FILES: Record<string, string> = {
+  'src/modules/case/infrastructure/WorkerItineraryReader.ts':
+    'spec 077 v3 FR-39 + DT-21: o item ganha `neighborhood` = COALESCE(pa.neighborhood, p.zone_neighborhood), a mesma regra do feed público (JobPostingARRepository.findActivePublic).',
+};
+
+function itineraryTextOffenders(files: string[]): string[] {
+  return files.filter((p) => {
+    const s = fs.readFileSync(p, 'utf8');
+    const rel = path.relative(path.dirname(SRC), p).replace(/\\/g, '/');
+    const bairroOk = Object.keys(NEIGHBORHOOD_EXCEPTION_FILES).some((suffix) => rel.endsWith(suffix));
+    return ADDRESS_TEXT_STRINGS.some((n) => s.includes(n) && !(bairroOk && n === 'neighborhood'));
+  });
+}
+
 function isAllowed(absPath: string): string | null {
   const rel = path.relative(path.dirname(SRC), absPath).replace(/\\/g, '/');
   for (const suffix of Object.keys(ALLOWED_FILES)) {
@@ -89,7 +151,7 @@ describe('endereço do paciente não sai do perímetro do staff (lex C2.2/C2.5; 
     expect(publicSurface().length).toBeGreaterThan(0);
   });
 
-  it.each(['access_notes', 'accessNotes', 'logistics_corridor', 'logisticsCorridor', 'address_type', 'addressType'])(
+  it.each(['access_notes', 'accessNotes', 'logistics_corridor', 'logisticsCorridor', 'address_type', 'addressType', 'address_summary', 'addressSummary'])(
     '%s: 0 ocorrências fora da lista NOMEADA de arquivos permitidos',
     (needle) => {
       const offenders = walk(SRC)
@@ -99,12 +161,15 @@ describe('endereço do paciente não sai do perímetro do staff (lex C2.2/C2.5; 
     },
   );
 
-  it('address_formatted / lat / lng de patient_addresses: nenhum arquivo da superfície pública os projeta', () => {
-    const offenders = publicSurface().filter((p) => {
-      const s = fs.readFileSync(p, 'utf8');
-      return /patient_addresses/.test(s) && /address_formatted|\bpa\.lat\b|\bpa\.lng\b|address_raw/.test(s);
-    });
-    expect(offenders).toEqual([]);
+  it('address_formatted / lat / lng de patient_addresses: nenhum arquivo da superfície pública projeta (exceções nomeadas 077: lat/lng e address_formatted só no Reader)', () => {
+    const surface = Array.from(new Set([...publicSurface(), ...itinerarySurface()]));
+    expect(pointAndAddressOffenders(surface)).toEqual([]);
+  });
+
+  it('itinerário do prestador (077/P3, FR-39): nenhum texto de endereço nos arquivos WorkerItinerary* (bairro só no Reader)', () => {
+    const surface = itinerarySurface();
+    expect(surface.length).toBeGreaterThan(0);
+    expect(itineraryTextOffenders(surface)).toEqual([]);
   });
 
   it('access_notes não entra na trilha patient_field_overrides_audit (vacancyCrudAuditHelpers)', () => {
@@ -144,6 +209,47 @@ describe('endereço do paciente não sai do perímetro do staff (lex C2.2/C2.5; 
       expect(offenders.some((p) => p.endsWith('__sabotage_perimeter__.ts'))).toBe(true);
     } finally {
       fs.rmSync(sabotaged, { force: true });
+    }
+  });
+
+  it('T-F2a-02 a exceção do bairro é estreita: o Reader cita neighborhood e um arquivo WorkerItinerary* novo com a string cai', () => {
+    const reader = itinerarySurface().find((p) => p.endsWith('WorkerItineraryReader.ts'));
+    expect(reader).toBeDefined();
+    expect(fs.readFileSync(reader as string, 'utf8')).toContain('neighborhood');
+    const sabotaged = path.join(SRC, 'modules/case/interfaces/controllers/WorkerItinerarySabotagemBairro.ts');
+    fs.writeFileSync(sabotaged, '// neighborhood fora da exceção nomeada\nexport const x = 1;\n');
+    try {
+      expect(itineraryTextOffenders(itinerarySurface()).some((p) => p.endsWith('WorkerItinerarySabotagemBairro.ts'))).toBe(true);
+    } finally {
+      fs.rmSync(sabotaged, { force: true });
+    }
+  });
+
+  it('T-F4-02 a exceção do endereço é estreita: só o Reader cita address_formatted, e um arquivo WorkerItinerary* novo que cite cai', () => {
+    const citam = itinerarySurface().filter((p) => fs.readFileSync(p, 'utf8').includes('address_formatted'));
+    expect(citam.map((p) => path.basename(p))).toEqual(['WorkerItineraryReader.ts']);
+    expect(pointAndAddressOffenders(itinerarySurface())).toEqual([]);
+    // Arquivo de sabotagem FORA de `src/` (diretório temporário): nenhuma outra suíte que varre `src` o enxerga.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-f4-02-'));
+    const sabotaged = path.join(dir, 'WorkerItinerarySabotagemEndereco.ts');
+    fs.writeFileSync(sabotaged, '// patient_addresses address_formatted fora da exceção nomeada\nexport const x = 1;\n');
+    try {
+      expect(pointAndAddressOffenders([...itinerarySurface(), sabotaged])).toEqual([sabotaged]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('T-F4-02 address_raw segue proibido até no Reader: a exceção nomeada não o cobre', () => {
+    const reader = itinerarySurface().find((p) => p.endsWith('WorkerItineraryReader.ts')) as string;
+    expect(fs.readFileSync(reader, 'utf8')).not.toContain('address_raw');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-f4-02-'));
+    const sabotaged = path.join(dir, 'WorkerItinerarySabotagemRaw.ts');
+    fs.writeFileSync(sabotaged, '// patient_addresses address_raw\nexport const x = 1;\n');
+    try {
+      expect(pointAndAddressOffenders([reader, sabotaged])).toEqual([sabotaged]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

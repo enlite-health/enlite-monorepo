@@ -25,8 +25,13 @@ import {
   vacancyEffectiveRequiredSexSql,
 } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { workerNotDisabledSql } from '@shared/database/activeWorkerFilter';
+import { workerNotTestSql, excludeTestVacancySql } from '@shared/database/testRealmSql';
 import { aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
-import { INICIAIS_REDIGIDAS, patientNameIsRedacted } from '../../application/patientInVacancyProjection';
+import { INICIAIS_REDIGIDAS, PATIENT_CONTAINER_CELL, patientNameIsRedacted } from '../../application/patientInVacancyProjection';
+import { cicloDeVidaSql, isCicloDeVida, CICLO_POR_STATUS, CICLOS_DE_VIDA, type CicloDeVida, type VacancyStatusValue } from '../../domain/vacancyLifecycle';
+import { CORES, corDoSemaforo, corDoSemaforoSql, parseCoresCsv, type CorDoSemaforo } from '../../domain/vacancySemaphore';
+import { semaforoContagemSql } from '../../infrastructure/vacancySemaphoreSql';
+import { vacancyCaseFilterSql } from '../../infrastructure/vacancyCaseFilterSql';
 import {
   tallyKanbanColumns,
   type KanbanTallyRow,
@@ -42,25 +47,10 @@ export function getInitials(firstName: string | null, lastName: string | null): 
   return first + last || 'XX';
 }
 
-export function mapStatus(status: string | null): string {
-  const statusMap: Record<string, string> = {
-    'SEARCHING':             'Buscando AT',
-    'SEARCHING_REPLACEMENT': 'Buscando Sustituto',
-    'RAPID_RESPONSE':        'Respuesta Rápida',
-    'PENDING_ACTIVATION':    'Esperando Activación',
-    'ACTIVE':                'Activo',
-    'ON_HOLD':               'En Espera',
-    'SUSPENDED':             'Suspendido',
-    'CLOSED':                'Cerrado',
-    'DE_BAJA':               'Dada de baja',
-  };
-  return statusMap[status ?? ''] ?? 'Desconocido';
-}
-
 // ── listVacancies query builder ────────────────────────────────────────────────
 
 /** Recorte "não conta quem deu baixa" — mesmo predicado do kanban da vaga. */
-const WORKER_ACTIVE_SQL = workerNotDisabledSql('wja.worker_id');
+const WORKER_ACTIVE_SQL = `${workerNotDisabledSql('wja.worker_id')} AND ${workerNotTestSql('wja.worker_id')}`;
 
 const POSTULATED_SQL = toSqlInList(POSTULATED_STAGES);
 const SELECTED_KANBAN_SQL = toSqlInList(SELECTED_KANBAN_STAGES);
@@ -75,6 +65,11 @@ const LIST_VACANCIES_BASE = `
     jp.title,
     jp.status,
     jp.is_draft,
+    -- estado-automatico-do-paciente F2 (D3): o ciclo de vida sai da tabela do dono (vacancyLifecycle.ts) e o estado do paciente
+    -- é p.status lido por junção no momento da leitura — nunca coluna cópia em job_postings. O controller projeta sob o container patient (E6).
+    jp.patient_id,
+    p.status AS patient_status,
+    ${cicloDeVidaSql('jp')} AS lifecycle,
     -- spec 084: motivo da baixa, se a vaga nasceu de serviço e o estado do Talentum (lista "pausar à mão")
     jp.baja_reason,
     (jp.contracted_service_id IS NOT NULL) AS has_service,
@@ -90,6 +85,8 @@ const LIST_VACANCIES_BASE = `
       WHERE wja.job_posting_id = jp.id
         AND ${WORKER_ACTIVE_SQL}) AS current_applicants,
     jp.max_applicants,
+    -- semaforo-da-vaga F2: n do dono (semaforoContagemSql), materializado UMA vez no LATERAL abaixo; a cor sai de corDoSemaforoSql.
+    sem.n AS semaphore_n,
     p.first_name as patient_first_name,
     p.last_name as patient_last_name,
     CASE
@@ -129,8 +126,10 @@ const LIST_VACANCIES_BASE = `
   ${vacancyEffectiveJoinSql('jp')}
   LEFT JOIN patients p ON jp.patient_id = p.id
   LEFT JOIN patient_addresses pa ON jp.patient_address_id = pa.id
+  LEFT JOIN LATERAL (SELECT ${semaforoContagemSql('jp.id')} AS n) sem ON true
   WHERE jp.case_number IS NOT NULL
     AND jp.deleted_at IS NULL
+    AND ${excludeTestVacancySql('jp')}
 `;
 
 const VALID_STATUSES: ReadonlySet<string> = new Set([
@@ -152,8 +151,16 @@ const VALID_WORKER_TYPES: ReadonlySet<string> = new Set(['AT', 'CAREGIVER']);
 const VALID_REQUIRED_SEX: ReadonlySet<string> = new Set(['F', 'M', 'BOTH']);
 
 export interface ListVacanciesFilters {
+  /** Escopo de paises JA RESOLVIDO (resolveCountryScope) — obrigatorio; vazio = 0 linhas, nunca "todos". */
+  countries: readonly string[];
   search?: unknown;
+  /** Spec 113: código do caso (`616#01`) — igualdade exata, independente do `search`. */
+  caseCode?: unknown;
   status?: unknown;
+  /** E7: ciclo de vida da vaga (`rascunho`|`aberta`|`pausada`|`cerrada`|`baja`) — o SQL sai da MESMA tabela do dono. */
+  lifecycle?: unknown;
+  /** E7: estado do paciente (`p.status`), sob o container `patient` — sem a célula o controller devolve 403. */
+  patientStatus?: unknown;
   /** Filter by required_professions: 'AT' | 'CAREGIVER' */
   workerType?: unknown;
   /** Filter by patient_addresses.state (ILIKE exact value). */
@@ -178,6 +185,8 @@ export interface ListVacanciesFilters {
   includeBaja?: unknown;
   /** Spec 084 F4/R13: `true` = só as vagas na lista "pausar/retomar à mão no Talentum". */
   talentumManual?: unknown;
+  /** semaforo-da-vaga F2: CSV de cores (`red`,`yellow`,`green`). Valor fora de `CORES` → `VacancySemaphoreFilterError` (400). Nunca devolve baixada. */
+  semaphore?: unknown;
   limit: string;
   offset: string;
 }
@@ -188,9 +197,50 @@ export interface ListVacanciesQuery {
   paramIndex: number;
 }
 
+const CORES_LISTA = CORES.join(', ');
+
 const isTrue = (v: unknown): boolean => v === true || v === 'true' || v === '1';
 
-export function buildListVacanciesQuery(filters: ListVacanciesFilters, opts: { searchByPatientName?: boolean } = {}): ListVacanciesQuery {
+/** Filtrar por estado do paciente sem poder LÊ-LO é oráculo (lex P5): o controller traduz em 403 `{ field, cell }`. */
+export class PatientStatusFilterForbiddenError extends Error {
+  readonly field = 'patientStatus';
+  readonly cell = PATIENT_CONTAINER_CELL;
+  constructor() {
+    super('Forbidden');
+  }
+}
+
+/** Filtro `semaphore` inválido: o controller traduz em 400 `VACANCY_SEMAPHORE_INVALID` com as duas línguas (a tela traduz pelo código). */
+export class VacancySemaphoreFilterError extends Error {
+  readonly code = 'VACANCY_SEMAPHORE_INVALID';
+  readonly messages = {
+    es: `El filtro de semáforo solo acepta: ${CORES_LISTA}.`,
+    'pt-BR': `O filtro de semáforo só aceita: ${CORES_LISTA}.`,
+  };
+  constructor() {
+    super('Invalid semaphore filter');
+  }
+}
+
+/**
+ * Filtro `lifecycle` inválido (semaforo-da-vaga F4): o selo só tem `rascunho` e `baja`. `aberta|pausada|cerrada` saíram
+ * junto com o estado manual — 400 `VACANCY_LIFECYCLE_INVALID` (es + pt-BR) em vez de ignorar em silêncio.
+ */
+export class VacancyLifecycleFilterError extends Error {
+  readonly code = 'VACANCY_LIFECYCLE_INVALID';
+  readonly messages = {
+    es: `El filtro de ciclo solo acepta: ${CICLOS_DE_VIDA.join(', ')}. La vacante ya no tiene estado manual.`,
+    'pt-BR': `O filtro de ciclo só aceita: ${CICLOS_DE_VIDA.join(', ')}. A vaga não tem mais estado manual.`,
+  };
+  constructor() {
+    super('Invalid lifecycle filter');
+  }
+}
+
+export function buildListVacanciesQuery(
+  filters: ListVacanciesFilters,
+  opts: { searchByPatientName?: boolean; canFilterByPatientStatus?: boolean } = {},
+): ListVacanciesQuery {
   let baseQuery = LIST_VACANCIES_BASE;
   const params: unknown[] = [];
   let paramIndex = 1;
@@ -217,14 +267,47 @@ export function buildListVacanciesQuery(filters: ListVacanciesFilters, opts: { s
     paramIndex++;
   }
 
+  if (typeof filters.caseCode === 'string' && filters.caseCode.trim() !== '') {
+    const byCase = vacancyCaseFilterSql(filters.caseCode, paramIndex);
+    baseQuery += byCase.sql;
+    params.push(...byCase.params);
+    paramIndex += byCase.params.length;
+  }
+
+  const pediuCiclo = filters.lifecycle !== undefined && filters.lifecycle !== '';
+  if (pediuCiclo && !isCicloDeVida(filters.lifecycle)) throw new VacancyLifecycleFilterError();
+  const lifecycle: CicloDeVida | undefined = isCicloDeVida(filters.lifecycle) ? filters.lifecycle : undefined;
+  if (lifecycle) {
+    baseQuery += ` AND ${cicloDeVidaSql('jp')} = $${paramIndex}`;
+    params.push(lifecycle);
+    paramIndex++;
+  }
+
+  // Valor de banco aceito só por compatibilidade (E7: 084-vagas-antigas-baixa e vacancies-api o usam); a tela não o oferece mais.
   if (typeof filters.status === 'string' && VALID_STATUSES.has(filters.status)) {
     baseQuery += ` AND jp.status = $${paramIndex}`;
     params.push(filters.status);
     paramIndex++;
-  } else if (!isTrue(filters.includeBaja) && !isTrue(filters.talentumManual)) {
+  } else if (!isTrue(filters.includeBaja) && !isTrue(filters.talentumManual) && lifecycle !== 'baja') {
     // Spec 084 F2: por padrão a lista esconde as dadas de baja (nunca apagadas: R2). A lista manual do Talentum (R13) NÃO as
     // esconde: quase toda vaga que espera pausa à mão é uma baixada.
     baseQuery += ` AND jp.status != 'DE_BAJA'`;
+  }
+
+  if (typeof filters.patientStatus === 'string' && filters.patientStatus !== '') {
+    if (!(opts.canFilterByPatientStatus ?? true)) throw new PatientStatusFilterForbiddenError();
+    baseQuery += ` AND p.status = $${paramIndex}`;
+    params.push(filters.patientStatus);
+    paramIndex++;
+  }
+
+  if (filters.semaphore !== undefined) {
+    const cores = parseCoresCsv(filters.semaphore);
+    if (cores === null) throw new VacancySemaphoreFilterError();
+    // A baixada tem semaphore null (P2): o filtro nunca a devolve, mesmo com include_baja. `n` é o do LATERAL (sem repetir a subquery).
+    baseQuery += ` AND ${corDoSemaforoSql('sem.n')} = ANY($${paramIndex}::text[]) AND jp.status <> 'DE_BAJA'`;
+    params.push(cores);
+    paramIndex++;
   }
 
   if (isTrue(filters.talentumManual)) {
@@ -267,6 +350,11 @@ export function buildListVacanciesQuery(filters: ListVacanciesFilters, opts: { s
     paramIndex = scheduleResult.nextParamIndex;
   }
 
+  // Hotfix 18/11: dado BR so para grupo com BR — escopo resolvido no servidor (`= ANY`), sempre; vazio = 0 linhas.
+  baseQuery += ` AND jp.country = ANY($${paramIndex}::bpchar[])`;
+  params.push([...filters.countries]);
+  paramIndex++;
+
   return { baseQuery, params, paramIndex };
 }
 
@@ -296,7 +384,7 @@ export async function loadStageCounts(db: Pool, jobPostingIds: string[]): Promis
             (wba.dismissed_at IS NOT NULL) AS dismissed,
             NULL::boolean AS apto
        FROM worker_blocked_applications wba
-      WHERE wba.job_posting_id = ANY($1::uuid[]) AND ${blockedNotPromotedSql('wba')}
+      WHERE wba.job_posting_id = ANY($1::uuid[]) AND ${blockedNotPromotedSql('wba')} AND ${workerNotTestSql('wba.worker_id')}
       GROUP BY 1, 7, 8`,
     [jobPostingIds],
   );
@@ -326,7 +414,7 @@ export async function loadVacancyActivity(db: Pool, jobPostingIds: string[]): Pr
               (SELECT MAX(n.occurred_at) FROM job_posting_notes n WHERE n.job_posting_id = jp.id),
               (SELECT MAX(h.created_at) FROM worker_job_application_stage_history h
                  JOIN worker_job_applications w ON w.id = h.application_id
-                WHERE w.job_posting_id = jp.id),
+                WHERE w.job_posting_id = jp.id AND ${workerNotTestSql('w.worker_id')}),
               jp.talentum_published_at
             ) AS last_action_at
        FROM job_postings jp
@@ -350,14 +438,28 @@ export interface VacancyListRow {
   vacancy_number: number;
   status: string | null;
   is_draft: boolean | null;
+  /** Ciclo de vida (tabela do dono, SQL gerado) — o front traduz pelo i18n. */
+  lifecycle?: CicloDeVida | null;
+  patient_id?: string | null;
+  patient_status?: string | null;
+  redacted?: { patient?: true };
   baja_reason?: string | null;
   has_service?: boolean | null;
+  /** `n` do semáforo (COUNT do fragmento do dono; `pg` devolve int como número, bigint como texto). */
+  semaphore_n?: number | string | null;
   talentum_pause_state?: string | null;
   dias_aberto: number | null;
   convidados: number | string | null;
   postulados: number | string | null;
   selecionados: number | string | null;
   faltantes: number | string | null;
+}
+
+/** P2: `null` tem UM sentido — vaga dada de baixa. O ciclo vem da tabela do dono (`CICLO_POR_STATUS`), sem literal de status aqui. */
+function semaphoreOf(row: VacancyListRow): { n: number; color: CorDoSemaforo } | null {
+  const baixada = CICLO_POR_STATUS[row.status as VacancyStatusValue] === 'baja';
+  const n = Number(row.semaphore_n ?? 0);
+  return baixada ? null : { n, color: corDoSemaforo(n) };
 }
 
 export function mapVacancyListRow(row: VacancyListRow) {
@@ -372,12 +474,17 @@ export function mapVacancyListRow(row: VacancyListRow) {
     caseNumber: row.case_number ?? null,
     caseOrdinal: row.case_ordinal ?? null,
     vacancyNumber: row.vacancy_number,
-    status: mapStatus(row.status),
     statusRaw: row.status,
+    lifecycle: row.lifecycle ?? null,
+    patient_id: row.patient_id ?? null,
+    // Sem a chave quando a vaga não tem paciente (a projeção apagou); `null` + `redacted.patient` quando falta a célula (E6).
+    ...('patient_status' in row ? { patient_status: row.patient_status ?? null } : {}),
+    ...(row.redacted ? { redacted: row.redacted } : {}),
     is_draft: row.is_draft === true,
     bajaReason: row.baja_reason ?? null,
     hasService: row.has_service === true,
     talentumPauseState: row.talentum_pause_state ?? null,
+    semaphore: semaphoreOf(row),
     diasAberto: row.dias_aberto?.toString().padStart(2, '0') ?? '00',
     convidados: row.convidados?.toString().padStart(2, '0') ?? '00',
     postulados: row.postulados?.toString().padStart(2, '0') ?? '00',

@@ -329,6 +329,10 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       // 07/09 — o preço do serviço contratado deixou de ser "papel admin" e virou célula de DADO;
       // não é portão de rota (a rota abre com `patient_services:*`), então SÓ existe por aqui.
       'patient_contract_value:read',
+      // spec 092: `daily_report:read` está na rota do painel; `daily_report_narrative:read` é decidida pelo use case com as células da request
+      // (redação do texto clínico, `canReadDailyReportNarrative`) — sem `perm.require` próprio, por isso chega ao catálogo por aqui.
+      'daily_report:read',
+      'daily_report_narrative:read',
       // Spec 017 (08/09) — projeto terapêutico e os 2 catálogos: declaradas por rota no app real
       // (`adminTherapeuticProjectsRoutes.ts`); o fixture deste teste não as declara.
       // `patient_therapeutic_project:write` REMOVIDA (mesma change, F8/F9): órfã — coberta por
@@ -351,8 +355,6 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       // Motivos de saída (492): mesma família, célula literal própria.
       'catalog_service_exit_reasons:read',
       'catalog_service_shift_templates:read',
-      // US-17 (spec 018, PR-7, migration 430) — catálogo dos segmentos da Ana Care, mesmo molde.
-      'catalog_therapeutic_segments:read',
       // spec 018, PR-8b (ADR-2/SUP-30): split write→create+update dos recursos. Nesta rodada
       // (A1) NENHUMA rota declara `create`/`update` ainda (routes só mudam no 8b.4) — por isso as
       // células novas só existem no catálogo por `cellsForaDeRota`, igual às demais linhas
@@ -388,6 +390,8 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'own_tactiq_link:read', 'own_tactiq_link:create',
       // acesso-do-cliente (F1, T111): registro de vínculos de área — declaradas em `adminAreaMembershipRoutes.ts` (família admin.users).
       'area_membership:read', 'area_membership:write',
+      // spec 077 (D795): "Celular perdido" — declarada em `workerDeviceRoutes.ts` (família admin.workers).
+      'worker_device:revoke',
       'staff_directory:read',
       // Spec 022, Bloco 4 (fecho, 21/09): notificações in-app — `own_notifications:read|update`
       // (família `admin.users`). Mesma situação das 5 células acima: rota real existe
@@ -421,7 +425,6 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'catalog_therapeutic_activities:create', 'catalog_therapeutic_activities:update',
       'catalog_service_exit_reasons:create', 'catalog_service_exit_reasons:update',
       'catalog_service_shift_templates:create', 'catalog_service_shift_templates:update',
-      'catalog_therapeutic_segments:create', 'catalog_therapeutic_segments:update',
       'user_management:create', 'user_management:update',
       'vacancy:create', 'vacancy:update',
       'funnel:create', 'funnel:update',
@@ -458,6 +461,12 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'recruitment_activity_per_person:read',
       // Spec 086 (Luz prueba): descrição em CELL_DESCRIPTION; a rota real é adminLuzPruebaRoutes (fora do fixture de 2 rotas).
       'luz_prueba:chat',
+      // Emenda 077 §5.4 (F-g): SEM rota por desenho — o consumidor é `PresenceAlertRecipients` (`cells.includes('presence_alert:receive')`), que decide quem recebe o alerta.
+      'presence_alert:receive',
+      // Change reporte-diario-pendente-om-cifra (D840): SEM rota por desenho — o consumidor é `DailyReportPendingRecipients` (`cells.includes('daily_report_pending:receive')`).
+      'daily_report_pending:receive',
+      // Emenda 077 §6: descrição em CELL_DESCRIPTION; a rota real é adminPresenceReviewRoutes (fora do fixture de 2 rotas).
+      'presence_exception:review',
       // Spec 080 (assistentes no app): 13 células com descrição em CELL_DESCRIPTION; as rotas reais vivem no
       // assistants-service (não neste fixture de 2 rotas), então saem aqui como complemento.
       'assistant_maria:chat', 'assistant_lucero:chat', 'assistant_candela:chat',
@@ -467,9 +476,6 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'knowledge_technical:read', 'knowledge_product_meetings:read',
       // Spec 051 (F1): trocar o status do paciente por FORA da FSM — uma célula por destino; o
       // consumidor é `decidirTrocaForaDoFluxo` (domínio), sem `perm.require` de rota neste PR.
-      'patient_status:move_to_searching',
-      'patient_status:move_to_active',
-      'patient_status:move_to_replacement',
       'patient_status:move_to_on_hold',
       'patient_status:move_to_suspended',
       'patient_status:move_to_alta',

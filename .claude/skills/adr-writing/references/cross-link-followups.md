@@ -1,6 +1,6 @@
-# Cross-link com docs/FOLLOWUPS.md
+# Cross-link com ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md
 
-ADRs **registram a DECISÃO** (por que escolhemos X). `docs/FOLLOWUPS.md` **registra TRABALHO PENDENTE** consequente (migration, cleanup, deprecação).
+ADRs **registram a DECISÃO** (por que escolhemos X). `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` **registra TRABALHO PENDENTE** consequente (migration, cleanup, deprecação).
 
 Quando um ADR aceito gera trabalho subsequente, abrir uma entrada `TD-NNN` (Technical Debt) ou `DP-NNN` (Decisão Pendente) em `FOLLOWUPS.md` apontando pro ADR.
 
@@ -134,7 +134,7 @@ Voltar ao ADR criado e atualizar a seção `## Implementation Notes`:
 
 - Migrations envolvidas: <lista ou N/A>
 - Feature flags: <lista ou N/A>
-- Follow-up TD (em `docs/FOLLOWUPS.md`): TD-NNN
+- Follow-up TD (em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`): TD-NNN
 ```
 
 substituindo `TD-NNN` pelo número real atribuído. Usar `Edit`.
@@ -149,7 +149,7 @@ Adicionar ao output final da skill:
 ## Cross-link com FOLLOWUPS
 
 - **Entrada criada:** TD-NNN (ou DP-NNN, ou "Sem follow-up necessário")
-- **Posição:** Anexada após o último TD existente em `docs/FOLLOWUPS.md`
+- **Posição:** Anexada após o último TD existente em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md`
 - **Heading literal:** `### TD-NNN — <título>`
 - **Campo do ADR atualizado:** `Implementation Notes > Follow-up TD` agora aponta para TD-NNN
 ```

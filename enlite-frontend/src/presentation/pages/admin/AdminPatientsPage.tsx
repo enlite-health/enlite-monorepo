@@ -106,7 +106,10 @@ export function AdminPatientsPage(): JSX.Element {
     currentPage,
   ]);
 
-  const { patients: rawPatients, total, isLoading, error } = usePatientsData(filters);
+  const { patients: rawPatients, total, dischargedMatches, isLoading: isFetching, error } = usePatientsData(filters);
+  // Durante o debounce o input já mostra o valor novo mas a tabela ainda é da busca anterior:
+  // trata a janela como "carregando" para não exibir resultado que não corresponde ao filtro.
+  const isLoading = isFetching || searchInput !== debouncedSearch || codeInput !== debouncedCode;
 
   const patients = useMemo(
     () =>
@@ -225,6 +228,21 @@ export function AdminPatientsPage(): JSX.Element {
           </div>
         ) : isLoading ? (
           <div className="mt-6"><TableSkeleton /></div>
+        ) : patients.length === 0 && dischargedMatches > 0 ? (
+          // Lista vazia só porque a baja está escondida: avisa e oferece mostrar.
+          <div className="mt-6 py-8 text-center" data-testid="patients-discharged-hint">
+            <Typography variant="body" className="text-slate-600 mb-4">
+              {t('admin.patients.dischargedHint', { count: dischargedMatches })}
+            </Typography>
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => handleShowDeactivatedChange(true)}
+              data-testid="patients-discharged-show"
+            >
+              {t('admin.patients.showDeactivatedLabel')}
+            </Button>
+          </div>
         ) : (
           <div className="mt-6">
             <PatientsTable patients={patients} onRowClick={(id) => navigate(`/admin/patients/${id}`)} />

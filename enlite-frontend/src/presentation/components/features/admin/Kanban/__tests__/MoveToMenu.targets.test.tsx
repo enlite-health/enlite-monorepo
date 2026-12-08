@@ -53,3 +53,14 @@ describe('MoveToMenu — prop opcional `targets` (spec 052, kanban do evento)', 
     expect(onMove).toHaveBeenCalledWith('SELECTED');
   });
 });
+
+describe('MoveToMenu — saída de Rechazados', () => {
+  it('(e) sem a prop, um card em REJECTED também pode ir para COMPLETED (só daqui)', async () => {
+    const user = userEvent.setup();
+    render(<MoveToMenu currentStage="REJECTED" onMove={vi.fn()} />);
+    await user.click(screen.getByTestId('move-to-button'));
+    const ids = screen.getAllByRole('menuitem').map((b) => b.getAttribute('data-testid'));
+    expect(ids).toEqual(['move-to-option-INVITED', 'move-to-option-SELECTED', 'move-to-option-COMPLETED']);
+  });
+});
+

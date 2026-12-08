@@ -142,6 +142,22 @@ describe('KanbanBoardShell — colunas e cards', () => {
   });
 });
 
+describe('KanbanBoardShell — sem onDrop o board é só de leitura (F5: Kanban de pacientes)', () => {
+  it('o card vira um wrapper simples `kanban-card-<id>` — nenhum card registrado para arrasto e nenhum atributo de arrasto', () => {
+    renderShell({ onDrop: undefined, isDragDisabled: undefined });
+    expect(draggableIds).toEqual([]);
+    expect(screen.getByTestId('kanban-card-c1')).toBeInTheDocument();
+    expect(screen.queryByTestId('kanban-draggable-c1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('kanban-card-c1')).not.toHaveAttribute('aria-roledescription');
+    expect(screen.getByTestId('card-c1')).toHaveTextContent('Card 1');
+  });
+
+  it('um drop forçado no DndContext não chama nada (nenhum onDrop para chamar)', () => {
+    renderShell({ onDrop: undefined });
+    expect(() => drag('c1', 'DONE')).not.toThrow();
+  });
+});
+
 describe('KanbanBoardShell — drop', () => {
   it('entrega item, coluna de origem e coluna de destino', () => {
     const { onDrop } = renderShell();
@@ -264,3 +280,32 @@ describe('KanbanBoardShell — headerIcon (rodada 2, quadro C): repassa col.head
     expect(screen.getByTestId('icon-doing')).toBeInTheDocument();
   });
 });
+
+describe('KanbanBoardShell — droppableFrom (Rechazados → Completado)', () => {
+  const GATED: KanbanColumnSpec[] = [
+    { id: 'TODO', title: 'A fazer', color: 'bg-slate-400', droppable: true },
+    { id: 'DOING', title: 'Fazendo', color: 'bg-blue-400', droppable: false, droppableFrom: ['DONE'] },
+    { id: 'DONE', title: 'Feito', color: 'bg-green-500', droppable: true },
+  ];
+
+  it('coluna não-droppable aceita o drop vindo da coluna listada em droppableFrom', () => {
+    const { onDrop } = renderShell({ columns: GATED });
+    drag('c3', 'DOING');
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'c3', fromColumnId: 'DONE', toColumnId: 'DOING' }));
+  });
+
+  it('a mesma coluna recusa o drop vindo de qualquer outra coluna', () => {
+    const { onDrop } = renderShell({ columns: GATED });
+    drag('c1', 'DOING');
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('o alvo só fica habilitado enquanto o card arrastado vem da coluna listada', () => {
+    renderShell({ columns: GATED });
+    const last = () => droppableIds.filter((d) => d.id === 'DOING').slice(-1)[0]?.disabled;
+    expect(last()).toBe(true);
+    startDrag('c3');
+    expect(last()).toBe(false);
+  });
+});
+

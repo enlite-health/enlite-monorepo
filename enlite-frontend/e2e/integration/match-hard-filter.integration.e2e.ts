@@ -13,6 +13,7 @@
  * GEMINI/Talentum não entram nesse flow — match não dispara nenhum dos dois.
  */
 
+import { tokenFor } from '../helpers/abac-stack-helper';
 import { test, expect } from '@playwright/test';
 import {
   insertTestPatient,
@@ -27,7 +28,7 @@ const BACKEND_URL = 'http://localhost:8080';
 
 const MOCK_ADMIN = { uid: 'e2e-int-match', email: 'admin.match@e2e.test', role: 'admin' };
 const MOCK_TOKEN =
-  'mock_' + Buffer.from(JSON.stringify(MOCK_ADMIN), 'utf-8').toString('base64');
+  tokenFor(MOCK_ADMIN);
 const AUTH_HEADERS = {
   Authorization: `Bearer ${MOCK_TOKEN}`,
   'Content-Type': 'application/json',
@@ -89,7 +90,6 @@ test.describe('Match — hard filters @integration', () => {
         providers_needed: 1,
         salary_text: 'A convenir',
         schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }],
-        status: 'SEARCHING',
       },
     });
     expect(createRes.ok(), `Create vacancy failed: ${createRes.status()}`).toBe(true);

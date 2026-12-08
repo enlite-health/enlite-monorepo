@@ -16,6 +16,7 @@ export const ACCOUNT_LINK_ERRORS = {
   EXPIRED_OTP: 'EXPIRED_OTP',
   INVALID_LINK_TOKEN: 'INVALID_LINK_TOKEN',
   WORKER_NOT_FOUND: 'WORKER_NOT_FOUND',
+  PHONE_COUNTRY_NOT_SUPPORTED: 'PHONE_COUNTRY_NOT_SUPPORTED', // G1: o OTP só sai para celular AR/BR
 } as const;
 
 export type AccountLinkErrorCode = keyof typeof ACCOUNT_LINK_ERRORS;
@@ -54,6 +55,7 @@ export interface AccountLinkConflict extends FieldComparison {
 export type AccountLinkConfirmResult =
   | { status: 'merged'; recovered: Record<string, number>; workerStatus: string | null }
   | { status: 'conflicts'; conflicts: AccountLinkConflict[]; linkToken: string; accounts: { current: string; other: string } }
+  | { status: 'preview'; conflicts: AccountLinkConflict[]; linkToken: string; accounts: { current: string; other: string } }
   | { status: 'REQUIRES_REVIEW' };
 
 // ── Campos que o worker compara/escolhe no self-service ────────────────────

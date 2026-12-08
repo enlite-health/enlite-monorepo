@@ -1,8 +1,14 @@
+import { COUNTRY_CALLING_CODES } from './countryCallingCodes';
+
 /**
  * Phone normalization utilities for Argentinian phone numbers.
  * Extracted from the deprecated import-utils.ts during upload feature removal (2026-04-23).
  * Used by Talentum sync/prescreening flows and admin worker lookup.
  */
+
+/** '+' explícito e DDI diferente de 54: E.164 de outro país (a regra legada de 10 dígitos → '549…' não se aplica). */
+const isForeignE164 = (raw: string | null | undefined, digits: string): boolean =>
+  String(raw).trim().startsWith('+') && !digits.startsWith('54');
 
 /**
  * Normaliza telefones argentinos para o formato canônico 549XXXXXXXXXX.
@@ -16,11 +22,15 @@
  *                 ex: 541151265663 → 5491151265663
  *   13 dígitos começando com '549' → já correto
  *   Outros (8, 9, 14+) → strip only, retorna como está (formato incomum/erro de dado)
+ *
+ * Com '+' e dígitos que NÃO começam com '54' o número é de outro país (E.164 explícito): devolve os dígitos como estão, sem
+ * prefixar '549' (change app-prestador-entrada-e-celular-internacional, DS-5). Sem '+', ou com '+54', nada mudou.
  */
 export function normalizePhoneAR(phone: string | null | undefined): string {
   if (!phone) return '';
   const digits = String(phone).replace(/\D/g, '');
   if (!digits) return '';
+  if (isForeignE164(phone, digits)) return digits;
 
   if (digits.length === 10) {
     return '549' + digits;
@@ -94,6 +104,8 @@ export function toNationalAR(phone: string | null | undefined): string {
 export function generatePhoneCandidates(phone: string): string[] {
   const digits = phone.replace(/\D/g, '');
   if (!digits) return [];
+  // Estrangeiro com '+': só os dígitos e '+dígitos', nenhuma variante AR (549…) que acharia a ficha de outra pessoa.
+  if (isForeignE164(phone, digits)) return digits.length >= 7 ? [digits, `+${digits}`] : [];
 
   const candidates = new Set<string>();
   candidates.add(digits); // inclui sempre os dígitos exatos (fallback)
@@ -123,4 +135,82 @@ export function generatePhoneCandidates(phone: string): string[] {
   // (ex.: contatos vindos de WhatsApp/Twilio costumam ter '+', mas Talentum
   // sync salva sem). O ANY($1) então cobre os dois universos.
   return digitVariants.concat(digitVariants.map(c => '+' + c));
+}
+
+/** Celular BR em E.164 sem '+': 55 + DDD (2 dígitos, 11-99) + 9 + 8 dígitos = 13 dígitos. Outro formato → ''. */
+export function normalizePhoneBR(phone: string | null | undefined): string {
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  return /^55[1-9][1-9]9\d{8}$/.test(digits) ? digits : '';
+}
+
+/**
+ * Forma GRAVADA em `workers.phone` (D-E, DS-5): AR/BR em dígitos, como sempre; outro país `+<dígitos>`, o '+' é a marca que impede o
+ * SQL e o TS de aplicar a regra legada de 10 dígitos. Sem '+', ou com '+54': o corpo de `normalizePhoneAR`, byte a byte.
+ */
+export function toStoredPhone(e164: string): string {
+  const digits = e164.replace(/\D/g, '');
+  if (isForeignE164(e164, digits) && !digits.startsWith('55')) return `+${digits}`;
+  return normalizePhoneAR(e164);
+}
+
+export type OtpPhoneClass =
+  | { ok: true; country: 'AR' | 'BR'; e164: string }
+  | { ok: true; country: 'INTL'; ddi: string; e164: string }
+  | { ok: false; error: 'INVALID_PHONE' | 'PHONE_COUNTRY_NOT_SUPPORTED' };
+
+const INVALID: OtpPhoneClass = { ok: false, error: 'INVALID_PHONE' };
+
+/** DDI = prefixo MAIS LONGO (3, 2, 1 dígitos) que está na tabela de DDIs geográficos. */
+const ddiOf = (digits: string): string | undefined =>
+  [3, 2, 1].map((n) => digits.slice(0, n)).find((p) => p.length > 0 && COUNTRY_CALLING_CODES.has(p));
+
+/** Nenhum código de área AR começa por 5: '549' + '54…' é o DDI 54 repetido (prd 02/12: 14× Twilio 60200 `+54954…`). */
+const DDI_54_REPETIDO = '54954';
+
+const fromAr = (digits: string): OtpPhoneClass => {
+  const ar = normalizePhoneAR(digits);
+  const valido = ar.startsWith('549') && !ar.startsWith(DDI_54_REPETIDO) && (ar.length === 12 || ar.length === 13);
+  return valido ? { ok: true, country: 'AR', e164: `+${ar}` } : INVALID;
+};
+
+const fromBr = (digits: string): OtpPhoneClass => {
+  const br = normalizePhoneBR(digits);
+  return br ? { ok: true, country: 'BR', e164: `+${br}` } : INVALID;
+};
+
+/**
+ * Destino de OTP (D-E revoga o G1 da D825: qualquer país com DDI geográfico). Dono da regra: DS-5.
+ *   com '+' → internacional: 54 e 55 pelas regras de sempre; outro DDI, 8..15 dígitos totais, E.164 sem reescrever.
+ *   sem '+' → legado (app antigo), a regra de hoje: AR/BR; `54…` de comprimento errado = INVALID_PHONE; resto = PHONE_COUNTRY_NOT_SUPPORTED.
+ */
+export function classifyOtpPhone(phone: string): OtpPhoneClass {
+  const digits = phone.replace(/\D/g, '');
+  if (phone.trim().startsWith('+')) {
+    const ddi = ddiOf(digits);
+    if (!ddi || digits.length > 15) return INVALID;
+    if (ddi === '54') return fromAr(digits);
+    if (ddi === '55') return fromBr(digits);
+    return digits.length >= 8 ? { ok: true, country: 'INTL', ddi, e164: `+${digits}` } : INVALID;
+  }
+  if (digits.length < 10 || digits.length > 15) return INVALID;
+  if (digits.startsWith('55')) return fromBr(digits);
+  const ar = fromAr(digits);
+  if (ar.ok) return ar;
+  return digits.startsWith('54') ? INVALID : { ok: false, error: 'PHONE_COUNTRY_NOT_SUPPORTED' };
+}
+
+/** Destino já em E.164 (telefone GRAVADO da ficha, no decorator do teto). */
+export const isAllowedOtpDestination = (e164: string): boolean => classifyOtpPhone(e164).ok;
+
+/**
+ * Dica do celular da ficha para o app (código do país + 4 últimos dígitos): o telefone inteiro nunca sai. `null` quando o número
+ * gravado não classifica (o chamador trata como "sem dica" e não oferece o claim).
+ */
+export function phoneHint(stored: string | null | undefined): { countryCode: string; last4: string } | null {
+  const digits = String(stored ?? '').replace(/\D/g, '');
+  if (!digits) return null;
+  const c = classifyOtpPhone(String(stored).trim().startsWith('+') ? `+${digits}` : `+${normalizePhoneAR(digits)}`);
+  if (!c.ok) return null;
+  const countryCode = c.country === 'INTL' ? `+${c.ddi}` : c.country === 'AR' ? '+54' : '+55';
+  return { countryCode, last4: c.e164.slice(-4) };
 }

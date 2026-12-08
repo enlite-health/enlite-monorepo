@@ -37,6 +37,8 @@ const REACHES: Record<string, string> = {
   'POST /api/workers/init': 'requireAuth sem Cedar (index.ts:340, D650/H2): qualquer conta autenticada cria a PRÓPRIA ficha de prestador (1º cadastro) — é o portão de entrada do prestador',
   'POST /api/auth/claim/start': 'requireAuth sem Cedar (claimRoutes.ts:57): só usa uid/e-mail do próprio token (H3, D650); 400 = corpo vazio',
   'POST /api/auth/claim/confirm': 'requireAuth sem Cedar (claimRoutes.ts:65): idem; 400 = corpo vazio',
+  'POST /api/workers/me/phone-verification/start': 'account:verify_phone é Cedar (VerifyOwnPhone, só a PRÓPRIA Account do token): a porta passa para qualquer login e o use case recusa sem ficha reclamável — 400 com corpo vazio, nunca 200 (phone-verification-porta-cedar.e2e.test.ts)',
+  'POST /api/workers/me/phone-verification/confirm': 'idem (mesma porta VerifyOwnPhone); 400 = corpo vazio',
   'DELETE /api/users/me': 'user:delete é Cedar (DeleteOwnAccount, policies/account.ts:5): qualquer Person apaga o PRÓPRIO login (resource.uid == token); 400 = sem credencial Identity no stack',
   'GET /v1/me/areas': 'requireAuth por desenho (F1): é como o aluno descobre as próprias áreas — devolve só as dele',
   'POST /api/webhooks/talentum/prescreening': 'PartnerAuthMiddleware pula a chave com USE_MOCK_AUTH=true (só stack de teste; em prd 401 sem X-Partner-Key); 400 = corpo vazio',

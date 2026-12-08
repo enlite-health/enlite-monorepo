@@ -1,14 +1,16 @@
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { Worker, WorkerStatus, CreateWorkerDTO, SavePersonalInfoDTO } from '../domain/Worker';
+import type { WorkerStatusDeclaration } from '../domain/WorkerStatusFlow';
 import { Result } from '@shared/utils/Result';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { BlindIndexService } from '@shared/security/BlindIndexService';
-import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
+import { toStoredPhone } from '@shared/utils/phoneNormalization';
 import type { PubSubClient } from '@shared/events/PubSubClient';
 import { countryToTimezone } from '@shared/locale/CountryTimezone';
 import { updatePersonalInfo as _updatePersonalInfo } from './WorkerPersonalInfoRepository';
+import { clearProfilePhoto as _clearProfilePhoto } from './WorkerProfilePhotoRepository';
 import {
   findByCuit as _findByCuit,
   updateFromImport as _updateFromImport,
@@ -18,6 +20,8 @@ import {
 import {
   findByAuthUid as _findByAuthUid,
   updateAuthUid as _updateAuthUid,
+  recordConsentIfMissing as _recordConsentIfMissing,
+  setPhoneIfNull as _setPhoneIfNull,
   updateImportedWorkerData as _updateImportedWorkerData,
 } from './WorkerAuthRepository';
 import {
@@ -73,17 +77,24 @@ export class WorkerRepository implements IWorkerRepository {
     this.pubsub = pubsub ?? null;
   }
 
+  /** Mesmo repositório (mesmos serviços KMS/blind index), outro pool: a conexão da transação do processador da inbox (T-095-30). */
+  withPool(pool: Pool): WorkerRepository {
+    const bound = Object.create(this) as WorkerRepository;
+    bound.pool = pool;
+    return bound;
+  }
+
   async create(data: CreateWorkerDTO): Promise<Result<Worker>> {
     try {
       const consentAt = data.lgpdOptIn ? new Date() : null;
       const whatsappPhoneEnc = await this.encryptionService.encrypt(data.whatsappPhone || null);
       // Normaliza o phone na borda do create para garantir unicidade semântica.
-      // normalizePhoneAR retorna '' para entrada vazia — converte para null.
+      // toStoredPhone (a forma que o confirm do OTP grava; estrangeiro mantém o '+') retorna '' para entrada vazia — converte para null.
       const rawPhone = data.phone || null;
-      const normalizedPhone = rawPhone ? (normalizePhoneAR(rawPhone) || rawPhone) : null;
+      const normalizedPhone = rawPhone ? (toStoredPhone(rawPhone) || rawPhone) : null;
       const query = `
-        INSERT INTO workers (auth_uid, email, phone, whatsapp_phone_encrypted, lgpd_consent_at, terms_accepted_at, privacy_accepted_at, country, timezone, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'INCOMPLETE_REGISTER')
+        INSERT INTO workers (auth_uid, email, phone, whatsapp_phone_encrypted, lgpd_consent_at, terms_accepted_at, privacy_accepted_at, country, timezone, status, is_test)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'INCOMPLETE_REGISTER', $10)
         RETURNING id, auth_uid as "authUid", email, phone,
                   lgpd_consent_at as "lgpdConsentAt",
                   terms_accepted_at as "termsAcceptedAt",
@@ -107,6 +118,7 @@ export class WorkerRepository implements IWorkerRepository {
         consentAt,
         country,
         timezone,
+        data.isTest === true,
       ];
       const result = await this.pool.query(query, values);
       const row = result.rows[0];
@@ -125,7 +137,7 @@ export class WorkerRepository implements IWorkerRepository {
         SELECT id, auth_uid as "authUid", email, phone,
                whatsapp_phone_encrypted as "whatsappPhoneEnc",
                lgpd_consent_at as "lgpdConsentAt",
-               country, timezone,
+               country, timezone, is_test as "isTest",
                created_at as "createdAt", updated_at as "updatedAt"
         FROM workers
         WHERE id = $1
@@ -160,7 +172,7 @@ export class WorkerRepository implements IWorkerRepository {
         SELECT id, auth_uid as "authUid", email, phone,
                whatsapp_phone_encrypted as "whatsappPhoneEnc",
                lgpd_consent_at as "lgpdConsentAt",
-               country, timezone,
+               country, timezone, is_test as "isTest",
                created_at as "createdAt", updated_at as "updatedAt"
         FROM workers WHERE email = $1
       `;
@@ -223,6 +235,10 @@ export class WorkerRepository implements IWorkerRepository {
     },
   ): Promise<Result<Worker>> {
     return _updatePersonalInfo(this.pool, this.encryptionService, this.blindIndexService, data);
+  }
+
+  async clearProfilePhoto(workerId: string): Promise<Result<void>> {
+    return _clearProfilePhoto(this.pool, workerId);
   }
 
   async delete(workerId: string): Promise<Result<void>> {
@@ -298,6 +314,14 @@ export class WorkerRepository implements IWorkerRepository {
     return _updateAuthUid(this.pool, this.encryptionService, workerId, authUid, phone, consentAt);
   }
 
+  async recordConsentIfMissing(workerId: string, consentAt: Date): Promise<boolean> {
+    return _recordConsentIfMissing(this.pool, workerId, consentAt);
+  }
+
+  async setPhoneIfNull(workerId: string, phone: string): Promise<Worker | null> {
+    return _setPhoneIfNull(this.pool, workerId, phone);
+  }
+
   async findByPhone(phone: string): Promise<Result<Worker | null>> {
     try {
       const result = await this.pool.query(
@@ -328,7 +352,26 @@ export class WorkerRepository implements IWorkerRepository {
           [candidates],
         );
         const ids: string[] = merged.rows.map((r: { id: string }) => r.id);
-        const first = (merged.rows[0] as Worker | undefined) ?? null;
+        // O merge LIBERA o telefone do casco quando a sobrevivente já tem o dela (phone = NULL no casco): o número só
+        // sobrevive no snapshot do merge (worker_row.phone, capturado antes da mutação). Sem esta 2ª consulta, o
+        // telefone antigo do casco não acha ninguém e o webhook cria um worker duplicado. Só casco vivo, ainda
+        // fundido, sem telefone e com merge não desfeito; sem decifrar nada (phone do snapshot é o valor gravado).
+        const released = await this.pool.query(
+          `SELECT DISTINCT w.id, w.created_at
+             FROM worker_merge_snapshots s
+             JOIN workers w ON w.id = s.absorbed_worker_id
+            WHERE s.payload->'worker_row'->>'phone' = ANY($1::text[])
+              AND s.undone_at IS NULL
+              AND w.merged_into_id IS NOT NULL
+              AND w.phone IS NULL
+              AND w.deleted_at IS NULL
+            ORDER BY w.created_at, w.id LIMIT 10`,
+          [candidates],
+        );
+        for (const r of released.rows as Array<{ id: string }>) {
+          if (!ids.includes(r.id) && ids.length < 10) ids.push(r.id);
+        }
+        const first = ids.length > 0 ? ({ id: ids[0] } as unknown as Worker) : null;
         // Result é congelado (Object.freeze): não dá para anexar `ids`; devolve a forma estrutural equivalente.
         return { isSuccess: true, isFailure: false, getValue: () => first, ids } as unknown as Result<Worker | null> & { ids: string[] };
       }
@@ -336,7 +379,7 @@ export class WorkerRepository implements IWorkerRepository {
       // mig 219) e não soft-deletados — conta com deleted_at não pode bloquear o
       // número de quem está se cadastrando (caso Edith, diagnóstico 03/08).
       const result = await this.pool.query(
-        `SELECT id, auth_uid as "authUid", email, phone, country,
+        `SELECT id, auth_uid as "authUid", email, phone, country, is_test as "isTest",
                 created_at as "createdAt", updated_at as "updatedAt"
          FROM workers
          WHERE phone = ANY($1::text[])
@@ -361,7 +404,7 @@ export class WorkerRepository implements IWorkerRepository {
   async updateFromImport(workerId: string, data: WorkerImportData): Promise<void> {
     return _updateFromImport(
       this.pool, this.encryptionService, this.blindIndexService, workerId, data,
-      (id) => this.recalculateStatus(id),
+      (id) => this.recalculateStatus(id, { flow: 'WORKER_IMPORT' }),
     );
   }
 
@@ -375,8 +418,8 @@ export class WorkerRepository implements IWorkerRepository {
    * trg_worker_status_history fires and records the transition.
    * Delegates to WorkerStatusRepository.
    */
-  async updateStatus(workerId: string, status: WorkerStatus): Promise<void> {
-    return _updateWorkerStatus(this.pool, workerId, status);
+  async updateStatus(workerId: string, status: WorkerStatus, declaration: WorkerStatusDeclaration): Promise<void> {
+    return _updateWorkerStatus(this.pool, workerId, status, declaration);
   }
 
   /**
@@ -384,15 +427,16 @@ export class WorkerRepository implements IWorkerRepository {
    * UPDATE and domain_events INSERT are atomic (same transaction). After
    * commit, publishes to Pub/Sub best-effort. Delegates to WorkerStatusRepository.
    */
-  async recalculateStatus(workerId: string): Promise<WorkerStatus | null> {
-    return _recalculateWorkerStatus(this.pool, workerId, this.pubsub);
+  async recalculateStatus(workerId: string, declaration: WorkerStatusDeclaration): Promise<WorkerStatus | null> {
+    return _recalculateWorkerStatus(this.pool, workerId, { ...declaration, pubsub: this.pubsub });
   }
 
   async updateImportedWorkerData(
     workerId: string,
     data: { authUid: string; email: string; consentAt?: Date },
+    afterUpdate?: (tx: PoolClient) => Promise<void>,
   ): Promise<Result<Worker>> {
-    return _updateImportedWorkerData(this.pool, this.encryptionService, workerId, data);
+    return _updateImportedWorkerData(this.pool, this.encryptionService, workerId, data, afterUpdate);
   }
 
   /**

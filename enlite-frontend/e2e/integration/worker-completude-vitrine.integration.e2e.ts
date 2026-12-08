@@ -15,10 +15,10 @@
  * função `fn_worker_missing_fields`, a API real que a serve, e a tela real
  * decidindo o que a prestadora vê.
  *
- * O sinal observado é o banner `complete-registration-banner`, que a
- * `JobsEmbeddedSection` mostra quando `isRegistrationComplete` é falso. Antes do
- * conserto ele NÃO aparecia para quem faltava `title_certificate` — a pessoa
- * era mandada ao WhatsApp e o portão a recusava depois.
+ * O sinal observado (096: vagas na home só com cadastro completo) é o bloco genérico `complete-profile-notice` no lugar da lista
+ * (`WorkerHome`, fonte `missingFields` de /me). Antes do conserto ele NÃO aparecia para quem faltava `title_certificate` — a
+ * pessoa via a vitrine, era mandada ao WhatsApp e o portão a recusava depois. O banner antigo `complete-registration-banner`
+ * (`JobsEmbeddedSection`) ficou inalcançável na home: nunca deve aparecer.
  *
  * Run: pnpm test:e2e:integration  (stack docker + `pnpm dev` — ver CLAUDE.md)
  */
@@ -31,7 +31,8 @@ import {
 } from '../helpers/eligibility-worker-helper';
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 
-const BANNER = '[data-testid="complete-registration-banner"]';
+const BLOCK = '[data-testid="complete-profile-notice"]';
+const OLD_BANNER = '[data-testid="complete-registration-banner"]';
 
 test.describe('@integration Vitrine × portão — a tela não pode liberar quem o portão recusa', () => {
   test.setTimeout(120_000);
@@ -57,38 +58,39 @@ test.describe('@integration Vitrine × portão — a tela não pode liberar quem
   }
 
   // ── O caso do incidente: 18 das 23 travadas envolviam este campo ───────────
-  test('sem título/certificado a tela AVISA que falta completar — não libera', async ({ page }) => {
+  test('sem título/certificado a home BLOQUEIA a vitrine e avisa que falta completar — não libera', async ({ page }) => {
     const w = insertEligibilityWorker({ titleCertificate: false });
     await entrar(page, w);
 
     // Antes do conserto: `isStep1Complete` devolvia true (a lista do frontend
-    // não olhava `title_certificate`) e este banner NÃO aparecia.
-    await expect(page.locator(BANNER)).toBeVisible({ timeout: 30_000 });
+    // não olhava `title_certificate`) e o aviso NÃO aparecia.
+    await expect(page.locator(BLOCK)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#jobs-section')).toHaveCount(0);
+    await expect(page.locator(OLD_BANNER)).toHaveCount(0);
 
     // Régua de pronto do enlite-frontend/CLAUDE.md: validação visual.
-    await expect(page.locator(BANNER)).toHaveScreenshot('vitrine-banner-sem-titulo.png', {
+    await expect(page.locator(BLOCK)).toHaveScreenshot('vitrine-bloco-sem-titulo.png', {
       maxDiffPixelRatio: 0.02,
     });
   });
 
-  test('sem telefone a tela AVISA — o outro campo que a lista antiga ignorava', async ({ page }) => {
+  test('sem telefone a home bloqueia a vitrine — o outro campo que a lista antiga ignorava', async ({ page }) => {
     // 129 cadastros ficaram com `workers.phone` nulo enquanto a tela dizia que
     // estava tudo certo.
     const w = insertEligibilityWorker({ phone: false });
     await entrar(page, w);
 
-    await expect(page.locator(BANNER)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(BLOCK)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#jobs-section')).toHaveCount(0);
   });
 
   // ── CONTROLE — sem ele, os dois acima passariam com a tela avisando SEMPRE,
   //    que é o defeito oposto e igualmente ruim (barrar quem pode postular).
-  test('CONTROLE — cadastro completo NÃO recebe o aviso', async ({ page }) => {
+  test('CONTROLE — cadastro completo vê a vitrine e NÃO recebe o bloqueio', async ({ page }) => {
     const w = insertEligibilityWorker();
     await entrar(page, w);
 
-    // Âncora POSITIVA antes da ausência: `JobsEmbeddedSection` retorna cedo em
-    // `isLoading` e em `error`, ANTES do bloco do banner — sem isto o controle
-    // ficaria verde com a tela morta, que é o oposto de um controle.
+    // Âncora POSITIVA antes da ausência: sem ela o controle ficaria verde com a tela morta, que é o oposto de um controle.
     //
     // A âncora é a SEÇÃO (`#jobs-section`, que só existe no return final), não
     // um card de vaga: o CI não semeia vaga nenhuma, e um feed vazio é estado
@@ -96,32 +98,38 @@ test.describe('@integration Vitrine × portão — a tela não pode liberar quem
     // ausência de dado, não por defeito — foi o blocker 1 da 3ª rodada do gate.
     await expect(page.locator('#jobs-section')).toBeVisible({ timeout: 30_000 });
 
-    await expect(page.locator(BANNER)).toHaveCount(0);
+    await expect(page.locator(BLOCK)).toHaveCount(0);
+    await expect(page.locator(OLD_BANNER)).toHaveCount(0);
   });
 
   // ── A outra metade da causa (R1): o telefone que não persistia ─────────────
-  test('telefone digitado no perfil PERSISTE — não volta a sumir no reload', async ({ page }) => {
-    // O laço das 129: o campo era mandado só quando "sujo", o backend fazia
-    // COALESCE, o cliente gravava no store o que ELE mandou, e o store
-    // (localStorage) preferia o local ao vazio do servidor. O número ficava na
-    // tela para sempre e nunca chegava ao banco.
+  test('telefone informado pela VERIFICAÇÃO PERSISTE — não volta a sumir no reload', async ({ page }) => {
+    // O laço das 129: o número ficava na tela e nunca chegava ao banco. Desde a emenda do celular
+    // verificado (077 §6, AC-16) o perfil não tem mais campo digitável: o número entra pelo modal
+    // (phone/start + phone/confirm), e a prova continua sendo sobreviver ao reload, que relê do servidor.
     const w = insertEligibilityWorker({ phone: false });
     await entrar(page, w);
 
     await page.goto('/worker/profile?tab=general');
-    const campo = page.locator('#phone input').first();
-    await campo.waitFor({ state: 'visible', timeout: 30_000 });
+    await page.getByTestId('phone-change-button').waitFor({ state: 'visible', timeout: 30_000 });
+    await page.getByTestId('phone-change-button').click();
 
+    const campo = page.getByRole('dialog').locator('input[type="tel"]');
+    await campo.waitFor({ state: 'visible', timeout: 15_000 });
     const numero = `11${String(Date.now()).slice(-8)}`;
     await campo.click();
     await campo.type(numero, { delay: 30 });          // digitação real, não fill()
-    await page.locator('#fullName').click();          // blur dispara o autosave
-    await page.waitForTimeout(2000);
+    await page.getByTestId('phone-verification-send').click();
 
-    // A prova NÃO é o campo continuar preenchido — era exatamente isso que o
-    // defeito fazia. A prova é sobreviver ao reload, que relê do servidor.
+    await page.getByTestId('phone-verification-code').waitFor({ state: 'visible', timeout: 20_000 });
+    await page.getByTestId('phone-verification-code').click();
+    await page.keyboard.type('123456', { delay: 30 }); // E2E_OTP_CODE do docker-compose.test.yml
+    await page.getByTestId('phone-verification-confirm').click();
+    await expect(page.getByTestId('phone-verification-code')).toHaveCount(0, { timeout: 20_000 });
+
+    // A prova NÃO é a tela continuar mostrando o número: é sobreviver ao reload (relê do servidor).
     await page.reload();
-    await campo.waitFor({ state: 'visible', timeout: 30_000 });
-    await expect(campo).toHaveValue(new RegExp(numero.slice(-6)));
+    await expect(page.getByTestId('phone-readonly')).toHaveValue(new RegExp(numero.slice(-6)), { timeout: 30_000 });
+    await expect(page.getByTestId('phone-badge')).toHaveAttribute('data-state', 'verified');
   });
 });

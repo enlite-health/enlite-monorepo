@@ -45,6 +45,7 @@ export class FirebaseAuthStrategy {
           account_type?: string;
           country?: string;
           email?: string;
+          email_verified?: boolean;
         };
         logger.info({ userId: payload.user_id ?? payload.sub }, '[AUTH] Emulator JWT decoded');
 
@@ -55,6 +56,7 @@ export class FirebaseAuthStrategy {
           type: PrincipalType.USER,
           roles,
           ...(payload.email ? { email: payload.email } : {}),
+          emailVerified: payload.email_verified === true,
           ...(accountType ? { accountType } : {}),
           ...(payload.country ? { country: payload.country } : {}),
         };
@@ -76,7 +78,7 @@ export class FirebaseAuthStrategy {
     const claimAccountType = decodedToken.account_type as string | undefined;
     // Claim que falta (conta anterior ao backfill, ou prestador sem claim) vem do banco —
     // e `users` só tem staff (D294): quem não está lá não é staff.
-    const fromDb = claimRole && claimAccountType ? null : await this.getIdentityFromDB(decodedToken.uid, decodedToken.email);
+    const fromDb = claimRole && claimAccountType ? null : await this.getIdentityFromDB(decodedToken.uid, decodedToken.email, decodedToken.email_verified);
     const role = claimRole ?? fromDb?.role ?? null;
     const accountType = accountTypeOf(claimAccountType ?? fromDb?.account_type, role);
     // `country` é claim-only, sem fallback de banco (design, decisão 4): o claim
@@ -89,6 +91,8 @@ export class FirebaseAuthStrategy {
       type: PrincipalType.USER,
       roles: role ? [role] : [],
       ...(decodedToken.email ? { email: decodedToken.email } : {}),
+      // Só `true` literal do token assinado prova posse do e-mail (DP-20).
+      emailVerified: decodedToken.email_verified === true,
       ...(accountType ? { accountType } : {}),
       ...(claimCountry ? { country: claimCountry } : {}),
     };
@@ -107,9 +111,9 @@ export class FirebaseAuthStrategy {
     };
   }
 
-  private async getIdentityFromDB(uid: string, email?: string): Promise<UserIdentity | null> {
+  private async getIdentityFromDB(uid: string, email?: string, emailVerified?: boolean): Promise<UserIdentity | null> {
     if (!this.db) return null;
-    return identityFromUsers(this.db, uid, email);
+    return identityFromUsers(this.db, uid, email, emailVerified);
   }
 }
 

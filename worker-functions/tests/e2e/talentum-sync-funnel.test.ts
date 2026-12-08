@@ -15,7 +15,7 @@
  *       (ON CONFLICT DO NOTHING preserva)
  *   3 — Sync garante encuadre existe (idempotente via dedup_hash 'dashboard|...')
  *
- * Referência: docs/FOLLOWUPS.md TD-035, Migration 187
+ * Referência: ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md TD-035, Migration 187
  */
 
 import * as crypto from 'crypto';

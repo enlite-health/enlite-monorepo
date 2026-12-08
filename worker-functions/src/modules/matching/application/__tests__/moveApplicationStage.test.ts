@@ -9,9 +9,10 @@ import { moveApplicationStage, type MoveApplicationStageInput } from '../moveApp
 
 type Row = { application_funnel_stage: string | null; source: string | null; messaged_at: string | null };
 
-function fakeClient(prev: Row | null) {
+function fakeClient(prev: Row | null, reachedCompleted = true) {
   const query = jest.fn(async (sql: string) => {
     if (/FROM worker_job_applications WHERE worker_id/.test(sql)) return { rows: prev ? [prev] : [] };
+    if (/AS reached/.test(sql)) return { rows: [{ reached: reachedCompleted }] };
     if (/INSERT INTO domain_events/.test(sql)) return { rows: [{ id: 'evt-1' }] };
     return { rows: [] };
   });
@@ -104,5 +105,25 @@ describe('moveApplicationStage', () => {
     const rej = fakeClient(from('PRE_SCREENING'));
     await moveApplicationStage(rej.client, { ...base, encuadreId: null, targetStage: 'REJECTED', reasonCategory: 'OTHER' }, { skipJumpReason: true });
     expect(rej.query.mock.calls.some((c) => /UPDATE encuadres/.test(c[0]))).toBe(false);
+  });
+
+  it('(h) REJECTED → COMPLETED de quem NUNCA esteve em Completado recusa COMPLETED_NOT_REACHED antes do motivo e NÃO escreve', async () => {
+    const { client, query } = fakeClient(from('REJECTED'), false);
+    const r = await moveApplicationStage(client, { ...base, targetStage: 'COMPLETED', reasonCategory: 'REJEITADO_POR_ENGANO' });
+    expect(r).toEqual({ moved: false, code: 'COMPLETED_NOT_REACHED' });
+    expect(writes(query)).toHaveLength(0);
+  });
+
+  it('(i) REJECTED → COMPLETED de quem já esteve em Completado move com o motivo de saída', async () => {
+    const { client, query } = fakeClient(from('REJECTED'), true);
+    const r = await moveApplicationStage(client, { ...base, targetStage: 'COMPLETED', reasonCategory: 'REJEITADO_POR_ENGANO' });
+    expect(r).toMatchObject({ moved: true, previousStage: 'REJECTED' });
+    expect(query.mock.calls.some((c) => /INSERT INTO worker_job_applications/.test(c[0]))).toBe(true);
+  });
+
+  it('(j) a checagem de passagem por Completado só roda saindo de REJECTED para a coluna Completado', async () => {
+    const { client, query } = fakeClient(from('SELECTED'), false);
+    await moveApplicationStage(client, { ...base, targetStage: 'COMPLETED' }, { skipJumpReason: true });
+    expect(query.mock.calls.some((c) => /AS reached/.test(c[0]))).toBe(false);
   });
 });

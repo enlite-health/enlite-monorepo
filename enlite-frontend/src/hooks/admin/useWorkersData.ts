@@ -17,6 +17,10 @@ export function useWorkersData(filters?: WorkerListFilters) {
   const refetch = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
+    // Resposta velha não pode sobrescrever a nova: o cleanup do efeito marca esta
+    // execução como obsoleta quando os filtros mudam antes da resposta chegar.
+    let cancelled = false;
+
     async function fetchData(): Promise<void> {
       try {
         setIsLoading(true);
@@ -27,18 +31,23 @@ export function useWorkersData(filters?: WorkerListFilters) {
           AdminApiService.getWorkerDateStats().catch(() => STATS_FALLBACK),
         ]);
 
+        if (cancelled) return;
         setWorkers(workersResult.data ?? []);
         setTotal(workersResult.total ?? 0);
         setStats(statsResult);
       } catch (err: unknown) {
+        if (cancelled) return;
         const msg = err instanceof Error ? err.message : 'Failed to fetch workers';
         setError(msg);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     fetchData();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     filters?.platform,

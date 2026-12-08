@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import { selfUid } from '@shared/http/selfUid';
 import { Pool } from 'pg';
 import { InitWorkerUseCase } from '../../application/InitWorkerUseCase';
+import { ProvisionCountryClaimUseCase } from '../../application/ProvisionCountryClaimUseCase';
+import { createCountryClaim } from '../../infrastructure/createCountryClaim';
+import type { ICountryClaimPort } from '../../ports/ICountryClaimPort';
+import { accountCountryOf } from '../../domain/accountCountry';
+import { APP_CHANNEL } from '../../domain/profileEditSource';
+import type { AccountTyped } from '@modules/identity/domain/AccountType';
 import { SaveQuizResponsesUseCase } from '../../application/SaveQuizResponsesUseCase';
 import { SavePersonalInfoUseCase } from '../../application/SavePersonalInfoUseCase';
 import { SaveServiceAreaUseCase } from '../../application/SaveServiceAreaUseCase';
@@ -11,20 +17,25 @@ import { GetWorkerProgressUseCase } from '../../application/GetWorkerProgressUse
 import { LookupWorkerByEmailUseCase } from '../../application/LookupWorkerByEmailUseCase';
 import { reactivateOnActivity } from '../../application/ReactivateArchivedWorkerUseCase';
 import { WorkerRepository } from '../../infrastructure/WorkerRepository';
+import { PgPhoneVerificationRepository } from '../../infrastructure/PgPhoneVerificationRepository';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { QuizResponseRepository } from '../../infrastructure/QuizResponseRepository';
 import { ServiceAreaRepository } from '../../infrastructure/ServiceAreaRepository';
 import { AvailabilityRepository } from '../../infrastructure/AvailabilityRepository';
-import { TwilioVerifyService } from '@modules/auth/infrastructure/TwilioVerifyService';
+import { createOtpChallengePort } from '../../../../bootstrap/createOtpChallengePort';
+import { markOtpStarted } from '@modules/auth/interfaces/routes/claimRoutes';
 import {
   sendPersonalInfoFailure,
   withMissingFields,
   readFreshProgress,
 } from './WorkerControllerV2Helpers';
+import { logger, safeErrorFields } from '@shared/logging';
+import { profileEditChannelOf } from '../middleware/appChannel';
 import { PubSubClient } from '@shared/events/PubSubClient';
 
 export class WorkerControllerV2 {
   private initWorkerUseCase: InitWorkerUseCase;
+  private provisionCountryClaim: ProvisionCountryClaimUseCase;
   private saveQuizUseCase: SaveQuizResponsesUseCase;
   private savePersonalInfoUseCase: SavePersonalInfoUseCase;
   private saveServiceAreaUseCase: SaveServiceAreaUseCase;
@@ -33,21 +44,21 @@ export class WorkerControllerV2 {
   private getProgressUseCase: GetWorkerProgressUseCase;
   private lookupWorkerByEmailUseCase: LookupWorkerByEmailUseCase;
 
-  constructor() {
+  constructor(countryClaim: ICountryClaimPort = createCountryClaim()) {
     const pubsub = new PubSubClient();
     const workerRepository = new WorkerRepository(pubsub);
     const quizRepository = new QuizResponseRepository();
     const serviceAreaRepository = new ServiceAreaRepository();
     const availabilityRepository = new AvailabilityRepository();
 
-    const twilioVerifyService = new TwilioVerifyService();
-    this.initWorkerUseCase = new InitWorkerUseCase(workerRepository, twilioVerifyService);
+    this.initWorkerUseCase = new InitWorkerUseCase(workerRepository, createOtpChallengePort());
+    this.provisionCountryClaim = new ProvisionCountryClaimUseCase(countryClaim);
     this.saveQuizUseCase = new SaveQuizResponsesUseCase(workerRepository, quizRepository);
     this.savePersonalInfoUseCase = new SavePersonalInfoUseCase(workerRepository, undefined, pubsub);
     this.saveServiceAreaUseCase = new SaveServiceAreaUseCase(workerRepository, serviceAreaRepository);
     this.saveAvailabilityUseCase = new SaveAvailabilityUseCase(workerRepository, availabilityRepository);
     this.getAvailabilityUseCase = new GetWorkerAvailabilityUseCase(workerRepository, availabilityRepository);
-    this.getProgressUseCase = new GetWorkerProgressUseCase(workerRepository);
+    this.getProgressUseCase = new GetWorkerProgressUseCase(workerRepository, new PgPhoneVerificationRepository(DatabaseConnection.getInstance().getPool()));
     this.lookupWorkerByEmailUseCase = new LookupWorkerByEmailUseCase(workerRepository);
   }
 
@@ -56,9 +67,11 @@ export class WorkerControllerV2 {
       // H2 (D650): identidade SÓ do token. `authUid`/`email` do body nunca decidem
       // quem é o prestador — antes, qualquer um sem login lia a ficha de um uid,
       // trocava o auth_uid de uma ficha pelo e-mail e disparava OTP ao telefone dela.
-      const tokenUser = (req as Request & { user?: { uid?: string; email?: string } }).user;
+      const tokenUser = (req as Request & { user?: { uid?: string; email?: string; emailVerified?: boolean } & AccountTyped }).user;
       const authUid = tokenUser?.uid;
       const email = tokenUser?.email;
+      // DP-20: posse do e-mail SÓ do token verificado; `emailVerified` no body é ignorado.
+      const emailVerified = tokenUser?.emailVerified === true;
       const { phone, whatsappPhone, lgpdOptIn, country } = req.body;
 
       if (!authUid) {
@@ -80,9 +93,23 @@ export class WorkerControllerV2 {
         return;
       }
 
+      // D731: o claim `country` sai da ficha lida do banco (`workers.country`), nunca do corpo.
+      const principal: AccountTyped = { accountType: tokenUser?.accountType, roles: tokenUser?.roles };
+
       // Check if worker already exists — if so, return existing record
       const existingResult = await this.getProgressUseCase.execute(authUid);
-      if (!existingResult.isFailure) {
+      // FR-88/C-43: ficha existente e telefone no corpo → o init aplica o ramo do telefone (grava, ou PHONE_LOCKED).
+      const phoneBranch = !existingResult.isFailure && Boolean(phone);
+      if (!existingResult.isFailure && !phoneBranch) {
+        // Aceite da política (`lgpdOptIn`, init pelo app): grava no dono do consentimento antes de responder 200.
+        if (lgpdOptIn === true) {
+          const consent = await this.initWorkerUseCase.recordConsent(existingResult.getValue().id);
+          if (consent.isFailure) {
+            res.status(400).json({ success: false, error: consent.error });
+            return;
+          }
+        }
+        await this.provisionCountryClaim.execute({ uid: authUid, principal, country: existingResult.getValue().country });
         res.status(200).json({
           success: true,
           data: {
@@ -96,10 +123,14 @@ export class WorkerControllerV2 {
       const result = await this.initWorkerUseCase.execute({
         authUid,
         email,
+        emailVerified,
         phone: phone || undefined,
         whatsappPhone: whatsappPhone || undefined,
         lgpdOptIn: lgpdOptIn === true,
-        country: country || 'AR',
+        // D733: a região do navegador/aparelho só vale na criação, mapeada a AR|BR (resto → AR).
+        country: accountCountryOf(country),
+        // O app cria a ficha como a web. Só o LOGIN do app (sem aceite) ganha `claim_available` sem SMS (D877).
+        appLogin: profileEditChannelOf(res) === APP_CHANNEL && lgpdOptIn !== true,
       });
 
       if (result.isFailure) {
@@ -112,9 +143,20 @@ export class WorkerControllerV2 {
 
       const output = result.getValue();
 
+      // claim_available (login do app): nada foi enviado nem religado. Sem markOtpStarted (não gasta a cota) e SEM
+      // provisionCountryClaim: a conta ainda não é dona da ficha, então não ganha o claim de país.
+      if (output.status === 'claim_available') {
+        res.status(200).json({ success: true, data: {
+          status: 'claim_available', code: output.code, phoneHint: output.phoneHint, consentRequired: output.consentRequired,
+          ...(output.handoffUrl ? { handoffUrl: output.handoffUrl } : {}),
+        } });
+        return;
+      }
+
       // claim_pending: OTP foi disparado via Twilio Verify;
       // o frontend deve mostrar o ecrã de confirmação OTP antes de prosseguir.
       if (output.status === 'claim_pending') {
+        markOtpStarted(res); // conta na cota de OTP do init (rate limit da rota)
         res.status(200).json({
           success: true,
           data: {
@@ -122,11 +164,26 @@ export class WorkerControllerV2 {
             candidateWorkerId: output.candidateWorkerId,
             phoneMasked: output.phoneMasked,
             verificationSid: output.verificationSid,
+            // D797: o app confirma por `phone/confirm` com este id (o mesmo do `verificationSid`; nunca o telefone inteiro).
+            challengeId: output.verificationSid,
+            code: 'CLAIM_PENDING',
           },
         });
         return;
       }
 
+      if (output.status === 'phone_rejected') {
+        // Só o `code` sai (o app o mapeia para tela); nada do banco nem o telefone entra na resposta.
+        const httpStatus = output.code === 'PHONE_IN_USE' ? 409 : 422;
+        res.status(httpStatus).json({ success: false, error: 'Phone rejected', code: output.code });
+        return;
+      }
+
+      await this.provisionCountryClaim.execute({ uid: authUid, principal, country: output.worker.country });
+      if (output.code) {
+        res.status(200).json({ success: true, data: { status: 'ok', code: output.code, worker: output.worker } });
+        return;
+      }
       res.status(201).json({
         success: true,
         data: {
@@ -144,13 +201,27 @@ export class WorkerControllerV2 {
 
   async saveStep(req: Request, res: Response): Promise<void> {
     try {
-      const { workerId, step, data } = req.body;
+      // IDOR: o dono vem do TOKEN; `workerId` do corpo é IGNORADO.
+      const { step, data } = req.body;
 
-      if (!workerId || !step) {
+      const authUid = selfUid(req);
+      if (!authUid) {
+        res.status(401).json({ success: false, error: 'Unauthorized' });
+        return;
+      }
+
+      // `data` ausente já derrubava em 500 (TypeError em data.responses); agora é 400.
+      if (!step || data == null || typeof data !== 'object') {
         res.status(400).json({
           success: false,
-          error: 'Missing required fields: workerId, step',
+          error: 'Missing required fields: step, data',
         });
+        return;
+      }
+
+      const workerId = await this.resolveWorkerIdFromAuth(authUid);
+      if (!workerId) {
+        res.status(404).json({ success: false, error: 'Worker not found' });
         return;
       }
 
@@ -166,23 +237,23 @@ export class WorkerControllerV2 {
 
         case 2:
           result = await this.savePersonalInfoUseCase.execute({
-            workerId,
             ...data,
+            workerId,
           });
           break;
 
         case 3:
           result = await this.saveServiceAreaUseCase.execute({
-            workerId,
             ...data,
-          });
+            workerId,
+          }, { source: 'worker_self', actorUid: selfUid(req) ?? '' });
           break;
 
         case 4:
           result = await this.saveAvailabilityUseCase.execute({
             workerId,
             availability: data.availability || [],
-          });
+          }, { source: 'worker_self', actorUid: selfUid(req) ?? '' });
           break;
 
         default:
@@ -226,7 +297,7 @@ export class WorkerControllerV2 {
         return;
       }
 
-      const result = await this.getProgressUseCase.execute(authUid);
+      const result = await this.getProgressUseCase.executeWithPhoneVerification(authUid);
 
       if (result.isFailure) {
         res.status(404).json({
@@ -236,12 +307,12 @@ export class WorkerControllerV2 {
         return;
       }
 
-      const worker = result.getValue();
+      const { worker, phoneVerification } = result.getValue();
       const restored = await reactivateOnActivity(worker.id, worker.status);
       if (restored) worker.status = restored;
       res.status(200).json({
         success: true,
-        data: await withMissingFields(this.pool(), worker),
+        data: { ...(await withMissingFields(this.pool(), worker)), phoneVerification },
       });
     } catch (error: any) {
       res.status(500).json({
@@ -286,7 +357,7 @@ export class WorkerControllerV2 {
         return;
       }
 
-      const result = await this.savePersonalInfoUseCase.execute({ workerId, ...req.body });
+      const result = await this.savePersonalInfoUseCase.execute({ ...req.body, workerId }, profileEditChannelOf(res));
 
       if (result.isFailure) {
         sendPersonalInfoFailure(res, result.error);
@@ -316,7 +387,7 @@ export class WorkerControllerV2 {
         return;
       }
 
-      const result = await this.saveServiceAreaUseCase.execute({ workerId, ...req.body });
+      const result = await this.saveServiceAreaUseCase.execute({ ...req.body, workerId }, { source: 'worker_self', actorUid: authUid, channel: profileEditChannelOf(res) });
 
       if (result.isFailure) {
         res.status(400).json({ success: false, error: result.error });
@@ -325,7 +396,7 @@ export class WorkerControllerV2 {
 
       res.status(200).json({ success: true, data: { message: 'Service area saved' } });
     } catch (error: any) {
-      console.error('SaveServiceArea error:', error);
+      logger.error(safeErrorFields(error), 'SaveServiceArea error');
       res.status(500).json({ success: false, error: error.message || 'Internal server error' });
     }
   }
@@ -375,7 +446,7 @@ export class WorkerControllerV2 {
       const result = await this.saveAvailabilityUseCase.execute({
         workerId,
         availability: req.body.availability || [],
-      });
+      }, { source: 'worker_self', actorUid: authUid, channel: profileEditChannelOf(res) });
 
       if (result.isFailure) {
         // Sem isto o 400 é invisível nos logs — foi o que escondeu por semanas

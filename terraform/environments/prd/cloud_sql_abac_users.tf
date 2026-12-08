@@ -21,7 +21,7 @@
 # trabalho (D106 — o HCL reflete a realidade, nunca o contrário).
 #
 # Runbook com os comandos exatos (criar → publicar → importar → verificar):
-#   worker-functions/docs/runbook-abac-login-users.md
+#   ebrain:docs/arquitetura/repos/infra/worker-functions/docs/runbook-abac-login-users.md
 #
 # ESTADO (13/08/2026): Import EXECUTADO em stg e prd — o state de ambos já
 # contém estes recursos (plan = No changes); um apply aqui NÃO cria usuários.

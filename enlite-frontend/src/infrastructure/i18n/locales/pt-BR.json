@@ -130,6 +130,34 @@
     "profileLink": "Meu perfil",
     "profileAria": "Meu perfil — {{name}}"
   },
+  "therapeuticProjectForm": {
+    "stepService": "Passo 1 · Serviço",
+    "stepDiagnoses": "Passo 2 · Diagnósticos",
+    "stepObjectives": "Passo 3 · Objetivos específicos",
+    "stepActivities": "Passo 4 · Atividades",
+    "noCatalog": "Não há catálogo para este diagnóstico e serviço. Use Objetivo geral e Contexto clínico.",
+    "pickObjectiveFirst": "Escolha ao menos um objetivo para ver as atividades.",
+    "planIncomplete": "Escolha ao menos um objetivo e uma atividade neste diagnóstico.",
+    "chooseServiceFirst": "Escolha o serviço para continuar.",
+    "frequency": "Frequência: {{value}}",
+    "noCatalogAt": "Sem catálogo para este diagnóstico e serviço em {{date}}",
+    "catalogChanged": "O catálogo deste diagnóstico mudou. Revise os objetivos e atividades marcados.",
+    "formatMismatch": "Esta versão usa outro formato de objetivos. Recarregue a página e tente de novo.",
+    "cascadeError": "Não foi possível carregar o catálogo. Tente de novo.",
+    "omSignalsTitle": "Lista de sinais",
+    "omSignalsHelp": "Escreva sinais de conduta observáveis; não inclua nomes nem dados de identificação.",
+    "omSignalsRowLabel": "Sinal {{n}}",
+    "omSignalsAdd": "Adicionar sinal",
+    "omSignalsRemove": "Remover sinal {{n}}",
+    "omSignalsNone": "Nenhum sinal cadastrado.",
+    "omSignalsReadTitle": "Lista de sinais",
+    "omSignalsErrorEmpty": "Há um sinal vazio. Escreva-o ou remova-o.",
+    "omSignalsErrorRepeated": "Há um sinal repetido. Cada sinal deve ser diferente.",
+    "omSignalsErrorTooMany": "Máximo de 20 sinais por item.",
+    "omSignalsErrorTooLong": "Um sinal passa de 200 caracteres.",
+    "omSignalsRefusedInvalid": "A lista de sinais não é válida: confira que não haja sinais vazios nem repetidos e que não passem de 20.",
+    "omSignalsRefusedItem": "A lista de sinais aponta para um item que já não é de múltipla escolha neste plano. Revise os objetivos e atividades."
+  },
   "topNavbar": {
     "greeting": "Olá",
     "mainPage": "essa é sua página principal",
@@ -173,7 +201,6 @@
     "loginButtonNav": "Fazer login",
     "passwordMismatch": "As senhas não coincidem",
     "invalidEmail": "Por favor, insira um email válido",
-    "passwordTooShort": "A senha deve ter pelo menos 6 caracteres",
     "registeringAs": "Cadastrando-se como",
     "whatsapp": "WhatsApp",
     "whatsappPlaceholder": "+55 (11) 99999-9999",
@@ -189,13 +216,66 @@
   "claim": {
     "otpModal": {
       "title": "Detectamos sua ficha pré-existente",
-      "subtitle": "Enviamos um código por SMS para o número {{phoneMasked}}. Digite os 6 dígitos para confirmar e recuperar seu cadastro.",
+      "subtitle": "Enviamos um código por WhatsApp para o número {{phoneMasked}}. Digite os 6 dígitos para confirmar e recuperar seu cadastro.",
       "inputLabel": "Código de verificação",
       "confirmButton": "Confirmar",
       "cancelButton": "Cancelar",
       "errorInvalid": "O código informado está incorreto. Verifique e tente novamente.",
       "errorExpired": "O código expirou. Tente o registro novamente para receber um novo.",
       "errorNotFound": "Não conseguimos encontrar sua ficha. Continue com a criação de nova conta."
+    },
+    "emailNotVerified": {
+      "title": "Confira seu e-mail",
+      "body": "Já existe uma ficha com {{email}}. Para recuperá-la, confirme que o e-mail é seu: abra o link que enviamos e depois toque em \"Já verifiquei\".",
+      "checkButton": "Já verifiquei",
+      "resendButton": "Reenviar link",
+      "resent": "Enviamos um novo link. Confira também a caixa de spam.",
+      "resendError": "Não conseguimos reenviar o link. Tente de novo em alguns minutos.",
+      "stillNotVerified": "Ainda não vemos o e-mail verificado. Abra o link e tente de novo."
+    },
+    "rateLimited": {
+      "title": "Aguarde alguns minutos",
+      "body": "Você pediu vários códigos em pouco tempo. Aguarde alguns minutos e tente de novo.",
+      "retryButton": "Tentar de novo"
+    },
+    "checkPage": {
+      "loading": "Carregando…"
+    }
+  },
+  "phoneVerification": {
+    "badge": {
+      "noPhone": "Sem número",
+      "unverified": "Não verificado",
+      "verified": "Verificado"
+    },
+    "stepLabel": "Seu celular",
+    "pendingLabel": "Verifique seu celular",
+    "verifyButton": "Verificar",
+    "changeButton": "Trocar número",
+    "addButton": "Adicionar número",
+    "readonlyHint": "Para trocar seu número, enviamos um código por WhatsApp para o número novo.",
+    "modal": {
+      "titleVerify": "Verifique seu celular",
+      "titleChange": "Troque seu número",
+      "phoneLabel": "Número do WhatsApp",
+      "phoneHint": "Enviamos um código de 6 dígitos por WhatsApp para este número.",
+      "sendButton": "Enviar código",
+      "codeSubtitle": "Enviamos um código de 6 dígitos por WhatsApp para o {{phoneMasked}}.",
+      "codeLabel": "Código de verificação",
+      "confirmButton": "Confirmar",
+      "cancelButton": "Cancelar",
+      "resendButton": "Reenviar código",
+      "errorInvalidPhone": "O número não é válido. Confira e tente de novo.",
+      "errorInvalidOtp": "O código está incorreto. Confira e tente de novo.",
+      "errorExpired": "O código venceu. Peça um novo.",
+      "errorUsed": "Esse código já foi usado. Peça um novo.",
+      "errorRateLimited": "Tentativas demais. Aguarde um pouco e tente de novo.",
+      "errorChannel": "Não conseguimos enviar o código por WhatsApp agora. Tente de novo em alguns minutos.",
+      "errorCountryNotSupported": "Só conseguimos enviar o código para celulares da Argentina (+54) ou do Brasil (+55).",
+      "errorGeneric": "Não conseguimos concluir a verificação. Tente de novo.",
+      "conflictTitle": "Precisamos da ajuda da equipe",
+      "conflictBody": "Não conseguimos unir este número à sua ficha de forma automática. Nossa equipe resolve com você, sem perder seus dados.",
+      "teamButton": "Falar com a equipe"
     }
   },
   "accountLink": {
@@ -270,6 +350,16 @@
       "login": "Entrar com Google",
       "register": "Cadastrar-me com Google"
     },
+    "forgot": {
+      "title": "Esqueceu sua senha?",
+      "description": "Informe seu e-mail e enviaremos um link para você criar uma senha nova.",
+      "submit": "Enviar link",
+      "sentNeutral": "Se existir uma conta com esse e-mail, enviamos um link para criar uma senha nova. Se você se cadastrou com o Google, use \"Entrar com Google\".",
+      "invalidEmail": "Por favor, informe um e-mail válido",
+      "tooManyRequests": "Muitas tentativas. Tente novamente mais tarde.",
+      "genericError": "Não foi possível enviar o link. Tente novamente.",
+      "backToLogin": "Voltar para o login"
+    },
     "action": {
       "title": "Defina sua senha",
       "titleFor": "Defina sua senha para {{email}}",
@@ -294,7 +384,8 @@
       "invalidLoginCredentials": "E-mail ou senha incorretos",
       "tooManyRequests": "Muitas tentativas. Tente novamente mais tarde",
       "emailAlreadyInUse": "Este e-mail já está em uso",
-      "weakPassword": "A senha deve ter pelo menos 6 caracteres",
+      "weakPassword": "A senha deve ter pelo menos 8 caracteres e incluir maiúscula, minúscula, número e caractere especial",
+      "passwordRequirements": "A senha deve incluir maiúscula, minúscula, número e um caractere especial desta lista: ^ $ * . [ ] { } ( ) ? \" ! @ # % & / \\ , > < ' : ; | _ ~ `",
       "operationNotAllowed": "Operação não permitida",
       "popupClosedByUser": "Login cancelado - popup fechado",
       "popupBlocked": "Popup bloqueado pelo navegador",
@@ -502,6 +593,33 @@
       "mobileDescription": "Todos os serviços EnLite Health Solutions na palma da sua mão."
     }
   },
+  "homeLoadError": {
+    "title": "Não conseguimos carregar suas vagas",
+    "body": "Algo falhou do nosso lado e não queremos mostrar informação incompleta. Tente de novo em alguns segundos.",
+    "retry": "Tentar de novo"
+  },
+  "registrationLocked": {
+    "title": "Complete seu cadastro para ver as vagas",
+    "text": "Você vai ver as vagas quando terminar seu cadastro.",
+    "cta": "Completar cadastro"
+  },
+  "jobsRadius": {
+    "title": "Vagas perto do seu endereço",
+    "sliderLabel": "Raio de busca em quilômetros",
+    "upTo": "Até {{n}} km",
+    "count_one": "{{count}} vaga perto do seu endereço",
+    "count_other": "{{count}} vagas perto do seu endereço",
+    "distance": "a {{km}} km",
+    "empty": "Sem vagas em {{n}} km",
+    "nearestHint": "A mais próxima está a {{km}} km",
+    "widen": "Ampliar para {{n}} km",
+    "noNeighborhood": "Sem bairro",
+    "centerLabel": "Seu endereço",
+    "mapUnavailable": "O mapa não está disponível no momento. As vagas continuam na lista.",
+    "inactive": "Sua conta não está ativa, por isso não podemos mostrar vagas perto de você.",
+    "completeAvailability": "Complete sua disponibilidade para ver só as vagas que cabem nos seus dias.",
+    "privacyFooter": "Mostramos só bairro e cidade. O endereço exato é informado se você for escalado."
+  },
   "jobs": {
     "title": "Consultar Vagas",
     "completeToApplyBanner": "Complete seu cadastro para poder se candidatar às vagas.",
@@ -509,6 +627,7 @@
     "searchPlaceholder": "Pesquisar pelo nome da vaga",
     "status": "Status",
     "noResults": "Nenhuma vaga encontrada com os filtros selecionados",
+    "nearestHeader": "Não há vagas perto do seu endereço. Estas são as mais próximas.",
     "error": "Erro ao carregar vagas",
     "activeFilters": "Filtros Ativos:",
     "clearFilters": "Limpar Filtros",
@@ -519,6 +638,11 @@
       "registration": "Complete {{item}} para se candidatar",
       "multiple": "Complete {{count}} passos para se candidatar"
     },
+    "ageRange": {
+      "between": "{{min}} a {{max}} anos",
+      "from": "{{min}}+ anos",
+      "upTo": "até {{max}} anos"
+    },
     "viewDetails": "Ver Detalhes",
     "results": "vagas encontradas",
     "filters": {
@@ -526,18 +650,11 @@
       "province": "Província",
       "locality": "Localidade",
       "pathology": "Patologia/s",
-      "sex": "Sexo"
-    },
-    "types": {
-      "at": "Acompanhante Terapêutico",
-      "at_full": "Acompanhante Terapêutico (AT)",
-      "at_school": "Acompanhante Terapêutico (AT) Escolar",
-      "caregiver": "Cuidador/a"
-    },
-    "provinces": {
-      "caba": "CABA",
-      "buenos_aires": "Província de Buenos Aires",
-      "misiones": "Província de Misiones"
+      "sex": "Sexo",
+      "allWorkerTypes": "Todos os tipos",
+      "allProvinces": "Todas as províncias",
+      "allLocalities": "Todas as localidades",
+      "allSexes": "Todos"
     },
     "localities": {
       "almagro": "Almagro",
@@ -1028,16 +1145,9 @@
         "vacantesAbiertas": {
           "title": "Vagas abertas",
           "que": "Postos de trabalho buscando prestador agora.",
-          "origen": "• Conta as vagas em estado de busca: busca normal, busca de substituição, resposta rápida e pendente de ativação.\n• Descarta rascunhos e vagas apagadas.",
-          "cambia": "• Publicar uma vaga nova: sobe.\n• Fechar, suspender ou apagar a vaga: desce.",
+          "origen": "• Conta as vagas publicáveis: lançadas (não rascunhos), não baixadas nem apagadas, de um serviço ainda ativo e cujo paciente não está em pausa (em espera, suspenso, de alta ou de baixa).\n• Ninguém escolhe o estado da vaga: ele sai do que acontece com o paciente e com o serviço.",
+          "cambia": "• Publicar uma vaga nova: sobe.\n• Pausar, suspender ou dar alta ao paciente, desativar o serviço ou dar baixa na vaga: desce.\n• Retomar o paciente: volta a subir.",
           "ojo": "Mover cards no Kanban NÃO move este número: isso mexe no funil de candidatos, não no estado da vaga. É o comportamento correto."
-        },
-        "vacantesPausadas": {
-          "title": "Vagas pausadas",
-          "que": "Vagas que existem mas estão paradas de propósito (suspensas temporariamente).",
-          "origen": "• Conta as vagas em estado Suspensa, sem rascunhos nem apagadas.",
-          "cambia": "• Suspender uma vaga: sobe.\n• Reativar ou fechar: desce.",
-          "ojo": "Vaga pausada é demanda represada: se este número cresce, tem trabalho que não aparece em \"Vagas abertas\" nem na fila do recrutamento."
         },
         "horasTotais": {
           "title": "Horas semanais totais",
@@ -1261,8 +1371,6 @@
         "pacientesActivosSub": "Pacientes em atendimento hoje",
         "vacantesAbiertas": "Vagas abertas",
         "vacantesAbiertasSub": "Postos buscando prestador",
-        "vacantesPausadas": "Vagas pausadas",
-        "vacantesPausadasSub": "Postos em pausa temporária",
         "ubicaciones": "Localidades",
         "pctRespostaRapida": "% grupo de resposta rápida armado",
         "pctRespostaRapidaSub": "{{num}} de {{den}} casos medíveis · {{excluidos}} sem classificar ficam de fora",
@@ -1387,13 +1495,13 @@
       "templateDrafts": "Registrar mensagem",
       "catalogObjectives": "Objetivos específicos",
       "catalogActivities": "Rotina e atividades",
-      "catalogSegments": "Segmentos (Ana Care)",
       "catalogServiceExitReasons": "Motivos de saída",
       "catalogServiceShiftTemplates": "Guardias",
       "aiPrompts": "Prompts de IA",
       "interviewHosts": "Entrevistadores",
       "insuranceProviders": "Obras sociais",
-      "pedidosIa": "Pedidos da IA"
+      "pedidosIa": "Pedidos da IA",
+      "presenceReview": "Revisão de presença"
     },
     "dedup": {
       "title": "Central de Duplicatas",
@@ -1704,6 +1812,7 @@
         "profession": "Profissão",
         "worker_documents": "Documentos",
         "phone": "Telefone",
+        "phone_unverified": "Celular verificado",
         "worker_availability": "Disponibilidade",
         "worker_service_areas": "Área de atendimento",
         "worker_not_found": "Worker não encontrado",
@@ -1771,6 +1880,7 @@
         "OVERQUALIFIED": "Sobrequalificado",
         "DEPENDENCY_MISMATCH": "Dependência",
         "TALENTUM_NOT_QUALIFIED": "Talentum não qualificado",
+        "TALENTUM_EXPIRED": "Talentum expirado",
         "OTHER": "Outro"
       },
       "noName": "Sem nome",
@@ -2004,6 +2114,26 @@
         "assignError": "Erro ao atribuir etiqueta",
         "removeError": "Erro ao remover etiqueta"
       },
+      "lostDevice": {
+        "title": "Celular perdido",
+        "hint": "Manda o celular do prestador apagar os dados do app e derruba as sessões dele. Não desativa a conta.",
+        "button": "Celular perdido",
+        "confirmTitle": "Confirmar que o celular foi perdido?",
+        "confirmBody": "O celular deste prestador vai receber a ordem de apagar todos os dados do app, sem aviso na tela, assim que se conectar à internet. As sessões dele caem agora. A conta NÃO é desativada: para isso, use a ação de desativar.",
+        "confirmYes": "Sim, apagar o celular",
+        "confirmBusy": "Enviando…",
+        "cancel": "Cancelar",
+        "requested": "Pedido enviado em {{date}} por {{name}}.",
+        "pending": "O servidor ainda não ouviu o celular desde o pedido. Isso não significa que ele não foi apagado.",
+        "wiped": "O app informou que apagou os dados em {{date}}.",
+        "wipedSource": "Este aviso é enviado pelo próprio app.",
+        "unknownRequester": "alguém sem nome registrado",
+        "pushSent": "Aviso enviado ao celular.",
+        "pushNotSent": "Não foi possível avisar o celular; ele será apagado quando se conectar.",
+        "errorNoDevice": "Este prestador não tem celular ativo.",
+        "errorRevoke": "Não foi possível registrar o pedido. Tente de novo.",
+        "errorLoad": "Não foi possível carregar o status do celular."
+      },
       "testAccount": {
         "label": "Conta de teste",
         "hint": "Marca este prestador como conta de teste (QA, demos).",
@@ -2057,7 +2187,6 @@
       "errorLoading": "Erro ao carregar vagas",
       "searchPlaceholder": "Pesquisar pelo nome do paciente",
       "searchPlaceholderSemNome": "Buscar por caso, vaga ou título",
-      "statusLabel": "Status",
       "priorityLabel": "Prioridade",
       "noVacancies": "Nenhuma vaga encontrada",
       "stats": {
@@ -2084,18 +2213,6 @@
         "noLastAction": "—",
         "noDivulgationRecord": "sem registro"
       },
-      "statusOptions": {
-        "all": "Todos",
-        "searching": "Buscando AT",
-        "searchingReplacement": "Buscando Substituto",
-        "rapidResponse": "Resposta Rápida",
-        "pendingActivation": "Aguardando Ativação",
-        "active": "Ativo",
-        "onHold": "Em Espera",
-        "suspended": "Suspenso",
-        "closed": "Encerrado",
-        "deBaja": "Baixada"
-      },
       "priorityOptions": {
         "all": "Todas",
         "urgent": "Urgente",
@@ -2106,6 +2223,9 @@
       "filters": {
         "allOption": "Todos",
         "clear": "Limpar filtros",
+        "patientStatus": {
+          "label": "Estado do paciente"
+        },
         "type": {
           "label": "Tipo",
           "at": "AT",
@@ -2159,7 +2279,7 @@
         "done": "{{count}} vagas baixadas",
         "error": "Não foi possível dar baixa",
         "errors": {
-          "VACANCY_HAS_SERVICE": "Vaga de serviço contratado não recebe baixa manual: use \"Pausar\" (Em espera).",
+          "VACANCY_HAS_SERVICE": "Vaga de serviço contratado não recebe baixa manual: pause ou suspenda o paciente, ou desative o serviço.",
           "VACANCY_ALREADY_DE_BAJA": "A vaga já está baixada.",
           "VACANCY_NOT_FOUND": "Vaga não encontrada."
         },
@@ -2267,6 +2387,13 @@
         "error": "Não foi possível marcar como atendido. Tente de novo."
       },
       "dismissBanner": "Fechar aviso",
+      "prescreening": {
+        "publishedWarning": "Já publicada no Talentum — as alterações salvas são enviadas ao Talentum automaticamente"
+      },
+      "talentumSync": {
+        "otherAccount": "Salvo, mas NÃO foi possível enviar ao Talentum: a vaga foi criada lá por outra conta. Edite diretamente no Talentum.",
+        "failed": "Salvo, mas NÃO foi possível enviar ao Talentum. Tente de novo; se persistir, avise o suporte."
+      },
       "statusCard": {
         "title": "Status da Vaga",
         "status": "Status",
@@ -2374,6 +2501,7 @@
           "moveErrorTitle": "Não foi possível mover o encuadre",
           "compatibleReadOnlyTitle": "Não é possível mover para Convidados",
           "compatibleReadOnlyInviteBySend": "Para convidar, envie a mensagem pela tarjeta.",
+          "completedNotReached": "Só volta para Completado quem já esteve em Completado nesta vaga. Se nunca completou o pré-screening, convide de novo.",
           "workerNotEligibleTitle": "Worker com cadastro incompleto",
           "workerEligibilityReason": {
             "documents_not_validated": "O prestador enviou os documentos, mas eles ainda não estão validados. Valide-os para poder avançar no funil.",
@@ -2447,7 +2575,6 @@
         "caseNumber": "Número do Caso",
         "vacancyNumber": "Número da Vaga",
         "title": "Título",
-        "status": "Status",
         "selectPlaceholder": "Selecionar...",
         "hintSelectCase": "Selecione um caso primeiro para habilitar os campos do paciente.",
         "sectionCaseInfo": "Informações do Caso",
@@ -2513,15 +2640,6 @@
           "part-time": "Meio período",
           "flexible": "Flexível"
         },
-        "statusOptions": {
-          "SEARCHING": "Buscando",
-          "SEARCHING_REPLACEMENT": "Substituição",
-          "RAPID_RESPONSE": "Resp. Rápida",
-          "PENDING_ACTIVATION": "Ativação Pendente",
-          "ACTIVE": "Ativo",
-          "SUSPENDED": "Suspenso",
-          "CLOSED": "Encerrado"
-        },
         "cancel": "Cancelar",
         "create": "Criar Vaga",
         "save": "Salvar Alterações",
@@ -2572,6 +2690,10 @@
         "DE_BAJA": "Baixada",
         "ADMISSION": "Admissão"
       },
+      "lifecycle": {
+        "rascunho": "Rascunho",
+        "baja": "Baixada"
+      },
       "caseCard": {
         "caseLabel": "CASO",
         "paymentTerm": "Prazo de pagamento",
@@ -2610,15 +2732,6 @@
           "thursday": "Quinta-feira:",
           "friday": "Sexta-feira:",
           "saturday": "Sábado:"
-        }
-      },
-      "statusEditor": {
-        "editLabel": "Editar estado da vaga",
-        "resume": "Retomar",
-        "pauseHint": "Em espera mantém o quadro, o histórico e o link curto.",
-        "errors": {
-          "VACANCY_DE_BAJA_NO_REACTIVATION": "Vaga baixada não é reativada: só volta quando o serviço que a baixou é reativado.",
-          "CLOSE_ACTIVE_SERVICE_VACANCY_REFUSED": "Vaga de serviço ativo não é encerrada: use \"Pausar\" (Em espera)."
         }
       },
       "scheduleEditor": {
@@ -2716,7 +2829,8 @@
           "slotsIdle": "Escolha um entrevistador e uma data para ver os horários livres.",
           "slotsLoading": "Buscando horários livres…",
           "slotsError": "Não foi possível carregar os horários livres. Você pode digitar a hora à mão.",
-          "slotsEmpty": "Não há horários livres nesse dia. Você pode digitar a hora à mão."
+          "slotsEmpty": "Não há horários livres nesse dia. Você pode digitar a hora à mão.",
+          "convokeLater": "Ainda não há completados disponíveis. Você pode criar o evento mesmo assim e convocar depois."
         },
         "kanban": {
           "back": "Eventos",
@@ -2836,7 +2950,6 @@
       "sectionConditions": "Condições da vaga",
       "publishDate": "Data de publicação",
       "closingDate": "Data de encerramento",
-      "status": "Status",
       "serviceType": "Tipo de serviço",
       "location": "Localização",
       "serviceAddress": "Endereço onde o serviço é prestado",
@@ -2854,7 +2967,6 @@
       "professionalTypePlaceholder": "Selecionar...",
       "sexPlaceholder": "Selecionar...",
       "ageRangePlaceholder": "Selecionar...",
-      "statusPlaceholder": "Selecionar...",
       "serviceTypePlaceholder": "Selecionar...",
       "caseSelectStep": {
         "caseLabel": "Caso",
@@ -3435,7 +3547,6 @@
         "toggleKanban": "Kanban",
         "caseNumber": "Caso",
         "noName": "—",
-        "moveError": "Não foi possível mover o paciente",
         "columns": {
           "SOLICITANTE": "Solicitante",
           "ADMISSION": "Admissão",
@@ -3451,16 +3562,7 @@
         },
         "contactOfResponsible": "Contato do responsável",
         "responsible": "Responsável",
-        "dragHint": "Arraste um cartão para mudar o estado do paciente.",
-        "suspensionExitDialog": {
-          "title": "Motivo de saída de Suspenso",
-          "body": "{{name}} vai passar de Suspenso para {{target}}. Escolha o motivo de saída.",
-          "confirm": "Confirmar e mover"
-        },
-        "moveErrorCodes": {
-          "SUSPENSION_EXIT_REASON_REQUIRED": "É preciso indicar o motivo de saída de Suspenso.",
-          "KANBAN_ACTIVATION_MOVED_TO_SERVICE": "Para ativar, use \"Ativar recrutamento\" no serviço contratado da ficha do paciente."
-        },
+        "readonlyHint": "O Kanban é somente leitura: o estado é definido pelo fluxo automático e pelas ações da ficha do paciente.",
         "subcard": {
           "weeklyUnit": "h/sem",
           "pairAria": "{{covered}} de {{contracted}} horas semanais cobertas",
@@ -3522,6 +3624,8 @@
       },
       "errorLoading": "Erro ao carregar pacientes",
       "noPatients": "Nenhum paciente encontrado",
+      "dischargedHint_one": "Há {{count}} paciente em baixa que corresponde ao filtro.",
+      "dischargedHint_other": "Há {{count}} pacientes em baixa que correspondem ao filtro.",
       "searchLabel": "Buscar",
       "searchPlaceholder": "Nome ou documento",
       "attentionLabel": "Atenção",
@@ -3602,11 +3706,40 @@
           "documents": "Documentos",
           "contractedService": "Serviço Contratado",
           "itinerary": "Itinerário",
+          "dailyReports": "Informes diários",
           "financialData": "Dados Financeiros",
           "matching": "Enquadre",
           "appointments": "Agendamentos",
           "history": "Histórico",
           "admission": "Admissão"
+        },
+        "dailyReportsTab": {
+          "title": "Informes diários",
+          "loading": "Carregando informes…",
+          "loadError": "Não foi possível carregar os informes.",
+          "forbidden": "Você não tem acesso aos informes diários deste paciente.",
+          "empty": "Ainda não há informes diários deste paciente.",
+          "colDate": "Guarda",
+          "colWorker": "Prestador",
+          "colAnswers": "Respostas",
+          "colSignal": "Sinal",
+          "colSubmitted": "Recebido",
+          "colActions": "Detalhe",
+          "signalImmediate": "Aviso imediato",
+          "late": "Fora do prazo",
+          "view": "Ver",
+          "detailTitle": "Informe de {{date}} · {{worker}}",
+          "immediateNotice": "Este informe tem respostas com aviso imediato à coordenação.",
+          "noAnswers": "Este informe não tem respostas por objetivo nem atividade; só o relato.",
+          "kindObjective": "Objetivo",
+          "kindActivity": "Atividade",
+          "scale": "Escala {{code}}",
+          "reason": "Motivo: {{code}}",
+          "score": "Nota {{score}}",
+          "picksCount": "Sinais marcados: {{count}}",
+          "picksRedacted": "Os sinais marcados estão ocultos: seu perfil não tem permissão para lê-los.",
+          "narrativeLabel": "Relato descritivo",
+          "narrativeRedacted": "O texto do relato está oculto: seu perfil não tem permissão para lê-lo."
         },
         "documentsTab": {
           "title": "Documentos",
@@ -4000,7 +4133,6 @@
           "activateRecruitmentTooltip": "Falta: {{items}}",
           "viewVacancy": "Ver vaga",
           "activateRecruitmentToast": "Vaga em rascunho criada",
-          "activateRecruitmentPatientNotMoved": "Vaga criada. O paciente continua em Admissão: falta {{items}} em um serviço ativo.",
           "activateRecruitmentError": "Não foi possível ativar o recrutamento",
           "activateRecruitmentAlreadyRecruiting": "Este serviço já tem uma vaga em andamento",
           "payerKindOptions": {
@@ -4233,7 +4365,7 @@
             "REASON_REQUIRED": "Escolha um motivo para continuar.",
             "REASON_INVALID": "Esse motivo não é válido.",
             "DESTINATION_REQUIRED": "Escolha o destino do prestador.",
-            "SERVICE_TEAM_WORKER_ALLOCATED": "Este prestador tem atendimentos agendados; cancele antes de tirá-lo do encuadre.",
+            "SERVICE_TEAM_WORKER_ALLOCATED": "Este prestador continua em outras faixas deste serviço. Tire-o primeiro dessas escolhendo «Continua como reserva» e escolha «Sai do encuadre deste serviço» na última.",
             "SERVICE_TEAM_NOT_SELECTED": "Este prestador não está mais em Selecionados.",
             "SERVICE_TEAM_ALREADY_REJECTED": "Este prestador já está rejeitado.",
             "NOT_SELECTED_FOR_SERVICE": "Este prestador não está mais em Selecionado para este serviço.",
@@ -4634,9 +4766,6 @@
             "ptpContactInactive": "Um dos contatos escolhidos já não está ativo. Escolha de novo."
           },
           "modalityPlaceholder": "Escolha a modalidade",
-          "segment": "Segmento (Ana Care)",
-          "segmentPlaceholder": "Escolha o segmento",
-          "segmentEmpty": "Não há segmentos ativos — peça ao administrador do catálogo",
           "responsibles": "Responsáveis",
           "externalContacts": "Contatos externos",
           "coverageContacts": "Contatos da cobertura",
@@ -4899,6 +5028,8 @@
           "activate": "Ativação",
           "system": "Sistema",
           "recruitment_activation": "Ativação do recrutamento",
+          "vacancy_launch": "Lançamento da vaga",
+          "resume": "Retomado",
           "admin_panel_override": "Painel (fora do fluxo)",
           "kanban_override": "Kanban (fora do fluxo)"
         },
@@ -4913,8 +5044,22 @@
           "error": "Não foi possível carregar o histórico"
         },
         "blockedOption": "{{status}} (falta: {{items}})",
-        "optionsLoadError": "Não foi possível carregar os estados disponíveis.",
         "optionsRetry": "Tentar de novo",
+        "actions": {
+          "title": "Ações",
+          "loadError": "Não foi possível carregar as ações",
+          "confirm": "Confirmar",
+          "cancel": "Cancelar",
+          "willBecome": "Passará para «{{status}}»",
+          "names": {
+            "pausar": "Pausar",
+            "suspender": "Suspender",
+            "dar_alta": "Dar alta",
+            "dar_baja": "Dar baixa",
+            "retomar": "Retomar",
+            "reativar": "Reativar"
+          }
+        },
         "friendly": {
           "forbidden": "Você não tem permissão para passar este paciente para «{{status}}». Peça a quem administra os acessos que habilite.",
           "notReadySearching": "Para passar para «{{status}}», o serviço contratado precisa estar completo. Falta: {{items}}.",
@@ -4923,7 +5068,7 @@
           "onHoldReasonRequired": "Para deixar o paciente «Em espera», informe o motivo (escola, convênio ou outro).",
           "suspensionExitReasonRequired": "Para tirar o paciente de «Suspenso», escolha o motivo.",
           "notAvailable": "Esta mudança de estado não está disponível.",
-          "optionsUnavailable": "Não foi possível verificar os estados disponíveis. Tente novamente.",
+          "notManual": "Esse estado é definido pelo fluxo automático.",
           "lockedByAllocation": "Não é possível mudar o estado: o paciente tem prestador alocado no itinerário. Retire o prestador do itinerário primeiro."
         }
       }
@@ -5274,17 +5419,17 @@
             "incomplete_alert": "Aviso dia 12",
             "waive_contact": "Não precisa",
             "decidir": "Decidir",
+            "review": "Revisar",
+            "receive": "Receber",
             "register": "Registrar",
             "resend_message": "Reenviar mensagem",
-            "move_to_searching": "Para busca",
-            "move_to_active": "Para ativo",
-            "move_to_replacement": "Para reposição",
             "move_to_on_hold": "Para em espera",
             "move_to_suspended": "Para suspenso",
             "move_to_alta": "Para alta",
             "move_to_discharged": "Para baixa",
             "release_paid_rehearsal": "Liberar ensaio pago",
-            "retry_summary": "Reprocessar resumo"
+            "retry_summary": "Reprocessar resumo",
+            "revoke": "Revogar"
           },
           "category": {
             "Trabalhadores": "Trabalhadores",
@@ -5301,6 +5446,7 @@
           "resource": {
             "worker": "Prestador em operação",
             "worker_contact": "Contato: nome e telefone",
+            "worker_device": "Celular do prestador (celular perdido)",
             "worker_pii": "Dossiê: DNI, nascimento, dados sensíveis",
             "worker_application": "Candidatura do prestador a uma vaga (agente)",
             "handover": "Repasse da conversa para a equipe humana (agente)",
@@ -5309,6 +5455,9 @@
             "tag": "Catálogo de etiquetas",
             "ai_prompt": "Prompts de IA",
             "pedidos_ia": "Pedidos de IA",
+            "presence_alert": "Aviso de presença à coordenação",
+            "daily_report_pending": "Aviso de relatório diário pendente à coordenação",
+            "presence_exception": "Revisão de presença (exceções de local)",
             "platform_costs": "Custos da plataforma",
             "luz_prueba": "Luz (prova)",
             "recruitment_activity_per_person": "Atividade do funil por recrutadora",
@@ -5365,7 +5514,6 @@
             "catalog_therapeutic_activities": "Catálogo de rotina e atividades (projeto terapêutico)",
             "catalog_service_exit_reasons": "Catálogo de motivos de saída do serviço",
             "catalog_service_shift_templates": "Catálogo de guardias predefinidas",
-            "catalog_therapeutic_segments": "Catálogo de segmentos (Ana Care)",
             "anacare_hours": "Conferência de horas do Ana Care",
             "patient_conversation": "Conversa do paciente",
             "own_notifications": "Minhas notificações",
@@ -5374,6 +5522,8 @@
             "patient_service_team": "Encuadre do serviço contratado (rejeitar/reverter)",
             "patient_itinerary": "Itinerário do paciente (montar)",
             "patient_document": "Documentos do paciente",
+            "daily_report": "Informes diários da guarda (estrutura)",
+            "daily_report_narrative": "Informes diários: texto do relato",
             "patient_admission": "Admissão do paciente (reuniões e mensagens)",
             "own_tactiq_link": "Meu vínculo com o Tactiq",
             "patient_status": "Status do paciente: troca fora do fluxo",
@@ -5756,6 +5906,8 @@
             "contractValue": "Valor-hora do serviço contratado",
             "vacancies": "Vagas do paciente",
             "itinerary": "Itinerário do paciente (atribuir)",
+            "dailyReports": "Informes diários (data, prestador, respostas e sinal)",
+            "dailyReportNarrative": "Informes diários: texto do relato",
             "operational": "Status, ativação e histórico",
             "therapeuticProject": "Projeto terapêutico",
             "conversation": "Conversa",
@@ -5784,7 +5936,8 @@
             "dossier": "Dossiê (DNI, nascimento, dados sensíveis)",
             "documents": "Documentos",
             "encuadres": "Encuadres",
-            "address": "Endereço (linha, coordenada, raio)"
+            "address": "Endereço (linha, coordenada, raio)",
+            "lostDevice": "Celular perdido (apagar o celular e ver o status)"
           }
         },
         "tags": {
@@ -5856,9 +6009,6 @@
         "patients.catalogActivities": {
           "label": "Pacientes: Catálogo de rotina e atividades"
         },
-        "patients.catalogSegments": {
-          "label": "Pacientes: Catálogo de segmentos (Ana Care)"
-        },
         "patients.catalogServiceExitReasons": {
           "label": "Pacientes: Catálogo de motivos de saída"
         },
@@ -5889,6 +6039,9 @@
         },
         "pedidosIa": {
           "label": "Pedidos da IA"
+        },
+        "presenceReview": {
+          "label": "Revisão de presença"
         }
       }
     },
@@ -6467,10 +6620,6 @@
           "title": "Rotina e atividades do projeto terapêutico",
           "subtitle": "As opções de \"Rutina y Actividades\" do projeto terapêutico. Editadas aqui, sem deploy. Desativar não apaga: versões antigas guardam o texto que tinham."
         },
-        "segments": {
-          "title": "Segmentos do projeto terapêutico (Ana Care)",
-          "subtitle": "Os segmentos que a equipe escolhe para enquadrar o projeto terapêutico de cada paciente (os da planilha da Ana Care). Editados aqui, sem deploy. Desativar não apaga: versões antigas do projeto guardam o texto que tinham."
-        },
         "serviceExitReasons": {
           "title": "Motivos de saída",
           "subtitle": "As opções que a equipe escolhe ao registrar a saída de um prestador de um serviço. Editadas aqui, sem deploy. Desativar não apaga: registros anteriores guardam o motivo que tinham.",
@@ -6493,7 +6642,6 @@
         "label": "Texto",
         "title": "Título",
         "description": "Descrição",
-        "segment": "Segmento",
         "status": "Estado",
         "actions": "Ações"
       },
@@ -6508,17 +6656,28 @@
         "descriptionCounter": "{{count}}/{{max}} caracteres",
         "sortOrder": "Ordem",
         "sortOrderHelp": "Posição na lista (menor primeiro). Vazio = no fim.",
-        "segment": "Segmento (Ana Care)",
-        "segmentNone": "Sem segmento",
-        "segmentHelp": "Opcional. No projeto terapêutico, as opções do segmento escolhido aparecem primeiro.",
-        "segmentInactive": "{{label}} (inactivo)",
         "save": "Salvar",
         "saving": "Salvando…"
       },
       "errors": {
         "duplicate": "Já existe uma opção ativa com esse texto.",
         "invalidLabel": "O texto não pode ter dados de uma pessoa (e-mail, documento, telefone) nem passar de 200 caracteres."
-      }
+      },
+      "service": "Serviço",
+      "serviceAT": "Acompanhante terapêutico",
+      "serviceCAREGIVER": "Cuidado",
+      "icdCategories": "CID-11",
+      "icdCount": "{{count}} categorias",
+      "icdPanelTitle": "Diagnósticos CID-11 onde aparece",
+      "icdSearch": "Buscar código ou diagnóstico",
+      "icdAdd": "Adicionar",
+      "icdRemove": "Remover",
+      "icdRemoveCascade": "Também serão removidos {{count}} vínculos de atividades",
+      "icdNotInRelease": "Não está na versão CID-11 vigente",
+      "objective": "Objetivo",
+      "frequency": "Frequência sugerida",
+      "filterIcd": "Vinculado a CID-11",
+      "icdError": "Não foi possível concluir a operação."
     },
     "notifications": {
       "mentioned": "{{actor}} mencionou você em {{patient}}",
@@ -6546,7 +6705,17 @@
         "action": "Vincular Tactiq",
         "missing": "Seu usuário não está vinculado ao Tactiq. Até vincular, você não poderá ser responsável por agendas de admissão.",
         "broken": "Seu usuário não está vinculado ao Tactiq. Até vincular, você não poderá ser responsável por agendas de admissão.",
-        "wrong_account": "A conta do Tactiq vinculada não corresponde ao seu usuário. Vincule novamente para continuar recebendo agendas."
+        "wrong_account": "A conta do Tactiq vinculada não corresponde ao seu usuário. Vincule novamente para continuar recebendo agendas.",
+        "seatAuto": "Falta a sua licença do Tactiq. Já avisamos o administrador. Quando ele atribuir, o seu vínculo se ativa sozinho: você não precisa fazer nada.",
+        "seatWait": "Falta a sua licença do Tactiq. Já avisamos o administrador. Vamos te avisar quando estiver resolvido.",
+        "seatAskAdmin": "Falta a sua licença do Tactiq. Peça a um administrador do Tactiq (Ana Joulie, Javier ou Marcel) que atribua uma a você; quando tiver, o seu vínculo se ativa sozinho.",
+        "masterSeat": "{{host}} não tem licença do Tactiq e as entrevistas não podem ser gravadas. Atribua um assento no Tactiq.",
+        "masterSeatAuto": " Quando tiver, o vínculo se ativa sozinho.",
+        "masterSeatWait": " {{host}} autorizou o Tactiq antes de ter o assento e o Tactiq não amplia essa autorização: quando o assento existir, a plataforma vai pedir uma única autorização nova.",
+        "seatReadyFirst": "Você já tem licença do Tactiq. Entre em Meu perfil e vincule a sua conta com o seu e-mail @enlite.health. Isso se faz uma única vez.",
+        "seatReadyAgain": "Você já tem licença do Tactiq. Como você autorizou o Tactiq antes de tê-la, o Tactiq pede uma única autorização nova: entre em Meu perfil e vincule a sua conta. Antes, no Tactiq, vá em Settings → MCP e remova a conexão anterior; senão o Tactiq repete a autorização que você já tinha.",
+        "masterSeatPending": "{{host}} é entrevistador(a) e ainda não tem a licença do Tactiq confirmada. Atribua um assento no Tactiq e marque «Licença atribuída» em Entrevistadores.",
+        "masterBroken": "O vínculo do Tactiq de {{host}} foi revogado ou expirou no Tactiq. Só {{host}} pode autorizar de novo, em Meu perfil."
       },
       "tactiqExtension": {
         "installed": "A extensão do Tactiq está instalada no seu Chrome. Para ficar apta a receber agendas, falta fazer a reunião de prova.",
@@ -6583,6 +6752,10 @@
           "title": "O prazo para trazer a transcrição acabou",
           "body": "Passou o prazo e não foi possível trazer a transcrição da sua {{reuniao}} de {{data}}, porque {{motivo}}. Vincule sua conta em Meu perfil, Tactiq, Vincular Tactiq, para que as próximas reuniões não tenham o mesmo problema."
         },
+        "notRecorded": {
+          "title": "Esta entrevista não foi gravada no Tactiq",
+          "body": "A sua {{reuniao}} de {{data}} não foi gravada no Tactiq, então não há transcrição nem resumo. A sua conta do Tactiq continua conectada. Para as próximas, confira se a extensão do Tactiq está ativa no Chrome e se você está com o seu e-mail @enlite.health."
+        },
         "willBeLost": {
           "title": "A gravação da reunião de {{host}} vai ser perdida",
           "body": "A gravação e a transcrição da {{reuniao}} de {{host}} de {{data}} ainda não chegaram, porque {{motivo}}. Se {{host}} não vincular o Tactiq até {{prazo}}, elas vão ser perdidas. {{hostStart}} precisa abrir Meu perfil, ir em Tactiq e tocar em Vincular Tactiq."
@@ -6604,7 +6777,33 @@
         "semana": "esta semana"
       },
       "pedidoIaActor": "Sol",
-      "pedidoIaContext": "Pedidos do Sol"
+      "pedidoIaContext": "Pedidos do Sol",
+      "talentumWebhookText": "Webhook do Talentum: {{quantidade}} {{alarme}}",
+      "talentumWebhookTextSilencio": "Webhook do Talentum: sem eventos em 6 h",
+      "talentumWebhookActor": "Enlite",
+      "talentumWebhookContext": "Webhook do Talentum",
+      "presenceOpen4h": "Turno sem saída registrada: passaram mais de 4 h do fim previsto ({{fecha}}).",
+      "presenceOpen4hWithTime": "Turno sem saída registrada: passaram mais de 4 h do fim previsto ({{fecha}}, {{hora}}).",
+      "presenceOpen4hNoDate": "Turno sem saída registrada: passaram mais de 4 h do fim previsto.",
+      "checkInRefusedNoEntry": "Entrada recusada e sem entrada aceita: turno de {{fecha}}.",
+      "checkInRefusedNoEntryWithTime": "Entrada recusada e sem entrada aceita: turno de {{fecha}}, {{hora}}.",
+      "checkInRefusedNoEntryNoDate": "Entrada recusada e sem entrada aceita em um turno.",
+      "presenceActor": "Enlite",
+      "presenceContext": "Revisão de presença",
+      "dailyReportPending": "Informe da guarda pendente: sem envio 4 h depois da saída ({{fecha}}).",
+      "dailyReportPendingWithTime": "Informe da guarda pendente: sem envio 4 h depois da saída ({{fecha}}, {{hora}}).",
+      "dailyReportPendingNoDate": "Informe da guarda pendente: sem envio 4 h depois da saída.",
+      "dailyReportPendingActor": "Enlite",
+      "dailyReportPendingContext": "Informes diários",
+      "talentumWebhookAlarm": {
+        "inbox_falha": "eventos com erro",
+        "inbox_pendente": "eventos sem processar",
+        "veredito_ausente": "candidaturas sem veredito",
+        "silencio": "sem eventos em 6 h",
+        "CONFLITO_HUMANO": "mudança manual no Talentum em conflito com um movimento da equipe",
+        "card_divergence": "candidaturas em que o Kanban diverge da Talentum"
+      },
+      "talentumWebhookAlarmUnknown": "avisos de alarme"
     },
     "profile": {
       "title": "Meu perfil",
@@ -6685,7 +6884,14 @@
       "starting": "Abrindo o Tactiq…",
       "startError": "Não conseguimos iniciar a vinculação. Tente novamente.",
       "returnLinked": "Pronto: sua conta do Tactiq foi vinculada.",
-      "returnError": "Não conseguimos concluir a vinculação com o Tactiq. Tente novamente."
+      "returnError": "Não conseguimos concluir a vinculação com o Tactiq. Tente novamente.",
+      "seatAuto": "Falta a sua licença do Tactiq. Já avisamos o administrador. Quando ele atribuir, o seu vínculo se ativa sozinho: você não precisa fazer nada.",
+      "seatWait": "Falta a sua licença do Tactiq. Já avisamos o administrador. Vamos te avisar quando estiver resolvido.",
+      "seatAskAdmin": "Falta a sua licença do Tactiq. Peça a um administrador do Tactiq (Ana Joulie, Javier ou Marcel) que atribua uma a você; quando tiver, o seu vínculo se ativa sozinho.",
+      "seatNotDeclared": "Você ainda não tem licença do Tactiq. Já avisamos o administrador; quando ele atribuir, avisamos você para vincular a sua conta uma única vez.",
+      "signInHint": "Entre com o seu e-mail @enlite.health.",
+      "accessGeneric": "O Tactiq informou que sua conta não tem acesso: «{{title}}». Verifique se, em app.tactiq.io, você está com seu e-mail @enlite.health, resolva com um administrador do Tactiq e depois volte a vincular aqui.",
+      "accessGenericNoTitle": "O Tactiq informou que sua conta não tem acesso aos resumos e transcrições. Verifique se, em app.tactiq.io, você está com seu e-mail @enlite.health, consulte um administrador do Tactiq e depois volte a vincular aqui."
     },
     "interviewHosts": {
       "title": "Entrevistadores de enquadre e admissão",
@@ -6704,6 +6910,7 @@
         "encuadre": "Enquadre",
         "admission": "Admissão",
         "tactiq": "Tactiq",
+        "seat": "Licença do Tactiq",
         "actions": "Ações"
       },
       "userInactive": "Usuário inativo",
@@ -6714,6 +6921,8 @@
       "quit": "Remover",
       "tactiqLinked": "Vinculado",
       "tactiqUnlinked": "Sem vínculo",
+      "seatAssigned": "Licença atribuída",
+      "seatLabel": "Licença atribuída — {{name}}",
       "tactiqTip": "A pessoa vincula a conta dela em Meu perfil",
       "saveError": "Não conseguimos salvar a alteração.",
       "errors": {
@@ -7083,6 +7292,19 @@
         "COUNTRY_SCOPE_REQUIRED": "Você não tem acesso aos países desta lista.",
         "INVALID_COUNTRY": "O país escolhido não é válido.",
         "generic": "Não conseguimos carregar os enquadres. Tente de novo."
+      },
+      "create": {
+        "button": "Criar evento",
+        "title": "Criar evento",
+        "vacancy": "Vaga",
+        "vacancyPlaceholder": "Escolha a vaga",
+        "searchPlaceholder": "Número do caso (ex.: 616#01)",
+        "typeCase": "Digite o número do caso",
+        "searching": "Buscando…",
+        "noResults": "Nenhuma vaga com esse número de caso",
+        "searchError": "Não foi possível buscar. Tente de novo.",
+        "change": "Trocar",
+        "close": "Fechar"
       }
     },
     "assistants": {
@@ -7131,6 +7353,91 @@
       "unavailable": "Luz indisponível, tente de novo.",
       "noAccess": "Você não tem acesso à Luz (prueba).",
       "genericError": "Algo deu errado. Tente de novo."
+    },
+    "presenceReview": {
+      "title": "Revisão de presença",
+      "subtitle": "Turnos que precisam de revisão da coordenação: exceções de local, saídas declaradas, horas não verificáveis e entradas recusadas sem entrada aceita.",
+      "loading": "Carregando…",
+      "authzError": "Não foi possível verificar o seu acesso. Tente de novo.",
+      "noAccess": {
+        "title": "Sem acesso",
+        "message": "Sua conta não tem permissão para revisar a presença. Peça à coordenação que libere."
+      },
+      "filters": {
+        "kind": "Tipo",
+        "country": "País",
+        "allKinds": "Todos os tipos"
+      },
+      "kinds": {
+        "EXCEPTION_PENDING": "Exceção de local",
+        "EXIT_DECLARED": "Saída declarada",
+        "CLOCK_UNVERIFIED": "Hora não verificável",
+        "ENTRY_REFUSED_NO_ENTRY": "Entrada recusada sem entrada aceita"
+      },
+      "columns": {
+        "type": "Tipo",
+        "shift": "Data e horário do turno",
+        "worker": "Prestador/a",
+        "patient": "Paciente (nº do caso)",
+        "reason": "Motivo escolhido",
+        "distance": "Distância e precisão",
+        "action": "Ação"
+      },
+      "caseLabel": "Caso {{number}}",
+      "distance": "{{meters}} m do paciente",
+      "accuracy": "precisão ±{{meters}} m",
+      "reasons": {
+        "GPS_INDOOR": "O GPS não funciona dentro da casa",
+        "ADDRESS_WRONG": "O endereço do paciente está errado no mapa",
+        "PATIENT_ELSEWHERE": "O paciente está em outro lugar (consulta, internação, saída)",
+        "OTHER": "Outro motivo",
+        "SERVER_DETECTED": "O servidor detectou outra localização; a prestadora não escolheu motivo",
+        "OCCURRENCE_NOT_OWNED": "O turno não é da prestadora",
+        "UNKNOWN_OCCURRENCE": "Turno que não existe no itinerário",
+        "CLOCK_SUSPECT": "Hora do telefone suspeita",
+        "MOCK_LOCATION": "Localização simulada",
+        "MOCK": "Localização simulada",
+        "OUT_OF_WINDOW": "Fora do horário permitido",
+        "ALREADY_CLOSED": "O turno já tinha saída",
+        "CHECK_OUT_BEFORE_CHECK_IN": "Saída antes da entrada",
+        "CHECK_IN_AFTER_CHECK_OUT": "Entrada depois da saída",
+        "OUTSIDE": "Fora do local do paciente",
+        "INCONCLUSIVE": "Localização inconclusiva",
+        "NO_POSITION": "Sem localização",
+        "ADDRESS_UNRELIABLE": "Endereço do paciente pouco confiável",
+        "UNKNOWN": "Outro motivo"
+      },
+      "actions": {
+        "approve": "Aprovar",
+        "reject": "Recusar"
+      },
+      "monthlyCheck": "A conferir na validação mensal",
+      "empty": "Não há nada para revisar.",
+      "loadMore": "Carregar mais",
+      "dialog": {
+        "title": {
+          "APPROVED": "Aprovar exceção de local",
+          "REFUSED": "Recusar exceção de local"
+        },
+        "legend": "Código de resolução (obrigatório)",
+        "required": "Escolha um código de resolução para continuar.",
+        "confirm": "Confirmar",
+        "cancel": "Cancelar"
+      },
+      "resolution": {
+        "INDOOR_CONFIRMED": "GPS dentro de casa, confirmado",
+        "ADDRESS_TO_FIX": "Endereço a corrigir",
+        "PATIENT_ELSEWHERE_CONFIRMED": "Paciente em outro lugar, confirmado",
+        "NOT_AT_PATIENT": "Não estava com o paciente",
+        "NO_EVIDENCE": "Sem como confirmar"
+      },
+      "errors": {
+        "load": "Não foi possível carregar a fila de revisão. Tente de novo.",
+        "generic": "Não foi possível registrar a decisão. Tente de novo.",
+        "alreadyDecided": "Esta exceção já tem uma decisão. A fila foi atualizada.",
+        "notFound": "Não encontramos essa exceção. A fila foi atualizada.",
+        "unavailable": "O serviço de presença não está disponível agora. Tente de novo em alguns minutos."
+      }
     },
     "pedidosIa": {
       "title": "Pedidos da IA",
@@ -7411,6 +7718,7 @@
       },
       "error": {
         "load": "Não conseguimos carregar os prestadores.",
+        "refresh": "Não conseguimos atualizar a lista após o envio. Recarregue a página para ver o estado real dos convites.",
         "retry": "Tentar de novo"
       },
       "deBaja": {
@@ -7539,6 +7847,17 @@
         "vacante_other": "Há {{count}} pessoas na vaga que ainda não receberam o WhatsApp.",
         "seeVacante": "Ver as {{count}}"
       }
+    },
+    "semaphore": {
+      "title": "Semáforo",
+      "filterLabel": "Semáforo",
+      "colors": {
+        "red": "Vermelho",
+        "yellow": "Amarelo",
+        "green": "Verde"
+      },
+      "dotAria": "Semáforo {{color}}: {{n}} em Selecionado e Resposta rápida (sem desvinculados)",
+      "none": "Sem semáforo"
     }
   },
   "publicVacancy": {
@@ -7625,6 +7944,7 @@
         "worker_service_areas": "Área de atendimento",
         "worker_availability": "Disponibilidade",
         "phone": "Telefone",
+        "phone_unverified": "Celular verificado",
         "doc_resume_cv": "Currículo",
         "unvalidated_resume_cv": "Currículo (em validação)",
         "doc_identity_document": "Documento de identidade",

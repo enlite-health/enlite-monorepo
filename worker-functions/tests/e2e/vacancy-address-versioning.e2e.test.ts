@@ -17,7 +17,7 @@
  * in-memory task — no HTTP) + the real admin API (axios, mock token) + the
  * real Postgres DB.
  *
- * Documented in: docs/features/vacancy-creation/10-bug-historico-endereco-antigo.md
+ * Documented in: ebrain:docs/arquitetura/repos/infra/docs/features/vacancy-creation/10-bug-historico-endereco-antigo.md
  *
  * ── 11/09/2026 — decisão de remoção do sync automático ClickUp ──────────────
  * Chamava `ClickUpPatientWebhookController` via supertest + HMAC + fetch
@@ -178,7 +178,6 @@ describe('Vacancy address versioning — full flow (ClickUp → vacancy 1 → up
         required_professions: ['AT'],
         providers_needed:    1,
         schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }],
-        status: 'PENDING_ACTIVATION',
       },
       auth(),
     );
@@ -243,7 +242,6 @@ describe('Vacancy address versioning — full flow (ClickUp → vacancy 1 → up
         required_professions: ['AT'],
         providers_needed:    1,
         schedule: [{ dayOfWeek: 1, startTime: '14:00', endTime: '18:00' }],
-        status: 'PENDING_ACTIVATION',
       },
       auth(),
     );
@@ -274,7 +272,6 @@ describe('Vacancy address versioning — full flow (ClickUp → vacancy 1 → up
           required_professions: ['AT'],
           providers_needed:    1,
           schedule: [{ dayOfWeek: 1, startTime: '08:00', endTime: '12:00' }],
-          status: 'PENDING_ACTIVATION',
         },
         auth(),
       )
@@ -361,7 +358,6 @@ describe('Vacancy address versioning — full flow (ClickUp → vacancy 1 → up
         required_professions: ['AT'],
         providers_needed:    1,
         schedule: [{ dayOfWeek: 2, startTime: '09:00', endTime: '17:00' }],
-        status: 'PENDING_ACTIVATION',
       },
       auth(),
     );

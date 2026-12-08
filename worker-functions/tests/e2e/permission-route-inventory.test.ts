@@ -150,6 +150,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/patients/:id/photo → patient_identity:read',
         'GET /api/admin/patients/:id/vacancies → vacancy:read',
         'GET /api/admin/patients/:patientId/addresses → patient_address:read',
+        'GET /api/admin/patients/:patientId/daily-reports → daily_report:read', // spec 092 — informes da guarda; o texto sai só com daily_report_narrative:read (decidida no use case, fora de rota)
         'GET /api/admin/patients/chat-map → patient:read',
         'GET /api/admin/patients/funnel → patient:read',
         'GET /api/admin/patients/stats → patient:read',
@@ -195,6 +196,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'PUT /api/admin/patients/:id/chat-ids → patient_chat:update',
         'PUT /api/admin/patients/:id/emergency-contact → patient_family:update',
         'PUT /api/admin/patients/:id/status → patient:update',
+        'POST /api/admin/patients/:id/status-actions → patient:update',
         // ── admin.workers (31) — a 3ª, espalhada em 4 arquivos
         // Spec 024 (D1/D401, 21/09): as 4 rotas de catálogo (`/worker-tags`) migram para `tag:*` —
         // dado diferente do perfil do prestador. `:tags/:tagId` (atribuir/remover DE UM prestador)
@@ -283,7 +285,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'PUT /api/admin/encuadres/:id/result → funnel:update',
         'PUT /api/admin/vacancies/:id → vacancy:update',
         'PUT /api/admin/vacancies/:id/talentum-description → talentum:update',
-        // ── admin.analytics (15) + admin.recruitment (hoje só blocked-attempts; as outras 10 saíram com o dashboard) — a 5ª e a 6ª
+        // ── admin.analytics (14) + admin.recruitment (hoje só blocked-attempts; as outras 10 saíram com o dashboard) — a 5ª e a 6ª
         'GET /analytics/dashboard/cases/:caseNumber → dashboard:read',
         'GET /analytics/dashboard/global → dashboard:read',
         'GET /analytics/dashboard/management → dashboard:read',
@@ -302,7 +304,6 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/recruitment/blocked-attempts → recruitment_blocked:read',
         // Spec 081 (T064b, D602a): atividade por recrutadora e semana — célula só do Acesso Master.
         'GET /api/admin/recruitment/activity-per-person → recruitment_activity_per_person:read',
-        'POST /analytics/dedup/run → dedup:execute',
         // ── A4: admin.messaging (7) + admin.integrations (1) + admin.test_fixtures (1)
         'POST /api/admin/messaging/whatsapp/vacancy-match → messaging:send',
         'POST /api/admin/messaging/whatsapp/direct → messaging:send',
@@ -346,8 +347,8 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/patients/:id/contracted-services → patient_services:read',
         'GET /api/admin/patients/:id/diagnoses → patient_clinical:read',
         'GET /api/admin/patients/:id/status-history → patient:read',
-        // Spec 051 (F3): a lista de destinos de estado — a MESMA célula do PUT /status.
-        'GET /api/admin/patients/:id/status-options → patient:update',
+        // F3 (estado-automatico-do-paciente): as ações dos estados humanos — a MESMA célula do PUT /status.
+        'GET /api/admin/patients/:id/status-actions → patient:update',
         'GET /api/admin/presentation-invite/last → messaging:read',
         'GET /api/admin/presentation-invite/settings → messaging:read',
         'GET /api/admin/presentation-invite/stats → messaging:read',
@@ -385,10 +386,15 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/therapeutic-catalogs/activities → catalog_therapeutic_activities:read',
         'POST /api/admin/therapeutic-catalogs/activities → catalog_therapeutic_activities:create',
         'PATCH /api/admin/therapeutic-catalogs/activities/:itemId → catalog_therapeutic_activities:update',
-        // US-17 (spec 018, PR-7, migration 430) — catálogo dos segmentos da Ana Care, mesmo molde.
-        'GET /api/admin/therapeutic-catalogs/segments → catalog_therapeutic_segments:read',
-        'POST /api/admin/therapeutic-catalogs/segments → catalog_therapeutic_segments:create',
-        'PATCH /api/admin/therapeutic-catalogs/segments/:itemId → catalog_therapeutic_segments:update',
+        // spec 091 (T209): cascata por CID-11 (DUAS células encadeadas), busca de categoria e vínculos item↔categoria; `/segments` não existe mais.
+        'POST /api/admin/therapeutic-catalogs/cascade → catalog_therapeutic_objectives:read+catalog_therapeutic_activities:read',
+        'GET /api/admin/therapeutic-catalogs/icd-categories → catalog_therapeutic_objectives:read',
+        'GET /api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories → catalog_therapeutic_objectives:read',
+        'POST /api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories → catalog_therapeutic_objectives:update',
+        'DELETE /api/admin/therapeutic-catalogs/specific-objectives/:itemId/categories/:code → catalog_therapeutic_objectives:update',
+        'GET /api/admin/therapeutic-catalogs/activities/:itemId/categories → catalog_therapeutic_activities:read',
+        'POST /api/admin/therapeutic-catalogs/activities/:itemId/categories → catalog_therapeutic_activities:update',
+        'DELETE /api/admin/therapeutic-catalogs/activities/:itemId/categories/:code → catalog_therapeutic_activities:update',
         // Motivos de saída (migration 492) — kind fora do laço terapêutico, célula literal própria.
         'GET /api/admin/therapeutic-catalogs/service-exit-reasons → catalog_service_exit_reasons:read',
         'POST /api/admin/therapeutic-catalogs/service-exit-reasons → catalog_service_exit_reasons:create',
@@ -514,12 +520,17 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/interview-hosts/candidates → interview_host:update',
         'POST /api/admin/interview-hosts → interview_host:update',
         'PATCH /api/admin/interview-hosts/:id → interview_host:update',
+        // tactiq-vinculo-resiliente F5 (D16): "Licencia asignada", mesma célula de escrita (nenhuma célula nova).
+        'POST /api/admin/interview-hosts/:id/tactiq-seat → interview_host:update',
         // acesso-do-cliente F1 (T111, `adminAreaMembershipRoutes.ts`): família admin.users, células area_membership:read|write.
         'GET /api/admin/area-memberships → area_membership:read',
         'GET /api/admin/area-memberships/people → area_membership:read',
         'GET /api/admin/area-memberships/people/by-email → area_membership:read',
         'POST /api/admin/area-memberships → area_membership:write',
         'POST /api/admin/area-memberships/:id/revoke → area_membership:write',
+        // spec 077 (D795, `workerDeviceRoutes.ts`): família admin.workers, célula worker_device:revoke (nenhum grupo a recebe por migration).
+        'GET /api/admin/workers/:workerId/device/status → worker_device:revoke',
+        'POST /api/admin/workers/:workerId/device/revoke → worker_device:revoke',
         // spec 080 (scoreboard and escalations of the assistants, `adminAssistantsRoutes.ts`): families assistant_scoreboard/assistant_escalation, contract rotas-plataforma-novas.md.
         'GET /api/admin/assistants/scoreboard → assistant_scoreboard:read',
         // spec 085 (cardápio de campos da Maria, `adminAssistantsRoutes.ts`): contagens reusam as células de patient/vacancy/worker.
@@ -529,6 +540,9 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/assistants/escalations → assistant_escalation:register',
         // spec 086 (Luz prueba, `adminLuzPruebaRoutes.ts`): família admin.integrations, célula luz_prueba:chat (só Acesso Master).
         'POST /api/admin/luz-prueba/turn → luz_prueba:chat',
+        // emenda 077 §6 (fila de revisão de presença, `adminPresenceReviewRoutes.ts`): família admin.patients, célula presence_exception:review (Master recebe pelo sync D338).
+        'GET /api/admin/presence/review-queue → presence_exception:review',
+        'POST /api/admin/presence/exceptions/:eventId/decision → presence_exception:review',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

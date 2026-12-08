@@ -22,10 +22,12 @@ import { emitAiUsage, withAiLabels } from './ai-usage';
 
 const CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
-// `global` gives the best Gemini availability and is Google's recommended
-// default for Gemini 2.5. Override with VERTEX_LOCATION to pin a region.
+// Sem default (PHI PR-A, DF-14): a região é decisão declarada no deploy (`VERTEX_LOCATION` nos workflows;
+// hoje `global`, D921), nunca assumida pelo código. Ausente = falha fechada.
 function location(): string {
-  return process.env.VERTEX_LOCATION ?? 'global';
+  const loc = process.env.VERTEX_LOCATION;
+  if (!loc) throw new Error('Vertex AI: VERTEX_LOCATION is required (no default region)');
+  return loc;
 }
 
 let authClient: GoogleAuth | undefined;
@@ -69,6 +71,7 @@ export async function generateContentVertex(
   logTag: string,
   opts?: GeminiFetchOptions,
 ): Promise<Response> {
+  const loc = location();
   const auth = getAuth();
   let token: string | null | undefined;
   try {
@@ -88,7 +91,6 @@ export async function generateContentVertex(
     throw new Error('Vertex AI: could not obtain an ADC access token');
   }
 
-  const loc = location();
   const url =
     `https://${vertexHost(loc)}/v1/projects/${projectIdCache}` +
     `/locations/${loc}/publishers/google/models/${model}:generateContent`;

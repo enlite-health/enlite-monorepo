@@ -101,12 +101,14 @@ jobs:
             FIREBASE_WEB_API_KEY=AIzaSyCdOWe7NsS9vbQHx3PhWcVKUdr72k5UWVA
             FIREBASE_WEB_AUTH_DOMAIN=enlite-stg.firebaseapp.com
             ALLOWED_MEDIA_HOSTS=api.twilio.com\,*.twilio.com\,chatwoot.enlite.health
+            OTP_GLOBAL_DAILY_MAX=99
           secrets: |
             DB_PASSWORD=enlite-system-db-password:latest
             DB_MIGRATION_PASSWORD=enlite-ar-db-password:latest
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest
             MCP_OAUTH_SIGNING_KEY=mcp-oauth-signing-key:latest
             MCP_DB_RO_PASSWORD=enlite-mcp-ro-db-password:latest
+            OTP_PHONE_PEPPER=otp-phone-pepper:latest
           flags: >-
             --ingress=all
             --allow-unauthenticated

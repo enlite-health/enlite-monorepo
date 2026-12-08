@@ -3,7 +3,7 @@ import { startVisiblePolling } from './visiblePolling';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { ApiError } from '@infrastructure/http/ApiError';
 import type { EncuadreRole } from '@domain/entities/EncuadreRole';
-import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY } from '@domain/entities/MoveReason';
+import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY, COMPLETED_NOT_REACHED } from '@domain/entities/MoveReason';
 
 export interface MoveEncuadreError {
   message: string;
@@ -139,7 +139,7 @@ export function useWJAFunnel(vacancyId: string | undefined) {
         // 422 MOVE_REASON_REQUIRED (DX-4.6/DX-4.10) e COMPATIBLE_READ_ONLY (DX-5.6) são fluxo
         // esperado — o board abre o diálogo do motivo, ou o banner âmbar explica a recusa;
         // nenhum dos dois é falha de sistema.
-        if (err.code !== MOVE_REASON_REQUIRED && err.code !== COMPATIBLE_READ_ONLY) {
+        if (err.code !== MOVE_REASON_REQUIRED && err.code !== COMPATIBLE_READ_ONLY && err.code !== COMPLETED_NOT_REACHED) {
           console.error('Failed to move encuadre:', err);
         }
         return {

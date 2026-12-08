@@ -93,7 +93,7 @@ async function fillMissingWorkerFields(
   if (!row.email && data.email)         { sets.push(`email = $${p++}`);     vals.push(data.email); }
   // Phone fill com checagem de conflict (TD-001 — workers fragmentados em 4 silos
   // historicos: pretaln_*, firebase, anacare_*, base1import_*. O phone pode estar
-  // em outro worker já — ver docs/TECHNICAL_DEBT.md). Se conflitar, skip phone update.
+  // em outro worker já — ver ebrain:docs/arquitetura/repos/infra/docs/TECHNICAL_DEBT.md). Se conflitar, skip phone update.
   if (!row.phone && data.phone) {
     const phoneCandidates = generatePhoneCandidates(data.phone);
     if (phoneCandidates.length > 0) {

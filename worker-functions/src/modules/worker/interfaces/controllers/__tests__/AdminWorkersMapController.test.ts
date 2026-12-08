@@ -13,6 +13,9 @@ const mockDecrypt = jest.fn();
 const mockReportError = jest.fn();
 const mockLogInfo = jest.fn();
 
+// Hotfix 18/11: o escopo de pais e resolvido por resolveCountriesOrRespond (testado a parte).
+const mockScope = jest.fn().mockResolvedValue(['AR']);
+jest.mock('@modules/identity', () => ({ ...jest.requireActual('@modules/identity'), resolveCountriesOrRespond: (...a: unknown[]) => mockScope(...a) }));
 jest.mock('@shared/logging', () => ({
   logger: { info: (...a: unknown[]) => mockLogInfo(...a), child: jest.fn().mockReturnValue({ info: jest.fn(), warn: jest.fn(), error: jest.fn() }), warn: jest.fn(), error: jest.fn() },
   reportError: (...args: unknown[]) => mockReportError(...args),
@@ -26,7 +29,7 @@ jest.mock('@shared/security/KMSEncryptionService', () => ({
 }));
 
 import { Request, Response } from 'express';
-import { resolveLocationFilter } from '@shared/utils/normalizeLocationValue';
+import { resolveLocationFilter, resolveProvinceFilter } from '@shared/utils/normalizeLocationValue';
 import { geohash5 } from '@shared/utils/geohash';
 import {
   AdminWorkersMapController,
@@ -149,7 +152,7 @@ describe('buildWorkersMapQuery', () => {
     // os params do LATERAL carregam as mesmas chaves normalizadas que o EXISTS
     const stateParam = Number(order.match(/s\.state\)\) = ANY\(\$(\d+)/)![1]);
     const cityParam = Number(order.match(/s\.city\)\) = ANY\(\$(\d+)/)![1]);
-    expect(params[stateParam - 1]).toEqual(resolveLocationFilter('Córdoba').exactKeys);
+    expect(params[stateParam - 1]).toEqual(resolveProvinceFilter('Córdoba').exactKeys);
     expect(params[cityParam - 1]).toEqual(resolveLocationFilter('Villa Carlos Paz').exactKeys);
     // e são os MESMOS valores que o EXISTS da lista recebeu (mesma normalização)
     expect(params.filter((p) => JSON.stringify(p) === JSON.stringify(params[stateParam - 1]))).toHaveLength(2);
@@ -202,6 +205,14 @@ describe('AdminWorkersMapController.getMapPoints', () => {
     jest.clearAllMocks();
     mockDecrypt.mockImplementation(async (v: string | null) => (v ? Buffer.from(v, 'base64').toString('utf8') : ''));
     controller = new AdminWorkersMapController();
+  });
+
+  it('hotfix 18/11: pais do corpo fora do escopo (resolvedor ja respondeu 403) => NAO consulta o banco', async () => {
+    mockScope.mockResolvedValueOnce(null);
+    const res = mockRes();
+    await controller.getMapPoints(req(SCOPE), res);
+    expect(mockScope).toHaveBeenCalledWith(expect.anything(), expect.anything(), SCOPE.country, 'MapController:getMapPoints');
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 
   it('400 em corpo inválido / sem escopo / sem corpo, sem tocar no banco nem logar', async () => {

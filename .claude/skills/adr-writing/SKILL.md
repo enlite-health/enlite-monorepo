@@ -11,7 +11,7 @@ Esta skill **não decide conteúdo**. Decisão arquitetural é responsabilidade 
 1. **Numerar** o ADR sequencialmente lendo `docs/adr/` no filesystem
 2. **Escrever** o arquivo seguindo template Nygard literal
 3. **Lifecycle de status** (Proposed → Accepted/Rejected/Deprecated/Superseded)
-4. **Cross-link** com `docs/FOLLOWUPS.md` (abrir TD-NNN quando ADR gera trabalho subsequente)
+4. **Cross-link** com `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` (abrir TD-NNN quando ADR gera trabalho subsequente)
 
 ---
 
@@ -49,7 +49,7 @@ Escrever o arquivo em `docs/adr/NNN-titulo-kebab.md` usando `Write`. Path absolu
 
 Ler [`references/cross-link-followups.md`](references/cross-link-followups.md) e seguir literalmente.
 
-Se o ADR gera trabalho subsequente (migration, cleanup, deprecação), abrir TD-NNN em `docs/FOLLOWUPS.md` apontando para o ADR. Se não há follow-up necessário, registrar "sem follow-up necessário" no output final.
+Se o ADR gera trabalho subsequente (migration, cleanup, deprecação), abrir TD-NNN em `ebrain:docs/arquitetura/repos/infra/docs/FOLLOWUPS.md` apontando para o ADR. Se não há follow-up necessário, registrar "sem follow-up necessário" no output final.
 
 ---
 

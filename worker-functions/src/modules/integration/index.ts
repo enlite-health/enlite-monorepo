@@ -72,6 +72,8 @@ export type { AuditActor } from './application/PublishVacancyToTalentumUseCase';
 export { SyncTalentumVacanciesUseCase } from './application/SyncTalentumVacanciesUseCase';
 export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
+export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
+export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
 export { SyncTalentumWorkersUseCase, parseSyncOptions } from './application/SyncTalentumWorkersUseCase';
 export type { WorkerSyncReport, WorkerSyncOptions } from './application/SyncTalentumWorkersUseCase';
 export { CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from './application/CreateJobPostingFromTalentumUseCase';
@@ -89,6 +91,9 @@ export { PartnerAuthMiddleware } from './interfaces/webhooks/middleware/PartnerA
 export { createWebhookRoutes } from './interfaces/webhooks/routes/webhookRoutes';
 export { createAdminIntegrationsRoutes } from './interfaces/routes/adminIntegrationsRoutes';
 export { createAdminAiPromptRoutes } from './interfaces/routes/adminAiPromptRoutes';
+export { createTalentumInboxInternalRoutes, TalentumInboxInternalController } from './interfaces/routes/talentumInboxInternalRoutes';
+export { ProcessTalentumInboxUseCase } from './application/ProcessTalentumInboxUseCase';
+export { TalentumInboxRepository } from './infrastructure/TalentumInboxRepository';
 export { AiPromptController } from './interfaces/controllers/AiPromptController';
 export { AnaCareBackfillController } from './interfaces/controllers/AnaCareBackfillController';
 export { TalentumPrescreeningPayloadSchema } from './interfaces/webhooks/validators/talentumPrescreeningSchema';

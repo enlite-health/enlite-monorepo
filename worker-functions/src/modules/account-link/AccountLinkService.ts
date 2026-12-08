@@ -16,7 +16,13 @@ import { logger } from '@shared/logging';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { normalizePhoneAR, generatePhoneCandidates } from '@shared/utils/phoneNormalization';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
-import { TwilioVerifyService } from '../auth/infrastructure/TwilioVerifyService';
+import { OTP_COUNTRY_NOT_SUPPORTED, OTP_RATE_LIMITED, type OtpChallengePort } from '../auth/ports/OtpChallengePort';
+import type { ITwilioVerifyService } from '../auth/infrastructure/TwilioVerifyService';
+import { TwilioVerifyOtpAdapter } from '../auth/infrastructure/TwilioVerifyOtpAdapter';
+import { createOtpChallengePort } from '../../bootstrap/createOtpChallengePort';
+import { IsTestOtpGuardedVerify } from '../auth/application/IsTestOtpGuard';
+import { PgPhoneVerificationRepository } from '../worker/infrastructure/PgPhoneVerificationRepository';
+import type { IPhoneVerificationRepository } from '../auth/ports/IPhoneVerificationRepository';
 import { ExecuteAdminMergeUseCase } from '../../application/dedup/ExecuteAdminMergeUseCase';
 import { buildFieldComparisons } from '../../application/dedup/dedupFieldComparison';
 import { SYNTHETIC_AUTH_UID_PREFIXES } from '../../infrastructure/services/WorkerPhoneMergeTypes';
@@ -42,24 +48,33 @@ interface WorkerLite {
   auth_uid: string | null;
   phone: string | null;
   updated_at: Date;
+  is_test?: boolean;
 }
 
 export class AccountLinkService {
   private readonly encryption: KMSEncryptionService;
-  private readonly twilio: TwilioVerifyService;
+  private readonly otp: OtpChallengePort;
   private readonly adminMerge: ExecuteAdminMergeUseCase;
+  private readonly verification: IPhoneVerificationRepository;
 
   constructor(
     private readonly pool: Pool,
     deps?: {
       encryption?: KMSEncryptionService;
-      twilio?: TwilioVerifyService;
+      otp?: OtpChallengePort;
+      /** Semente de teste do plano B: um Twilio Verify (dublê) embrulhado no adapter + guarda de ficha de teste. */
+      twilio?: ITwilioVerifyService;
       adminMerge?: ExecuteAdminMergeUseCase;
+      verification?: IPhoneVerificationRepository;
     },
   ) {
     this.encryption = deps?.encryption ?? new KMSEncryptionService();
-    this.twilio = deps?.twilio ?? new TwilioVerifyService();
+    // Ponto único de envio do código: o port (a guarda de OTP de teste vive no adapter, FR-95/DP-23).
+    this.otp =
+      deps?.otp ??
+      (deps?.twilio ? new TwilioVerifyOtpAdapter(new IsTestOtpGuardedVerify(deps.twilio)) : createOtpChallengePort());
     this.adminMerge = deps?.adminMerge ?? new ExecuteAdminMergeUseCase(pool);
+    this.verification = deps?.verification ?? new PgPhoneVerificationRepository(pool);
   }
 
   // ── lookup — SEM SMS, SÓ mascarados ─────────────────────────────────────
@@ -80,7 +95,7 @@ export class AccountLinkService {
 
   // ── start — OTP pro número DA CONTA ANTIGA, só na intenção ──────────────
 
-  async start(authUid: string, phoneEntered: string): Promise<AccountLinkStartResult> {
+  async start(authUid: string, phoneEntered: string, tokenEmail?: string | null): Promise<AccountLinkStartResult> {
     const me = await this.resolveLoggedWorker(authUid);
     const owner = await this.resolvePhoneOwner(phoneEntered, me.id);
 
@@ -92,7 +107,21 @@ export class AccountLinkService {
     // pro digitado no request.
     const phoneForOtp = owner.phone!;
     const phoneE164 = phoneForOtp.startsWith('+') ? phoneForOtp : `+${normalizePhoneAR(phoneForOtp) ?? phoneForOtp}`;
-    const { verificationSid } = await this.twilio.startVerification(phoneE164);
+    let challengeId: string;
+    try {
+      ({ challengeId } = await this.otp.start({
+        workerId: owner.id,
+        purpose: 'link',
+        phoneE164,
+        requesterUid: authUid,
+        ctx: { workerId: owner.id, fichaIsTest: owner.is_test === true, tokenEmail },
+      }));
+    } catch (err) {
+      if (err instanceof Error && err.message === OTP_RATE_LIMITED) throw new AccountLinkError('RATE_LIMITED');
+      if (err instanceof Error && err.message === OTP_COUNTRY_NOT_SUPPORTED) throw new AccountLinkError('PHONE_COUNTRY_NOT_SUPPORTED');
+      throw err;
+    }
+    const verificationSid = challengeId; // o fio do vínculo segue chamando de verificationSid; carrega o id do desafio
 
     await recordAccountLinkEvent(this.pool, {
       event: 'started', workerId: me.id, otherWorkerId: owner.id,
@@ -104,13 +133,31 @@ export class AccountLinkService {
 
   // ── confirm — posse provada: REQUIRES_REVIEW | conflitos | merge direto ──
 
-  async confirm(authUid: string, phoneEntered: string, verificationSid: string, otp: string): Promise<AccountLinkConfirmResult> {
+  async confirm(
+    authUid: string,
+    phoneEntered: string,
+    verificationSid: string,
+    otp: string,
+    tokenEmail?: string | null,
+    // C-46/DT-50: `preview` valida o OTP e devolve o linkToken SEM merge (o merge é do finalize).
+    input: { preview?: boolean } = {},
+  ): Promise<AccountLinkConfirmResult> {
     const me = await this.resolveLoggedWorker(authUid);
     const owner = await this.resolvePhoneOwner(phoneEntered, me.id);
 
-    const check = await this.twilio.checkVerification(verificationSid, otp);
-    if (!check.valid) {
-      throw new AccountLinkError(check.status === 'expired' ? 'EXPIRED_OTP' : 'INVALID_OTP');
+    // DP-21: o código tem de ter ido ao telefone GRAVADO na conta que vai ser absorvida (lido do banco aqui; o `phoneEntered`
+    // é do cliente): o port confere o telefone do desafio contra este.
+    const ownerPhone = owner.phone ?? '';
+    const check = await this.otp.check({
+      challengeId: verificationSid,
+      workerId: owner.id,
+      phoneOnRecord: ownerPhone.startsWith('+') ? ownerPhone : `+${normalizePhoneAR(ownerPhone) ?? ownerPhone}`,
+      code: otp,
+      // `owner` acabou de ser lido do banco por resolvePhoneOwner (inclui is_test) nesta mesma requisição.
+      ctx: { workerId: owner.id, tokenEmail, fichaIsTest: async () => owner.is_test === true },
+    });
+    if (!check.ok) {
+      throw new AccountLinkError(check.code === 'EXPIRED_OTP' ? 'EXPIRED_OTP' : 'INVALID_OTP');
     }
 
     await recordAccountLinkEvent(this.pool, {
@@ -128,6 +175,13 @@ export class AccountLinkService {
     }
 
     const conflicts = await this.buildWorkerConflicts(me.id, owner.id);
+    if (input.preview) {
+      const linkToken = signLinkToken({
+        purpose: 'finalize', survivorId: me.id, absorbedId: owner.id,
+        exp: Date.now() + FINALIZE_TOKEN_TTL_MS,
+      });
+      return { status: 'preview', conflicts, linkToken, accounts: { current: me.id, other: owner.id } };
+    }
     if (conflicts.length > 0) {
       const linkToken = signLinkToken({
         purpose: 'finalize', survivorId: me.id, absorbedId: owner.id,
@@ -166,6 +220,8 @@ export class AccountLinkService {
     authUid: string,
     fieldChoices: Record<string, string> | undefined,
   ): Promise<AccountLinkConfirmResult> {
+    // O `confirm` já provou a posse do telefone da conta ABSORVIDA: lê a prova ANTES do merge (que reparenta os desafios).
+    const proof = await this.verification.linkProof(absorbedId);
     const result = await this.adminMerge.execute({
       survivorId,
       absorbedIds: [absorbedId],
@@ -177,6 +233,7 @@ export class AccountLinkService {
       },
     });
     const auditId = result.audit_ids[0] ?? null;
+    await this.verifySurvivor(survivorId, proof);
 
     const recovered = auditId != null ? await this.fetchRecovered(auditId) : {};
     const statusRes = await this.pool.query<{ status: string }>(
@@ -190,11 +247,47 @@ export class AccountLinkService {
     });
 
     // Email de aviso com undo assinado (7d) — best-effort; falha não desfaz o merge.
+    // FR-95/DP-23: absorvida `is_test` não manda e-mail (o e-mail de teste não chama o provedor real).
     if (auditId != null) {
-      await sendLinkedNoticeEmail(this.pool, { survivorId, absorbedId, mergeAuditId: auditId });
+      const absorbed = await this.fetchAbsorbedFlags(absorbedId);
+      if (!absorbed.isTest) {
+        await sendLinkedNoticeEmail(this.pool, { survivorId, absorbedId, mergeAuditId: auditId });
+      } else {
+        await recordAccountLinkEvent(this.pool, {
+          event: 'notice_email_skipped', workerId: survivorId, otherWorkerId: absorbedId,
+          mergeAuditId: auditId, detail: { reason: 'is_test' },
+        });
+      }
     }
 
     return { status: 'merged', recovered, workerStatus };
+  }
+
+  /**
+   * A sobrevivente ficou com o telefone da conta absorvida (o merge o move) mas sem a prova que acompanha o número: grava a
+   * prova que o `confirm` acabou de estabelecer. Se o merge já levou a prova junto (absorvida verificada) ou a sobrevivente
+   * ficou com outro número, não faz nada. Falha aqui NÃO desfaz o merge: a ficha fica `unverified` (falha fechada).
+   */
+  private async verifySurvivor(
+    survivorId: string,
+    proof: Awaited<ReturnType<IPhoneVerificationRepository['linkProof']>>,
+  ): Promise<void> {
+    if (!proof) return;
+    try {
+      const state = await this.verification.readState(survivorId);
+      if (!state || state.state !== 'unverified' || !state.phone || normalizePhoneAR(state.phone) !== proof.phoneNormalized) return;
+      await this.verification.markPhoneVerified(this.pool, { workerId: survivorId, challengeId: proof.challengeId, method: proof.method });
+    } catch (err: unknown) {
+      log().warn({ msg: 'link_phone_verification_not_written', code: (err as { code?: string }).code ?? null });
+    }
+  }
+
+  /** Marca de teste da ficha absorvida (a linha continua existindo, com `merged_into_id`). Sem linha = não é teste. */
+  private async fetchAbsorbedFlags(absorbedId: string): Promise<{ isTest: boolean }> {
+    const res = await this.pool.query<{ is_test: boolean }>(
+      `SELECT is_test FROM workers WHERE id = $1::uuid`, [absorbedId],
+    );
+    return { isTest: res.rows[0]?.is_test === true };
   }
 
   private async fetchRecovered(auditId: number): Promise<Record<string, number>> {
@@ -239,7 +332,7 @@ export class AccountLinkService {
     if (candidates.length === 0) throw new AccountLinkError('NO_CONFLICT');
 
     const res = await this.pool.query<WorkerLite>(
-      `SELECT id, email, auth_uid, phone, updated_at
+      `SELECT id, email, auth_uid, phone, updated_at, is_test
        FROM workers
        WHERE phone = ANY($1::text[])
          AND merged_into_id IS NULL

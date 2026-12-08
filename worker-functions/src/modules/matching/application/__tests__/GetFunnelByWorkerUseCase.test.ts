@@ -130,7 +130,7 @@ describe('GetFunnelByWorkerUseCase', () => {
       scope: { countries: ['AR'], requested: 'ALL' },
       bigNumbers: {
         equiposArmados: 0, equiposPorArmar: 0, pacientesActivos: 0,
-        vacantesAbiertas: 0, vacantesPausadas: 0,
+        vacantesAbiertas: 0,
       },
       equipoArmada: {
         armados: 0, porArmar: 0, semConfig: 0, pendenteClasificacao: 0,
@@ -229,5 +229,14 @@ describe('GetFunnelByWorkerUseCase', () => {
     expect(result.consolidado.COMPLETED).toBe(1);
     expect(result.consolidado.BLOQUEADO).toBe(0);
     expect(result.porEtapa.BLOQUEADO).toBe(1);
+  });
+
+  it('T-F2a-68 funil por prestador', async () => {
+    const db = mockDb([]);
+    await new GetFunnelByWorkerUseCase(db as never).execute();
+
+    const sql = String(db.query.mock.calls[0][0]);
+    expect(sql).toContain('COALESCE(w.is_test, false) = false');
+    expect(sql).toContain('COALESCE(jp.is_test, false) = false');
   });
 });

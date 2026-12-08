@@ -16,8 +16,13 @@ import type {
 
 export interface VacancyListFilters {
   search?: string;
+  /** Spec 113: código do caso (`616#01`, `EN1234#01`) — o servidor filtra por igualdade. */
+  case?: string;
   client?: string;
+  /** Valor de banco: aceito pelo servidor só por compatibilidade; a tela não o oferece mais (E7). */
   status?: string;
+  /** E7: estado do paciente (`p.status`) — o servidor recusa com 403 sem `patient:read`. */
+  patient_status?: string;
   limit?: string;
   offset?: string;
   worker_type?: string;
@@ -26,6 +31,8 @@ export interface VacancyListFilters {
   required_sex?: string;
   /** CSV of day-of-week integers 0–6 (0=domingo). */
   days?: string;
+  /** semaforo-da-vaga F3: CSV de cores (`red,yellow,green`); o servidor valida (400 `VACANCY_SEMAPHORE_INVALID`) e nunca devolve baixada. */
+  semaphore?: string;
   time_from?: string;
   time_to?: string;
   /** Chave da allowlist do backend (spec 046 F3). */

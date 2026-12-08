@@ -16,19 +16,24 @@ import { buildListVacanciesQuery, ListVacanciesFilters, loadStageCounts, loadVac
 
 // Minimal filters that satisfy the required fields
 function base(overrides: Partial<ListVacanciesFilters> = {}): ListVacanciesFilters {
-  return { limit: '20', offset: '0', ...overrides };
+  return { countries: ['AR'], limit: '20', offset: '0', ...overrides };
 }
 
 describe('buildListVacanciesQuery — base query', () => {
+  it('T-F2a-69 lista de vagas sem vaga de teste', () => {
+    const { baseQuery } = buildListVacanciesQuery(base());
+    expect(baseQuery).toContain('AND COALESCE(jp.is_test, false) = false');
+  });
+
   it('base query includes LEFT JOIN patient_addresses', () => {
     const { baseQuery } = buildListVacanciesQuery(base());
     expect(baseQuery).toContain('LEFT JOIN patient_addresses pa ON jp.patient_address_id = pa.id');
   });
 
-  it('returns paramIndex=1 and empty params when no filters', () => {
+  it('returns paramIndex=2 and only the country scope param when no filters', () => {
     const { params, paramIndex } = buildListVacanciesQuery(base());
-    expect(params).toEqual([]);
-    expect(paramIndex).toBe(1);
+    expect(params).toEqual([['AR']]);
+    expect(paramIndex).toBe(2);
   });
 });
 
@@ -39,12 +44,12 @@ describe('buildListVacanciesQuery — search filter', () => {
     const { baseQuery, params, paramIndex } = buildListVacanciesQuery(base({ search: 'João' }));
     expect(baseQuery).toContain('ILIKE $1');
     expect(params[0]).toBe('%João%');
-    expect(paramIndex).toBe(2);
+    expect(paramIndex).toBe(3);
   });
 
   it('ignores falsy search value', () => {
     const { params } = buildListVacanciesQuery(base({ search: '' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -57,7 +62,7 @@ describe('buildListVacanciesQuery — status filter', () => {
 
   it('ignores invalid status value', () => {
     const { params } = buildListVacanciesQuery(base({ status: 'INVALID_STATUS' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -66,8 +71,8 @@ describe('buildListVacanciesQuery — filtro priority removido (spec 046 F1, A4)
     const sem = buildListVacanciesQuery(base());
     const com = buildListVacanciesQuery(base({ priority: 'URGENT' } as unknown as Partial<ListVacanciesFilters>));
     expect(com.baseQuery).toBe(sem.baseQuery);
-    expect(com.params).toEqual([]);
-    expect(com.paramIndex).toBe(1);
+    expect(com.params).toEqual([['AR']]);
+    expect(com.paramIndex).toBe(2);
     expect(com.baseQuery).not.toContain('jp.priority = $');
   });
 });
@@ -136,12 +141,12 @@ describe('buildListVacanciesQuery — workerType filter', () => {
 
   it('ignores invalid workerType (e.g. "PSYCHOLOGIST")', () => {
     const { params } = buildListVacanciesQuery(base({ workerType: 'PSYCHOLOGIST' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 
   it('ignores non-string workerType', () => {
     const { params } = buildListVacanciesQuery(base({ workerType: 42 }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -159,12 +164,12 @@ describe('buildListVacanciesQuery — state filter', () => {
 
   it('ignores empty string state', () => {
     const { params } = buildListVacanciesQuery(base({ state: '' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 
   it('ignores whitespace-only state', () => {
     const { params } = buildListVacanciesQuery(base({ state: '   ' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -177,7 +182,7 @@ describe('buildListVacanciesQuery — city filter', () => {
 
   it('ignores empty city', () => {
     const { params } = buildListVacanciesQuery(base({ city: '' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -200,7 +205,7 @@ describe('buildListVacanciesQuery — requiredSex filter', () => {
 
   it('ignores invalid requiredSex value', () => {
     const { params } = buildListVacanciesQuery(base({ requiredSex: 'OTHER' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -213,12 +218,12 @@ describe('buildListVacanciesQuery — days filter', () => {
 
   it('discards invalid tokens and ignores empty result', () => {
     const { params } = buildListVacanciesQuery(base({ days: 'abc,xyz' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 
   it('ignores empty days string', () => {
     const { params } = buildListVacanciesQuery(base({ days: '' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -235,12 +240,12 @@ describe('buildListVacanciesQuery — time filter (time-only, no days)', () => {
 
   it('ignores partial time (only timeFrom)', () => {
     const { params } = buildListVacanciesQuery(base({ timeFrom: '08:00' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 
   it('ignores invalid time format', () => {
     const { params } = buildListVacanciesQuery(base({ timeFrom: '8:00', timeTo: '18:00' }));
-    expect(params).toEqual([]);
+    expect(params).toEqual([['AR']]);
   });
 });
 
@@ -262,9 +267,9 @@ describe('buildListVacanciesQuery — paramIndex sequencing', () => {
     const { params, paramIndex } = buildListVacanciesQuery(
       base({ status: 'SEARCHING', workerType: 'AT', state: 'BA', city: 'CABA' }),
     );
-    // status=$1, workerType=$2, state=$3, city=$4
-    expect(params).toHaveLength(4);
-    expect(paramIndex).toBe(5);
+    // status=$1, workerType=$2, state=$3, city=$4, paises=$5 (escopo, sempre por ultimo)
+    expect(params).toHaveLength(5);
+    expect(paramIndex).toBe(6);
   });
 
   it('LIMIT/OFFSET params appended correctly after all filters', () => {
@@ -274,9 +279,10 @@ describe('buildListVacanciesQuery — paramIndex sequencing', () => {
     // Simulate what the controller does: push LIMIT + OFFSET
     const allParams = [...baseParams, 20, 0];
     expect(allParams[0]).toBe('SEARCHING'); // $1
-    expect(allParams[1]).toBe(20);           // $paramIndex (LIMIT)
-    expect(allParams[2]).toBe(0);            // $paramIndex+1 (OFFSET)
-    expect(paramIndex).toBe(2);
+    expect(allParams[1]).toEqual(['AR']);   // $2 = escopo de paises
+    expect(allParams[2]).toBe(20);           // $paramIndex (LIMIT)
+    expect(allParams[3]).toBe(0);            // $paramIndex+1 (OFFSET)
+    expect(paramIndex).toBe(3);
   });
 });
 
@@ -286,6 +292,15 @@ describe('loadStageCounts', () => {
   function makePool(rows: unknown[]) {
     return { query: jest.fn().mockResolvedValue({ rows }) } as unknown as import('pg').Pool;
   }
+
+  it('T-F2a-69 contadores da lista', async () => {
+    const pool = makePool([]);
+    await loadStageCounts(pool, ['jp-1']);
+
+    const sql = String((pool.query as jest.Mock).mock.calls[0][0]).replace(/\s+/g, ' ');
+    expect(sql).toContain("NOT EXISTS (SELECT 1 FROM workers w_test_chk WHERE w_test_chk.id = wja.worker_id AND w_test_chk.is_test = true)");
+    expect(sql).toContain("NOT EXISTS (SELECT 1 FROM workers w_test_chk WHERE w_test_chk.id = wba.worker_id AND w_test_chk.is_test = true)");
+  });
 
   it('não chama query quando a lista de ids está vazia', async () => {
     const pool = makePool([]);
@@ -429,5 +444,13 @@ describe('loadVacancyActivity', () => {
     const pool = makePool([{ id: 'jp-a', last_action_at: new Date('2026-09-20T12:00:00Z') }]);
     const out = await loadVacancyActivity(pool, ['jp-a', 'jp-sem-linha']);
     expect(out.get('jp-sem-linha')).toEqual({ lastActionAt: null });
+  });
+
+  it('T-F2a-69 atividade da vaga', async () => {
+    const pool = makePool([]);
+    await loadVacancyActivity(pool, ['jp-1']);
+
+    const sql = String((pool.query as jest.Mock).mock.calls[0][0]).replace(/\s+/g, ' ');
+    expect(sql).toContain("NOT EXISTS (SELECT 1 FROM workers w_test_chk WHERE w_test_chk.id = w.worker_id AND w_test_chk.is_test = true)");
   });
 });

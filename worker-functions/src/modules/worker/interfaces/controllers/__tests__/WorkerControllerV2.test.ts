@@ -64,7 +64,7 @@ import { Worker } from '../../../domain/Worker';
 function mockReqRes(
   body: Record<string, unknown> = {},
   headers: Record<string, string> = {},
-  user?: { uid: string; email?: string }
+  user?: { uid: string; email?: string; emailVerified?: boolean }
 ): [Request, Response] {
   const req = {
     body,
@@ -106,6 +106,12 @@ const mockWorker: Worker = {
   createdAt: new Date('2024-03-01T12:00:00Z'),
   updatedAt: new Date('2024-03-01T12:00:00Z'),
 };
+
+
+// `GET /api/workers/me` lê primeiro o celular verificado (função derivada) e DEPOIS o `missingFields`: as duas leituras saem do mesmo
+// pool dublê, nesta ordem.
+const PHONE_VERIFICATION_ROW = { rows: [{ state: 'unverified', phone: '+5511988887777', verified_at: null }] };
+const PHONE_VERIFICATION_VIEW = { state: 'unverified', phoneMasked: expect.any(String), verifiedAt: null };
 
 // ─── Testes ───────────────────────────────────────────────────────────────────
 
@@ -212,6 +218,39 @@ describe('WorkerControllerV2', () => {
       expect(initSpy).not.toHaveBeenCalled();
     });
 
+    it('init com aceite (lgpdOptIn) em ficha existente grava o consentimento ANTES do 200 (init pelo app)', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
+      const consentSpy = jest.spyOn(controller['initWorkerUseCase'], 'recordConsent').mockResolvedValue(Result.ok(undefined));
+      const [req, res] = mockReqRes({ lgpdOptIn: true }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, res);
+
+      expect(consentSpy).toHaveBeenCalledWith(WORKER_ID);
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('init SEM aceite em ficha existente não grava consentimento (login)', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
+      const consentSpy = jest.spyOn(controller['initWorkerUseCase'], 'recordConsent');
+      const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, res);
+
+      expect(consentSpy).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it('aceite que não foi gravado vira 400, nunca 200 (sem sucesso silencioso)', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
+      jest.spyOn(controller['initWorkerUseCase'], 'recordConsent').mockResolvedValue(Result.fail('CONSENT_NOT_RECORDED'));
+      const [req, res] = mockReqRes({ lgpdOptIn: true }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'CONSENT_NOT_RECORDED' });
+    });
+
     it('retorna 201 com novo worker quando worker não existe e initWorkerUseCase cria com sucesso', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute')
         .mockResolvedValue(Result.fail('Worker not found'));
@@ -258,6 +297,48 @@ describe('WorkerControllerV2', () => {
       );
     });
 
+    it.each([
+      ['token verificado → true', { emailVerified: true }, {}, true],
+      ['token NÃO verificado → false', { emailVerified: false }, {}, false],
+      ['token sem o campo → false', {}, {}, false],
+      // DP-20: o corpo NUNCA prova posse do e-mail — só o token verificado.
+      ['token não verificado + body emailVerified=true → false', { emailVerified: false }, { emailVerified: true, email_verified: true }, false],
+    ])('DP-20: %s chega ao use case como emailVerified', async (_c, tokenExtra, bodyExtra, esperado) => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute')
+        .mockResolvedValue(Result.fail('Worker not found'));
+      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute')
+        .mockResolvedValue(Result.ok({ status: 'ok' as const, worker: mockWorker }));
+
+      const [req, res] = mockReqRes({ country: 'AR', ...bodyExtra }, {}, { uid: AUTH_UID, email: WORKER_EMAIL, ...tokenExtra });
+      await controller.initWorker(req, res);
+
+      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ emailVerified: esperado }));
+    });
+
+    it.each([
+      ['claim_pending (abriu OTP) → marca otpStarted', { status: 'claim_pending' as const, candidateWorkerId: 'c1', phoneMasked: '••••1243', verificationSid: 'VE1' }, true],
+      ['ok (sem OTP) → não marca', { status: 'ok' as const, worker: mockWorker }, undefined],
+    ])('DP-20 rate limit do init: %s', async (_c, saida, esperado) => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok(saida as never));
+      const [req, res] = mockReqRes({ country: 'AR' }, {}, { uid: AUTH_UID, email: WORKER_EMAIL, emailVerified: false });
+      await controller.initWorker(req, res);
+      expect((res as unknown as { locals?: { otpStarted?: boolean } }).locals?.otpStarted).toBe(esperado);
+    });
+
+    it('use case recusa com EMAIL_NOT_VERIFIED → 400 com esse código (erro tratado, sem ficha)', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute')
+        .mockResolvedValue(Result.fail('Worker not found'));
+      jest.spyOn(controller['initWorkerUseCase'], 'execute')
+        .mockResolvedValue(Result.fail('EMAIL_NOT_VERIFIED'));
+
+      const [req, res] = mockReqRes({ country: 'AR' }, {}, { uid: AUTH_UID, email: WORKER_EMAIL, emailVerified: false });
+      await controller.initWorker(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'EMAIL_NOT_VERIFIED' });
+    });
+
     it('retorna 400 com mensagem de erro quando initWorkerUseCase falha', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute')
         .mockResolvedValue(Result.fail('Worker not found'));
@@ -298,6 +379,97 @@ describe('WorkerControllerV2', () => {
 
   });
 
+  describe('initWorker — claim country (D731), país da conta nova (D733) e canal app (D734)', () => {
+    const appRes = (res: Response) => Object.assign(res, { locals: { profileEditChannel: 'app' } });
+
+    it('T-F0b-42 ficha existente com country AR e corpo BR: o claim sai da FICHA (AR), nunca do corpo', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok({ ...mockWorker, country: 'AR' }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
+      const [req, res] = mockReqRes({ country: 'BR' }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(claimSpy).toHaveBeenCalledWith(expect.objectContaining({ uid: AUTH_UID, country: 'AR' }));
+    });
+
+    it.each([['BR', 'BR'], ['br', 'BR'], ['XX', 'AR'], [undefined, 'AR']])(
+      'T-F0b-42 conta nova com região %p nasce com country %p e o claim sai da linha criada',
+      async (region, esperado) => {
+        jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+        const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute')
+          .mockImplementation(async (d) => Result.ok({ status: 'ok' as const, worker: { ...mockWorker, country: d.country as string } }));
+        const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
+        const [req, res] = mockReqRes({ country: region }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+        await controller.initWorker(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(201);
+        expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ country: esperado, appLogin: false }));
+        expect(claimSpy).toHaveBeenCalledWith(expect.objectContaining({ uid: AUTH_UID, country: esperado }));
+      },
+    );
+
+    it('T-F0b-42 canal app sem ficha: cria a ficha (201 ok) e dá o claim de país; appLogin true no login (sem aceite)', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({ status: 'ok' as const, worker: mockWorker }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
+      const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, appRes(res));
+
+      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ appLogin: true }));
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { status: 'ok', worker: mockWorker } });
+      expect(claimSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('T-F0b-42 canal app com aceite (cadastro): appLogin false — o OTP do claim segue como sempre', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      const initSpy = jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({ status: 'ok' as const, worker: mockWorker }));
+      jest.spyOn(controller['provisionCountryClaim'], 'execute').mockResolvedValue('provisioned');
+      const [req, res] = mockReqRes({ lgpdOptIn: true }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, appRes(res));
+
+      expect(initSpy).toHaveBeenCalledWith(expect.objectContaining({ appLogin: false }));
+    });
+
+    it('claim_available (login do app): 200 com a dica, SEM claim de país e SEM contar na cota de OTP', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({
+        status: 'claim_available' as const, code: 'CLAIM_AVAILABLE' as const, phoneHint: { countryCode: '+54', last4: '4242' },
+        consentRequired: true, handoffUrl: 'https://wa.me/5491100009999?text=No%20es%20mi%20celular',
+      }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute');
+      const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID, email: WORKER_EMAIL, emailVerified: false });
+
+      await controller.initWorker(req, appRes(res));
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: {
+        status: 'claim_available', code: 'CLAIM_AVAILABLE', phoneHint: { countryCode: '+54', last4: '4242' },
+        consentRequired: true, handoffUrl: 'https://wa.me/5491100009999?text=No%20es%20mi%20celular',
+      } });
+      expect(claimSpy).not.toHaveBeenCalled();
+      expect((res as unknown as { locals?: { otpStarted?: boolean } }).locals?.otpStarted).toBeUndefined();
+    });
+
+    it('T-F0b-42 claim_pending (OTP da ficha importada) não grava claim: a ficha ainda não é do uid', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.fail('Worker not found'));
+      jest.spyOn(controller['initWorkerUseCase'], 'execute').mockResolvedValue(Result.ok({
+        status: 'claim_pending' as const, candidateWorkerId: WORKER_ID, phoneMasked: '+54 ***', verificationSid: 'VE1',
+      }));
+      const claimSpy = jest.spyOn(controller['provisionCountryClaim'], 'execute');
+      const [req, res] = mockReqRes({ phone: '+5491100000000' }, {}, { uid: AUTH_UID, email: WORKER_EMAIL });
+
+      await controller.initWorker(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(claimSpy).not.toHaveBeenCalled();
+    });
+  });
+
   // ───────────────────────────────────────────────────────────────────────────
   // getProgress (me endpoint)
   // ───────────────────────────────────────────────────────────────────────────
@@ -321,6 +493,7 @@ describe('WorkerControllerV2', () => {
     it('retorna 200 com dados do worker quando getProgressUseCase encontra o worker via user.uid', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute')
         .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValueOnce(PHONE_VERIFICATION_ROW);
       mockQuery.mockResolvedValueOnce({ rows: [{ missing: [] }] });
 
       const [req, res] = mockReqRes({}, {}, { uid: AUTH_UID });
@@ -331,7 +504,7 @@ describe('WorkerControllerV2', () => {
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
           success: true,
-          data: { ...mockWorker, missingFields: [] },
+          data: { ...mockWorker, missingFields: [], phoneVerification: PHONE_VERIFICATION_VIEW },
         })
       );
     });
@@ -339,6 +512,7 @@ describe('WorkerControllerV2', () => {
     it('retorna 200 com dados do worker com Bearer de A + x-auth-uid de B: age só em A (header ignorado)', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute')
         .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValueOnce(PHONE_VERIFICATION_ROW);
       mockQuery.mockResolvedValueOnce({ rows: [{ missing: [] }] });
 
       const [req, res] = mockReqRes({}, { 'x-auth-uid': 'uid-de-B' }, { uid: AUTH_UID });
@@ -351,7 +525,7 @@ describe('WorkerControllerV2', () => {
       expect(res.json).toHaveBeenCalledWith(
         expect.objectContaining({
           success: true,
-          data: { ...mockWorker, missingFields: [] },
+          data: { ...mockWorker, missingFields: [], phoneVerification: PHONE_VERIFICATION_VIEW },
         })
       );
     });
@@ -368,6 +542,7 @@ describe('WorkerControllerV2', () => {
     it('devolve missingFields com o que o portão exige — inclusive phone e title_certificate', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute')
         .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValueOnce(PHONE_VERIFICATION_ROW);
       mockQuery.mockResolvedValueOnce({
         rows: [{ missing: ['phone', 'title_certificate'] }],
       });
@@ -433,6 +608,7 @@ describe('WorkerControllerV2', () => {
     });
 
     it('saveStep: a mesma tradução de falha vale no passo 2 do wizard', async () => {
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
       jest.spyOn(controller['savePersonalInfoUseCase'], 'execute')
         .mockResolvedValue(Result.fail(WORKER_ERROR_CODES.PHONE_NOT_AVAILABLE) as never);
 
@@ -442,6 +618,58 @@ describe('WorkerControllerV2', () => {
       await controller.saveStep(req, res);
 
       expect(res.status).toHaveBeenCalledWith(409);
+    });
+
+    // ── IDOR: o dono vem do TOKEN, nunca do corpo ─────────────────────────────
+    describe('workerId do corpo NUNCA vence o do token (IDOR)', () => {
+      const VITIMA = 'ffffffff-0000-4000-8000-00000000dead';
+
+      beforeEach(() => {
+        jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
+        mockQuery.mockResolvedValue({ rows: [{ missing: [] }] });
+      });
+
+      it('saveGeneralInfo: body.workerId de outro prestador → use case recebe o id do token', async () => {
+        const spy = jest.spyOn(controller['savePersonalInfoUseCase'], 'execute')
+          .mockResolvedValue(Result.ok(mockWorker as never));
+        const [req, res] = mockReqRes({ workerId: VITIMA, firstName: 'Ana' }, {}, { uid: AUTH_UID });
+        await controller.saveGeneralInfo(req, res);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(spy.mock.calls[0][0]).toEqual({ workerId: WORKER_ID, firstName: 'Ana' });
+      });
+
+      it('saveServiceArea: body.workerId de outro prestador → use case recebe o id do token', async () => {
+        const spy = jest.spyOn(controller['saveServiceAreaUseCase'], 'execute')
+          .mockResolvedValue(Result.ok(mockWorker as never));
+        const [req, res] = mockReqRes({ workerId: VITIMA, address: 'X', serviceRadiusKm: 10 }, {}, { uid: AUTH_UID });
+        await controller.saveServiceArea(req, res);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(spy.mock.calls[0][0]).toEqual({ workerId: WORKER_ID, address: 'X', serviceRadiusKm: 10 });
+      });
+
+      it.each([
+        [1, 'saveQuizUseCase', { responses: [] }],
+        [2, 'savePersonalInfoUseCase', { firstName: 'Ana' }],
+        [3, 'saveServiceAreaUseCase', { address: 'X' }],
+        [4, 'saveAvailabilityUseCase', { availability: [] }],
+      ])('saveStep passo %i: body.workerId e data.workerId de outro prestador → id do token', async (step, uc, data) => {
+        const spy = jest.spyOn((controller as any)[uc], 'execute').mockResolvedValue(Result.ok(mockWorker as never));
+        const [req, res] = mockReqRes(
+          { workerId: VITIMA, step, data: { ...data, workerId: VITIMA } }, {}, { uid: AUTH_UID },
+        );
+        await controller.saveStep(req, res);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect((spy.mock.calls[0][0] as { workerId: string }).workerId).toBe(WORKER_ID);
+        expect(JSON.stringify(spy.mock.calls[0])).not.toContain(VITIMA);
+      });
+
+      it('saveStep sem token → 401 e nada gravado', async () => {
+        const spy = jest.spyOn(controller['savePersonalInfoUseCase'], 'execute');
+        const [req, res] = mockReqRes({ workerId: VITIMA, step: 2, data: {} });
+        await controller.saveStep(req, res);
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(spy).not.toHaveBeenCalled();
+      });
     });
 
     it('saveGeneralInfo devolve o cadastro RELIDO do banco, com missingFields', async () => {
@@ -495,6 +723,74 @@ describe('WorkerControllerV2', () => {
       await controller.saveGeneralInfo(req, res);
 
       expect(progress).toHaveBeenCalledTimes(2);
+    });
+
+    function spyGeneralInfo() {
+      const spy = jest.spyOn(controller['savePersonalInfoUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker as never));
+      jest.spyOn(controller['getProgressUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValueOnce({ rows: [{ missing: [] }] });
+      return spy;
+    }
+
+    it('T-F2b-03 saveGeneralInfo repassa ao use case o canal app marcado pelo middleware', async () => {
+      const spy = spyGeneralInfo();
+      const [req, res] = mockReqRes({ firstName: 'Ana' }, {}, { uid: AUTH_UID });
+      (res as unknown as { locals: Record<string, unknown> }).locals = { profileEditChannel: 'app' };
+      await controller.saveGeneralInfo(req, res);
+
+      expect(spy).toHaveBeenCalledWith({ workerId: WORKER_ID, firstName: 'Ana' }, 'app');
+    });
+
+    it('T-F2b-03 sem marca do middleware o canal vai undefined', async () => {
+      const spy = spyGeneralInfo();
+      const [req, res] = mockReqRes({ firstName: 'Ana' }, {}, { uid: AUTH_UID });
+      await controller.saveGeneralInfo(req, res);
+
+      expect(spy.mock.calls[0][1]).toBeUndefined();
+    });
+
+    it('T-F2b-03 canal no corpo da request é ignorado', async () => {
+      const spy = spyGeneralInfo();
+      const [req, res] = mockReqRes(
+        { firstName: 'Ana', profileEditChannel: 'app', channel: 'app' }, {}, { uid: AUTH_UID },
+      );
+      await controller.saveGeneralInfo(req, res);
+
+      expect(spy.mock.calls[0][1]).toBeUndefined();
+    });
+
+    it('T-F2b-05 saveServiceArea repassa a fonte worker_self e o canal app', async () => {
+      const spy = jest.spyOn(controller['saveServiceAreaUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker as never));
+      jest.spyOn(controller['getProgressUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValue({ rows: [{ missing: [] }] });
+      const [req, res] = mockReqRes({ address: 'X', serviceRadiusKm: 10 }, {}, { uid: AUTH_UID });
+      (res as unknown as { locals: Record<string, unknown> }).locals = { profileEditChannel: 'app' };
+      await controller.saveServiceArea(req, res);
+
+      expect(spy).toHaveBeenCalledWith(
+        { workerId: WORKER_ID, address: 'X', serviceRadiusKm: 10 },
+        { source: 'worker_self', actorUid: AUTH_UID, channel: 'app' },
+      );
+    });
+
+    it('T-F2b-06 saveAvailability repassa a fonte worker_self e o canal app', async () => {
+      const spy = jest.spyOn(controller['saveAvailabilityUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker as never));
+      jest.spyOn(controller['getProgressUseCase'], 'execute')
+        .mockResolvedValue(Result.ok(mockWorker));
+      mockQuery.mockResolvedValue({ rows: [{ missing: [] }] });
+      const [req, res] = mockReqRes({ availability: [] }, {}, { uid: AUTH_UID });
+      (res as unknown as { locals: Record<string, unknown> }).locals = { profileEditChannel: 'app' };
+      await controller.saveAvailability(req, res);
+
+      expect(spy).toHaveBeenCalledWith(
+        { workerId: WORKER_ID, availability: [] },
+        { source: 'worker_self', actorUid: AUTH_UID, channel: 'app' },
+      );
     });
 
     it('retorna 404 com "Worker not found" quando getProgressUseCase falha por auth_uid sem vínculo no banco', async () => {
