@@ -5,7 +5,8 @@ resource "google_cloud_run_v2_service" "this" {
   ingress  = var.ingress
 
   template {
-    service_account = var.service_account_email
+    service_account       = var.service_account_email
+    execution_environment = var.execution_environment
 
     scaling {
       min_instance_count = var.min_scale
@@ -56,12 +57,18 @@ resource "google_cloud_run_v2_service" "this" {
   # `commit-sha` e `managed-by=github-actions` em cada deploy, e sem ignorá-los
   # o terraform pedia para APAGAR os dois — jogando fora a única marca de qual
   # commit está no ar naquele serviço. Rastreabilidade > simetria de HCL.
+  #
+  # F2 (borda-e-seguranca-operacao): `traffic` entra pelo mesmo motivo — `gcloud run deploy`/`update-traffic` e o CI
+  # o reescrevem (tag de revisão, % de tráfego). `binary_authorization` NÃO entra: vivo = ausente nos 11 de prd
+  # (evidencias/cloud-run-vivo.md) e a F5 o liga por terraform.
   lifecycle {
     ignore_changes = [
+      traffic,
       template[0].containers[0].image,
       template[0].containers[0].env,
       template[0].annotations,
       template[0].labels,
+      template[0].revision, # nome de revisão fixado por `gcloud run deploy --revision-suffix` (gbrain vivo: gbrain-00022-jow)
       client,
       client_version,
     ]
