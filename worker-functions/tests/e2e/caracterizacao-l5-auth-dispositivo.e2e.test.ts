@@ -48,6 +48,8 @@ import { waitForBackend } from './helpers';
 
 const api = clienteApi();
 const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64');
+// Push FCM é canal real: o e2e em processo injeta um dublê (a porta do T287); estas rotas /v1 não chamam o push de qualquer forma.
+const semPush = { send: async (): Promise<boolean> => false };
 
 describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela borda)', () => {
   let pool: Pool;
@@ -141,7 +143,7 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
       const identity = await import('@modules/identity');
       const app = express();
       app.use(express.json());
-      app.use('/v1', identity.createWorkerDeviceServiceRoutes((_req, _res, next) => next(), identity.WorkerDeviceController.fromPool(pool)));
+      app.use('/v1', identity.createWorkerDeviceServiceRoutes((_req, _res, next) => next(), identity.WorkerDeviceController.fromPool(pool, semPush)));
       servidor = app.listen(0);
       await new Promise<void>((r) => servidor.once('listening', () => r()));
       base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
@@ -396,7 +398,7 @@ describe('L5 · auth · aparelho da cuidadora — 5 rotas (caracterização pela
       const identity = await import('@modules/identity');
       const app = express();
       app.use(express.json());
-      app.use('/v1', identity.createWorkerDeviceServiceRoutes((_q, _s, next) => next(), identity.WorkerDeviceController.fromPool(pool)));
+      app.use('/v1', identity.createWorkerDeviceServiceRoutes((_q, _s, next) => next(), identity.WorkerDeviceController.fromPool(pool, semPush)));
       const servidor = app.listen(0);
       await new Promise<void>((r) => servidor.once('listening', () => r()));
       const porta = (servidor.address() as AddressInfo).port;

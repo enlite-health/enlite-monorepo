@@ -11,7 +11,7 @@ import { RevokeDevice as RevokeDeviceUseCase } from '../../application/RevokeDev
 import { PgWorkerDeviceRepository } from '../../infrastructure/PgWorkerDeviceRepository';
 import { FirebaseSessionRevoker } from '../../infrastructure/FirebaseSessionRevoker';
 import { KmsTokenCipher } from '../../infrastructure/KmsTokenCipher';
-import { FcmPushSender } from '../../infrastructure/FcmPushSender';
+import type { PushSender } from '../../ports/PushSender';
 
 const registerBody = z.object({
   installationId: z.string(),
@@ -45,15 +45,18 @@ export interface WorkerDeviceHandlers {
 export class WorkerDeviceController {
   constructor(private readonly uc: WorkerDeviceHandlers) {}
 
-  /** Composição de produção: banco, KMS (token cifrado), Firebase Auth (sessões) e FCM (push de dados). */
-  static fromPool(pool: Pool): WorkerDeviceController {
+  /**
+   * Composição de produção: banco, KMS (token cifrado), Firebase Auth (sessões). O push de dados (FCM) vem de FORA (`push`):
+   * o adapter real nasce só na montagem (`src/index.ts`) e o teste injeta um dublê (FCM é canal real, push no celular).
+   */
+  static fromPool(pool: Pool, push: PushSender): WorkerDeviceController {
     const devices = new PgWorkerDeviceRepository(pool);
     const cipher = new KmsTokenCipher();
     return new WorkerDeviceController({
       register: new RegisterDeviceUseCase(devices, cipher),
       get: new GetDeviceUseCase(devices),
       status: new GetDeviceStatusUseCase(devices),
-      revoke: new RevokeDeviceUseCase(devices, new FirebaseSessionRevoker(), new FcmPushSender(), cipher),
+      revoke: new RevokeDeviceUseCase(devices, new FirebaseSessionRevoker(), push, cipher),
       confirmWipe: new ConfirmWipeUseCase(devices),
     });
   }

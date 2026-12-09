@@ -73,7 +73,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -622,7 +622,7 @@ app.use(
 // `POST /api/admin/workers/:workerId/device/revoke` (spec 077, D795) — "Celular perdido"; família `admin.workers`, célula NOVA
 // `worker_device:revoke` (nenhum grupo a recebe por migration; `untilEnforced: 'admin'` até a família virar). O router de serviço
 // (`/v1/workers/:workerId/device*`, guard OIDC + allowlist `WORKER_DEVICE_ALLOWED_SAS`, fail-closed) é montado junto da árvore de pessoas.
-const workerDeviceController = WorkerDeviceController.fromPool(DatabaseConnection.getInstance().getPool());
+const workerDeviceController = WorkerDeviceController.fromPool(DatabaseConnection.getInstance().getPool(), new FcmPushSender());
 app.use('/api/admin', createAdminWorkerDeviceRoutes(authMiddleware, permissionMiddleware, workerDeviceController));
 // `POST /api/admin/me/presence` (change 022-ux-mencao-e-notificacao, Rodada 2/R2-B) — heartbeat
 // de presença do painel admin aberto. Mesma família `admin.users`, célula `own_presence:update`
