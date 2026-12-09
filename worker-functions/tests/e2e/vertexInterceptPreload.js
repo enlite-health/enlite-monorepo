@@ -69,6 +69,10 @@ global.fetch = async function fetchStub(url, init) {
 
     console.log(`[VERTEX-STUB] intercepted call #${interceptCount} — NO REAL NETWORK CALL LEFT THIS PROCESS. url=${urlStr}`);
     console.log(`[VERTEX-STUB] systemInstruction=${JSON.stringify(sysText)}`);
+    // T214 (PHI PR-A): o texto do USUÁRIO (dados do caso montados no prompt) também fica no log, para o e2e provar o que
+    // saiu para o modelo. Só vive neste preload (montado só pelo docker-compose.test.yml), nunca em código de produção.
+    const userText = ((body && body.contents) || []).flatMap((c) => (c.parts || []).map((p) => p.text || '')).join('\n');
+    console.log(`[VERTEX-STUB] userContents=${JSON.stringify(userText)}`);
 
     // spec 029 T074: falha FORÇADA do modelo, para o e2e de tela provar o 503 sem mockar rede nem
     // derrubar a stack. Só dispara quando o texto do prompt em edição (que a pessoa digita na tela e
