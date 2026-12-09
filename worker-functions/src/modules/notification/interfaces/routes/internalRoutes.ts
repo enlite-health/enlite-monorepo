@@ -2,13 +2,13 @@ import { Router, Request, Response } from 'express';
 import { routeClass } from '@modules/identity/permissions';
 import { internalAuthMiddleware } from '../middleware/InternalAuthMiddleware';
 import { InternalController } from '../controllers/InternalController';
-import { pingVertex } from '@modules/integration/infrastructure/vertex-health';
+import type { PingVertex } from '@modules/integration/infrastructure/vertex-health';
 
 /**
  * Routes for internal endpoints — Pub/Sub push, Cloud Tasks, Cloud Scheduler.
  * All protected by InternalAuthMiddleware (OIDC token or shared secret).
  */
-export function createInternalRoutes(controller: InternalController): Router {
+export function createInternalRoutes(controller: InternalController, pingVertex: PingVertex): Router {
   const router = Router();
 
   router.use(internalAuthMiddleware);

@@ -9,7 +9,6 @@ import {
   UpdateTalentumDescriptionUseCase,
   UpdateDescriptionError,
   SyncVacancyContentToTalentumUseCase,
-  GeminiVacancyParserService,
   GeminiApiError,
 } from '@modules/integration';
 import { loggingAls, reportError } from '@shared/logging';
@@ -17,7 +16,7 @@ import { buildVacancyPublishedPort } from './vacancyPublishedPortAdapter';
 import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
-import type { AuditActor } from '@modules/integration';
+import type { AuditActor, FastVertexAiServicesFactory } from '@modules/integration';
 import { vacancyIsDeBaja, sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
 import { getVacancyTalentumStatus } from './vacancyTalentumStatusHelper';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
@@ -36,7 +35,8 @@ export class VacancyTalentumController {
   private db: Pool;
   private auditRepo: JobPostingAuditRepository;
 
-  constructor() {
+  /** `makeAiServices`: fábrica real vem do composition root; o teste injeta stub (0 chamada ao Vertex). */
+  constructor(private readonly makeAiServices: FastVertexAiServicesFactory) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
   }
@@ -284,9 +284,7 @@ export class VacancyTalentumController {
 
       const { vacancyData, patientData, addressData } = loaded;
 
-      const fastModel = process.env.GEMINI_MODEL_FAST ?? 'gemini-2.5-flash';
-      const descService = new TalentumDescriptionService(fastModel);
-      const geminiService = new GeminiVacancyParserService(fastModel);
+      const { descService, parserService: geminiService } = this.makeAiServices();
       const professions: string[] = vacancyData.required_professions ?? [];
       const workerType = professions.includes('CUIDADOR') ? 'CUIDADOR' : 'AT';
       const [descResult, prescreeningResult] = await Promise.all([

@@ -16,7 +16,10 @@
 
 import { generateContentVertex } from './vertex-gemini';
 
-export async function pingVertex(): Promise<{ model: string; ms: number }> {
+/** Porta da sonda: o composition root entrega `pingVertex`; o teste da rota entrega um stub. */
+export type PingVertex = () => Promise<{ model: string; ms: number }>;
+
+export const pingVertex: PingVertex = async () => {
   const model = process.env.GEMINI_MODEL ?? 'gemini-2.5-pro';
   const start = Date.now();
 
@@ -35,4 +38,4 @@ export async function pingVertex(): Promise<{ model: string; ms: number }> {
   await res.json();
 
   return { model, ms: Date.now() - start };
-}
+};

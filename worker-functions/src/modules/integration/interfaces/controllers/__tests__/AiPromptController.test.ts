@@ -995,10 +995,14 @@ describe('AiPromptController', () => {
       }
     });
 
-    it('usa GetAiPromptUseCase, UpdateAiPromptUseCase e UndoAiPromptUseCase reais quando nenhum use case é passado', () => {
+    it('usa GetAiPromptUseCase, UpdateAiPromptUseCase e UndoAiPromptUseCase reais quando nenhum é passado (o preview é obrigatório, vem de fora)', () => {
       process.env.DATABASE_URL = 'postgres://fake-para-teste-de-construtor/db';
 
-      const controller = new AiPromptController();
+      const previewUseCase = new PreviewAiPromptUseCase({
+        descService: {} as never,
+        parserService: {} as never,
+      });
+      const controller = new AiPromptController(undefined, undefined, undefined, previewUseCase);
       const internals = controller as unknown as {
         getUseCase: unknown; updateUseCase: unknown; undoUseCase: unknown; previewUseCase: unknown; simulateUseCase: unknown;
       };
@@ -1006,7 +1010,7 @@ describe('AiPromptController', () => {
       expect(internals.getUseCase).toBeInstanceOf(GetAiPromptUseCase);
       expect(internals.updateUseCase).toBeInstanceOf(UpdateAiPromptUseCase);
       expect(internals.undoUseCase).toBeInstanceOf(UndoAiPromptUseCase);
-      expect(internals.previewUseCase).toBeInstanceOf(PreviewAiPromptUseCase);
+      expect(internals.previewUseCase).toBe(previewUseCase);
       expect(internals.simulateUseCase).toBeInstanceOf(SimulateVacancyAiUseCase);
     });
   });

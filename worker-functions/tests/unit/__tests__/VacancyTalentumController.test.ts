@@ -94,7 +94,10 @@ describe('VacancyTalentumController', () => {
     mockGenerateFromVacancyData.mockReset();
     mockPropagate.mockReset();
     mockPropagate.mockResolvedValue({ status: 'NOT_PUBLISHED' });
-    controller = new VacancyTalentumController();
+    controller = new VacancyTalentumController((() => ({
+      descService: { generateDescriptionPreview: mockGenerateDescriptionPreview },
+      parserService: { generateFromVacancyData: mockGenerateFromVacancyData },
+    })) as never);
   });
 
   // ── savePrescreeningConfig ───────────────────────────────────────
