@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { JobScraperService, Job } from '../../infrastructure/scraper/JobScraperService';
+import { JobScraper, Job } from '../../infrastructure/scraper/JobScraperService';
 
 // Cache simples em memória
 interface CacheData {
@@ -11,11 +11,8 @@ let cache: CacheData | null = null;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutos
 
 export class JobsController {
-  private scraperService: JobScraperService;
-
-  constructor() {
-    this.scraperService = new JobScraperService();
-  }
+  // T287: o raspador (HTTP) vem de fora — o adapter real é criado só na montagem (src/index.ts, src/jobs-only.ts).
+  constructor(private readonly scraperService: JobScraper) {}
 
   async getJobs(req: Request, res: Response): Promise<void> {
     try {

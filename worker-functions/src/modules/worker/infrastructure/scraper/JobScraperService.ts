@@ -18,7 +18,12 @@ export interface Job {
   detailLink: string;
 }
 
-export class JobScraperService {
+/** Porta: o que o JobsController precisa do raspador de vagas. */
+export interface JobScraper {
+  scrapeJobs(): Promise<Job[]>;
+}
+
+export class JobScraperService implements JobScraper {
   private readonly baseUrl = 'https://jobs.enlite.health/es/';
 
   async scrapeJobs(): Promise<Job[]> {
