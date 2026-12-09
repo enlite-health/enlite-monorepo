@@ -119,6 +119,8 @@ import { createAnalyticsRoutes, createRecruitmentRoutes, createWorkerApplication
 import { WorkerContextController } from '@modules/matching/interfaces/controllers/WorkerContextController';
 import { createWorkerContextRoutes } from '@modules/matching/interfaces/routes/workerContextRoutes';
 import { createTransitCorridorRoutes } from '@modules/matching/interfaces/routes/transitCorridorRoutes';
+import { GetTransitCorridorUseCase } from '@modules/matching/application/GetTransitCorridorUseCase';
+import { GoogleTransitDirections } from '@modules/matching/infrastructure/GoogleTransitDirections';
 import { DomainEventProcessor } from '@shared/events/DomainEventProcessor';
 import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogService';
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
@@ -912,7 +914,12 @@ app.use('/api/admin', createAdminVacanciesRoutes(
 // Corredor logístico do /admin/mapa: que linha de transporte serve o prestador
 // E o paciente. Cálculo INTEIRO no nosso perímetro — nenhuma coordenada de
 // domicílio sai para terceiro (parecer lex 05/09/2026).
-app.use('/api/admin', createTransitCorridorRoutes(staffOnly, permissionMiddleware));
+app.use('/api/admin', createTransitCorridorRoutes(
+  staffOnly,
+  permissionMiddleware,
+  // Adapter real do Google Directions nasce AQUI (montagem); o teste troca por stub.
+  new GetTransitCorridorUseCase(DatabaseConnection.getInstance().getPool(), new GoogleTransitDirections()),
+));
 app.use('/api/admin', createFunnelStageMessagesRoutes(new FunnelStageMessagesController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createTemplateCatalogRoutes(new TemplateCatalogController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(), authMiddleware, permissionMiddleware));

@@ -14,6 +14,7 @@
 import { Router, Request, Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { TransitCorridorController } from '../controllers/TransitCorridorController';
+import type { GetTransitCorridorUseCase } from '../../application/GetTransitCorridorUseCase';
 import type { PermissionMiddleware } from '@modules/identity';
 import { ADMIN_PATIENTS_FAMILY } from '@modules/identity/permissions';
 
@@ -38,9 +39,10 @@ export const corridorRateLimit = rateLimit({
 export function createTransitCorridorRoutes(
   staffOnly: (req: Request, res: Response, next: () => void) => void,
   permissions: PermissionMiddleware,
+  useCase: Pick<GetTransitCorridorUseCase, 'execute'>,
 ): Router {
   const router = Router();
-  const controller = new TransitCorridorController();
+  const controller = new TransitCorridorController(useCase);
   // Célula declarada no sync main→stage (06/09/2026): sem ela o deny-when-undeclared do trem ABAC reprova o inventário.
   // O corredor parte do DOMICÍLIO do paciente (lat/lng): a MESMA célula do container de endereço (D286; lex C7).
   const perm = permissions.family(ADMIN_PATIENTS_FAMILY);

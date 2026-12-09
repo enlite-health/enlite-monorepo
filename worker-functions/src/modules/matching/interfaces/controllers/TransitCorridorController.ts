@@ -28,8 +28,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { logger, reportError } from '@shared/logging';
-import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { GetTransitCorridorUseCase } from '../../application/GetTransitCorridorUseCase';
+import type { GetTransitCorridorUseCase } from '../../application/GetTransitCorridorUseCase';
 
 const uuid = z.string().uuid();
 
@@ -40,7 +39,8 @@ const CorridorBodySchema = z.object({
 }).strict();
 
 export class TransitCorridorController {
-  private readonly useCase = new GetTransitCorridorUseCase(DatabaseConnection.getInstance().getPool());
+  /** O use case (e o adapter do Google dentro dele) vem de fora: montado em `index.ts`. */
+  constructor(private readonly useCase: Pick<GetTransitCorridorUseCase, 'execute'>) {}
 
   /** POST /api/admin/map/corridor */
   async getCorridor(req: Request, res: Response): Promise<void> {
