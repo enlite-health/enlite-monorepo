@@ -23,6 +23,9 @@ export interface OwnershipRoute {
   servedBy?: string;
 }
 
+/** Única definição de "rota já extraída": `servedBy` presente e ≠ `monolith` (a trava T285 do CI usa a mesma). */
+export const isExtracted = (r: OwnershipRoute): boolean => !!r.servedBy && r.servedBy !== 'monolith';
+
 export type IdTokenHeaders = (audience: string) => Promise<Record<string, string>>;
 
 export interface RouteOwnershipLogEntry {
@@ -89,7 +92,7 @@ export function loadRouteOwnership(file: string = process.env.ROUTE_OWNERSHIP_FI
 }
 
 // O inventário vivo devolve o path como fonte de regex do Express (`/\\.well-known`): desfaz o escape antes de comparar.
-const norm = (p: string): string => {
+export const norm = (p: string): string => {
   const s = p.replace(/\\(.)/g, '$1');
   return (s.length > 1 && s.endsWith('/') ? s.slice(0, -1) : s).toLowerCase();
 };
@@ -118,7 +121,7 @@ export function routeOwnership(opts: RouteOwnershipOptions): RequestHandler {
   // Só as extraídas entram no matcher; com tudo no monolito a lista é vazia e o middleware é um `next()`.
   // Toda rota entra (também as do monolito) para que `/patients/stats` (monolito) vença `/patients/:id` (extraída).
   const all = opts.routes.map(compile).sort((a, b) => a.params - b.params);
-  const extracted = (c: Compiled): boolean => !!c.route.servedBy && c.route.servedBy !== 'monolith';
+  const extracted = (c: Compiled): boolean => isExtracted(c.route);
   if (!all.some(extracted)) return (_req, _res, next) => next();
   const idToken = opts.idTokenHeaders ?? googleIdTokenHeaders();
   const warned = new Set<string>();

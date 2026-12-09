@@ -263,11 +263,34 @@ jobs:
       - name: Guard de SA por servico (R-D3)
         run: bash scripts/guard-sa-per-service.sh
 
+  # T285 (card #72, strangler): rota com `servedBy` != `monolith` em `architecture/ownership.json` precisa de teste de
+  # caracterizacao (`tests/e2e/caracterizacao-*`) que a nomeie; e esse teste e o que o servico novo tem de passar (API_URL no alvo).
+  # Roda em TODO PR (sem `paths:`): o PR que muda o ownership pode nao tocar worker-functions. `rotas=N ... testes=K` na saida e a prova
+  # de que o guard leu os arquivos (rota 0 ou teste 0 = exit 2, nunca verde).
+  servedby-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker-functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: worker-functions/package-lock.json
+      - run: npm ci
+      - name: Teste do guard servedBy
+        run: npx jest src/shared/http/__tests__/servedByGuard.test.ts --coverage=false
+      - name: Guard servedBy (rota extraida sem caracterizacao)
+        run: npx ts-node -r tsconfig-paths/register scripts/guard-servedby.ts
+
   # O agregador. `if: always()` é o que garante que ele reporta mesmo quando
   # tudo acima foi pulado — sem isso, voltaríamos ao problema que este arquivo
   # existe para resolver.
   gate:
-    needs: [changes, phi-guard, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard]
+    needs: [changes, phi-guard, backend-quality, backend-e2e, frontend-quality, frontend-integration, ownership-guard, servedby-guard]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -282,6 +305,7 @@ jobs:
           echo "frontend-quality: ${{ needs.frontend-quality.result }}"
           echo "frontend-integr.: ${{ needs.frontend-integration.result }}"
           echo "ownership-guard:  ${{ needs.ownership-guard.result }}"
+          echo "servedby-guard:   ${{ needs.servedby-guard.result }}"
 
           # `skipped` é resultado legítimo (a área não foi tocada). Qualquer
           # outra coisa que não seja `success` reprova — inclusive `cancelled`,
@@ -293,7 +317,8 @@ jobs:
                    "${{ needs.backend-e2e.result }}" \
                    "${{ needs.frontend-quality.result }}" \
                    "${{ needs.frontend-integration.result }}" \
-                   "${{ needs.ownership-guard.result }}"; do
+                   "${{ needs.ownership-guard.result }}" \
+                   "${{ needs.servedby-guard.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) FALHOU=1 ;;
