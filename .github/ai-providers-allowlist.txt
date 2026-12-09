@@ -5,10 +5,10 @@ us-central1
 global
 # Dívida: arquivo que ainda cita provedor proibido. Formato `divida: <caminho> | <motivo>`. Sair daqui = remover a linha.
 # Linha nova = decisão do Gabriel. Arquivo da dívida não é isento de região: só do padrão de provedor.
-divida: worker-functions/docker-compose.dev.yml | GEMINI_API_KEY no env do container dev; remover quando T205/T201 (serviços Gemini por chave) saírem
+divida: worker-functions/docker-compose.dev.yml | GEMINI_API_KEY no env do container dev; remover quando os serviços Gemini por chave saírem (T205 e o bloco T20x do #16)
 divida: worker-functions/docker-compose.test.yml | host generativelanguage blackholado no e2e; remover quando T205 sair e nada mais resolver esse host
 divida: worker-functions/scripts/verify-gemini-retry.ts | comentário cita GEMINI_API_KEY ("sem GEMINI_API_KEY"); remover quando o script for reescrito
 divida: worker-functions/src/modules/integration/infrastructure/vertex-gemini.ts | comentário cita o caminho antigo generativelanguage; remover no T219 (vertex-gemini sem default)
 divida: worker-functions/tests/unit/__tests__/GeminiVacancyParserService.test.ts | teste do ramo GEMINI_API_KEY; remover quando T205 sair
-divida: worker-functions/tests/unit/__tests__/TalentumDescriptionService.test.ts | teste do ramo GEMINI_API_KEY; remover quando o T2xx do TalentumDescriptionService (arquivos do bloco T20x) sair
+divida: worker-functions/tests/unit/__tests__/TalentumDescriptionService.test.ts | teste do ramo GEMINI_API_KEY; remover quando o TalentumDescriptionService sair da chave (bloco T20x do #16)
 divida: worker-functions/tests/unit/__tests__/VacancyTalentumController.test.ts | mensagem de erro mockada com GEMINI_API_KEY; remover junto do TalentumDescriptionService
