@@ -43,6 +43,8 @@ jest.mock('../../../infrastructure/GoogleIdentityService', () => ({ GoogleIdenti
 import type { Request, Response } from 'express';
 import { AdminController } from '../AdminController';
 import { Result } from '@shared/utils/Result';
+import type { GoogleIdentityService } from '../../../infrastructure/GoogleIdentityService';
+const identityStub = {} as GoogleIdentityService; // o módulo está mockado e nenhum teste daqui chama o Identity Toolkit
 
 function res(): Response & { status: jest.Mock; json: jest.Mock } {
   const r = { status: jest.fn(), json: jest.fn() } as unknown as Response & { status: jest.Mock; json: jest.Mock };
@@ -62,7 +64,7 @@ afterEach(() => silencio.forEach((s) => s.mockRestore()));
 describe('POST /api/admin/users — createAdminUser', () => {
   it('sem email/displayName → 400', async () => {
     const r = res();
-    await new AdminController().createAdminUser(req({ body: { email: 'a@enlite.health' } }), r);
+    await new AdminController(identityStub).createAdminUser(req({ body: { email: 'a@enlite.health' } }), r);
     expect(r.status).toHaveBeenCalledWith(400);
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -70,7 +72,7 @@ describe('POST /api/admin/users — createAdminUser', () => {
   it('cria e devolve 201 — e `role` no corpo NÃO chega ao use case (07/09)', async () => {
     mocks.create.mockResolvedValue(Result.ok({ firebaseUid: 'u1' }));
     const r = res();
-    await new AdminController().createAdminUser(
+    await new AdminController(identityStub).createAdminUser(
       req({ body: { email: 'a@enlite.health', displayName: 'A', department: 'RH', role: 'admin' } }),
       r,
     );
@@ -82,13 +84,13 @@ describe('POST /api/admin/users — createAdminUser', () => {
   it('falha do use case → 400 com a mensagem; exceção → 500', async () => {
     mocks.create.mockResolvedValueOnce(Result.fail('e-mail já existe'));
     const r1 = res();
-    await new AdminController().createAdminUser(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r1);
+    await new AdminController(identityStub).createAdminUser(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r1);
     expect(r1.status).toHaveBeenCalledWith(400);
     expect(r1.json).toHaveBeenCalledWith({ success: false, error: 'e-mail já existe' });
 
     mocks.create.mockRejectedValueOnce(new Error('boom'));
     const r2 = res();
-    await new AdminController().createAdminUser(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r2);
+    await new AdminController(identityStub).createAdminUser(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r2);
     expect(r2.status).toHaveBeenCalledWith(500);
   });
 });
@@ -97,29 +99,29 @@ describe('POST /api/admin/setup — bootstrap', () => {
   it('já existe admin → 403', async () => {
     mocks.countAdmins.mockResolvedValue(1);
     const r = res();
-    await new AdminController().setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r);
+    await new AdminController(identityStub).setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r);
     expect(r.status).toHaveBeenCalledWith(403);
   });
 
   it('sem admin: valida corpo (400), cria (201), repassa falha (400), exceção (500)', async () => {
     mocks.countAdmins.mockResolvedValue(0);
     const r0 = res();
-    await new AdminController().setup(req({ body: {} }), r0);
+    await new AdminController(identityStub).setup(req({ body: {} }), r0);
     expect(r0.status).toHaveBeenCalledWith(400);
 
     mocks.create.mockResolvedValueOnce(Result.ok({ firebaseUid: 'u1' }));
     const r1 = res();
-    await new AdminController().setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r1);
+    await new AdminController(identityStub).setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r1);
     expect(r1.status).toHaveBeenCalledWith(201);
 
     mocks.create.mockResolvedValueOnce(Result.fail('x'));
     const r2 = res();
-    await new AdminController().setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r2);
+    await new AdminController(identityStub).setup(req({ body: { email: 'a@enlite.health', displayName: 'A' } }), r2);
     expect(r2.status).toHaveBeenCalledWith(400);
 
     mocks.countAdmins.mockRejectedValueOnce(new Error('db'));
     const r3 = res();
-    await new AdminController().setup(req({ body: {} }), r3);
+    await new AdminController(identityStub).setup(req({ body: {} }), r3);
     expect(r3.status).toHaveBeenCalledWith(500);
   });
 });
@@ -128,7 +130,7 @@ describe('GET /api/admin/users — listAdminUsers', () => {
   it('pagina (limit teto 200) e devolve a lista projetada', async () => {
     mocks.list.mockResolvedValue(Result.ok({ admins: [{ firebaseUid: 'u1' }], total: 1 }));
     const r = res();
-    await new AdminController().listAdminUsers(req({ query: { limit: '500', offset: '10' } }), r);
+    await new AdminController(identityStub).listAdminUsers(req({ query: { limit: '500', offset: '10' } }), r);
     expect(mocks.list).toHaveBeenCalledWith(200, 10, null);
     expect(r.json).toHaveBeenCalledWith({ success: true, data: [{ firebaseUid: 'u1' }], pagination: { limit: 200, offset: 10, total: 1 } });
   });
@@ -136,23 +138,23 @@ describe('GET /api/admin/users — listAdminUsers', () => {
   it('defaults (50, 0); falha → 400; exceção → 500', async () => {
     mocks.list.mockResolvedValueOnce(Result.fail('x'));
     const r1 = res();
-    await new AdminController().listAdminUsers(req(), r1);
+    await new AdminController(identityStub).listAdminUsers(req(), r1);
     expect(mocks.list).toHaveBeenCalledWith(50, 0, null);
     expect(r1.status).toHaveBeenCalledWith(400);
 
     mocks.list.mockRejectedValueOnce(new Error('boom'));
     const r2 = res();
-    await new AdminController().listAdminUsers(req(), r2);
+    await new AdminController(identityStub).listAdminUsers(req(), r2);
     expect(r2.status).toHaveBeenCalledWith(500);
   });
 
   it('spec 078 (M2): `forGroupId` UUID válido chega ao caso de uso; lixo vira "sem contexto" (null) — nunca vira consulta', async () => {
     mocks.list.mockResolvedValue(Result.ok({ admins: [], total: 0 }));
     const GRUPO = '11111111-1111-4111-8111-111111111111';
-    await new AdminController().listAdminUsers(req({ query: { forGroupId: GRUPO } }), res());
+    await new AdminController(identityStub).listAdminUsers(req({ query: { forGroupId: GRUPO } }), res());
     expect(mocks.list).toHaveBeenLastCalledWith(50, 0, GRUPO);
     for (const lixo of ["x' OR 1=1 --", 'not-a-uuid', '']) {
-      await new AdminController().listAdminUsers(req({ query: { forGroupId: lixo } }), res());
+      await new AdminController(identityStub).listAdminUsers(req({ query: { forGroupId: lixo } }), res());
       expect(mocks.list).toHaveBeenLastCalledWith(50, 0, null);
     }
   });
@@ -162,18 +164,18 @@ describe('POST /api/admin/users/:id/reset-password — resetAdminPassword', () =
   it('200 com o link; falha → 400; exceção → 500', async () => {
     mocks.reset.mockResolvedValueOnce(Result.ok({ resetLink: 'https://l' }));
     const r1 = res();
-    await new AdminController().resetAdminPassword(req({ params: { id: 'u1' } }), r1);
+    await new AdminController(identityStub).resetAdminPassword(req({ params: { id: 'u1' } }), r1);
     expect(mocks.reset).toHaveBeenCalledWith('u1');
     expect(r1.json).toHaveBeenCalledWith({ success: true, data: { resetLink: 'https://l', message: 'Password reset link generated' } });
 
     mocks.reset.mockResolvedValueOnce(Result.fail('User not found'));
     const r2 = res();
-    await new AdminController().resetAdminPassword(req({ params: { id: 'u1' } }), r2);
+    await new AdminController(identityStub).resetAdminPassword(req({ params: { id: 'u1' } }), r2);
     expect(r2.status).toHaveBeenCalledWith(400);
 
     mocks.reset.mockRejectedValueOnce(new Error('boom'));
     const r3 = res();
-    await new AdminController().resetAdminPassword(req({ params: { id: 'u1' } }), r3);
+    await new AdminController(identityStub).resetAdminPassword(req({ params: { id: 'u1' } }), r3);
     expect(r3.status).toHaveBeenCalledWith(500);
   });
 });
@@ -181,34 +183,34 @@ describe('POST /api/admin/users/:id/reset-password — resetAdminPassword', () =
 describe('GET /api/admin/auth/profile — getProfile', () => {
   it('sem uid → 401; negado → 404; ok → 200; exceção (Error e não-Error) → 500', async () => {
     const r0 = res();
-    await new AdminController().getProfile(req(), r0);
+    await new AdminController(identityStub).getProfile(req(), r0);
     expect(r0.status).toHaveBeenCalledWith(401);
 
     mocks.profile.mockResolvedValueOnce(Result.fail('Admin user not found'));
     const r1 = res();
-    await new AdminController().getProfile(req({ user: { uid: 'u1' } }), r1);
+    await new AdminController(identityStub).getProfile(req({ user: { uid: 'u1' } }), r1);
     expect(r1.status).toHaveBeenCalledWith(404);
 
     mocks.profile.mockResolvedValueOnce(Result.ok({ firebaseUid: 'u1', email: 'a@enlite.health' }));
     const r2 = res();
-    await new AdminController().getProfile(req({ user: { uid: 'u1' } }), r2);
+    await new AdminController(identityStub).getProfile(req({ user: { uid: 'u1' } }), r2);
     expect(r2.json).toHaveBeenCalledWith({ success: true, data: { firebaseUid: 'u1', email: 'a@enlite.health' } });
 
     mocks.profile.mockRejectedValueOnce(new Error('boom'));
     const r3 = res();
-    await new AdminController().getProfile(req({ user: { uid: 'u1' } }), r3);
+    await new AdminController(identityStub).getProfile(req({ user: { uid: 'u1' } }), r3);
     expect(r3.status).toHaveBeenCalledWith(500);
 
     mocks.profile.mockRejectedValueOnce('string');
     const r4 = res();
-    await new AdminController().getProfile(req({ user: { uid: 'u1' } }), r4);
+    await new AdminController(identityStub).getProfile(req({ user: { uid: 'u1' } }), r4);
     expect(r4.status).toHaveBeenCalledWith(500);
   });
 });
 
 describe('DELETE /api/admin/users/by-email — deleteUserByEmail', () => {
   it('sem e-mail → 400; formato inválido → 400; ok → 200; falha → 400; exceção → 500', async () => {
-    const c = new AdminController();
+    const c = new AdminController(identityStub);
     const r0 = res();
     await c.deleteUserByEmail(req({ body: {} }), r0);
     expect(r0.json).toHaveBeenCalledWith({ success: false, error: 'Email is required' });

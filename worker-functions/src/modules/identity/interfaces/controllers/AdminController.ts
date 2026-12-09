@@ -7,7 +7,7 @@ import { ResetAdminPasswordUseCase } from '../../application/ResetAdminPasswordU
 import { GetAdminProfileUseCase } from '../../application/GetAdminProfileUseCase';
 import { AdminRepository } from '../../infrastructure/AdminRepository';
 import { UserRepository } from '../../infrastructure/UserRepository';
-import { GoogleIdentityService } from '../../infrastructure/GoogleIdentityService';
+import type { GoogleIdentityService } from '../../infrastructure/GoogleIdentityService';
 import { LAST_MANAGER } from '../../application/DeleteAdminUserUseCase';
 import { MENSAGEM_POR_CODIGO, STATUS_POR_CODIGO } from '../http/permissionErrorHttp';
 
@@ -20,9 +20,12 @@ export class AdminController {
   private getProfileUseCase = new GetAdminProfileUseCase();
   private adminRepo = new AdminRepository();
 
-  constructor() {
+  /**
+   * `googleIdentityService` vem de FORA (card #72, T287, rota `DELETE /users/by-email`): o adapter real do Identity Toolkit
+   * só nasce na montagem (`src/index.ts`); o teste injeta um dublê (apagar conta no Google é efeito real e irreversível).
+   */
+  constructor(googleIdentityService: GoogleIdentityService) {
     const userRepository = new UserRepository();
-    const googleIdentityService = new GoogleIdentityService();
 
     this.deleteUserByEmailUseCase = new DeleteUserByEmailUseCase(
       userRepository,
