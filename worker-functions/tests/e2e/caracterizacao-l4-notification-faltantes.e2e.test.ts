@@ -13,7 +13,9 @@
  * Efeito para fora (stub na porta): WhatsApp. Os prestadores semeados usam `messaging_channel = 'periskope'`, e o contêiner da API aponta
  * `PERISKOPE_BASE_URL` para o `periskopeEnvioStub` que este teste sobe no host (`PERISKOPE_STUB_PORT`, default 9911): cada envio fica em
  * `stub.calls`. O canal `twilio` (o default do prestador) é gravado SEM credencial na stack de teste: o envio falha antes de sair (502 / `error`).
- * Prova de 0 canal real: (1) `espiarSockets()` no processo do teste exige 0 destino fora de loopback; (2) o stub é o ÚNICO destino de envio
+ * Prova de 0 canal externo: (1) `espiarSockets()` no processo do teste exige 0 destino fora de loopback, conferido ao fim de CADA uma das rotas que enviam
+ * (vacancy-match, bulk-dispatch/process, talentum-incomplete, sweep-safe) — o espião só enxerga o processo jest; o lado do contêiner da API é coberto por
+ * `extra_hosts` (docker-compose.test.yml, hosts de terceiro → 127.0.0.1) e pelo passo `rede-bloqueada.controle` do backend-e2e.yml; (2) o stub é o ÚNICO destino de envio
  * (`calls` lista cada POST); (3) o submit de template (Twilio Content API) é gravado no estado `desligado` — `content_sid` e `submitted_at` continuam
  * NULL no banco, e a tabela de saída (`messaging_outbox`) não ganha linha de nenhuma destas rotas.
  *
@@ -21,7 +23,8 @@
  *   - bulk-dispatch/process: o `dryRun` devolve `details[]` com o TELEFONE em claro e `status: 'sent'` para quem NÃO foi enviado; o corpo do dry-run
  *     diz "sent" sem enviar nada (o `sent` agregado é 0).
  *   - bulk-dispatch/process: devolve 200 `success:true` mesmo quando TODOS os envios falham (cada falha vai para `errors` e para o `details`).
- *   - bulk-dispatch/talentum-incomplete: NÃO tem `dryRun` — o corpo é ignorado; mandar `{ dryRun: true }` ENVIA de verdade.
+ *   - bulk-dispatch/talentum-incomplete: NÃO tem `dryRun` — o corpo é ignorado; mandar `{ dryRun: true }` NÃO poupa o envio: a rota percorre os elegíveis e chama o canal de cada um
+ *     (os de teste vão ao stub do Periskope; quem tem canal `twilio` falha por falta de credencial, antes de qualquer rede).
  *   - events/sweep-safe: `limit` vale POR EVENTO do allowlist (3 eventos × limit), não no total; o `processed` conta só `processed`, e a resposta
  *     não diz se algum evento ficou `failed`.
  *   - notifications/:id/read: notificação alheia e inexistente dão o MESMO 404 (anti-enumeração); marcar de novo é 200 e NÃO move o `read_at`.
@@ -45,6 +48,13 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
   let pool: Pool;
   let stub: PeriskopeEnvioStub;
   let sockets: ReturnType<typeof espiarSockets>;
+  /** Prova por rota: o espião é cumulativo desde o `beforeAll`, então 0 fora de loopback aqui vale para tudo que rodou até esta rota. */
+  const provaSemHostExterno = (rota: string): void => {
+    const unicos = [...new Set(sockets.destinos)];
+    process.stdout.write(`[espiarSockets] ${rota}: conexoes=${sockets.destinos.length} destinos=${JSON.stringify(unicos)} foraDeLoopback=${JSON.stringify(sockets.foraDeLoopback())}\n`);
+    expect(sockets.destinos.length).toBeGreaterThan(0);
+    expect(sockets.foraDeLoopback()).toEqual([]);
+  };
   let admin: Awaited<ReturnType<typeof staffAuth>>;
   let recruiter: Awaited<ReturnType<typeof staffAuth>>;
   const templatesSemeados: string[] = [];
@@ -75,7 +85,7 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
     return p;
   }
 
-  /** `bulk-dispatch/process` ordena por id e só tem `limit`: ids com prefixo zero ficam nas primeiras posições, e o envio real fica limitado aos 2 do teste. */
+  /** `bulk-dispatch/process` ordena por id e só tem `limit`: ids com prefixo zero ficam nas primeiras posições, e o envio (ao stub, nunca a canal real) fica limitado aos 2 do teste. */
   async function idPrimeiro(p: { id: string }): Promise<void> {
     const novo = `00000000-0000-4000-8000-${(Date.now() % 1e6).toString(16).padStart(6, '0')}${(++seq).toString(16).padStart(6, '0')}`;
     await pool.query(`UPDATE workers SET id = $2 WHERE id = $1`, [p.id, novo]);
@@ -231,6 +241,10 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       expect((await api.post(url, { workerId: w.id, jobPostingId: v }, headersPrestador(`${TAG}-w`))).status).toBe(403);
       expect(stub.calls).toHaveLength(0);
     });
+
+    it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
+      provaSemHostExterno('vacancy-match');
+    });
   });
 
   // ── POST /api/admin/notifications/:id/read ────────────────────────────────────────────────────────────────────────
@@ -380,7 +394,7 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       expect(stub.calls).toHaveLength(0);
       expect(await n(`SELECT count(*)::int AS n FROM worker_reminder_state WHERE worker_id = ANY($1)`, [[elegivel.id, falha.id]])).toBe(0);
 
-      // envio de verdade (limit 2: só os 2 primeiros por id, os do teste — a base de CI pode ter outros elegíveis)
+      // envio ao stub do Periskope (limit 2: só os 2 primeiros por id, os do teste — a base de CI pode ter outros elegíveis)
       const res = await api.post(url, { limit: 2 }, { headers: headersInternos });
       expect(res.status).toBe(200);
       expect(Object.keys(res.data).sort()).toEqual(['batchId', 'details', 'dryRun', 'errors', 'sent', 'success', 'total']);
@@ -432,6 +446,10 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       expect(res.data.total).toBe(1);
       expect(res.data.details).toHaveLength(1);
     });
+
+    it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
+      provaSemHostExterno('bulk-dispatch/process');
+    });
   });
 
   // ── POST /api/internal/bulk-dispatch/talentum-incomplete ──────────────────────────────────────────────────────────
@@ -452,7 +470,7 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       expect(res.data).toEqual({ error: 'Forbidden' });
     });
 
-    it('200 `{ success, batchId, total, sent, errors }`: avisa quem está em PRE_SCREENING/IN_PROGRESS há mais de 1 dia; LISTA: `{ dryRun: true }` é ignorado e ENVIA; recente e de teste ficam de fora', async () => {
+    it('200 `{ success, batchId, total, sent, errors }`: avisa quem está em PRE_SCREENING/IN_PROGRESS há mais de 1 dia; LISTA: `{ dryRun: true }` é ignorado e o envio acontece (ao stub); recente e de teste ficam de fora', async () => {
       const v = await semearVaga();
       const parado = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED' });
       const emAndamento = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED' });
@@ -487,6 +505,10 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       expect(outra.status).toBe(200);
       expect(enviosPara(parado.phone)).toHaveLength(0);
       expect(enviosPara(emAndamento.phone)).toHaveLength(0);
+    });
+
+    it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
+      provaSemHostExterno('talentum-incomplete');
     });
   });
 
@@ -564,9 +586,13 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       }
       expect(await statusDe(pendente)).toBe('pending');
     });
+
+    it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
+      provaSemHostExterno('sweep-safe');
+    });
   });
 
-  describe('prova de 0 canal real', () => {
+  describe('prova de 0 canal externo (total)', () => {
     it('o processo do teste não abriu conexão fora de loopback (o stub do Periskope foi o único destino de envio; o espião enxerga o loopback — controle do controle)', async () => {
       await sockets.controleDoControle(Number(process.env.PERISKOPE_STUB_PORT ?? 9911));
       expect(sockets.destinos.length).toBeGreaterThan(0);
