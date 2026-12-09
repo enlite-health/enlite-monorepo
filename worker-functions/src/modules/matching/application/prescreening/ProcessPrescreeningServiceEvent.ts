@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
-import { withActorContext } from '@shared/database/actorContext';
+import { withActorContext, stampActorOnClient } from '@shared/database/actorContext';
+import { workerSelfActor, actorSourceFromChangedBy } from '@shared/audit/actorSource';
 import { txBoundPool } from '@shared/database/txBoundPool';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { PubSubClient } from '@shared/events/PubSubClient';
@@ -13,8 +14,9 @@ import {
   type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningServiceEvent,
 } from '../../domain/prescreeningEventContract';
 import { resolveEventOrder } from '../../domain/prescreeningEventOrder';
-import { detectManualChange, mirrorStatusFor } from './prescreeningFunnel';
-import { PrescreeningCardSync, type IPrescreeningConflictNotifier } from './PrescreeningCardSync';
+import { detectManualChange, mirrorStatusFor, lastTrailActor } from './prescreeningFunnel';
+import { PrescreeningCardSync, cardOutcomeOf, type IPrescreeningConflictNotifier } from './PrescreeningCardSync';
+import { applyWithdrawnTransition, PRESCREENING_WITHDRAWN_REASON } from './prescreeningWithdrawal';
 
 /**
  * Consumidor dos eventos do serviço de pré-screening (spec 114, §9.2). Caminho neutro: só ids, não resolve pessoa por
@@ -55,11 +57,13 @@ export class ProcessPrescreeningServiceEvent {
     if (vacancy === null) return record('SKIPPED_NO_WORKER_OR_JOB');
     if (vacancy === DE_BAJA_STATUS) return record('SKIPPED_VACANCY_INACTIVE');
 
-    // T046 trata a retirada; o 500 não grava recibo e o Pub/Sub reentrega, nada se perde.
-    if (event.type === 'WITHDRAWN') throw new Error('WITHDRAWN: tratado na T046');
+    const rawHistory = await this.receipts.history(client, event.sessionId);
+    // Desistiu: nada mais da sessão mexe no card, nem veredito atrasado (CA-20). Vale para qualquer tipo, inclusive outro WITHDRAWN.
+    if (rawHistory.some((h) => h.type === 'WITHDRAWN')) return record('SKIPPED_WITHDRAWN');
+    if (event.type === 'WITHDRAWN') return this.withdraw(client, tx, event, workerId, rawHistory, record);
 
     const incomingStatus = mirrorStatusFor(event.type, event.verdict);
-    const history = (await this.receipts.history(client, event.sessionId)).map((h) => ({
+    const history = rawHistory.map((h) => ({
       status: mirrorStatusFor(h.type, h.verdict), occurredAt: h.occurredAt,
     }));
     const ranks = await this.receipts.ranks(client, [...new Set([...history.map((h) => h.status), incomingStatus])]);
@@ -84,6 +88,33 @@ export class ProcessPrescreeningServiceEvent {
     );
     // O card nunca devolve JOB_POSTING_EVENT (é desfecho de vaga, só do webhook antigo).
     return record(outcome as PrescreeningEventOutcome);
+  }
+
+  /**
+   * `WITHDRAWN` (DF-21): recusa com categoria WORKER_WITHDREW e autor prestador. O autor `worker_self:` NÃO é automático
+   * (`isAutomaticActor`): é ele que impede um veredito positivo de desfazer a recusa. Só vale sobre sessão aberta (RF-34).
+   * A guarda de staff lê a trilha ANTES do upsert: depois dele a última linha seria a nossa.
+   */
+  private async withdraw(
+    client: PoolClient, tx: Pick<Pool, 'query'>, event: PrescreeningServiceEvent, workerId: string,
+    history: Array<{ type: string; verdict: string | null }>,
+    record: (outcome: PrescreeningEventOutcome) => Promise<PrescreeningEventResult>,
+  ): Promise<PrescreeningEventResult> {
+    const statuses = [...new Set(history.map((h) => mirrorStatusFor(h.type, h.verdict)))];
+    const ranks = await this.receipts.ranks(client, statuses);
+    if (statuses.some((s) => (ranks.get(s) ?? -1) >= 2)) return record('SKIPPED_STALE_EVENT'); // COMPLETED ou acima: concluído não desiste
+
+    const last = await lastTrailActor(client, workerId, event.jobPostingId);
+    if (last.exists && actorSourceFromChangedBy(last.changedBy) === 'admin_panel') return record('SKIPPED_HUMAN_LAST');
+
+    await stampActorOnClient(client, workerSelfActor(workerId));
+    await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_WITHDRAWN_REASON]);
+    await this.ensureEncuadreByIds(tx, workerId, event.jobPostingId);
+    const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
+      { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: 0 }, client,
+    );
+    await applyWithdrawnTransition(client, workerId, event.jobPostingId, previousStage, event.sessionId);
+    return record(cardOutcomeOf(previousStage, currentStage, 'REJECTED') as PrescreeningEventOutcome);
   }
 
   /** Enquadre só por ids: nenhuma cópia de nome ou telefone. Falha sobe (a transação desfaz e o Pub/Sub reentrega). */
