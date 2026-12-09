@@ -196,7 +196,7 @@ import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissio
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -1029,6 +1029,13 @@ app.use(
   systemContextMiddleware('job:talentum-inbox'),
   internalAuthMiddleware,
   createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
+);
+// spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-events'),
+  internalAuthMiddleware,
+  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier)),
 );
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).

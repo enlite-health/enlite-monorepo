@@ -12,11 +12,11 @@ import { reportError, logger } from '@shared/logging';
 import { maskPhoneForLog } from '@shared/utils/phoneMask';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 import {
-  deriveFunnelStage, toPersistedFunnelStage, applyNotQualifiedTransition, applyExpiredTransition, revertAutoRejectionOnPositiveVerdict, insertPrescreeningWorker,
-  detectManualChange, evaluateFunnelGuard, mirrorStatusFor, PRESCREENING_MANUAL_ACTOR_ID, PRESCREENING_EXPIRED_REASON,
+  deriveFunnelStage, insertPrescreeningWorker, detectManualChange, mirrorStatusFor,
 } from './prescreeningFunnel';
+import { PrescreeningCardSync, type IPrescreeningConflictNotifier } from './PrescreeningCardSync';
+export type { IPrescreeningConflictNotifier } from './PrescreeningCardSync';
 import { TalentumWebhookAlarmNotifier } from '../TalentumWebhookAlarmNotifier';
-import { stampActorOnClient } from '@shared/database/actorContext';
 import { PrescreeningQuestionsWriter } from '../PrescreeningQuestionsWriter';
 import { parseCaseTitleReference } from '@shared/utils/parseCaseTitleReference';
 import { formatCaseNumberTitle } from '@shared/utils/caseNumberFormat';
@@ -63,14 +63,6 @@ export interface ProcessPrescreeningEventResult {
   cardOutcome: TalentumCardOutcome | null;
 }
 
-/**
- * Resultado no card pela etapa ANTERIOR × FINAL (depois do upsert e da reversão) × PEDIDA. A reversão de rejeição
- * automática, que tira o card de REJECTED, cai no 1º caso (final ≠ anterior) sem tratamento próprio.
- */
-function cardOutcomeOf(previousStage: string | null, finalStage: string, requestedStage: string): TalentumCardOutcome {
-  if (finalStage !== previousStage) return 'CARD_MOVED';
-  return finalStage === requestedStage ? 'CARD_SAME_STAGE' : 'CARD_KEPT_HIGHER_STAGE';
-}
 
 /** Vaga resolvida + o CAMINHO: `viaId` = pelo `talentum_prescreening_id` (a dona); false = só pelo título. */
 interface ResolvedJobPosting {
@@ -109,17 +101,9 @@ export interface IJobPostingLookup {
   withPool?(pool: Pool): IJobPostingLookup;
 }
 
-/**
- * Aviso `CONFLITO_HUMANO` (spec 095 §3.4/§13.6): mudança manual do Talentum contra movimento humano nosso na mesma
- * candidatura. O default é o sino (`TalentumWebhookAlarmNotifier`, T-095-42), que escreve num SAVEPOINT do MESMO `client`: a falha
- * do sino não aborta a transação nem faz a linha da inbox virar FAILED. Só ids, sem PII.
- */
-export interface IPrescreeningConflictNotifier {
-  notify(client: PoolClient, conflict: { workerId: string; jobPostingId: string; talentumPrescreeningId: string }): Promise<void>;
-}
-
 export class ProcessPrescreeningEvent {
   private readonly questionsWriter: PrescreeningQuestionsWriter;
+  private readonly cardSync: PrescreeningCardSync;
 
   constructor(
     private readonly prescreeningRepo: TalentumPrescreeningRepository,
@@ -131,6 +115,7 @@ export class ProcessPrescreeningEvent {
     private readonly deferEffect?: (effect: () => Promise<void>) => void,
   ) {
     this.questionsWriter = new PrescreeningQuestionsWriter(prescreeningRepo);
+    this.cardSync = new PrescreeningCardSync(prescreeningRepo, pool, pubsub, conflictNotifier, deferEffect);
   }
 
   async execute(
@@ -539,69 +524,18 @@ export class ProcessPrescreeningEvent {
 
   // ── Funnel stage sync + encuadre ─────────────────────────────────
 
-  private async syncFunnelAndEncuadre(
+  private syncFunnelAndEncuadre(
     prescreening: { id: string; workerId: string | null; jobPostingId: string | null; talentumPrescreeningId: string; status?: string | null },
     payload: PrescreeningEventInput,
     manual: boolean,
   ): Promise<TalentumCardOutcome> {
-    if (!prescreening.workerId || !prescreening.jobPostingId) {
-      // O alarme (linha em talentum_webhook_divergences + reportError) já saiu em persistPrescreening.
-      console.log(
-        `${TAG} syncFunnel SKIPPED — sem worker/vaga: workerId=${prescreening.workerId}, ` +
-        `jobPostingId=${prescreening.jobPostingId}, prescreeningId=${prescreening.id}`,
-      );
-      return 'SKIPPED_NO_WORKER_OR_JOB';
-    }
-
-    const funnelStage = this.deriveFunnelStage(payload);
-
-    // Rótulo fora do mapeamento (STATUS_CHANGED, ou ANALYZED com label que não é veredito/EXPIRED; ex.: COMPLETED_NO_ANALYSIS,
-    // "Entrevista"): o card não muda. ANALYZED sem label ou PENDING seguem o fluxo de sempre. Só ids e enums no log.
     const response = payload.data.response;
-    if (funnelStage === 'ANALYZED' && (payload.subtype === 'STATUS_CHANGED' || (payload.subtype === 'ANALYZED' && response.statusLabel && response.statusLabel !== 'PENDING'))) {
-      logger.warn({
-        subtype: payload.subtype, statusLabel: response.statusLabel,
-        talentumPrescreeningId: prescreening.talentumPrescreeningId, prescreeningId: prescreening.id,
-      }, 'talentum_label_sem_mapeamento');
-      return 'SKIPPED_UNMAPPED_LABEL';
-    }
-
-    // EXPIRED atrasado depois de um veredito (spec 095 §3.1/§3.4, T-095-11): a trava de ordem segurou o espelho no veredito
-    // (`prescreening.status` é o FINAL gravado), então a candidatura também não é rejeitada por expiração.
-    if (funnelStage === 'EXPIRED' && prescreening.status != null && prescreening.status !== 'EXPIRED') {
-      console.log(`${TAG} syncFunnel SKIPPED — EXPIRED atrasado, o espelho manteve ${prescreening.status}: WJA/encuadre intactos | prescreeningId=${prescreening.id}`);
-      return 'SKIPPED_LATE_EXPIRED';
-    }
-
-    // A última movimentação da candidatura decide se WJA/encuadre podem mudar (decisão 6; "manual não é revertido";
-    // expiração não desfaz movimento humano nosso).
-    const guard = await evaluateFunnelGuard(this.pool, prescreening.workerId, prescreening.jobPostingId, manual, funnelStage);
-    if (guard === 'HUMAN_CONFLICT') {
-      await this.notifyHumanConflict(prescreening.workerId, prescreening.jobPostingId, prescreening.talentumPrescreeningId);
-      console.log(`${TAG} syncFunnel SKIPPED — mudança manual do Talentum × movimento humano nosso: só o espelho muda | prescreeningId=${prescreening.id}`);
-      return 'SKIPPED_HUMAN_CONFLICT';
-    }
-    if (guard === 'AFTER_MANUAL' || guard === 'HUMAN_LAST') {
-      console.log(`${TAG} syncFunnel SKIPPED — evento automático depois de movimentação humana (${guard}): só o espelho muda | prescreeningId=${prescreening.id}`);
-      return guard === 'AFTER_MANUAL' ? 'SKIPPED_AFTER_MANUAL' : 'SKIPPED_HUMAN_LAST';
-    }
-
-    console.log(`${TAG} syncFunnel | subtype=${payload.subtype} | statusLabel=${payload.data.response.statusLabel ?? 'none'} → funnelStage=${funnelStage} | score=${payload.data.response.score ?? 0}`);
-
-    await this.ensureEncuadre(prescreening.workerId, prescreening.jobPostingId, payload);
-
-    if (funnelStage !== 'ANALYZED') {
-      return this.upsertApplicationAndEmitEvent(
-        prescreening.workerId,
-        prescreening.jobPostingId,
-        funnelStage,
-        payload.data.response.score ?? 0,
-        prescreening.id,
-        manual,
-      );
-    }
-    console.log(`${TAG} syncFunnel: skipped WJA upsert (ANALYZED without statusLabel)`);
-    return 'SKIPPED_NO_VERDICT';
+    return this.cardSync.syncCard(
+      { id: prescreening.id, workerId: prescreening.workerId, jobPostingId: prescreening.jobPostingId, externalRef: prescreening.talentumPrescreeningId, status: prescreening.status },
+      { subtype: payload.subtype, statusLabel: response.statusLabel, score: response.score ?? 0 },
+      manual,
+      () => this.ensureEncuadre(prescreening.workerId as string, prescreening.jobPostingId as string, payload),
+    );
   }
 
   /**
@@ -615,123 +549,6 @@ export class ProcessPrescreeningEvent {
     return deriveFunnelStage(payload.subtype, payload.data.response.statusLabel);
   }
 
-  private async upsertApplicationAndEmitEvent(
-    workerId: string,
-    jobPostingId: string,
-    funnelStage: string,
-    matchScore: number,
-    prescreeningId?: string,
-    manual = false,
-  ): Promise<TalentumCardOutcome> {
-    // F3 (mig 191): NOT_QUALIFIED não existe mais no enum — converter pra REJECTED antes do upsert.
-    const effectiveFunnelStage = toPersistedFunnelStage(funnelStage);
-
-    let qualifiedEventId: string | null = null;
-    let outcome: TalentumCardOutcome;
-    const client = await this.pool.connect();
-
-    try {
-      await client.query('BEGIN');
-      // Mudança manual: o ator vira `changed_by` na trilha (gatilho lê `app.current_uid`, LOCAL a esta transação).
-      if (manual) await stampActorOnClient(client, { source: 'sync_import', id: PRESCREENING_MANUAL_ACTOR_ID });
-      // Expiração: o gatilho da trilha (migration 478) lê o `reason_category` de `app.move_reason`, LOCAL a esta transação
-      // (mesmo molde de `moveApplicationStage`). A transição NQ não carimba motivo; a expiração sim (TALENTUM_EXPIRED).
-      if (funnelStage === 'EXPIRED') await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_EXPIRED_REASON]);
-
-      const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
-        { workerId, jobPostingId, applicationFunnelStage: effectiveFunnelStage, matchScore },
-        client,
-      );
-      console.log(`${TAG} WJA: ${previousStage ?? 'NEW'} → ${effectiveFunnelStage} | worker=${workerId} | job=${jobPostingId} | score=${matchScore}`);
-
-      // Veredito positivo sobre um REJECTED que foi do próprio Talentum: o upsert acima manteve REJECTED (etapa não regride).
-      // Desfaz ANTES do evento qualified: o previousStage do evento continua o do upsert (REJECTED ≠ QUALIFIED → emite, source talentum).
-      const reverted = await revertAutoRejectionOnPositiveVerdict(client, workerId, jobPostingId, effectiveFunnelStage, previousStage, prescreeningId);
-      if (reverted) {
-        console.log(`${TAG} auto-reject REVERTED → WJA stage=${effectiveFunnelStage} | worker=${workerId} | job=${jobPostingId}`);
-      }
-      // `qualified` e o resultado saem da etapa FINAL do card, não da pedida: a precedência pode ter mantido uma mais alta (spec 111).
-      const finalStage = reverted ? effectiveFunnelStage : currentStage;
-      outcome = cardOutcomeOf(previousStage, finalStage, effectiveFunnelStage);
-      qualifiedEventId = await this.handleQualifiedTransition(client, workerId, jobPostingId, finalStage, previousStage);
-      // Passa o funnelStage ORIGINAL (NOT_QUALIFIED) para handleNotQualifiedTransition identificar a transição,
-      // mas o upsert já gravou REJECTED — handleNotQualifiedTransition só cuida do encuadre + domain events agora.
-      await this.handleNotQualifiedTransition(client, workerId, jobPostingId, funnelStage, previousStage, prescreeningId);
-      if (await applyExpiredTransition(client, workerId, jobPostingId, funnelStage, previousStage, prescreeningId)) {
-        console.log(`${TAG} EXPIRED auto-reject complete → WJA stage=REJECTED | worker=${workerId} | job=${jobPostingId}`);
-      }
-
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-
-    await this.publishQualifiedEvent(qualifiedEventId);
-    return outcome;
-  }
-
-  /** Aviso `CONFLITO_HUMANO` numa transação própria curta: o espelho já foi gravado; WJA/encuadre não mudam. */
-  private async notifyHumanConflict(workerId: string, jobPostingId: string, talentumPrescreeningId: string): Promise<void> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      await this.conflictNotifier.notify(client, { workerId, jobPostingId, talentumPrescreeningId });
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
-  private async handleQualifiedTransition(
-    client: PoolClient, workerId: string, jobPostingId: string, funnelStage: string, previousStage: string | null,
-  ): Promise<string | null> {
-    if (funnelStage !== 'QUALIFIED' || previousStage === 'QUALIFIED') return null;
-
-    const result = await client.query(
-      `INSERT INTO domain_events (event, payload) VALUES ('funnel_stage.qualified', $1::jsonb) RETURNING id`,
-      // `source` só MEDE quem disparou (webhook × arrasto humano no Kanban); lido por StageMessageHandler.
-      [JSON.stringify({ workerId, jobPostingId, source: 'talentum' })],
-    );
-    const eventId = result.rows[0].id;
-    console.log(`${TAG} QUALIFIED transition → domain_event id=${eventId}`);
-    return eventId;
-  }
-
-  private async handleNotQualifiedTransition(
-    client: PoolClient, workerId: string, jobPostingId: string, funnelStage: string, previousStage: string | null,
-    prescreeningId?: string,
-  ): Promise<void> {
-    // Implementação única em talentumFunnel.ts (também usada pelo script de reconciliação).
-    if (await applyNotQualifiedTransition(client, workerId, jobPostingId, funnelStage, previousStage, prescreeningId)) {
-      console.log(`${TAG} NOT_QUALIFIED auto-reject complete → WJA stage=REJECTED | worker=${workerId} | job=${jobPostingId}`);
-    }
-  }
-
-  private async publishQualifiedEvent(eventId: string | null): Promise<void> {
-    if (!eventId) return;
-    // Dentro da transação do processador o domain_event ainda não está commitado: publicar agora faria o consumidor
-    // do Pub/Sub não achá-lo. O chamador roda o efeito depois do COMMIT (e o descarta se a linha desfizer).
-    if (this.deferEffect) {
-      this.deferEffect(() => this.publishNow(eventId));
-      return;
-    }
-    await this.publishNow(eventId);
-  }
-
-  private async publishNow(eventId: string): Promise<void> {
-    try {
-      await this.pubsub.publish('talentum-prescreening-qualified', { eventId });
-      console.log(`${TAG} Pub/Sub published talentum-prescreening-qualified eventId=${eventId}`);
-    } catch (err) {
-      console.error(`${TAG} Pub/Sub publish failed (safety net will retry):`, (err as Error)?.message ?? err);
-    }
-  }
 
   // ── Encuadre ─────────────────────────────────────────────────────
 
