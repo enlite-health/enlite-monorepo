@@ -158,10 +158,11 @@ export class TemplateDraftsController {
   private db: Pool;
   private submitter: SubmitTemplateDraft;
 
-  constructor(db?: Pool, submitter?: SubmitTemplateDraft) {
+  // T287: o writer (Twilio Content API) vem de fora — o adapter real é criado só na montagem (src/index.ts).
+  constructor(writer: TwilioContentWriter, db?: Pool, submitter?: SubmitTemplateDraft) {
     this.db = db ?? DatabaseConnection.getInstance().getPool();
     // Injetável para que o teste dubla o caso de uso e NUNCA toque a rede.
-    this.submitter = submitter ?? new SubmitTemplateDraft(this.db, new TwilioContentWriter());
+    this.submitter = submitter ?? new SubmitTemplateDraft(this.db, writer);
   }
 
   async list(_req: Request, res: Response): Promise<void> {
