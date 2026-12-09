@@ -72,7 +72,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -309,7 +309,7 @@ app.use('/api/admin', createAdminRecordCountryScopeRoutes(authMiddleware, () => 
 // ── Controller instances ──────────────────────────────────────────────────────
 const workerController = new WorkerControllerV2();
 const userController = new UserController();
-const adminController = new AdminController();
+const adminController = new AdminController(new GoogleIdentityService());
 const jobsController = new JobsController();
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
