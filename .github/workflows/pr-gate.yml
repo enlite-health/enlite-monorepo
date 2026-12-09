@@ -237,6 +237,10 @@ jobs:
         run: bash scripts/guard-cmek.test.sh
       - name: guard-cmek na árvore do PR
         run: bash scripts/guard-cmek.sh terraform
+      - name: Teste do guard-ai-providers (R-7)
+        run: bash scripts/guard-ai-providers.test.sh
+      - name: guard-ai-providers na árvore do PR (R-7)
+        run: bash scripts/guard-ai-providers.sh
 
   # DEC PR-2B (R-D1, R-D2, R-D5): dono de dominio das tabelas. Roda em TODO PR (sem `paths:`, segundos) porque a regra vale para
   # `worker-functions/src` e para migration nova, e um PR de workflow nao pode desligar o guard sem que ele rode. Fonte dos donos:
