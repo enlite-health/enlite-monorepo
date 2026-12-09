@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 describe('TalentumDescriptionService — clínico fora do prompt', () => {
-  it('o prompt montado para o Vertex não contém o diagnóstico do paciente', async () => {
+  it('o prompt montado não carrega a sentinela clínica', async () => {
     await new TalentumDescriptionService().composeDescription('jp-1');
 
     expect(mockGenerateContentVertex).toHaveBeenCalledTimes(1);
