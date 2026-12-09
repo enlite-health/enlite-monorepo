@@ -22,6 +22,7 @@ import { corsMiddleware } from '@shared/http/corsConfig';
 import { routeOwnership, loadRouteOwnership, upstreamUrlFromEnv } from '@shared/http/routeOwnership';
 import rateLimit from 'express-rate-limit';
 import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, WorkerProfilePhotoMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
+import { JobScraperService } from '@modules/worker/infrastructure/scraper/JobScraperService';
 import { appChannel } from '@modules/worker/interfaces/middleware/appChannel';
 import {
   AdminPatientsController,
@@ -310,7 +311,7 @@ app.use('/api/admin', createAdminRecordCountryScopeRoutes(authMiddleware, () => 
 const workerController = new WorkerControllerV2();
 const userController = new UserController();
 const adminController = new AdminController();
-const jobsController = new JobsController();
+const jobsController = new JobsController(new JobScraperService());
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerDailyReportMeController = buildWorkerDailyReportController();
