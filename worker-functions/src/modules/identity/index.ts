@@ -106,6 +106,7 @@ export { createAdminAreaMembershipRoutes } from './interfaces/adminAreaMembershi
 export { AreaMembershipController } from './interfaces/controllers/AreaMembershipController';
 export { createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes } from './interfaces/workerDeviceRoutes';
 export { WorkerDeviceController } from './interfaces/controllers/WorkerDeviceController';
+export { FcmPushSender } from './infrastructure/FcmPushSender';
 export { requireWorkerDeviceService } from './interfaces/middleware/requireWorkerDeviceService';
 export { createAdminStaffDirectoryRoutes } from './interfaces/routes/adminStaffDirectoryRoutes';
 export { AdminStaffDirectoryController } from './interfaces/controllers/AdminStaffDirectoryController';
