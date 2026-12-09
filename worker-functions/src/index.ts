@@ -72,7 +72,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -132,6 +132,7 @@ import { createVacancyAutoInviteHandler } from '@shared/events/handlers/VacancyA
 import { createAnaCareMirrorHandler } from '@modules/integration/application/AnaCareMirrorEventHandler';
 import { createPromoteBlockedApplicationsHandler } from '@modules/matching';
 import { TokenService } from '@modules/notification/infrastructure/TokenService';
+import { GeocodingService } from './infrastructure/services/GeocodingService';
 import { createPresentationInviteRoutes } from '@modules/notification/interfaces/routes/presentationInviteRoutes';
 import { PresentationInviteController } from '@modules/notification/interfaces/controllers/PresentationInviteController';
 import { InvitePresentationMeetingUseCase } from '@modules/notification/application/InvitePresentationMeetingUseCase';
@@ -202,6 +203,7 @@ import { createTemplateCatalogRoutes } from './modules/matching/interfaces/route
 import { TemplateCatalogController } from './modules/matching/interfaces/controllers/TemplateCatalogController';
 import { createTemplateDraftsRoutes } from './modules/matching/interfaces/routes/templateDraftsRoutes';
 import { TemplateDraftsController } from './modules/matching/interfaces/controllers/TemplateDraftsController';
+import { TwilioContentWriter } from './modules/notification/infrastructure/TwilioContentWriter';
 
 const app = express();
 
@@ -309,7 +311,7 @@ app.use('/api/admin', createAdminRecordCountryScopeRoutes(authMiddleware, () => 
 // ── Controller instances ──────────────────────────────────────────────────────
 const workerController = new WorkerControllerV2();
 const userController = new UserController();
-const adminController = new AdminController();
+const adminController = new AdminController(new GoogleIdentityService());
 const jobsController = new JobsController();
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
@@ -341,7 +343,7 @@ const adminPatientsController = new AdminPatientsController();
 const publicVacancyController = new PublicVacancyController();
 const interviewSlotsController = new InterviewSlotsController();
 const vacancySocialLinksController = new VacancySocialLinksController();
-const vacancyAddressReviewController = new VacancyAddressReviewController();
+const vacancyAddressReviewController = new VacancyAddressReviewController(new GeocodingService());
 const publicJobsController = new PublicJobsController();
 const workerContextController = new WorkerContextController();
 
@@ -915,7 +917,7 @@ app.use('/api/admin', createAdminVacanciesRoutes(
 app.use('/api/admin', createTransitCorridorRoutes(staffOnly, permissionMiddleware));
 app.use('/api/admin', createFunnelStageMessagesRoutes(new FunnelStageMessagesController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createTemplateCatalogRoutes(new TemplateCatalogController(), authMiddleware, permissionMiddleware));
-app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(), authMiddleware, permissionMiddleware));
+app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(new TwilioContentWriter()), authMiddleware, permissionMiddleware));
 
 // ========== Analytics & BI (extracted router) ==========
 app.use('/analytics', createAnalyticsRoutes(analyticsController, authMiddleware, permissionMiddleware));

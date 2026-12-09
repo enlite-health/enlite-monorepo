@@ -41,6 +41,10 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
   },
 }));
 
+// T287: se o handler voltar a instanciar o adapter real, este construtor mockado é chamado.
+jest.mock('../../../src/infrastructure/services/GeocodingService');
+
+import { GeocodingService } from '../../../src/infrastructure/services/GeocodingService';
 import { VacancyAddressReviewController } from '../../../src/modules/matching/interfaces/controllers/VacancyAddressReviewController';
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -74,7 +78,8 @@ describe('VacancyAddressReviewController', () => {
     mockConnect.mockResolvedValue({ query: mockClientQuery, release: mockClientRelease });
     // Default: client queries (BEGIN, UPDATE, logEventSafe internals, COMMIT) resolve safely.
     mockClientQuery.mockResolvedValue({ rows: [] });
-    controller = new VacancyAddressReviewController();
+    (GeocodingService as unknown as jest.Mock).mockClear();
+    controller = new VacancyAddressReviewController({ geocode: jest.fn().mockResolvedValue(null) } as unknown as GeocodingService);
   });
 
   // ── resolve with existing patient_address_id ─────────────────────
@@ -243,6 +248,26 @@ describe('VacancyAddressReviewController', () => {
       const insertParams = mockQuery.mock.calls[1][1] as unknown[];
       expect(insertParams).toContain(-34.6);
       expect(insertParams).toContain(-58.4);
+    });
+
+    it('T287: usa SÓ o geocoder injetado — 0 instanciação do adapter real, 1 chamada ao stub', async () => {
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ id: VACANCY_ID, patient_id: PATIENT_ID }] })
+        .mockResolvedValueOnce({ rows: [{ id: NEW_ADDRESS_ID }] })
+        .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+      const stub = { geocode: jest.fn().mockResolvedValue({ latitude: -34.6, longitude: -58.4 }) };
+      const c = new VacancyAddressReviewController(stub as unknown as GeocodingService);
+      (GeocodingService as unknown as jest.Mock).mockClear();
+
+      await c.resolveAddressReview(
+        mockReq({ createAddress: { address_formatted: 'Av. Stub 1' } }, { id: VACANCY_ID }) as never,
+        mockRes() as never,
+      );
+
+      expect(GeocodingService).not.toHaveBeenCalled();
+      expect(stub.geocode).toHaveBeenCalledTimes(1);
+      expect(stub.geocode).toHaveBeenCalledWith('Av. Stub 1');
+      expect(mockQuery.mock.calls[1][1] as unknown[]).toEqual([PATIENT_ID, 'Av. Stub 1', null, -34.6, -58.4]);
     });
 
     it('returns 422 when vacancy has no patient_id and createAddress is provided', async () => {
