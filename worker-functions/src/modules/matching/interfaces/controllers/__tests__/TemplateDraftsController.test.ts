@@ -12,6 +12,17 @@
  */
 import type { Request, Response } from 'express';
 import { TemplateDraftsController } from '../TemplateDraftsController';
+import { TwilioContentWriter } from '../../../../notification/infrastructure/TwilioContentWriter';
+
+// T287: se o controller voltar a instanciar o adapter real, este construtor mockado é chamado.
+jest.mock('../../../../notification/infrastructure/TwilioContentWriter');
+
+const writerFalso = (over: Record<string, unknown> = {}) => ({
+  indisponivel: null,
+  criarContent: jest.fn(async () => ({ sid: 'HXstub' })),
+  submeterParaAprovacao: jest.fn(async () => ({ contentSid: 'HXstub', name: 'x', category: 'UTILITY' })),
+  ...over,
+}) as unknown as TwilioContentWriter;
 
 const linha = (over: Record<string, unknown> = {}) => ({
   id: '11111111-1111-4111-8111-111111111111',
@@ -35,7 +46,7 @@ function ambiente(queryImpl: jest.Mock, submitter?: { execute: jest.Mock }) {
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() } as unknown as Response;
   return {
     db, res,
-    controller: new TemplateDraftsController(db, submitter as never),
+    controller: new TemplateDraftsController(writerFalso(), db, submitter as never),
     status: () => (res.status as jest.Mock).mock.calls[0]?.[0],
     body: () => (res.json as jest.Mock).mock.calls[0]?.[0],
   };
@@ -53,8 +64,34 @@ describe('construção', () => {
     jest.isolateModules(() => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { TemplateDraftsController: C } = require('../TemplateDraftsController');
-      expect(new C()).toBeInstanceOf(C);
+      expect(new C(writerFalso())).toBeInstanceOf(C);
     });
+  });
+});
+
+describe('T287 — writer da Twilio Content API injetado', () => {
+  it('submit usa SÓ o writer injetado — 0 instanciação do adapter real, 1 criarContent no stub', async () => {
+    (TwilioContentWriter as unknown as jest.Mock).mockClear();
+    const linhaOk = { id: 'id-1', slug: 'ar_bienvenida', name: 'Bienvenida', body: 'Hola {{worker_name}}, del caso {{case_number}}, gracias.', category: 'UTILITY', language: 'es-AR', content_sid: null };
+    const query = jest.fn(async (sql: string) => (sql.includes('SELECT id, slug') ? { rows: [linhaOk], rowCount: 1 } : { rows: [], rowCount: 1 }));
+    const espiao = jest.spyOn(global, 'fetch' as never).mockImplementation((() => {
+      throw new Error('submit NAO pode falar com a rede');
+    }) as never);
+    try {
+      const stub = writerFalso();
+      const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() } as unknown as Response;
+      const controller = new TemplateDraftsController(stub, { query } as never);
+
+      await controller.submit(req({ body: { confirmado: true }, params: { id: 'id-1' } }), res);
+
+      expect(TwilioContentWriter).not.toHaveBeenCalled();
+      expect(stub.criarContent).toHaveBeenCalledTimes(1);
+      expect(stub.submeterParaAprovacao).toHaveBeenCalledWith('HXstub', 'ar_bienvenida', 'UTILITY');
+      expect((res.status as jest.Mock).mock.calls[0][0]).toBe(200);
+      expect(espiao).toHaveBeenCalledTimes(0);
+    } finally {
+      espiao.mockRestore();
+    }
   });
 });
 

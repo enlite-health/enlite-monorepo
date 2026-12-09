@@ -202,6 +202,7 @@ import { createTemplateCatalogRoutes } from './modules/matching/interfaces/route
 import { TemplateCatalogController } from './modules/matching/interfaces/controllers/TemplateCatalogController';
 import { createTemplateDraftsRoutes } from './modules/matching/interfaces/routes/templateDraftsRoutes';
 import { TemplateDraftsController } from './modules/matching/interfaces/controllers/TemplateDraftsController';
+import { TwilioContentWriter } from './modules/notification/infrastructure/TwilioContentWriter';
 
 const app = express();
 
@@ -915,7 +916,7 @@ app.use('/api/admin', createAdminVacanciesRoutes(
 app.use('/api/admin', createTransitCorridorRoutes(staffOnly, permissionMiddleware));
 app.use('/api/admin', createFunnelStageMessagesRoutes(new FunnelStageMessagesController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createTemplateCatalogRoutes(new TemplateCatalogController(), authMiddleware, permissionMiddleware));
-app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(), authMiddleware, permissionMiddleware));
+app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(new TwilioContentWriter()), authMiddleware, permissionMiddleware));
 
 // ========== Analytics & BI (extracted router) ==========
 app.use('/analytics', createAnalyticsRoutes(analyticsController, authMiddleware, permissionMiddleware));
