@@ -139,6 +139,7 @@ import { InvitePresentationMeetingUseCase } from '@modules/notification/applicat
 import { InternalController } from '@modules/notification/interfaces/controllers/InternalController';
 import { MessagingRetentionService } from '@modules/notification/infrastructure/MessagingRetentionService';
 import { createInternalRoutes } from '@modules/notification/interfaces/routes/internalRoutes';
+import { pingVertex } from '@modules/integration/infrastructure/vertex-health';
 import { internalAuthMiddleware } from '@modules/notification';
 import { AdmissionSchedulingService } from '@modules/matching/application/AdmissionSchedulingService';
 import { AdmissionReminderService } from '@modules/matching/application/AdmissionReminderService';
@@ -190,7 +191,7 @@ import { createAccountLinkRoutes } from '@modules/account-link/accountLinkRoutes
 import { registerAdminMaintenanceRoutes } from './bootstrap/registerAdminMaintenanceRoutes';
 import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissionInternalJobRoutes';
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
-import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
+import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
 import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
@@ -325,7 +326,7 @@ const encuadreController = new EncuadreController();
 const analyticsController = new AnalyticsController();
 const vacanciesController = new VacanciesController();
 const vacancyCrudController = new VacancyCrudController();
-const vacancyTalentumController = new VacancyTalentumController();
+const vacancyTalentumController = new VacancyTalentumController(createFastVertexAiServices);
 const vacancyMatchController = new VacancyMatchController();
 const funnelController = new WJAFunnelController();
 const funnelTableController = new WJAFunnelTableController();
@@ -874,7 +875,7 @@ registerAdminMaintenanceRoutes(app, authMiddleware, permissionMiddleware);
 app.use('/api/admin', createAdminIntegrationsRoutes(authMiddleware, permissionMiddleware));
 
 // ========== Admin AI Prompts (spec 029, T013 — list/get/update; undo/restore/preview são de fases posteriores) ==========
-app.use('/api/admin', createAdminAiPromptRoutes(new AiPromptController(), authMiddleware, permissionMiddleware));
+app.use('/api/admin', createAdminAiPromptRoutes(new AiPromptController(undefined, undefined, undefined, new PreviewAiPromptUseCase(createFastVertexAiServices())), authMiddleware, permissionMiddleware));
 
 // ========== Admin Pedidos IA (spec 078, M3b-1 — página de pedidos do Sol; células pedidos_ia:read/decidir) ==========
 app.use('/api/admin', createAdminPedidosIaRoutes(createPedidoIaController(), authMiddleware, permissionMiddleware));
@@ -968,7 +969,7 @@ const anaCareMirrorHealthService = new AnaCareMirrorHealthService(dbPool);
 const messagingRetentionService = new MessagingRetentionService(dbPool);
 const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
 const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
-app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController));
+app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController, pingVertex));
 app.use(
   '/api/internal',
   systemContextMiddleware('job:internal'),
