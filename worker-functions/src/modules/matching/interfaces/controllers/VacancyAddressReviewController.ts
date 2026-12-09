@@ -37,9 +37,10 @@ export class VacancyAddressReviewController {
   private readonly geocoder: GeocodingService;
   private readonly auditRepo: JobPostingAuditRepository;
 
-  constructor(geocoder?: GeocodingService) {
+  // T287: o geocoder (Google Geocoding) vem de fora — o adapter real é criado só na montagem (src/index.ts).
+  constructor(geocoder: GeocodingService) {
     this.db = DatabaseConnection.getInstance().getPool();
-    this.geocoder = geocoder ?? new GeocodingService();
+    this.geocoder = geocoder;
     this.auditRepo = new JobPostingAuditRepository();
   }
 

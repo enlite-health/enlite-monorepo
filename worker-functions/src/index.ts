@@ -132,6 +132,7 @@ import { createVacancyAutoInviteHandler } from '@shared/events/handlers/VacancyA
 import { createAnaCareMirrorHandler } from '@modules/integration/application/AnaCareMirrorEventHandler';
 import { createPromoteBlockedApplicationsHandler } from '@modules/matching';
 import { TokenService } from '@modules/notification/infrastructure/TokenService';
+import { GeocodingService } from './infrastructure/services/GeocodingService';
 import { createPresentationInviteRoutes } from '@modules/notification/interfaces/routes/presentationInviteRoutes';
 import { PresentationInviteController } from '@modules/notification/interfaces/controllers/PresentationInviteController';
 import { InvitePresentationMeetingUseCase } from '@modules/notification/application/InvitePresentationMeetingUseCase';
@@ -341,7 +342,7 @@ const adminPatientsController = new AdminPatientsController();
 const publicVacancyController = new PublicVacancyController();
 const interviewSlotsController = new InterviewSlotsController();
 const vacancySocialLinksController = new VacancySocialLinksController();
-const vacancyAddressReviewController = new VacancyAddressReviewController();
+const vacancyAddressReviewController = new VacancyAddressReviewController(new GeocodingService());
 const publicJobsController = new PublicJobsController();
 const workerContextController = new WorkerContextController();
 
