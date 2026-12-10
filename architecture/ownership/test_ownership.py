@@ -10,7 +10,7 @@ TREZE = {'patient', 'scheduler', 'payer', 'provider', 'notification', 'permissio
 # D870 (T201): por dono, depois da regra. Com `pathology_types` pendente (owner null) o FORA-DOS-13 fecha em 14 e a soma em 217.
 ESPERADO_TABELAS = {'patient': 59, 'scheduler': 30, 'payer': 15, 'provider': 26, 'FORA-DOS-13': 14,
                     'notification': 22, 'permission': 12, 'auth': 10, 'phi': 21, 'audit': 2, 'media': 3, 'profile': 2, 'consent': 1, None: 1}
-ESPERADO_ROTAS = {'patient': 135, 'scheduler': 102, 'provider': 73, 'notification': 44, 'auth': 33, 'payer': 27, 'phi': 27,
+ESPERADO_ROTAS = {'patient': 135, 'scheduler': 103, 'provider': 73, 'notification': 44, 'auth': 33, 'payer': 27, 'phi': 27,
                   'permission': 23, 'media': 3, 'profile': 1, 'luz': 1, None: 36}
 
 
@@ -74,7 +74,7 @@ class Ownership(unittest.TestCase):
 
     def test_contagem_de_rotas_por_dono(self):
         got = collections.Counter(r['owner'] for r in self.doc['routes'])
-        self.assertEqual(len(self.doc['routes']), 505)
+        self.assertEqual(len(self.doc['routes']), 506)
         self.assertEqual(dict(got), ESPERADO_ROTAS)
 
     def test_json_e_o_que_o_gerador_produz(self):

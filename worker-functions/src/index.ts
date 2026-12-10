@@ -196,7 +196,7 @@ import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissio
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, LoadJobPostingQuestionnaireUseCase, PgPrescreeningQuestionnaireSource, HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv, createPrescreeningQuestionnaireInternalRoutes } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, LoadJobPostingQuestionnaireUseCase, PgPrescreeningQuestionnaireSource, HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -1044,6 +1044,9 @@ app.use(
   internalAuthMiddleware,
   createPrescreeningQuestionnaireInternalRoutes(new LoadJobPostingQuestionnaireUseCase(new PgPrescreeningQuestionnaireSource(dbPool), new HttpPrescreeningQuestionnaireClient(prescreeningServiceOptsFromEnv()))),
 );
+// spec 114: elegibilidade da prestadora (uid no corpo) para o prescreening-service, com OIDC da SA na allowlist
+// PRESCREENING_ALLOWED_SAS (guarda na própria rota); mesma função do controller da rota pública /api/worker-applications/prescreening-eligibility.
+app.use('/api/internal', systemContextMiddleware('job:prescreening-eligibility'), createPrescreeningEligibilityInternalRoutes(workerApplicationsController));
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).
 app.use(

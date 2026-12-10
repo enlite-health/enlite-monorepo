@@ -33,6 +33,7 @@ export { LoadJobPostingQuestionnaireUseCase } from './application/prescreening/L
 export { PgPrescreeningQuestionnaireSource } from './infrastructure/PgPrescreeningQuestionnaireSource';
 export { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } from './infrastructure/HttpPrescreeningQuestionnaireClient';
 export { createPrescreeningQuestionnaireInternalRoutes } from './interfaces/routes/prescreeningQuestionnaireInternalRoutes';
+export { createPrescreeningEligibilityInternalRoutes } from './interfaces/routes/prescreeningEligibilityInternalRoutes';
 export { RecordBlockedAttemptUseCase } from './application/RecordBlockedAttemptUseCase';
 export type { RecordBlockedAttemptParams } from './application/RecordBlockedAttemptUseCase';
 export { CreateManualWjaWithEncuadreUseCase } from './application/CreateManualWjaWithEncuadreUseCase';
