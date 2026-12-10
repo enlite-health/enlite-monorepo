@@ -70,6 +70,12 @@ module "edge_lb" {
       host              = "probe.stg.test"
       cloud_run_service = module.cloud_run_lb_probe.name
     }
+    # backoffice-bff (#67): no host de teste, só o prefixo /bff/* (o certificado auto-assinado não muda).
+    "backoffice-bff" = {
+      host              = "probe.stg.test"
+      cloud_run_service = module.cloud_run_backoffice_bff.name
+      path_prefix       = "/bff"
+    }
   }
   ssl_certificates = [google_compute_ssl_certificate.probe.self_link]
   armor_preview    = true
