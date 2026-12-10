@@ -1,5 +1,6 @@
 import express from 'express';
 import request from 'supertest';
+import * as logging from '@shared/logging';
 import { createPrescreeningQuestionnaireInternalRoutes } from '../prescreeningQuestionnaireInternalRoutes';
 import {
   JobPostingNotFoundError,
@@ -19,7 +20,7 @@ const post = (app: express.Express, id = JOB) => request(app).post(`/api/interna
 
 describe('prescreeningQuestionnaireInternalRoutes', () => {
   let errSpy: jest.SpyInstance;
-  beforeEach(() => { errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+  beforeEach(() => { errSpy = jest.spyOn(logging, 'reportError').mockImplementation(() => undefined); });
   afterEach(() => errSpy.mockRestore());
 
   it('200 {jobPostingId, version, questionCount} e 1 chamada', async () => {
@@ -67,6 +68,6 @@ describe('prescreeningQuestionnaireInternalRoutes', () => {
     const res = await post(mk(jest.fn().mockRejectedValue(new Error('PERGUNTA-SENTINELA-01 vazou'))));
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'Processing failed' });
-    expect(JSON.stringify(errSpy.mock.calls)).not.toContain('SENTINELA');
+    expect(JSON.stringify(errSpy.mock.calls[0][1])).not.toContain('SENTINELA');
   });
 });

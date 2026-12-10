@@ -7,6 +7,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { routeClass } from '@modules/identity/permissions';
+import { reportError, toSafeError } from '@shared/logging';
 import {
   JobPostingNotFoundError,
   NoQuestionsToLoadError,
@@ -14,7 +15,6 @@ import {
   QuestionnaireCopyMismatchError,
 } from '../../application/ports/PrescreeningQuestionnairePort';
 
-const TAG = '[PrescreeningQuestionnaire:Route]';
 const idSchema = z.string().uuid();
 
 export interface IQuestionnaireLoader {
@@ -38,7 +38,7 @@ export function createPrescreeningQuestionnaireInternalRoutes(useCase: IQuestion
       else if (err instanceof PrescreeningServiceUnavailableError) {
         res.status(503).json({ error: 'Prescreening service unavailable', code: 'PRESCREENING_SERVICE_UNAVAILABLE', reason: err.reason });
       } else {
-        console.error(`${TAG} load failed | jobPostingId=${id.data} | name=${(err as Error)?.name ?? 'Error'}`);
+        reportError(toSafeError(err), { source: 'PrescreeningQuestionnaire:Route', jobPostingId: id.data });
         res.status(500).json({ error: 'Processing failed' });
       }
     }

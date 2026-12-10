@@ -7,14 +7,13 @@
  *  - `POST /prescreening/events`: push do Pub/Sub (`{ message: { data: base64(JSON do evento) } }`).
  *    200 `{ eventId, outcome }` (inclui duplicado) · 400 corpo que nunca será válido · 500 falha (o Pub/Sub reentrega).
  *
- * Log só com `eventId` e a causa segura; nenhum campo do corpo além disso.
+ * Log só com `eventId` e o erro via `toSafeError`; nenhum campo do corpo além disso.
  */
 import { Router, Request, Response } from 'express';
 import { routeClass } from '@modules/identity/permissions';
+import { reportError, toSafeError } from '@shared/logging';
 import type { PrescreeningEventResult, PrescreeningServiceEvent } from '../../domain/prescreeningEventContract';
 import { prescreeningEventSchema } from '../schemas/prescreeningEventSchema';
-
-const TAG = '[PrescreeningEvents:Route]';
 
 /** Port mínimo do caso de uso `ProcessPrescreeningServiceEvent`. */
 export interface IPrescreeningEventProcessor {
@@ -33,12 +32,6 @@ function parsePushedEvent(body: unknown): PrescreeningServiceEvent | null {
   }
 }
 
-/** Só `code` do pg ou o nome do erro: a mensagem pode carregar valor da linha. */
-function safeCause(err: unknown): string {
-  const e = err as { code?: string; name?: string };
-  return e?.code ? `code=${e.code}` : `name=${e?.name ?? 'Error'}`;
-}
-
 export function createPrescreeningEventsInternalRoutes(processor: IPrescreeningEventProcessor): Router {
   const router = Router();
   router.post('/prescreening/events', routeClass('service'), async (req: Request, res: Response) => {
@@ -51,7 +44,7 @@ export function createPrescreeningEventsInternalRoutes(processor: IPrescreeningE
       const result = await processor.execute(event);
       res.status(200).json({ eventId: event.eventId, outcome: result.outcome });
     } catch (err) {
-      console.error(`${TAG} process failed | eventId=${event.eventId} | ${safeCause(err)}`);
+      reportError(toSafeError(err), { source: 'PrescreeningEvents:Route', eventId: event.eventId });
       res.status(500).json({ error: 'Processing failed' });
     }
   });
