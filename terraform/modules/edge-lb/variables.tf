@@ -18,9 +18,20 @@ variable "lb_services" {
   type = map(object({
     host              = string # host público que o url_map roteia para este serviço
     auth_paths_regex  = optional(string)
-    cloud_run_service = string # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
+    path_prefix       = optional(string) # ex. "/bff": o serviço atende host + prefixo (sem DNS/certificado novo); o host é o de outro serviço
+    cloud_run_service = string           # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
   }))
   description = "Serviços atrás do LB. auth_paths_regex (RE2 sobre request.path) liga a regra rate_based_ban de login/OTP; null = sem a regra."
+
+  validation {
+    condition = alltrue([
+      for s in values(var.lb_services) : s.path_prefix == null || (
+        startswith(s.path_prefix, "/") && !endswith(s.path_prefix, "/") &&
+        length([for o in values(var.lb_services) : o if o.path_prefix == null && o.host == s.host]) == 1
+      )
+    ])
+    error_message = "path_prefix começa com / e não termina com /, e o host dele precisa ser de exatamente 1 serviço sem path_prefix."
+  }
 
   # O Cloud Armor recusa grupo de captura em request.path.matches ("Capture Groups"); só o apply em prd acusava.
   validation {

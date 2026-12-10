@@ -17,12 +17,23 @@ locals {
       cloud_run_service = module.cloud_run["worker-functions"].name
       # Rotas de login/OTP/verificação de worker-functions (evidencias/rotas-auth.md, T105).
       auth_paths_regex = "^/api/(?:workers/init|auth/claim/(?:start|confirm)|workers/me/phone-verification/(?:start|confirm))$"
+      path_prefix      = null
+    }
+    # backoffice-bff (#67): mesmo host da API, só o prefixo /bff/* (sem host, DNS ou certificado novos; o A da API NÃO muda).
+    "backoffice-bff" = {
+      host              = "api.enlite.health"
+      cloud_run_service = module.cloud_run_backoffice_bff.name
+      auth_paths_regex  = null
+      path_prefix       = "/bff"
     }
   }
+
+  # Certificado e autorização de DNS são por HOST: serviço com path_prefix usa os do dono do host.
+  edge_lb_hosts = { for k, v in local.edge_lb_services : k => v if v.path_prefix == null }
 }
 
 resource "google_certificate_manager_dns_authorization" "edge" {
-  for_each = local.edge_lb_services
+  for_each = local.edge_lb_hosts
 
   project    = var.project_id
   name       = "edge-${each.key}-dnsauth"
@@ -31,7 +42,7 @@ resource "google_certificate_manager_dns_authorization" "edge" {
 }
 
 resource "google_certificate_manager_certificate" "edge" {
-  for_each = local.edge_lb_services
+  for_each = local.edge_lb_hosts
 
   project = var.project_id
   name    = "edge-${each.key}-cert"
@@ -48,7 +59,7 @@ resource "google_certificate_manager_certificate_map" "edge" {
 }
 
 resource "google_certificate_manager_certificate_map_entry" "edge" {
-  for_each = local.edge_lb_services
+  for_each = local.edge_lb_hosts
 
   project      = var.project_id
   name         = "edge-${each.key}-entry"

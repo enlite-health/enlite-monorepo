@@ -8,8 +8,11 @@ locals {
     "enlite-health/assistants-service",
     "enlite-health/attendance-service",
     "enlite-health/mobile-bff",
+    "enlite-health/backoffice-bff",
     "enlite-health/prescreening-service",
   ]
+  # Repos que nasceram no HCL (sem binding à mão para importar): `import` de objeto inexistente derruba o plan.
+  github_wif_repos_novos = ["enlite-health/backoffice-bff", "enlite-health/prescreening-service"]
   # Repos SEM a github-deploy-sa: a condicao aceita deles SO o workflow_ref exato (repo => workflow_ref), cada um com a
   # sua SA de minimo. Nunca repetir aqui um repo de github_wif_repos (precondition do e2e_ks_wif em e2e_ks.tf; DT-09).
   # Vem depois das clausulas de deploy: o prefixo da condicao viva nao muda.
@@ -76,7 +79,7 @@ import {
 }
 
 import {
-  for_each = toset(local.github_wif_repos)
+  for_each = toset([for r in local.github_wif_repos : r if !contains(local.github_wif_repos_novos, r)])
   to       = google_service_account_iam_member.github_deploy_wif[each.value]
   id       = "projects/enlite-prd/serviceAccounts/github-deploy-sa@enlite-prd.iam.gserviceaccount.com roles/iam.workloadIdentityUser principalSet://iam.googleapis.com/projects/121472682203/locations/global/workloadIdentityPools/github-pool/attribute.repository/${each.value}"
 }
