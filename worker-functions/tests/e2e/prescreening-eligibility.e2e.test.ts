@@ -69,11 +69,11 @@ describe('GET /api/worker-applications/prescreening-eligibility', () => {
     expect(res.status).toBe(401);
   });
 
-  it('REGISTERED e vaga SEARCHING com paciente → 200 { worker: { canApply: true, missingFields: [] }, vacancy: { accepts: true, reason: APPLICABLE } }', async () => {
+  it('REGISTERED e vaga SEARCHING com paciente → 200 { worker: { id, canApply: true, missingFields: [] }, vacancy: { accepts: true, reason: APPLICABLE } }', async () => {
     const res = await get(W.REG, vacancyId);
     expect(res.status).toBe(200);
     expect(res.data).toEqual({
-      worker: { canApply: true, missingFields: [] },
+      worker: { id: W.REG.id, canApply: true, missingFields: [] },
       vacancy: { accepts: true, reason: 'APPLICABLE' },
     });
   });
