@@ -113,6 +113,8 @@ describe('ProcessPrescreeningServiceEvent', () => {
     expect(w.encuadreCalls).toHaveLength(1);
     expect(w.encuadreCalls[0].sql).not.toMatch(/worker_raw_name|worker_raw_phone/);
     expect(w.encuadreCalls[0].sql).toContain("'prescreening'");
+    // $1/$2 sem cast dão 42P08 no Postgres real (md5 + text infere tipos conflitantes); o mock de banco não pega
+    expect(w.encuadreCalls[0].sql).toContain('$1::uuid, $2::uuid');
     expect(w.receipts.map((r) => r.card_outcome)).toEqual(['CARD_MOVED']);
   });
 

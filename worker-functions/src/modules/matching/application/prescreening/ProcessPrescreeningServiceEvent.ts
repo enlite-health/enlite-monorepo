@@ -121,7 +121,7 @@ export class ProcessPrescreeningServiceEvent {
   private async ensureEncuadreByIds(tx: Pick<Pool, 'query'>, workerId: string, jobPostingId: string): Promise<void> {
     await tx.query(
       `INSERT INTO encuadres (worker_id, job_posting_id, import_source_audit, dedup_hash)
-       VALUES ($1, $2, 'prescreening', md5('prescreening|' || $1::text || '|' || $2::text))
+       VALUES ($1::uuid, $2::uuid, 'prescreening', md5('prescreening|' || $1::text || '|' || $2::text))
        ON CONFLICT (worker_id, job_posting_id) DO UPDATE SET updated_at = NOW()`,
       [workerId, jobPostingId],
     );

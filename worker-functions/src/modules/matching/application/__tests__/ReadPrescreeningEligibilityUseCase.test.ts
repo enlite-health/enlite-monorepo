@@ -28,7 +28,14 @@ const notEligible = (reason: 'worker_not_found' | 'registration_incomplete' | 'w
 describe('ReadPrescreeningEligibilityUseCase', () => {
   it('cadastro completo: canApply true e missingFields []', async () => {
     const { uc } = build();
-    expect((await uc.execute(db, input)).worker).toEqual({ canApply: true, missingFields: [] });
+    expect((await uc.execute(db, input)).worker).toEqual({ id: 'worker-1', canApply: true, missingFields: [] });
+  });
+
+  it('canApply true traz o id da prestadora; canApply false não traz', async () => {
+    const ok = await build().uc.execute(db, input);
+    expect(ok.worker.id).toBe('worker-1');
+    const no = await build({ assert: notEligible('registration_incomplete'), missing: ['phone'] }).uc.execute(db, input);
+    expect(no.worker).not.toHaveProperty('id');
   });
 
   it('cadastro incompleto: canApply false e missingFields = o que readWorkerMissingFields devolveu', async () => {

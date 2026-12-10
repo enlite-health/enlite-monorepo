@@ -4,7 +4,7 @@ import { readVacancyApplicability, type VacancyApplicability } from '../infrastr
 import { readWorkerMissingFields } from '../../worker/infrastructure/WorkerCompletenessRepository';
 
 export interface PrescreeningEligibility {
-  worker: { canApply: boolean; missingFields: string[] };
+  worker: { id?: string; canApply: boolean; missingFields: string[] };
   vacancy: { accepts: boolean; reason: VacancyApplicability };
 }
 
@@ -44,6 +44,7 @@ export class ReadPrescreeningEligibilityUseCase {
       }
     }
     const applicability = await this.deps.readVacancyApplicability(db, input.jobPostingId);
-    return { worker: { canApply, missingFields }, vacancy: { accepts: applicability === 'APPLICABLE', reason: applicability } };
+    // o serviço exige o id quando canApply (UPSTREAM_UNAVAILABLE sem ele)
+    return { worker: { ...(canApply ? { id: input.workerId } : {}), canApply, missingFields }, vacancy: { accepts: applicability === 'APPLICABLE', reason: applicability } };
   }
 }
