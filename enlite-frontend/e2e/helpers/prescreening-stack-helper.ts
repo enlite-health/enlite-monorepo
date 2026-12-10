@@ -99,6 +99,55 @@ export function answerCount(sessionId: string): number {
   return Number(serviceSql(`SELECT count(*) FROM prescreening.answer WHERE session_id = '${assertUuid(sessionId)}'`)[0][0]);
 }
 
+export interface TurnRow {
+  seq: number;
+  intent: string;
+  questionId: string;
+}
+
+/** Turnos da sessao por `seq` (so metadado: a tabela nao tem coluna de texto, DF-38). */
+export function turnRows(sessionId: string): TurnRow[] {
+  return serviceSql(
+    `SELECT seq, intent, question_id FROM prescreening.turn WHERE session_id = '${assertUuid(sessionId)}' ORDER BY seq`,
+  ).map(([seq, intent, questionId]) => ({ seq: Number(seq), intent, questionId }));
+}
+
+export interface AnswerRow {
+  questionId: string;
+  revision: number;
+}
+
+/** Respostas da sessao (todas as revisoes) por posicao da pergunta e revisao; nunca o texto. */
+export function answerRows(sessionId: string): AnswerRow[] {
+  return serviceSql(
+    `SELECT a.question_id, a.revision FROM prescreening.answer a JOIN prescreening.question q ON q.id = a.question_id
+      WHERE a.session_id = '${assertUuid(sessionId)}' ORDER BY q.position, a.revision`,
+  ).map(([questionId, revision]) => ({ questionId, revision: Number(revision) }));
+}
+
+/**
+ * Quantas linhas do schema `prescreening` contem o sentinela (CA-53 pela borda): a linha INTEIRA vira texto, em TODAS as
+ * tabelas; onde ha `session_id`, so as da sessao. Conta, nunca devolve a linha.
+ */
+export function countText(sessionId: string, sentinel: string): number {
+  const like = lit(`%${sentinel.replace(/[%_\\]/g, '')}%`);
+  const tables = serviceSql(
+    `SELECT t.table_name, EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'prescreening'
+        AND c.table_name = t.table_name AND c.column_name = 'session_id')
+       FROM information_schema.tables t WHERE t.table_schema = 'prescreening' AND t.table_type = 'BASE TABLE'`,
+  );
+  expectTables(tables.length);
+  return tables.reduce((sum, [name, hasSession]) => {
+    const scope = hasSession === 't' ? ` AND x.session_id = '${assertUuid(sessionId)}'` : '';
+    return sum + Number(serviceSql(`SELECT count(*) FROM prescreening."${name}" x WHERE x::text LIKE ${like}${scope}`)[0][0]);
+  }, 0);
+}
+
+// Contagem zero e falha, nunca sucesso (o `0` tambem significa "nao olhei"): o schema tem 9 tabelas de dado.
+function expectTables(n: number): void {
+  if (n < 9) throw new Error(`countText viu ${n} tabelas, esperava >= 9`);
+}
+
 export function gradeCount(sessionId: string): number {
   return Number(
     serviceSql(
@@ -138,6 +187,7 @@ export function cleanupService(workerIds: string[], jobPostingIds: string[]): vo
   const j = jobPostingIds.map((id) => `'${assertUuid(id)}'`).join(',') || 'NULL';
   const sess = `SELECT s.id FROM prescreening.session s JOIN prescreening.questionnaire_version q ON q.id = s.questionnaire_version_id
                  WHERE s.worker_id IN (${w}) OR q.job_posting_id IN (${j})`;
+  serviceSql(`DELETE FROM prescreening.turn WHERE session_id IN (${sess})`);
   serviceSql(`DELETE FROM prescreening.outbox_event WHERE session_id IN (${sess})`);
   serviceSql(`DELETE FROM prescreening.verdict WHERE session_id IN (${sess})`);
   serviceSql(`DELETE FROM prescreening.grade WHERE answer_id IN (SELECT id FROM prescreening.answer WHERE session_id IN (${sess}))`);
