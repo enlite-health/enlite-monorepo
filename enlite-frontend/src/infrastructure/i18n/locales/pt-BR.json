@@ -1881,6 +1881,7 @@
         "DEPENDENCY_MISMATCH": "Dependência",
         "TALENTUM_NOT_QUALIFIED": "Talentum não qualificado",
         "TALENTUM_EXPIRED": "Talentum expirado",
+        "WORKER_WITHDREW": "Desistiu da postulação",
         "OTHER": "Outro"
       },
       "noName": "Sem nome",
@@ -8008,6 +8009,15 @@
       "body": "O tempo para responder acabou. Você pode começar de novo."
     },
     "restart": "Começar de novo",
+    "inProgress": {
+      "title": "Você já está respondendo outra vaga",
+      "body": "Você está respondendo {{vacancy}}. Pode continuar nessa vaga ou desistir para começar esta.",
+      "bodyNoName": "Você está respondendo outra vaga. Pode continuar nessa vaga ou desistir para começar esta.",
+      "progress": "{{answered}} de {{total}} perguntas respondidas",
+      "continue": "Continuar nessa vaga",
+      "withdraw": "Desistir e começar esta",
+      "withdrawing": "Desistindo…"
+    },
     "error": {
       "title": "Não conseguimos carregar as perguntas",
       "body": "Ocorreu um problema. Tente de novo em instantes."

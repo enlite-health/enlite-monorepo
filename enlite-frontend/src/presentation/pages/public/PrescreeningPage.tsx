@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Heading } from '@presentation/components/atoms/Heading';
@@ -6,6 +7,7 @@ import { Logo } from '@presentation/components/shared/Logo';
 import { useAuth } from '@presentation/hooks/useAuth';
 import { usePrescreeningSession } from '@presentation/hooks/usePrescreeningSession';
 import { IncompleteRegistrationModal } from './components/IncompleteRegistrationModal';
+import { PrescreeningInProgressNotice } from './components/PrescreeningInProgressNotice';
 import { PrescreeningNotice } from './components/PrescreeningNotice';
 import { PrescreeningQuestionForm } from './components/PrescreeningQuestionForm';
 
@@ -27,12 +29,13 @@ export default function PrescreeningPage() {
   if (!isAuthenticated) {
     return <Navigate to={`/login?next=${encodeURIComponent(`/vacantes/${id}/prescreening`)}`} replace />;
   }
-  return <PrescreeningAuthed jobPostingId={id} onHome={() => navigate('/')} title={t('prescreening.title')} />;
+  return <PrescreeningAuthed jobPostingId={id} onHome={() => navigate('/')} onOpenOther={(jobId) => navigate(`/vacantes/${jobId}/prescreening`)} title={t('prescreening.title')} />;
 }
 
-function PrescreeningAuthed({ jobPostingId, onHome, title }: { jobPostingId?: string; onHome: () => void; title: string }) {
+function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string }) {
   const { t } = useTranslation();
   const { view, submitting, sendError, start, submit } = usePrescreeningSession(jobPostingId);
+  const [withdrawing, setWithdrawing] = useState(false);
   const otherCta = { label: t('prescreening.otherCta'), onClick: onHome, testId: 'prescreening-other-cta' };
 
   const body = (() => {
@@ -67,7 +70,20 @@ function PrescreeningAuthed({ jobPostingId, onHome, title }: { jobPostingId?: st
             action={{ label: t('prescreening.restart'), onClick: () => void start(), testId: 'prescreening-restart' }}
           />
         );
-      // `otherOpen` is shown as a generic error until T047 gives it its own notice.
+      case 'otherOpen': {
+        const { open } = view;
+        return (
+          <PrescreeningInProgressNotice
+            open={open}
+            withdrawing={withdrawing}
+            onContinue={() => onOpenOther(open.jobPostingId)}
+            onWithdraw={() => {
+              setWithdrawing(true);
+              void Promise.resolve(start({ withdrawSessionId: open.sessionId })).finally(() => setWithdrawing(false));
+            }}
+          />
+        );
+      }
       default:
         return (
           <PrescreeningNotice
