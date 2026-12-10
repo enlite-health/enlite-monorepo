@@ -8,6 +8,7 @@ locals {
     "enlite-health/assistants-service",
     "enlite-health/attendance-service",
     "enlite-health/mobile-bff",
+    "enlite-health/prescreening-service",
   ]
   # Repos SEM a github-deploy-sa: a condicao aceita deles SO o workflow_ref exato (repo => workflow_ref), cada um com a
   # sua SA de minimo. Nunca repetir aqui um repo de github_wif_repos (precondition do e2e_ks_wif em e2e_ks.tf; DT-09).
