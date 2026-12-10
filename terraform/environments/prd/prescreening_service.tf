@@ -120,6 +120,7 @@ resource "google_sql_database_instance" "prescreening" {
     # Nenhuma rede autorizada: acesso só pelo socket /cloudsql (Cloud Run) e cloud-sql-proxy (operação).
     ip_configuration {
       ipv4_enabled = true
+      require_ssl  = true # a API recusa TRUSTED_CLIENT_CERTIFICATE_REQUIRED com requireSsl=false
       ssl_mode     = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
     }
   }
@@ -288,7 +289,7 @@ resource "google_monitoring_alert_policy" "prescreening_events_dlq" {
 # ---------------------------------------------------------------------------
 resource "google_cloud_tasks_queue" "prescreening_expiration" {
   project  = var.project_id
-  location = var.region
+  location = "southamerica-east1" # Cloud Tasks nao existe em southamerica-west1 (API 400); mesma regiao das filas de cloud_tasks.tf
   name     = "prescreening-expiration"
 
   rate_limits {
