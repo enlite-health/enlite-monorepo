@@ -5,7 +5,7 @@
 # Guard: scripts/guard-borda.sh reprova proxy sem ssl_policy e backend sem security_policy.
 
 locals {
-  # Serviço com path_prefix não tem host próprio: entra como path_rule no matcher do serviço que é dono do host.
+  # Serviço com path_prefix não é dono do host: entra como path_rule no matcher do serviço dono (own_host, se houver, ganha host_rule à parte).
   host_services = { for k, v in var.lb_services : k => v if v.path_prefix == null }
   hosts         = { for k, v in local.host_services : k => v.host }
   prefixed_by_host = {

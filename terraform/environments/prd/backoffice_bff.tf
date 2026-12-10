@@ -1,5 +1,6 @@
-# #67 (T244): backoffice-bff — identidade, repositório de imagens, Cloud Run e acesso. A entrada é SÓ pelo LB da borda
-# (rota `/bff/*` em edge_lb.tf); `run.app` direto é negado pelo ingress. NÃO APLICADO: o apply é ato do orquestrador/Gabriel, depois do `plan`.
+# #67 (T244): backoffice-bff — identidade, repositório de imagens, Cloud Run e acesso. A entrada é pelo LB da borda, no host próprio
+# `bff.enlite.health` (a rota `/bff` em `api.enlite.health` segue declarada, sem uso até o DNS de `api` virar); `run.app` direto é negado
+# pelo ingress. Recursos já aplicados em prd.
 # O BFF nasce com 0 rotas de negócio (D935): nenhum `run.invoker` BFF -> serviço é declarado ainda (cada MS novo traz o seu).
 
 # Papel mínimo do BFF: ler o usuário (checkRevoked) e criar o cookie de sessão (POST /session). `roles/firebaseauth.viewer`

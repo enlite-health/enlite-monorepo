@@ -87,7 +87,7 @@ module "edge_lb" {
 }
 
 output "lb_ip" {
-  description = "IP global do LB (A do `api.enlite.health` no flip, T316)"
+  description = "IP global do LB (A do `api.enlite.health` no flip, T316; o A de `bff.enlite.health` aponta para o mesmo IP)"
   value       = module.edge_lb.ip_address
 }
 

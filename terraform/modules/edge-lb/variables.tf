@@ -18,7 +18,7 @@ variable "lb_services" {
   type = map(object({
     host              = string # host público que o url_map roteia para este serviço
     auth_paths_regex  = optional(string)
-    path_prefix       = optional(string) # ex. "/bff": o serviço atende host + prefixo (sem DNS/certificado novo); o host é o de outro serviço
+    path_prefix       = optional(string) # ex. "/bff": o serviço atende host + prefixo (sem DNS/certificado novo, salvo own_host); o host é o de outro serviço
     own_host          = optional(string) # só com path_prefix: host próprio além do prefixo; TODO o host vai ao serviço, sem rewrite
     cloud_run_service = string           # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
   }))
@@ -32,6 +32,12 @@ variable "lb_services" {
       )
     ])
     error_message = "path_prefix começa com / e não termina com /, e o host dele precisa ser de exatamente 1 serviço sem path_prefix."
+  }
+
+  # own_host é host DNS puro: minúsculas, dígitos, ponto e hífen (sem esquema, barra, caixa alta nem vazio).
+  validation {
+    condition     = alltrue([for s in values(var.lb_services) : s.own_host == null || can(regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", s.own_host))])
+    error_message = "own_host deve ser só host (minúsculas, dígitos, ponto e hífen; sem esquema, barra ou vazio)."
   }
 
   # own_host só em serviço com path_prefix (os sem prefixo já são donos do host) e nunca repete um host já declarado.
