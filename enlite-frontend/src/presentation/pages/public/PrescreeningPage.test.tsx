@@ -9,6 +9,7 @@ import { initReactI18next } from 'react-i18next';
 import esJson from '@infrastructure/i18n/locales/es.json';
 import ptBRJson from '@infrastructure/i18n/locales/pt-BR.json';
 import { expectNoRawEnumLeaks } from '../../../test/rawEnumLeakGuard';
+import { neutralView } from '../../../test/prescreeningFixtures';
 import PrescreeningPage from './PrescreeningPage';
 import type { PrescreeningView } from '@presentation/hooks/usePrescreeningSession';
 
@@ -22,10 +23,7 @@ vi.mock('@presentation/hooks/usePrescreeningSession', () => ({
   usePrescreeningSession: () => ({ ...hook, start, submit }),
 }));
 
-const session = {
-  sessionId: 's-1', jobPostingId: 'vac-1', state: 'IN_PROGRESS' as const, cancelReason: null,
-  expiresAt: '2026-12-31T00:00:00Z', answered: 1, total: 3, nextQuestion: null,
-};
+const session = neutralView({ sessionId: 's-1', jobPostingId: 'vac-1', answered: 1 });
 const question = (): PrescreeningView => ({
   kind: 'question', session, question: { id: 'q-2', position: 2, text: 'Pergunta inventada dois' }, current: 2, total: 3,
 });

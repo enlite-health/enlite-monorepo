@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PrescreeningApiServiceClass } from '../PrescreeningApiService';
 import { endBackofficeBffSession } from '../backofficeBffSession';
 import { PrescreeningError } from '@domain/entities/PrescreeningSession';
+import postSample from '../../../test/fixtures/prescreening/session-view.post-answers.sample.json';
+import getSample from '../../../test/fixtures/prescreening/session-view.get-session.sample.json';
 
 const getIdToken = vi.hoisted(() => vi.fn());
 
@@ -183,5 +185,21 @@ describe('PrescreeningApiService', () => {
     expect(e.message).not.toContain(SENTINEL);
     expect(spies.some((s) => JSON.stringify(s.mock.calls).includes(SENTINEL))).toBe(false);
     spies.forEach((s) => s.mockRestore());
+  });
+
+  it('submitAnswer devolve a vista do sample POST com intent, activeQuestion e history', async () => {
+    afterSession({ payload: postSample });
+    const v = await svc.submitAnswer('s1', 'q1', 'resposta inventada');
+    expect(v).toEqual(postSample);
+    expect([v.intent, v.turnSeq, v.history.length]).toEqual(['OFF_TOPIC', 2, 2]);
+    expect(v.activeQuestion?.id).toBe(postSample.nextQuestion.id);
+  });
+
+  it('getSession devolve a vista do sample GET com intent null e o mesmo history', async () => {
+    afterSession({ payload: getSample });
+    const v = await svc.getSession('s1');
+    expect(v).toEqual(getSample);
+    expect([v.intent, v.turnSeq]).toEqual([null, null]);
+    expect(v.history).toEqual(postSample.history);
   });
 });

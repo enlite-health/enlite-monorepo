@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { usePrescreeningSession } from './usePrescreeningSession';
+import { neutralView } from '../../test/prescreeningFixtures';
 import { PrescreeningError, type PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 
 const start = vi.fn();
@@ -12,11 +13,8 @@ vi.mock('@infrastructure/http/PrescreeningApiService', () => ({
   },
 }));
 
-const view = (o: Partial<PrescreeningSessionView> = {}): PrescreeningSessionView => ({
-  sessionId: 's1', jobPostingId: 'j1', state: 'IN_PROGRESS', cancelReason: null,
-  expiresAt: '2026-12-31T00:00:00Z', answered: 0, total: 3,
-  nextQuestion: { id: 'q1', position: 1, text: 'Pergunta inventada' }, ...o,
-});
+const view = (o: Partial<PrescreeningSessionView> = {}): PrescreeningSessionView =>
+  neutralView({ nextQuestion: { id: 'q1', position: 1, text: 'Pergunta inventada' }, ...o });
 const done = () => view({ state: 'COMPLETED', answered: 3, nextQuestion: null });
 
 async function open(...args: [string?]) {
