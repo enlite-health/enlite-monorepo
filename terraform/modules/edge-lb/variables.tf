@@ -19,6 +19,7 @@ variable "lb_services" {
     host              = string # host público que o url_map roteia para este serviço
     auth_paths_regex  = optional(string)
     path_prefix       = optional(string) # ex. "/bff": o serviço atende host + prefixo (sem DNS/certificado novo); o host é o de outro serviço
+    own_host          = optional(string) # só com path_prefix: host próprio além do prefixo; TODO o host vai ao serviço, sem rewrite
     cloud_run_service = string           # nome do Cloud Run (a chave do mapa é só o rótulo do recurso)
   }))
   description = "Serviços atrás do LB. auth_paths_regex (RE2 sobre request.path) liga a regra rate_based_ban de login/OTP; null = sem a regra."
@@ -31,6 +32,17 @@ variable "lb_services" {
       )
     ])
     error_message = "path_prefix começa com / e não termina com /, e o host dele precisa ser de exatamente 1 serviço sem path_prefix."
+  }
+
+  # own_host só em serviço com path_prefix (os sem prefixo já são donos do host) e nunca repete um host já declarado.
+  validation {
+    condition = alltrue([
+      for s in values(var.lb_services) : s.own_host == null || (
+        s.path_prefix != null &&
+        length([for o in values(var.lb_services) : o if o.host == s.own_host || o.own_host == s.own_host]) == 1
+      )
+    ])
+    error_message = "own_host exige path_prefix e não pode repetir host/own_host de outro serviço."
   }
 
   # O Cloud Armor recusa grupo de captura em request.path.matches ("Capture Groups"); só o apply em prd acusava.

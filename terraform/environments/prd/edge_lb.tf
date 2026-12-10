@@ -18,18 +18,25 @@ locals {
       # Rotas de login/OTP/verificação de worker-functions (evidencias/rotas-auth.md, T105).
       auth_paths_regex = "^/api/(?:workers/init|auth/claim/(?:start|confirm)|workers/me/phone-verification/(?:start|confirm))$"
       path_prefix      = null
+      own_host         = null
     }
-    # backoffice-bff (#67): mesmo host da API, só o prefixo /bff/* (sem host, DNS ou certificado novos; o A da API NÃO muda).
+    # backoffice-bff (#67): prefixo /bff/* no host da API (o A da API NÃO muda) e, desde a spec 114, host próprio
+    # `bff.enlite.health` (tudo vai ao BFF, sem rewrite) para não depender da virada de `api.enlite.health`.
     "backoffice-bff" = {
       host              = "api.enlite.health"
       cloud_run_service = module.cloud_run_backoffice_bff.name
       auth_paths_regex  = null
       path_prefix       = "/bff"
+      own_host          = "bff.enlite.health"
     }
   }
 
-  # Certificado e autorização de DNS são por HOST: serviço com path_prefix usa os do dono do host.
-  edge_lb_hosts = { for k, v in local.edge_lb_services : k => v if v.path_prefix == null }
+  # Certificado e autorização de DNS são por HOST: serviço com path_prefix usa os do dono do host, e o own_host ganha os seus.
+  # As chaves não colidem: own_host só existe em serviço com path_prefix (validação do módulo).
+  edge_lb_hosts = merge(
+    { for k, v in local.edge_lb_services : k => v.host if v.path_prefix == null },
+    { for k, v in local.edge_lb_services : k => v.own_host if v.own_host != null },
+  )
 }
 
 resource "google_certificate_manager_dns_authorization" "edge" {
@@ -37,7 +44,7 @@ resource "google_certificate_manager_dns_authorization" "edge" {
 
   project    = var.project_id
   name       = "edge-${each.key}-dnsauth"
-  domain     = each.value.host
+  domain     = each.value
   depends_on = [google_project_service.certificatemanager]
 }
 
@@ -47,7 +54,7 @@ resource "google_certificate_manager_certificate" "edge" {
   project = var.project_id
   name    = "edge-${each.key}-cert"
   managed {
-    domains            = [each.value.host]
+    domains            = [each.value]
     dns_authorizations = [google_certificate_manager_dns_authorization.edge[each.key].id]
   }
 }
@@ -64,7 +71,7 @@ resource "google_certificate_manager_certificate_map_entry" "edge" {
   project      = var.project_id
   name         = "edge-${each.key}-entry"
   map          = google_certificate_manager_certificate_map.edge.name
-  hostname     = each.value.host
+  hostname     = each.value
   certificates = [google_certificate_manager_certificate.edge[each.key].id]
 }
 
