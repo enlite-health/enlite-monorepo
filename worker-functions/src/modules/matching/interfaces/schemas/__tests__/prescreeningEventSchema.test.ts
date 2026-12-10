@@ -1,4 +1,5 @@
 import { prescreeningEventSchema } from '../prescreeningEventSchema';
+import { PRESCREENING_EVENT_TYPES, PRESCREENING_EVENT_SOURCES } from '../../../domain/prescreeningEventContract';
 
 const valid = {
   eventId: '11111111-1111-4111-8111-111111111101', type: 'ANALYZED', sessionId: '11111111-1111-4111-8111-111111111102',
@@ -17,4 +18,14 @@ describe('prescreeningEventSchema', () => {
   it('eventId não uuid', () => expect(ok({ ...valid, eventId: 'abc' })).toBe(false));
   it('score 11', () => expect(ok({ ...valid, score: 11 })).toBe(false));
   it('occurredAt sem fuso', () => expect(ok({ ...valid, occurredAt: '2026-01-01T10:00:00' })).toBe(false));
+  it('type STATUS_CHANGED rejeitado', () => expect(ok({ ...valid, type: 'STATUS_CHANGED' })).toBe(false));
+  it('source human rejeitado', () => expect(ok({ ...valid, source: 'human' })).toBe(false));
+  it('os 6 tipos × as 3 origens são aceitos (18 combinações, score number|null)', () => {
+    const combos = PRESCREENING_EVENT_TYPES.flatMap((type) => PRESCREENING_EVENT_SOURCES.map((source) => ({ type, source })));
+    expect(combos).toHaveLength(18);
+    for (const { type, source } of combos) {
+      const analyzed = type === 'ANALYZED';
+      expect(ok({ ...valid, type, source, verdict: analyzed ? 'IN_DOUBT' : null, score: analyzed ? 5 : null })).toBe(true);
+    }
+  });
 });

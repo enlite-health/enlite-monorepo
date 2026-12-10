@@ -230,11 +230,12 @@ describe('ProcessPrescreeningServiceEvent', () => {
     expect(w.log).toContain('ROLLBACK');
   });
 
-  it('STATUS_CHANGED human sobre card movido por staff: SKIPPED_HUMAN_CONFLICT e notificador chamado com o sessionId', async () => {
-    const { w, uc, notifier, ev } = setup();
+  it('ANALYZED com veredito diferente do guardado sobre card movido por staff: SKIPPED_HUMAN_CONFLICT e notificador chamado com o sessionId', async () => {
+    const { w, uc, notifier, ev, at } = setup();
+    w.receipts.push({ event_id: ID(90), session_id: SESSION, event_type: 'ANALYZED', verdict: 'QUALIFIED', occurred_at: at(1) });
     w.wja = { stage: 'QUALIFIED', score: 80 };
     w.lastActor = 'staff-uid-1';
-    const out = await uc.execute(ev({ type: 'STATUS_CHANGED', verdict: 'NOT_QUALIFIED', source: 'human' }));
+    const out = await uc.execute(ev({ type: 'ANALYZED', verdict: 'NOT_QUALIFIED', source: 'engine', occurredAt: at(2) }));
     expect(out).toEqual({ outcome: 'SKIPPED_HUMAN_CONFLICT' });
     expect(notifier.notify).toHaveBeenCalledWith(expect.anything(), { workerId: WORKER, jobPostingId: JOB, talentumPrescreeningId: SESSION });
   });

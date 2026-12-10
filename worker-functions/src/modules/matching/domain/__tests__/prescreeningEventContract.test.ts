@@ -1,5 +1,5 @@
 import {
-  PRESCREENING_EVENT_TYPES, PRESCREENING_EVENT_VERDICTS, PRESCREENING_EVENT_OUTCOMES, matchScoreOf, toFunnelInput,
+  PRESCREENING_EVENT_TYPES, PRESCREENING_EVENT_SOURCES, PRESCREENING_EVENT_VERDICTS, PRESCREENING_EVENT_OUTCOMES, matchScoreOf, toFunnelInput,
   type PrescreeningServiceEvent,
 } from '../prescreeningEventContract';
 
@@ -10,7 +10,10 @@ const base: PrescreeningServiceEvent = {
 };
 
 describe('prescreeningEventContract', () => {
-  it('7 tipos', () => expect(PRESCREENING_EVENT_TYPES).toHaveLength(7));
+  it('6 tipos, sem STATUS_CHANGED', () => {
+    expect(PRESCREENING_EVENT_TYPES).toHaveLength(6);
+    expect(PRESCREENING_EVENT_TYPES).not.toContain('STATUS_CHANGED');
+  });
   it('5 vereditos', () => expect(PRESCREENING_EVENT_VERDICTS).toHaveLength(5));
   it('13 desfechos distintos, com SKIPPED_STALE_EVENT e SKIPPED_WITHDRAWN e sem JOB_POSTING_EVENT', () => {
     expect(new Set(PRESCREENING_EVENT_OUTCOMES).size).toBe(13);
@@ -18,10 +21,11 @@ describe('prescreeningEventContract', () => {
     expect(PRESCREENING_EVENT_OUTCOMES).not.toContain('JOB_POSTING_EVENT');
   });
   it('toFunnelInput engine ANALYZED/QUALIFIED', () => {
-    expect(toFunnelInput(base)).toEqual({ subtype: 'ANALYZED', data: { response: { statusLabel: 'QUALIFIED', source: undefined } } });
+    expect(toFunnelInput(base)).toStrictEqual({ subtype: 'ANALYZED', data: { response: { statusLabel: 'QUALIFIED' } } });
   });
-  it('toFunnelInput human vira source MANUAL', () => {
-    expect(toFunnelInput({ ...base, source: 'human' }).data.response.source).toBe('MANUAL');
+  it('3 origens: engine, timer, worker, sem human', () => {
+    expect([...PRESCREENING_EVENT_SOURCES]).toEqual(['engine', 'timer', 'worker']);
+    expect(PRESCREENING_EVENT_SOURCES).not.toContain('human');
   });
   it('matchScoreOf(7.5) = 75 e matchScoreOf(null) = 0', () => {
     expect(matchScoreOf(7.5)).toBe(75);

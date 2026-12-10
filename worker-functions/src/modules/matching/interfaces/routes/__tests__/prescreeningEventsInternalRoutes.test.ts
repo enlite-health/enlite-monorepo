@@ -47,6 +47,20 @@ describe('POST /api/internal/prescreening/events', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it('STATUS_CHANGED → 400 e 0 chamada', async () => {
+    const execute = jest.fn();
+    const res = await request(appWith(execute)).post('/api/internal/prescreening/events').send(push({ ...event, type: 'STATUS_CHANGED' }));
+    expect(res.status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('source human → 400 e 0 chamada', async () => {
+    const execute = jest.fn();
+    const res = await request(appWith(execute)).post('/api/internal/prescreening/events').send(push({ ...event, source: 'human' }));
+    expect(res.status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('caso de uso lança → 500 com corpo fixo, sem a mensagem do erro', async () => {
     const execute = jest.fn().mockRejectedValue(new Error('detalhe sensível da linha'));
     const res = await request(appWith(execute)).post('/api/internal/prescreening/events').send(push(event));

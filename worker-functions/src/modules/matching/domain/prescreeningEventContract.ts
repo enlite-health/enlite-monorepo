@@ -1,8 +1,8 @@
 import { TALENTUM_CARD_OUTCOMES } from './TalentumCardOutcome';
 
-export const PRESCREENING_EVENT_TYPES = ['INITIATED', 'IN_PROGRESS', 'COMPLETED', 'ANALYZED', 'EXPIRED', 'STATUS_CHANGED', 'WITHDRAWN'] as const;
+export const PRESCREENING_EVENT_TYPES = ['INITIATED', 'IN_PROGRESS', 'COMPLETED', 'ANALYZED', 'EXPIRED', 'WITHDRAWN'] as const;
 export const PRESCREENING_EVENT_VERDICTS = ['QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT', 'PENDING', 'EXPIRED'] as const;
-export const PRESCREENING_EVENT_SOURCES = ['engine', 'human', 'timer', 'worker'] as const;
+export const PRESCREENING_EVENT_SOURCES = ['engine', 'timer', 'worker'] as const;
 // 11 desfechos de card que já existem (todos menos JOB_POSTING_EVENT, que é de vaga) + 2 do caminho novo = 13
 export const PRESCREENING_EVENT_OUTCOMES = [
   ...TALENTUM_CARD_OUTCOMES.filter((o) => o !== 'JOB_POSTING_EVENT'),
@@ -32,4 +32,4 @@ export const matchScoreOf = (score: number | null): number =>
   (score == null ? 0 : Math.min(100, Math.max(0, Math.round(score * 1000) / 100)));
 
 export const toFunnelInput = (e: PrescreeningServiceEvent) =>
-  ({ subtype: e.type, data: { response: { statusLabel: e.verdict ?? undefined, source: e.source === 'human' ? 'MANUAL' : undefined } } });
+  ({ subtype: e.type, data: { response: { statusLabel: e.verdict ?? undefined } } });
