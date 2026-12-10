@@ -6,6 +6,7 @@ import { bffFetch, endBackofficeBffSession, resolveBackofficeBffUrl } from '../b
 
 const BASE = 'http://localhost:8098';
 const getIdToken = vi.fn();
+const tokenOf = (uid: string) => `h.${btoa(JSON.stringify({ sub: uid }))}.s`;
 
 function mockFetch(status = 204) {
   const fn = vi.fn().mockResolvedValue({ ok: status < 400, status, json: () => Promise.resolve({}) });
@@ -16,7 +17,7 @@ function mockFetch(status = 204) {
 describe('backofficeBffSession', () => {
   beforeEach(() => {
     getIdToken.mockReset();
-    getIdToken.mockResolvedValue('id-token-inventado');
+    getIdToken.mockResolvedValue(tokenOf('uid-a'));
   });
 
   it("resolveBackofficeBffUrl lê VITE_PRESCREENING_BFF_URL aparada e devolve '' quando ausente", () => {
@@ -57,5 +58,24 @@ describe('backofficeBffSession', () => {
     expect(f.mock.calls.map(([u, i]) => `${i.method} ${u}`)).toEqual([
       `POST ${BASE}/session`, `GET ${BASE}/v1/x`, `DELETE ${BASE}/session`, `POST ${BASE}/session`, `GET ${BASE}/v1/x`,
     ]);
+  });
+
+  it('outro usuário na mesma aba, sem logout: abre sessão nova em vez de usar o cookie do anterior', async () => {
+    await endBackofficeBffSession(BASE);
+    const f = mockFetch(200);
+    await bffFetch(BASE, '/v1/x', { method: 'GET' }, getIdToken);
+    getIdToken.mockResolvedValue(tokenOf('uid-b'));
+    await bffFetch(BASE, '/v1/x', { method: 'GET' }, getIdToken);
+    await bffFetch(BASE, '/v1/x', { method: 'GET' }, getIdToken);
+    expect(f.mock.calls.map(([u, i]) => `${i.method} ${u}`)).toEqual([
+      `POST ${BASE}/session`, `GET ${BASE}/v1/x`, `POST ${BASE}/session`, `GET ${BASE}/v1/x`, `GET ${BASE}/v1/x`,
+    ]);
+    expect(JSON.parse(f.mock.calls[2][1].body)).toEqual({ idToken: tokenOf('uid-b') });
+  });
+
+  it('logout: o DELETE leva timeout para não segurar o logout do app', async () => {
+    const f = mockFetch(204);
+    await endBackofficeBffSession(BASE);
+    expect(f.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });

@@ -2,7 +2,7 @@
  * Browser session on the backoffice-bff (spec 114). `POST {bff}/session` trades the Firebase ID token for the
  * HttpOnly cookie `__Host-enlite_session` (8h); from then on only the cookie counts — an `Authorization` header
  * is refused with 401. Every non-GET carries `x-enlite-bff: 1` (the BFF's CSRF guard, also on /session).
- * The ID token travels only in the body of `POST /session`; it is never stored here.
+ * The ID token travels only in the body of `POST /session`; it is never stored here (only the uid is kept).
  */
 const CSRF = { 'x-enlite-bff': '1' };
 
@@ -19,11 +19,21 @@ export function backofficeBffUrl(): string {
   return resolveBackofficeBffUrl((import.meta as unknown as { env: Env }).env);
 }
 
-// Bases with a session opened by this tab. Lost on reload: then the first call gets 401 and reopens.
-const opened = new Set<string>();
+// Owner (uid) of the session this tab opened on each base. Lost on reload: then the first call gets 401 and
+// reopens. Keyed by uid so that another user signing in on the same tab never rides the previous user's cookie.
+const opened = new Map<string, string>();
 
-async function openSession(base: string, getIdToken: GetIdToken): Promise<Response> {
-  const idToken = await getIdToken();
+/** uid (`sub`) of a Firebase ID token, '' if unreadable. Only tells users apart; the BFF is who verifies. */
+function uidOf(idToken: string | null): string {
+  try {
+    const payload = (idToken ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return String((JSON.parse(atob(payload)) as { sub?: unknown }).sub ?? '');
+  } catch {
+    return '';
+  }
+}
+
+async function openSession(base: string, idToken: string | null): Promise<Response> {
   // no signed-in user: the body goes without idToken and the BFF is the one that says 401
   const res = await fetch(`${base}/session`, {
     method: 'POST',
@@ -31,7 +41,7 @@ async function openSession(base: string, getIdToken: GetIdToken): Promise<Respon
     headers: { 'Content-Type': 'application/json', ...CSRF },
     body: JSON.stringify({ idToken: idToken ?? undefined }),
   });
-  if (res.ok) opened.add(base);
+  if (res.ok) opened.set(base, uidOf(idToken));
   else opened.delete(base);
   return res;
 }
@@ -51,13 +61,16 @@ function call(base: string, path: string, init: RequestInit): Promise<Response> 
  * The repeat is safe for POST: a 401 means the BFF did not forward the request.
  */
 export async function bffFetch(base: string, path: string, init: RequestInit, getIdToken: GetIdToken): Promise<Response> {
-  if (!opened.has(base)) {
-    const session = await openSession(base, getIdToken);
+  const idToken = await getIdToken();
+  const uid = uidOf(idToken);
+  // unreadable uid ('') never counts as "same user": the session is reopened
+  if (!uid || opened.get(base) !== uid) {
+    const session = await openSession(base, idToken);
     if (!session.ok) return session;
   }
   const res = await call(base, path, init);
   if (res.status !== 401) return res;
-  const session = await openSession(base, getIdToken);
+  const session = await openSession(base, idToken);
   return session.ok ? call(base, path, init) : session;
 }
 
@@ -65,7 +78,13 @@ export async function bffFetch(base: string, path: string, init: RequestInit, ge
 export async function endBackofficeBffSession(base: string = backofficeBffUrl()): Promise<void> {
   opened.delete(base);
   if (!base) return;
-  const ok = await fetch(`${base}/session`, { method: 'DELETE', credentials: 'include', headers: CSRF }).then(
+  // timeout: a hanging BFF must not hold the app's logout
+  const ok = await fetch(`${base}/session`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: CSRF,
+    signal: AbortSignal.timeout(3000),
+  }).then(
     (r) => r.ok,
     () => false,
   );

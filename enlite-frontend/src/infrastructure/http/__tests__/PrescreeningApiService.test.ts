@@ -15,7 +15,8 @@ vi.mock('@infrastructure/services/FirebaseAuthService', () => ({
 const BASE = 'http://localhost:8099';
 const svc = new PrescreeningApiServiceClass(BASE);
 const SENTINEL = 'SENTINELA-RESPOSTA-7Q';
-const ID_TOKEN = 'id-token-inventado';
+// JWT-shaped and invented: the session module reads only `sub` to tell users apart
+const ID_TOKEN = `h.${btoa(JSON.stringify({ sub: 'uid-inventado' }))}.s`;
 
 type Reply = { status?: number; payload?: unknown };
 
@@ -91,7 +92,6 @@ describe('PrescreeningApiService', () => {
     await svc.startSession('j1');
     await svc.getSession('s1');
     expect(urls(f)).toEqual([`POST ${BASE}/session`, `POST ${BASE}/v1/sessions`, `GET ${BASE}/v1/sessions/s1`]);
-    expect(getIdToken).toHaveBeenCalledTimes(1);
   });
 
   it('startSession com withdrawSessionId: o corpo leva os dois ids', async () => {
@@ -125,7 +125,6 @@ describe('PrescreeningApiService', () => {
     expect(urls(f)).toEqual([
       `POST ${BASE}/session`, `GET ${BASE}/v1/sessions/s1`, `POST ${BASE}/session`, `GET ${BASE}/v1/sessions/s1`,
     ]);
-    expect(getIdToken).toHaveBeenCalledTimes(2);
   });
 
   it('401 de novo depois de recriar: lança TOKEN_INVALID sem terceira chamada', async () => {
