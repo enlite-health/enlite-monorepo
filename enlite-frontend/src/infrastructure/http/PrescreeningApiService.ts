@@ -1,10 +1,12 @@
 /**
- * PrescreeningApiService — client of the prescreening-service `/v1` (spec 114, T028).
- * Called straight from the browser; the base is `VITE_PRESCREENING_SERVICE_URL` (empty = no fetch, fail-closed).
+ * PrescreeningApiService — client of the prescreening-service `/v1` (spec 114, T028), through the backoffice-bff
+ * (the service is closed on Cloud Run). The base is `VITE_PRESCREENING_BFF_URL` (empty = no fetch, fail-closed);
+ * session cookie, CSRF header and the single 401 retry live in `backofficeBffSession`.
  * Success body has NO envelope; error body is `{ code, message, ...extras }`.
  * The answer text only travels in the POST body: never in a URL, an error message or a log (RF-28).
  */
 import { FirebaseAuthService } from '@infrastructure/services/FirebaseAuthService';
+import { backofficeBffUrl, bffFetch } from './backofficeBffSession';
 import {
   PrescreeningError,
   type PrescreeningErrorCode,
@@ -23,11 +25,6 @@ const CODE_BY_STATUS: Record<number, PrescreeningErrorCode> = {
   500: 'INTERNAL',
   503: 'UPSTREAM_UNAVAILABLE',
 };
-
-/** Pure on purpose: vitest 1.4 does not let a test change the module's `import.meta.env`. */
-export function resolvePrescreeningBaseUrl(env: Record<string, string | undefined> | undefined): string {
-  return env?.VITE_PRESCREENING_SERVICE_URL?.trim() || '';
-}
 
 function toError(status: number, json: Record<string, unknown>): PrescreeningError {
   if (status === 403 && Array.isArray(json.missingFields)) {
@@ -49,38 +46,18 @@ function toError(status: number, json: Record<string, unknown>): PrescreeningErr
 export class PrescreeningApiServiceClass {
   private readonly authService = new FirebaseAuthService();
 
-  /** `baseUrl` is injectable for tests; by default it is the build's `VITE_PRESCREENING_SERVICE_URL`. */
+  /** `baseUrl` is injectable for tests; by default it is the build's `VITE_PRESCREENING_BFF_URL`. */
   constructor(private readonly baseUrl?: string) {}
 
-  private baseURL(): string {
-    return (
-      this.baseUrl ??
-      resolvePrescreeningBaseUrl((import.meta as unknown as { env: Record<string, string> }).env)
-    );
-  }
-
-  private async send(method: string, path: string, body?: unknown) {
-    const base = this.baseURL();
-    if (!base) throw new PrescreeningError('PRESCREENING_UNAVAILABLE', 0);
-    const token = await this.authService.getIdToken();
-    const response = await fetch(`${base}${path}`, {
-      method,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    return { response, json };
-  }
-
   private async request(method: string, path: string, body?: unknown): Promise<PrescreeningSessionView> {
-    let { response, json } = await this.send(method, path, body);
-    if (response.status === 401 && json.code === 'TOKEN_EXPIRED') {
-      // the only retry: a fresh token, once
-      ({ response, json } = await this.send(method, path, body));
-    }
+    const base = this.baseUrl ?? backofficeBffUrl();
+    if (!base) throw new PrescreeningError('PRESCREENING_UNAVAILABLE', 0);
+    const response = await bffFetch(base, path, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }, () => this.authService.getIdToken());
+    const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok) throw toError(response.status, json);
     return json as unknown as PrescreeningSessionView;
   }

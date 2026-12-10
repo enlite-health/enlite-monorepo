@@ -4,6 +4,8 @@
  * Stack REAL isolado (projeto docker p114): front (Vite 5174) + monolito (API 8091 + Postgres 5441, auth pelo emulador do
  * Firebase 9391) + prescreening-service (processo no host 8092, Postgres 5442) com o motor atras de um stub
  * (`prescreening-vertex-stub.cjs`). Zero `page.route`; login pela tela; resposta digitada com click + keyboard.type.
+ * Desde a troca para o backoffice-bff, o front fala com o BFF (`VITE_PRESCREENING_BFF_URL`), nao com o servico:
+ * o stack precisa do BFF entre os dois (cookie de sessao + token interno assinado por KMS) — sem ele a suite nao roda.
  * Oraculo = o banco (servico e monolito), nao a tela. Texto de pergunta/resposta e INVENTADO.
  * Roda SO local (o CI nao tem o servico): `--project=prescreening`.
  */

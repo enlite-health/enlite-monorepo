@@ -17,6 +17,9 @@ vi.mock('firebase/auth', () => ({
   sendPasswordResetEmail: vi.fn(),
 }));
 
+const endBackofficeBffSession = vi.hoisted(() => vi.fn());
+vi.mock('@infrastructure/http/backofficeBffSession', () => ({ endBackofficeBffSession }));
+
 vi.mock('../../config/firebase', () => ({
   getFirebaseAuth: vi.fn(() => ({
     currentUser: null,
@@ -186,6 +189,16 @@ describe('FirebaseAuthService', () => {
       await service.logout();
 
       expect(firebase.signOut).toHaveBeenCalled();
+    });
+
+    it('encerra a sessão do backoffice-bff antes de sair do Firebase', async () => {
+      const order: string[] = [];
+      endBackofficeBffSession.mockImplementation(async () => { order.push('bff'); });
+      vi.mocked(firebase.signOut).mockImplementation(async () => { order.push('firebase'); });
+
+      await service.logout();
+
+      expect(order).toEqual(['bff', 'firebase']);
     });
 
     it('should handle logout errors', async () => {
