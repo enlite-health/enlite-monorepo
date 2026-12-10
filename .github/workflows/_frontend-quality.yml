@@ -47,6 +47,11 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Limite de 400 linhas por arquivo. Os que já passavam estão em
+      # scripts/validate-lines-baseline.json e não podem crescer.
+      - name: Limite de linhas por arquivo
+        run: pnpm validate:lines
+
       # `--coverage` NÃO é enfeite: sem coletar cobertura o vitest ignora o
       # `thresholds` do vitest.config.ts por completo — e foi exatamente isso
       # que aconteceu aqui até 30/08/2026, com um piso global de 80 no config
