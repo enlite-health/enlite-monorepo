@@ -151,4 +151,22 @@ describe('usePrescreeningSession', () => {
     await act(async () => { release(view({ answered: 1 })); await a; });
     expect(submitAnswer).toHaveBeenCalledTimes(1);
   });
+
+  it('question e current usam activeQuestion quando a reabertura está pendente (ativa = P1, answered 2, total 3: current 1, não 3)', async () => {
+    const p1 = { id: 'q1', position: 1, text: 'Pergunta inventada' };
+    start.mockResolvedValue(view({ answered: 2, activeQuestion: p1, nextQuestion: { id: 'q3', position: 3, text: 't' } }));
+    const { result } = await open();
+    expect(result.current.view).toMatchObject({ kind: 'question', current: 1, total: 3, question: { id: 'q1' } });
+  });
+
+  it('submit de desvio devolve true e a vista traz o turno novo', async () => {
+    start.mockResolvedValue(view());
+    const turn = { seq: 1, intent: 'OFF_TOPIC' as const, question: { id: 'q1', position: 1, text: 'Pergunta inventada' }, target: null, answerText: null, limit: false, at: '2026-12-10T15:00:00.000Z' };
+    submitAnswer.mockResolvedValue(view({ intent: 'OFF_TOPIC', turnSeq: 1, deviationCount: 1, history: [turn] }));
+    const { result } = await open();
+    let ok = false;
+    await act(async () => { ok = await result.current.submit('texto de desvio inventado'); });
+    expect(ok).toBe(true);
+    expect(result.current.view).toMatchObject({ kind: 'question', current: 1, session: { history: [{ seq: 1, intent: 'OFF_TOPIC' }] } });
+  });
 });

@@ -27,8 +27,10 @@ function fromSession(s: PrescreeningSessionView): PrescreeningView {
   if (s.state === 'CANCELLED') {
     return s.cancelReason === 'VACANCY_CLOSED' ? { kind: 'paused' } : { kind: 'ended', reason: 'WORKER_WITHDREW' };
   }
-  if (!s.nextQuestion) return { kind: 'error' };
-  return { kind: 'question', session: s, question: s.nextQuestion, current: s.answered + 1, total: s.total };
+  const question = s.activeQuestion ?? s.nextQuestion;
+  if (!question) return { kind: 'error' };
+  // position comes from the service: the page never recomputes it (a reopened question is P1, not answered + 1)
+  return { kind: 'question', session: s, question, current: question.position, total: s.total };
 }
 
 function fromStartError(e: unknown): PrescreeningView {

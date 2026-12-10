@@ -8056,6 +8056,49 @@
     }
   },
   "prescreening": {
+    "chat": {
+      "luzName": "Luz",
+      "luzRole": "asistente automático",
+      "typing": "Escribiendo…",
+      "greeting": "¡Hola, {{name}}! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
+      "greetingNoName": "¡Hola! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
+      "progress": "Pregunta {{current}} de {{total}}",
+      "footer": "Tus respuestas solo las ve el equipo de selección",
+      "entry": {
+        "title": "Preguntas de la vacante",
+        "duration": "5 min",
+        "about": "Sobre el puesto",
+        "start": "Comenzar"
+      },
+      "composerPlaceholder": "Escribí tu respuesta",
+      "send": "Enviar",
+      "say": {
+        "offTopic": {
+          "v0": "Esa consulta la ve el equipo de reclutamiento; yo solo te puedo acompañar con estas preguntas. Sigamos:",
+          "v1": "Eso no lo puedo responder yo, lo ve el equipo de reclutamiento. Volvamos a las preguntas:"
+        },
+        "notUnderstood": {
+          "v0": "Sin problema, te la vuelvo a mostrar:",
+          "v1": "Dale, va de nuevo:"
+        },
+        "repeat": {
+          "v0": "Esta es la pregunta que me pedís: «{{question}}». Ahora seguimos con:",
+          "v1": "Claro, la pregunta era: «{{question}}». Seguimos con:"
+        },
+        "changePrevious": {
+          "v0": "Dale, volvamos a esa pregunta; lo que mandes ahora reemplaza tu respuesta anterior:",
+          "v1": "Listo, podés cambiarla. Tu respuesta nueva reemplaza a la anterior:"
+        },
+        "hint": {
+          "v0": "No puedo decirte cuál es la mejor respuesta; contestá con lo que es verdad en tu caso. Sigamos:",
+          "v1": "Respondé con tu experiencia real; no hay una respuesta que yo pueda indicarte. Volvamos:"
+        },
+        "limit": {
+          "v0": "Para dudas, hablá con el equipo de reclutamiento. Yo solo puedo seguir con las preguntas:",
+          "v1": "Para consultas sobre la vacante, hablá con el equipo de reclutamiento. Cuando quieras, seguimos con:"
+        }
+      }
+    },
     "title": "Preguntas de la vacante",
     "progress": "Pregunta {{current}} de {{total}}",
     "answerLabel": "Tu respuesta",
