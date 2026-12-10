@@ -202,6 +202,7 @@ jobs:
             PERISKOPE_WEBHOOK_ENABLED=true
             ATTENDANCE_SERVICE_URL=https://attendance-service-byh3gvl5yq-tl.a.run.app
             PRESCREENING_SERVICE_URL=https://prescreening-service-byh3gvl5yq-tl.a.run.app
+            PRESCREENING_ALLOWED_SAS=prescreening-sa@enlite-prd.iam.gserviceaccount.com
             TEMPLATE_SUBMISSION_ENABLED=true
             # spec 078, ato (k): aviso GRAVE do Sol. SOL_TWILIO_FROM = o MESMO número do backend (decisão 30/10).
             # Template pendente de aprovação na Meta: até aprovar, o envio vira `falha` com motivo (fail-closed).
