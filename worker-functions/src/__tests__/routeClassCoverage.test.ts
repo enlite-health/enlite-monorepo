@@ -131,6 +131,7 @@ const FABRICAS = [
   'modules/matching/interfaces/routes/chromeReportRoutes',
   'modules/matching/interfaces/routes/enquadreJobRoutes',
   'modules/matching/interfaces/routes/funnelStageMessagesRoutes',
+  'modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes',
   'modules/matching/interfaces/routes/prescreeningEventsInternalRoutes',
   'modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes',
   'modules/matching/interfaces/routes/recruitmentRoutes',
@@ -220,6 +221,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(466); // -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening)
+    expect(total).toBe(467); // -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening)
   });
 });

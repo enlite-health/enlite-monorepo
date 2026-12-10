@@ -340,3 +340,29 @@ resource "google_cloud_run_v2_service_iam_member" "prescreening_invoca_self" {
   role     = "roles/run.invoker"
   member   = module.sa_prescreening.member
 }
+
+# BFF mobile -> serviço (spec 114): o serviço só é chamado por BFFs.
+resource "google_cloud_run_v2_service_iam_member" "mobile_bff_invoca_prescreening" {
+  project  = var.project_id
+  location = var.region
+  name     = "prescreening-service"
+  role     = "roles/run.invoker"
+  member   = module.sa_mobile_bff.member
+}
+
+# BFF do backoffice -> serviço (spec 114).
+resource "google_cloud_run_v2_service_iam_member" "backoffice_bff_invoca_prescreening" {
+  project  = var.project_id
+  location = var.region
+  name     = "prescreening-service"
+  role     = "roles/run.invoker"
+  member   = module.sa_backoffice_bff.member
+}
+
+# O serviço verifica o token interno (ES256): lê a chave PÚBLICA (cada verificador traz o seu grant; ver internal_token_key.tf).
+# `_member` (aditivo): o `_binding` do signer é dono só de `cloudkms.signer`, papel distinto, sem conflito.
+resource "google_kms_crypto_key_iam_member" "prescreening_verifica_token_interno" {
+  crypto_key_id = google_kms_crypto_key.internal_token_signing.id
+  role          = "roles/cloudkms.publicKeyViewer"
+  member        = module.sa_prescreening.member
+}

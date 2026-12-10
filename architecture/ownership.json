@@ -4683,6 +4683,13 @@
    "path": "/api/internal/prescreening/job-postings/:jobPostingId/load",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/eligibility",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes.ts:52",
+   "owner": "scheduler"
   }
  ]
 }
