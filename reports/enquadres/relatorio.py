@@ -158,6 +158,14 @@ def cor(n, maximo):
     return f"rgba(37,99,235,{a:.2f})"
 
 
+def dias_ate_hoje(dados, isos):
+    """Linhas do mapa: do 1º dia com dado até hoje (semana passada: até o domingo), sem pular dia vazio (Marcel 10/12)."""
+    ds = [dt.date.fromisoformat(d) for d in isos]
+    ini = min(ds, default=dt.date.fromisoformat(dados["inicio"]))
+    fim = max([min(dt.date.fromisoformat(dados["agora"][:10]), dt.date.fromisoformat(dados["inicio"]) + dt.timedelta(6))] + ds)
+    return [ini + dt.timedelta(i) for i in range((fim - ini).days + 1)]
+
+
 def mapa_horas(titulo, sub, celulas, dias, total_col=True):
     """celulas: {(dia_iso, hora): n}. Linhas = dias, colunas = horas com algum dado (mín. 7h–20h)."""
     horas = sorted({h for _, h in celulas} | set(range(7, 21)))
@@ -334,13 +342,13 @@ def recorte(dados, modo, email=False):
     for p in ps:
         if p["depois"]:
             hora_dep[(p["dia_p"], p["h"])] = hora_dep.get((p["dia_p"], p["h"]), 0) + p["n"]
-    dias_p = [dt.date.fromisoformat(d) for d in sorted(por_dia)]
+    dias_p = dias_ate_hoje(dados, por_dia)
     evs_m = [e for e in dados["por_evento"] if e[modo]]
     enc_h = {}
     for e in evs_m:  # criado_em = 'AAAA-MM-DD HH:MI' em Buenos Aires
         k = (e["criado_em"][:10], int(e["criado_em"][11:13]))
         enc_h[k] = enc_h.get(k, 0) + 1
-    dias_c = [dt.date.fromisoformat(d) for d in sorted({d for d, _ in enc_h})]
+    dias_c = dias_ate_hoje(dados, {d for d, _ in enc_h})
     mapas = (f'<div class="box">{mapa_horas("Encuadres criados por hora", "Hora em que cada um destes enquadres foi criado na plataforma.", enc_h, dias_c)}</div>'
              f'<div class="box">{mapa_horas("Só os adicionados depois, por hora", "Hora em que o prestador entrou num enquadre que já existia.", hora_dep, dias_p)}</div>')
     t_quem = tabela(cab3, [(q, trio(por_quem[q])) for q in sorted(por_quem, key=lambda q: (-por_quem[q][1], -sum(por_quem[q])))])
