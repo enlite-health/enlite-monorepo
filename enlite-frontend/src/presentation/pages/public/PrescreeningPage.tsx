@@ -5,6 +5,7 @@ import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { Logo } from '@presentation/components/shared/Logo';
 import { useAuth } from '@presentation/hooks/useAuth';
+import type { PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import { usePrescreeningSession } from '@presentation/hooks/usePrescreeningSession';
 import { IncompleteRegistrationModal } from './components/IncompleteRegistrationModal';
 import { PrescreeningInProgressNotice } from './components/PrescreeningInProgressNotice';
@@ -42,7 +43,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
   // Memory only, never persisted: the text of a deviation is shown to the worker herself and nowhere else (DF-38).
   const [localDeviations, setLocalDeviations] = useState<ReadonlyMap<number, string>>(new Map());
   const lastText = useRef('');
-  const strip = useChatStrip(jobPostingId, view.kind === 'question');
+  const strip = useChatStrip(jobPostingId, view.kind === 'question' || view.kind === 'completed');
   const firstName = userName?.trim().split(/\s+/)[0] || null;
   const seq = view.kind === 'question' ? view.session.turnSeq : null;
   const intent = view.kind === 'question' ? view.session.intent : null;
@@ -55,6 +56,17 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
     lastText.current = text;
     return submit(text);
   };
+  const chat = (session: PrescreeningSessionView) => (
+    <ChatScreen
+      session={session}
+      firstName={firstName}
+      localDeviations={localDeviations}
+      strip={strip}
+      submitting={submitting}
+      sendError={sendError}
+      onSend={send}
+    />
+  );
   const otherCta = { label: t('prescreening.otherCta'), onClick: onHome, testId: 'prescreening-other-cta' };
 
   const body = (() => {
@@ -65,19 +77,10 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
         if (!entered && view.session.answered === 0 && view.session.history.length === 0) {
           return <ChatEntry strip={strip} onStart={() => setEntered(true)} />;
         }
-        return (
-          <ChatScreen
-            session={view.session}
-            firstName={firstName}
-            localDeviations={localDeviations}
-            strip={strip}
-            submitting={submitting}
-            sendError={sendError}
-            onSend={send}
-          />
-        );
+        return chat(view.session);
       case 'completed':
-        return <PrescreeningNotice testId="prescreening-completed" title={t('prescreening.completed.title')} body={t('prescreening.completed.body')} />;
+        // Same position and type as the question's chat: React keeps its state, so the closing bubble comes after "Escribiendo…".
+        return chat(view.session);
       case 'incomplete':
         return <IncompleteRegistrationModal missingFields={view.missingFields} onClose={onHome} />;
       case 'unavailable':
@@ -125,7 +128,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
         <Link to="/" aria-label="Enlite"><Logo className="h-9 w-36" /></Link>
       </header>
       <main className="flex-1 px-6 lg:px-[120px] py-8 lg:py-10">
-        {view.kind !== 'question' && <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>}
+        {view.kind !== 'question' && view.kind !== 'completed' && <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>}
         {body}
       </main>
       <footer className="border-t border-[#eceff1] px-6 lg:px-[120px] py-8 flex flex-col items-center gap-2">

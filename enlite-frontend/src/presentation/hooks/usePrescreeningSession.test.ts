@@ -40,9 +40,9 @@ describe('usePrescreeningSession', () => {
     expect(result.current.view).toMatchObject({ kind: 'question', current: 3, question: { id: 'q3', position: 3 } });
   });
 
-  it('POST devolve COMPLETED → view completed, sem pergunta', async () => {
+  it('POST devolve COMPLETED → view completed COM a sessão (o chat continua na tela), sem pergunta', async () => {
     start.mockResolvedValue(done());
-    expect((await open()).result.current.view).toEqual({ kind: 'completed' });
+    expect((await open()).result.current.view).toEqual({ kind: 'completed', session: done() });
   });
 
   it('403 com missingFields → view incomplete com a lista', async () => {
@@ -83,12 +83,12 @@ describe('usePrescreeningSession', () => {
     expect(result.current.view).toMatchObject({ kind: 'question', current: 2 });
   });
 
-  it('submit da última pergunta: view completed', async () => {
+  it('submit da última pergunta: view completed com a sessão', async () => {
     start.mockResolvedValue(view({ answered: 2 }));
     submitAnswer.mockResolvedValue(done());
     const { result } = await open();
     await act(async () => { await result.current.submit('x'); });
-    expect(result.current.view).toEqual({ kind: 'completed' });
+    expect(result.current.view).toEqual({ kind: 'completed', session: done() });
   });
 
   it('submit 503: devolve false, sendError UPSTREAM_UNAVAILABLE e a view continua na mesma pergunta', async () => {

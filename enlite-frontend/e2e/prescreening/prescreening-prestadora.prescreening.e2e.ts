@@ -105,7 +105,10 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
     await answer(page, 'Sí, puedo los fines de semana');
     await expect(progress(page)).toHaveText('Pregunta 3 de 3');
     await answer(page, 'Sí, tengo movilidad propia');
-    await expect(page.getByTestId('prescreening-completed')).toBeVisible({ timeout: 30_000 });
+    // DF-41: ao concluir o chat continua na tela e o fecho e um balao da Luz (nao o aviso antigo `prescreening-completed`).
+    await expect(page.getByTestId('chat-bubble').filter({ hasText: '¡Recibimos tus respuestas!' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('prescreening-completed')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer')).toHaveCount(0);
 
     // A prestadora nao ve nota nem veredito.
     await expect(page.getByTestId('prescreening-page')).not.toContainText(/calificad|rechazad|\d+\s*\/\s*10/i);

@@ -148,14 +148,33 @@ describe('PrescreeningPage', () => {
     expect(btn.disabled).toBe(false);
   });
 
-  it('concluída: mostra a confirmação, sem nota, sem veredito e sem dígito de pontuação', () => {
-    hook.view = { kind: 'completed' };
+  const completedView = (): PrescreeningView => ({
+    kind: 'completed',
+    session: neutralView({
+      state: 'COMPLETED', answered: 3, nextQuestion: null,
+      history: [{ seq: 1, intent: 'ANSWER', answerText: 'resposta inventada um', question: { id: 'q-1', position: 1, text: 'Pergunta inventada um' }, target: null, limit: false, at: '2026-12-01T10:00:00Z' }],
+    }),
+  });
+
+  it('concluída (DF-41): o chat continua na tela com o histórico e o balão de fecho, sem campo de digitar e sem o aviso antigo', () => {
+    hook.view = completedView();
     const { container } = renderPage();
-    const el = screen.getByTestId('prescreening-completed');
     expectNoRawEnumLeaks(container);
-    expect(el.textContent).toContain('¡Recibimos tus respuestas!');
-    expect(el.textContent).not.toMatch(/\d/);
-    expect(el.textContent).not.toMatch(/nota|aprob|veredicto|puntaje/i);
+    const texts = screen.getAllByTestId('chat-bubble').map((b) => b.textContent ?? '');
+    expect(texts).toContain('Pergunta inventada um');
+    expect(texts).toContain('resposta inventada um');
+    expect(texts.slice(-1)[0]).toBe('¡Recibimos tus respuestas! Gracias por responder. El equipo de Enlite va a revisar tu postulación.');
+    expect(screen.queryByTestId('prescreening-completed')).toBeNull();
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(container.textContent).not.toMatch(/nota|aprob|veredicto|puntaje|en l[ií]nea/i);
+  });
+
+  it('concluída em pt-BR: o balão de fecho sai em português', async () => {
+    await i18n.changeLanguage('pt-BR');
+    hook.view = completedView();
+    renderPage();
+    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].textContent).toContain('Recebemos suas respostas!');
   });
 
   it("vaga indisponível: 'Esta vacante no está disponible' e nenhuma pergunta", () => {
@@ -194,7 +213,7 @@ describe('PrescreeningPage', () => {
 
   it('nenhuma tela mostra enum cru (expectNoRawEnumLeaks) em es e em pt-BR', async () => {
     const views: PrescreeningView[] = [
-      question(), { kind: 'completed' }, { kind: 'unavailable' }, { kind: 'paused' },
+      question(), completedView(), { kind: 'unavailable' }, { kind: 'paused' },
       { kind: 'ended', reason: 'EXPIRED' }, { kind: 'error' }, { kind: 'loading' },
     ];
     for (const lng of ['es', 'pt-BR']) {

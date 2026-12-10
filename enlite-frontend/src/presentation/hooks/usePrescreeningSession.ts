@@ -10,7 +10,7 @@ import {
 export type PrescreeningView =
   | { kind: 'loading' }
   | { kind: 'question'; session: PrescreeningSessionView; question: PrescreeningQuestion; current: number; total: number }
-  | { kind: 'completed' }
+  | { kind: 'completed'; session: PrescreeningSessionView } // the chat stays on screen with the closing bubble (DF-41)
   | { kind: 'incomplete'; missingFields: string[] }
   | { kind: 'otherOpen'; open: OpenElsewhere }
   | { kind: 'unavailable' }
@@ -22,7 +22,7 @@ export type SendError = 'UPSTREAM_UNAVAILABLE' | 'GENERIC' | null;
 
 /** Session state → view. Only the backend decides eligibility and vacancy status. */
 function fromSession(s: PrescreeningSessionView): PrescreeningView {
-  if (s.state === 'COMPLETED') return { kind: 'completed' };
+  if (s.state === 'COMPLETED') return { kind: 'completed', session: s };
   if (s.state === 'EXPIRED') return { kind: 'ended', reason: 'EXPIRED' };
   if (s.state === 'CANCELLED') {
     return s.cancelReason === 'VACANCY_CLOSED' ? { kind: 'paused' } : { kind: 'ended', reason: 'WORKER_WITHDREW' };
