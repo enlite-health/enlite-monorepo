@@ -23,7 +23,7 @@ RULES = [
     ('notification', r'^public\.(messaging_|message_template|notification|whatsapp_bulk|funnel_stage_message|worker_reminder_state|worker_message_audit|domain_events|presentation_invite|interview_invite_skips|coordination_alert|itinerary_uncovered_alert)'),
     ('media', r'^public\.(stored_files|patient_photo)'),
     ('patient', r'^public\.(_?patient|patients|admission_|contracted_service|service_shift_template|service_exit_reasons|itinerary_daily_run|daily_reports|ana_care_patient_document|coordinators|coordinator_weekly)'),
-    ('scheduler', r'^public\.(job_posting|encuadre|enquadre_|interview_|wja_|publications|vacancy_|worker_job_application|worker_blocked_applications|worker_placement_audits)'),
+    ('scheduler', r'^public\.(job_posting|encuadre|enquadre_|interview_|wja_|publications|prescreening_event_receipt|vacancy_|worker_job_application|worker_blocked_applications|worker_placement_audits)'),
     ('provider', r'^public\.(worker|workers|blacklist|dedup_dismissed|talentum_prescreening|talentum_questions)'),
     ('profile', r'^(public|iam)\.(user_departments|staff_presence)'),
 ]

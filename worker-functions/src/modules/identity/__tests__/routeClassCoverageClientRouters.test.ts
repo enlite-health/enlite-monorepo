@@ -31,7 +31,7 @@ function scan(router: express.Router): ScannedRoute[] {
 const casos: Array<[string, () => express.Router, number]> = [
   ['accountLinkRoutes', () => createAccountLinkRoutes(stub, auth), 6],
   ['workerDocumentsRoutes', () => createWorkerDocumentsRoutes(stub, stub, stub, auth, permissions), 9],
-  ['workerApplicationsRoutes', () => createWorkerApplicationsRoutes(stub, auth), 1],
+  ['workerApplicationsRoutes', () => createWorkerApplicationsRoutes(stub, auth), 2],
   ['consentRoutes', () => createConsentRoutes({ tokens: stub, auditor: stub, staff: stub } as never), 1],
   ['claimRoutes', () => createClaimRoutes(stub, auth), 2],
 ];

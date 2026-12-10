@@ -27,6 +27,12 @@ export { UpdateEncuadreResultUseCase } from './application/UpdateEncuadreResultU
 export { ScheduleInterviewsUseCase } from './application/ScheduleInterviewsUseCase';
 export { ProcessTalentumPrescreening } from './application/ProcessTalentumPrescreening';
 export type { IJobPostingLookup } from './application/ProcessTalentumPrescreening';
+export { ProcessPrescreeningServiceEvent } from './application/prescreening/ProcessPrescreeningServiceEvent';
+export { createPrescreeningEventsInternalRoutes } from './interfaces/routes/prescreeningEventsInternalRoutes';
+export { LoadJobPostingQuestionnaireUseCase } from './application/prescreening/LoadJobPostingQuestionnaireUseCase';
+export { PgPrescreeningQuestionnaireSource } from './infrastructure/PgPrescreeningQuestionnaireSource';
+export { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } from './infrastructure/HttpPrescreeningQuestionnaireClient';
+export { createPrescreeningQuestionnaireInternalRoutes } from './interfaces/routes/prescreeningQuestionnaireInternalRoutes';
 export { RecordBlockedAttemptUseCase } from './application/RecordBlockedAttemptUseCase';
 export type { RecordBlockedAttemptParams } from './application/RecordBlockedAttemptUseCase';
 export { CreateManualWjaWithEncuadreUseCase } from './application/CreateManualWjaWithEncuadreUseCase';

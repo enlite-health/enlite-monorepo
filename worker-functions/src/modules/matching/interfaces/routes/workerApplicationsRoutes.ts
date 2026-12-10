@@ -18,5 +18,9 @@ export function createWorkerApplicationsRoutes(
     controller.trackChannel(req, res),
   );
 
+  router.get('/worker-applications/prescreening-eligibility', routeClass('client-policy'), auth, authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) =>
+    controller.prescreeningEligibility(req, res),
+  );
+
   return router;
 }

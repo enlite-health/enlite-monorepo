@@ -38,3 +38,11 @@ module "ar_reports" {
   repository_id = "reports"
   location      = "southamerica-west1"
 }
+
+# Spec 114: imagem do prescreening-service. Publica: deploy.yml do repo prescreening-service (o job build confere que este repo existe).
+module "ar_prescreening_service" {
+  source        = "../../modules/artifact-registry"
+  project_id    = var.project_id
+  repository_id = "prescreening-service"
+  location      = "southamerica-west1"
+}

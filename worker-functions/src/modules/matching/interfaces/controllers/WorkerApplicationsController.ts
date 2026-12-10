@@ -6,9 +6,12 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger } from '@shared/logging';
 import { GetWorkerProgressUseCase, WorkerRepository } from '@modules/worker';
 import { ApplyToVacancyUseCase } from '../../application/ApplyToVacancyUseCase';
+import { ReadPrescreeningEligibilityUseCase, EligibilityUnavailableError } from '../../application/ReadPrescreeningEligibilityUseCase';
 
 // 'luz_whatsapp' = postulação registrada pela Luz na conversa (≠ 'whatsapp',
 // que é clique humano em link de WhatsApp) — atribuição da conversão da IA.
+const PrescreeningEligibilityQuerySchema = z.object({ jobPostingId: z.string().uuid() });
+
 const VALID_CHANNELS = ['facebook', 'instagram', 'whatsapp', 'linkedin', 'site', 'luz_whatsapp'] as const;
 
 const TrackChannelSchema = z.object({
@@ -40,7 +43,7 @@ export class WorkerApplicationsController {
   private readonly getProgressUseCase: GetWorkerProgressUseCase;
   private readonly applyToVacancyUseCase: ApplyToVacancyUseCase;
 
-  constructor() {
+  constructor(private readonly eligibility: ReadPrescreeningEligibilityUseCase = new ReadPrescreeningEligibilityUseCase()) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.getProgressUseCase = new GetWorkerProgressUseCase(new WorkerRepository());
     this.applyToVacancyUseCase = new ApplyToVacancyUseCase();
@@ -131,6 +134,40 @@ export class WorkerApplicationsController {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       logger.error({ msg: '[WorkerApplicationsController] trackChannel error', error: message });
+      res.status(500).json({ success: false, error: message });
+    }
+  }
+
+  /**
+   * GET /api/worker-applications/prescreening-eligibility?jobPostingId=<uuid>
+   * Só leitura (114, T024): cadastro da prestadora + "vaga aceita", numa resposta, sem envelope.
+   */
+  async prescreeningEligibility(req: Request, res: Response): Promise<void> {
+    try {
+      const authUid = this.getAuthUid(req);
+      if (!authUid) {
+        res.status(401).json({ success: false, error: 'Unauthorized' });
+        return;
+      }
+      const parsed = PrescreeningEligibilityQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        res.status(400).json({ success: false, error: parsed.error.errors.map(e => e.message).join('; ') });
+        return;
+      }
+      const worker = await this.resolveWorker(authUid);
+      if (!worker) {
+        res.status(404).json({ success: false, error: 'Worker not found' });
+        return;
+      }
+      const result = await this.eligibility.execute(this.db, { workerId: worker.id, jobPostingId: parsed.data.jobPostingId });
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof EligibilityUnavailableError) {
+        res.status(503).json({ success: false, error: 'eligibility_unavailable' });
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logger.error({ msg: '[WorkerApplicationsController] prescreeningEligibility error', error: message });
       res.status(500).json({ success: false, error: message });
     }
   }

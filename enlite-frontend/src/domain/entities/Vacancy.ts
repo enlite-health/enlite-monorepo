@@ -12,6 +12,7 @@ export type RejectionReasonCategory =
   | 'DEPENDENCY_MISMATCH'
   | 'TALENTUM_NOT_QUALIFIED'
   | 'TALENTUM_EXPIRED'
+  | 'WORKER_WITHDREW'
   | 'OTHER';
 
 export type JobPostingPriority = 'URGENT' | 'HIGH' | 'NORMAL' | 'LOW';

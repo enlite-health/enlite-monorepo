@@ -29,7 +29,7 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
+      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
     },
 
     // Chromium-admin — testes admin que fazem login manual (não usam o storageState do worker)
@@ -42,7 +42,7 @@ export default defineConfig({
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/admin-chat-group-picker-visual.e2e.ts',
+      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
         // Os três specs de chat/papel semeiam chat_ids EXCLUSIVOS com paciente
         // aleatório e escrevem os mesmos arquivos em e2e/__screenshots__/. Com
         // fullyParallel, rodar em mais de um projeto faz o segundo levar 409 no
@@ -60,7 +60,7 @@ export default defineConfig({
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/admin-chat-group-picker-visual.e2e.ts',
+      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
         // Os três specs de chat/papel semeiam chat_ids EXCLUSIVOS com paciente
         // aleatório e escrevem os mesmos arquivos em e2e/__screenshots__/. Com
         // fullyParallel, rodar em mais de um projeto faz o segundo levar 409 no
@@ -88,6 +88,14 @@ export default defineConfig({
       // (`Total: 0 tests in 0 files` e exit 1, mesmo com `--grep` de outro spec — medido).
       // Fica no repo como evidência da auditoria de usabilidade; roda à mão, nunca no conjunto.
       testIgnore: ['**/admissao-cid11-ux-audit.integration.e2e.ts'],
+    },
+
+    // Pre-screening (spec 114, T033) — stack proprio (projeto docker p114 + servico no host), login no EMULADOR; sem `setup`.
+    // Fora de `integration/`: o job de CI roda todo `e2e/integration/*.integration.e2e.ts` e la nao ha o servico.
+    {
+      name: 'prescreening',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: '**/prescreening/**/*.prescreening.e2e.ts',
     },
   ],
 });

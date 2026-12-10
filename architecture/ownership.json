@@ -779,6 +779,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.prescreening_event_receipt": {
+   "owner": "scheduler",
+   "origem": "classify",
+   "extracted": false
+  },
   "public.presentation_invite_log": {
    "owner": "notification",
    "origem": "classify",
@@ -4657,6 +4662,27 @@
    "path": "/v1/workers/:workerId/device/wiped",
    "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:23",
    "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/worker-applications/prescreening-eligibility",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerApplicationsRoutes.ts:21",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/events",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningEventsInternalRoutes.ts:37",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/job-postings/:jobPostingId/load",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26",
+   "owner": "scheduler"
   }
  ]
 }

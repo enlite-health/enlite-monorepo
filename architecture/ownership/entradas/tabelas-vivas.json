@@ -152,6 +152,7 @@
 "public.patient_tp_contact_reminder_cycles",
 "public.patient_tp_contact_reminders",
 "public.patients",
+"public.prescreening_event_receipt",
 "public.presentation_invite_log",
 "public.presentation_invite_settings",
 "public.presentation_invite_settings_audit",

@@ -22,7 +22,7 @@
   "public.coordination_alert_delivery": 1,
   "public.coordinators": 1,
   "public.dedup_dismissed": 1,
-  "public.domain_events": 6,
+  "public.domain_events": 7,
   "public.encuadre_ambiguity_queue": 1,
   "public.encuadres": 5,
   "public.funnel_stage_message_log": 1,

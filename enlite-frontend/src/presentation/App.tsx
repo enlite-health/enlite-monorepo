@@ -70,6 +70,7 @@ import { shouldShowWelcomeNoGroup } from '@domain/entities/Authz';
 
 // Lazy-loaded pages — com retry automático para falhas de chunk após deploy
 const PublicVacancyPage = lazyWithRetry(() => import('./pages/public/PublicVacancyPage'));
+const PrescreeningPage = lazyWithRetry(() => import('./pages/public/PrescreeningPage'));
 // Public B2C patient intake (Task 2) — no auth, outside the admin shell.
 // Same page, parametrized by country; wrapped so each lazy module is a
 // zero-arg component (the prop is bound here) and keeps chunk-retry.
@@ -158,6 +159,16 @@ export function App() {
           element={
             <Suspense fallback={<AdminFallback />}>
               <PublicVacancyPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/vacantes/:id/prescreening"
+          element={
+            <Suspense fallback={<AdminFallback />}>
+              <RouteErrorBoundary>
+                <PrescreeningPage />
+              </RouteErrorBoundary>
             </Suspense>
           }
         />

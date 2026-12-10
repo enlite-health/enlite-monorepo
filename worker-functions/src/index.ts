@@ -196,7 +196,7 @@ import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissio
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, LoadJobPostingQuestionnaireUseCase, PgPrescreeningQuestionnaireSource, HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv, createPrescreeningQuestionnaireInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -1029,6 +1029,20 @@ app.use(
   systemContextMiddleware('job:talentum-inbox'),
   internalAuthMiddleware,
   createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
+);
+// spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-events'),
+  internalAuthMiddleware,
+  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier)),
+);
+// spec 114 (T022): carga da cópia das perguntas de UMA vaga no prescreening-service (rota interna; ninguém a chama sozinho).
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-questionnaire-load'),
+  internalAuthMiddleware,
+  createPrescreeningQuestionnaireInternalRoutes(new LoadJobPostingQuestionnaireUseCase(new PgPrescreeningQuestionnaireSource(dbPool), new HttpPrescreeningQuestionnaireClient(prescreeningServiceOptsFromEnv()))),
 );
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).
