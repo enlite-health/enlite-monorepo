@@ -63,6 +63,8 @@ const OUTRAS_CLIENT_POLICY = [
   'POST /api/workers/me/phone-verification/confirm',
   // D815: a prestadora apaga a PRÓPRIA foto (identidade só pelo token)
   'DELETE /api/workers/me/photo',
+  // spec 114: elegibilidade para o pré-screening (identidade só pelo token; só ids e enums na resposta)
+  'GET /api/worker-applications/prescreening-eligibility',
 ];
 
 const bearer = (uid: string, role: string) =>
@@ -123,7 +125,7 @@ describe('F3 — prestador continua dentro das 21 rotas (T319)', () => {
     await pool?.end();
   });
 
-  it('as 21 rotas de prestador existem no inventário (runtime) como client-policy; as outras client-policy são as 13 nomeadas', async () => {
+  it('as 21 rotas de prestador existem no inventário (runtime) como client-policy; as outras client-policy são as 14 nomeadas', async () => {
     const inv = await axios.get(`${API_URL}/.well-known/permissions/routes`, { headers: { 'X-Internal-Secret': INTERNAL_SECRET }, validateStatus: () => true });
     expect(inv.status).toBe(200);
     const cp = (inv.data.routes as Array<{ method: string; path: string; class: string }>)
