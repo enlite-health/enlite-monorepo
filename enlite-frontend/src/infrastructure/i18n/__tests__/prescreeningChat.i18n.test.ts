@@ -10,7 +10,7 @@ const es = leaves((esJson as unknown as Tree).prescreening as Tree);
 const pt = leaves((ptBRJson as unknown as Tree).prescreening as Tree);
 const chat = (l: Record<string, string>) => Object.fromEntries(Object.entries(l).filter(([k]) => k.startsWith('chat.')));
 const marks = (s: string) => (s.match(/\{\{\w+\}\}/g) ?? []).sort();
-const SAYS = ['offTopic', 'notUnderstood', 'repeat', 'changePrevious', 'hint', 'limit'];
+const SAYS = ['offTopic', 'notUnderstood', 'repeat', 'repeatSame', 'changePrevious', 'changePreviousAlone', 'changeSaved', 'hint', 'limit'];
 
 describe('prescreening.chat — i18n', () => {
   it('es e pt-BR têm as MESMAS folhas em prescreening.chat, todas não vazias', () => {

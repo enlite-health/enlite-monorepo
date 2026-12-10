@@ -8074,36 +8074,44 @@
       "send": "Enviar",
       "say": {
         "offTopic": {
-          "v0": "Esa consulta la ve el equipo de reclutamiento; yo solo te puedo acompañar con estas preguntas. Sigamos:",
-          "v1": "Eso no lo puedo responder yo, lo ve el equipo de reclutamiento. Volvamos a las preguntas:"
+          "v0": "Eso lo ve el equipo de reclutamiento, ellos te lo van a contar. Mientras tanto, contame: {{next}}",
+          "v1": "Esa consulta es para el equipo de reclutamiento; yo solo te acompaño con estas preguntas. Volviendo a lo nuestro: {{next}}"
         },
         "notUnderstood": {
-          "v0": "Sin problema, te la vuelvo a mostrar:",
-          "v1": "Dale, va de nuevo:"
+          "v0": "No llegué a entender tu mensaje, pero no pasa nada. Probemos de nuevo: {{next}}",
+          "v1": "Perdoná, no te seguí del todo. Te lo pregunto de nuevo, tranqui: {{next}}"
         },
         "repeat": {
-          "v0": "Esta es la pregunta que me pedís: «{{question}}». Ahora seguimos con:",
-          "v1": "Claro, la pregunta era: «{{question}}». Seguimos con:"
+          "v0": "La pregunta era: «{{question}}». Y ahora estábamos en esta: {{next}}",
+          "v1": "Claro, era esta: «{{question}}». Retomando, ahora toca: {{next}}"
+        },
+        "repeatSame": {
+          "v0": "Te la repito: {{next}}",
+          "v1": "Claro, va de nuevo: {{next}}"
         },
         "changePrevious": {
-          "v0": "Dale, volvamos a esa pregunta; lo que mandes ahora reemplaza tu respuesta anterior:",
-          "v1": "Listo, podés cambiarla. Tu respuesta nueva reemplaza a la anterior:"
+          "v0": "Dale, la cambiamos: lo que mandes ahora reemplaza tu respuesta anterior. {{next}}",
+          "v1": "Listo, podés cambiarla. Tu respuesta nueva reemplaza a la anterior: {{next}}"
+        },
+        "changePreviousAlone": {
+          "v0": "Pediste cambiar una respuesta anterior; la reabrimos: {{next}}",
+          "v1": "Pediste cambiar esta respuesta: {{next}}"
+        },
+        "changeSaved": {
+          "v0": "Listo, guardé el cambio. Sigamos: {{next}}",
+          "v1": "Perfecto, ya quedó cambiada. Seguimos con: {{next}}"
         },
         "hint": {
-          "v0": "No puedo decirte cuál es la mejor respuesta; contestá con lo que es verdad en tu caso. Sigamos:",
-          "v1": "Respondé con tu experiencia real; no hay una respuesta que yo pueda indicarte. Volvamos:"
+          "v0": "No hay una respuesta mejor que otra: contame lo que es verdad en tu caso. {{next}}",
+          "v1": "Lo que vale es tu experiencia real, así que contame cómo fue en tu caso: {{next}}"
         },
         "limit": {
-          "v0": "Para dudas, hablá con el equipo de reclutamiento. Yo solo puedo seguir con las preguntas:",
-          "v1": "Para consultas sobre la vacante, hablá con el equipo de reclutamiento. Cuando quieras, seguimos con:"
+          "v0": "Para dudas, hablá con el equipo de reclutamiento; yo solo puedo seguir con las preguntas: {{next}}",
+          "v1": "Para consultas sobre la vacante, hablá con el equipo de reclutamiento. Cuando quieras, seguimos: {{next}}"
         }
       }
     },
     "title": "Preguntas de la vacante",
-    "progress": "Pregunta {{current}} de {{total}}",
-    "answerLabel": "Tu respuesta",
-    "answerPlaceholder": "Escribí tu respuesta acá",
-    "submit": "Enviar respuesta",
     "sending": "Enviando...",
     "loading": "Cargando...",
     "sendError": {

@@ -40,16 +40,16 @@ const OPEN_STATES = ['INITIATED', 'IN_PROGRESS'];
 
 type Lang = 'es' | 'pt-BR';
 /** Copy do catalogo (es.json / pt-BR.json) so no que o teste confere; a variacao e `turn.seq % 2` (DF-37). */
-const COPY: Record<Lang, { title: string; about: string; start: string; greeting: string; offTopicV0: string; changeV1: string; limitV1: string; closing: string; shown: RegExp }> = {
+const COPY: Record<Lang, { title: string; about: string; start: string; greeting: string; offTopicV0: string; changeV1: string; savedV0: string; limitV1: string; closing: string; shown: RegExp }> = {
   es: {
     title: 'Preguntas de la vacante', about: 'Sobre el puesto', start: 'Comenzar', greeting: `¡Hola, ${FIRST_NAME}! Soy Luz`,
-    offTopicV0: 'Esa consulta la ve el equipo de reclutamiento', changeV1: 'Listo, podés cambiarla',
-    limitV1: 'Para consultas sobre la vacante', closing: '¡Recibimos tus respuestas!', shown: /¡Hola|Soy Luz|Sigamos|Esa consulta|podés/,
+    offTopicV0: 'Eso lo ve el equipo de reclutamiento', changeV1: 'Listo, podés cambiarla', savedV0: 'Listo, guardé el cambio',
+    limitV1: 'Para consultas sobre la vacante', closing: '¡Recibimos tus respuestas!', shown: /¡Hola|Soy Luz|Sigamos|Eso lo ve|podés/,
   },
   'pt-BR': {
     title: 'Pré-screening', about: 'Sobre a vaga', start: 'Começar', greeting: `Oi, ${FIRST_NAME}! Eu sou a Luz`,
-    offTopicV0: 'Essa dúvida é com a equipe de recrutamento', changeV1: 'Pronto, você pode mudar',
-    limitV1: 'Para consultas sobre a vaga', closing: 'Recebemos suas respostas!', shown: /¡Hola|Soy Luz|Sigamos|Esa consulta|podés/,
+    offTopicV0: 'Isso é com a equipe de recrutamento', changeV1: 'Pronto, você pode mudar', savedV0: 'Pronto, guardei a mudança',
+    limitV1: 'Para consultas sobre a vaga', closing: 'Recebemos suas respostas!', shown: /¡Hola|Soy Luz|Sigamos|Eso lo ve|podés/,
   },
 };
 
@@ -134,16 +134,19 @@ async function journey(page: Page, lang: Lang, beforeLast: (page: Page) => Promi
   await say(page, 'Sí, tengo tres años de experiencia');
   await expect(progress(page)).toContainText('2');
 
-  await say(page, OFF_TOPIC); // turno 2: variacao v0 e a mesma P2 de novo
+  await say(page, OFF_TOPIC); // turno 2: variacao v0; a fala e a P2 saem no MESMO balao (a pergunta nao vem separada)
   await expect(bubble(page, c.offTopicV0)).toBeVisible();
-  await expect(bubble(page, QUESTIONS[1].text)).toHaveCount(2);
+  await expect(bubble(page, c.offTopicV0).filter({ hasText: QUESTIONS[1].text })).toHaveCount(1);
+  await expect(bubble(page, QUESTIONS[1].text)).toHaveCount(2); // a P2 original + a fala que reconduz a ela
   await expect(progress(page)).toContainText('2');
 
   await say(page, CHANGE_PREVIOUS); // turno 3: variacao v1; a P1 volta a ser a ativa
-  await expect(bubble(page, c.changeV1)).toBeVisible();
+  await expect(bubble(page, c.changeV1).filter({ hasText: QUESTIONS[0].text })).toBeVisible();
   await expect(progress(page)).toContainText('1');
   await say(page, 'Sí, en realidad tengo cuatro años de experiencia');
   await expect(progress(page)).toContainText('2');
+  // Troca respondida: a volta a P2 leva a ponte (turno 4 -> v0), nao a pergunta seca.
+  await expect(bubble(page, c.savedV0).filter({ hasText: QUESTIONS[1].text })).toBeVisible();
   await say(page, 'Sí, puedo los fines de semana');
   await expect(progress(page)).toContainText('3');
   await beforeLast(page); // com a ultima resposta a sessao fecha: olhar os baloes antes
@@ -253,11 +256,13 @@ test.describe('@prescreening chat da prestadora (CA-53, CA-54, CA-55)', () => {
     await expect(page.getByTestId('chat-entry')).toHaveCount(0);
     await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
     const after = await bubbles(page);
-    // O balao `deviation` NAO volta (DF-38); o resto: mesma lista de textos, na mesma ordem (a variacao nao e sorteada).
+    // O texto do desvio NAO volta (DF-38) e a Luz nao responde a quem nao esta na tela: some o balao do desvio E a fala dela
+    // (os 2 ultimos de `before`); o resto volta igual, na mesma ordem (a variacao nao e sorteada).
     expect(after.some((b) => b.kind === 'deviation')).toBe(false);
-    const stable = (list: { kind: string; text: string }[]) => list.filter((b) => b.kind !== 'deviation').map((b) => b.text);
-    expect(stable(after).length).toBeGreaterThanOrEqual(5);
-    expect(stable(after)).toEqual(stable(before));
+    expect(before.slice(-2).map((b) => b.kind)).toEqual(['deviation', 'luz']);
+    expect(after.map((b) => b.text)).toEqual(before.slice(0, -2).map((b) => b.text));
+    expect(after.length).toBeGreaterThanOrEqual(4);
+    expect(after.some((b) => b.text.includes(COPY.es.offTopicV0))).toBe(false);
     await expect(page).toHaveScreenshot('chat-volta.png', { maxDiffPixelRatio: 0.02 });
   });
 
@@ -321,7 +326,8 @@ test.describe('@prescreening chat da prestadora (CA-53, CA-54, CA-55)', () => {
       // Balao da Luz que nao e pergunta da vaga (a pergunta e dado da vaga, em espanhol) nao tem espanhol.
       const luz = (await bubbles(pg)).filter((b) => b.kind === 'luz' && !QUESTIONS.some((q) => q.text === b.text));
       expect(luz.length).toBeGreaterThanOrEqual(3);
-      for (const b of luz) expect(b.text).not.toMatch(COPY['pt-BR'].shown);
+      const own = (x: string) => QUESTIONS.reduce((r, q) => r.replace(q.text, ''), x); // a pergunta e dado da vaga (espanhol)
+      for (const b of luz) expect(own(b.text)).not.toMatch(COPY['pt-BR'].shown);
       await expect(bubble(pg, COPY['pt-BR'].offTopicV0)).toBeVisible();
       await expect(bubble(pg, COPY['pt-BR'].changeV1)).toBeVisible();
     });

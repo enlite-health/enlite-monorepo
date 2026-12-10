@@ -7998,36 +7998,44 @@
       "send": "Enviar",
       "say": {
         "offTopic": {
-          "v0": "Essa dúvida é com a equipe de recrutamento; eu só posso te acompanhar nestas perguntas. Vamos seguir:",
-          "v1": "Isso eu não consigo responder, quem vê é a equipe de recrutamento. Vamos voltar às perguntas:"
+          "v0": "Isso é com a equipe de recrutamento, eles vão te explicar. Enquanto isso, me conta: {{next}}",
+          "v1": "Essa dúvida é para a equipe de recrutamento; eu só te acompanho nestas perguntas. Voltando ao nosso assunto: {{next}}"
         },
         "notUnderstood": {
-          "v0": "Sem problema, vou te mostrar de novo:",
-          "v1": "Certo, vai de novo:"
+          "v0": "Não consegui entender sua mensagem, mas tudo bem. Vamos tentar de novo: {{next}}",
+          "v1": "Desculpa, não te acompanhei direito. Pergunto de novo, sem pressa: {{next}}"
         },
         "repeat": {
-          "v0": "Esta é a pergunta que você pediu: «{{question}}». Agora seguimos com:",
-          "v1": "Claro, a pergunta era: «{{question}}». Seguimos com:"
+          "v0": "A pergunta era: «{{question}}». E agora estávamos nesta: {{next}}",
+          "v1": "Claro, era esta: «{{question}}». Retomando, agora é a vez de: {{next}}"
+        },
+        "repeatSame": {
+          "v0": "Repito a pergunta: {{next}}",
+          "v1": "Claro, vai de novo: {{next}}"
         },
         "changePrevious": {
-          "v0": "Certo, vamos voltar a essa pergunta; o que você mandar agora substitui a resposta anterior:",
-          "v1": "Pronto, você pode mudar. A resposta nova substitui a anterior:"
+          "v0": "Certo, vamos mudar: o que você mandar agora substitui a resposta anterior. {{next}}",
+          "v1": "Pronto, você pode mudar. A resposta nova substitui a anterior: {{next}}"
+        },
+        "changePreviousAlone": {
+          "v0": "Você pediu para mudar uma resposta anterior; vamos reabrir: {{next}}",
+          "v1": "Você pediu para mudar esta resposta: {{next}}"
+        },
+        "changeSaved": {
+          "v0": "Pronto, guardei a mudança. Vamos seguir: {{next}}",
+          "v1": "Perfeito, a mudança ficou salva. Seguimos com: {{next}}"
         },
         "hint": {
-          "v0": "Não posso dizer qual é a melhor resposta; responda com o que é verdade no seu caso. Vamos seguir:",
-          "v1": "Responda com a sua experiência real; não há uma resposta que eu possa indicar. Vamos voltar:"
+          "v0": "Não existe resposta melhor que outra: me conta o que é verdade no seu caso. {{next}}",
+          "v1": "O que vale é a sua experiência real, então me conta como foi no seu caso: {{next}}"
         },
         "limit": {
-          "v0": "Para dúvidas, fale com a equipe de recrutamento. Eu só posso seguir com as perguntas:",
-          "v1": "Para consultas sobre a vaga, fale com a equipe de recrutamento. Quando quiser, seguimos com:"
+          "v0": "Para dúvidas, fale com a equipe de recrutamento; eu só posso seguir com as perguntas: {{next}}",
+          "v1": "Para consultas sobre a vaga, fale com a equipe de recrutamento. Quando quiser, seguimos: {{next}}"
         }
       }
     },
     "title": "Pré-screening",
-    "progress": "Pergunta {{current}} de {{total}}",
-    "answerLabel": "Sua resposta",
-    "answerPlaceholder": "Escreva sua resposta aqui",
-    "submit": "Enviar resposta",
     "sending": "Enviando...",
     "loading": "Carregando...",
     "sendError": {

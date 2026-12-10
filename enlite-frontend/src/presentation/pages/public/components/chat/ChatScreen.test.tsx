@@ -49,7 +49,7 @@ describe('ChatScreen', () => {
     const { container } = render(ui(session, { localDeviations: new Map([[1, 'texto do desvio']]) }));
     const b = bubbles();
     expect(b).toContainEqual(['deviation', 'texto do desvio']);
-    expect(b).toContainEqual(['luz', esJson.prescreening.chat.say.offTopic.v1]);
+    expect(b).toContainEqual(['luz', esJson.prescreening.chat.say.offTopic.v1.replace('{{next}}', q1.text)]);
     expect(container.textContent).not.toMatch(/OFF_TOPIC|NOT_UNDERSTOOD|REPEAT|CHANGE_PREVIOUS|HINT/);
     expectNoRawEnumLeaks(container);
   });
@@ -89,7 +89,7 @@ describe('ChatScreen', () => {
     const session = view({ activeQuestion: q1, history: [turn({ seq: 1, intent: 'OFF_TOPIC' })], deviationCount: 1 });
     const { container } = render(ui(session, { localDeviations: new Map([[1, 'texto do desvio']]) }));
     const luz = bubbles().filter((x) => x[0] === 'luz').map((x) => x[1]);
-    expect(luz).toContain(ptBRJson.prescreening.chat.say.offTopic.v1);
+    expect(luz).toContain(ptBRJson.prescreening.chat.say.offTopic.v1.replace('{{next}}', q1.text));
     expect(luz.join(' ')).not.toMatch(/Soy Luz|Te voy|Tus respuestas|Volvamos/);
     expect(screen.getByTestId('chat-header').textContent).toContain('assistente automático');
     expect(screen.getByTestId('chat-footer').textContent).toBe(ptBRJson.prescreening.chat.footer);
