@@ -5,12 +5,13 @@
 # Guard: scripts/guard-borda.sh reprova proxy sem ssl_policy e backend sem security_policy.
 
 locals {
-  # Serviço com path_prefix não tem host próprio: entra como path_rule no matcher do serviço que é dono do host.
+  # Serviço com path_prefix não é dono do host: entra como path_rule no matcher do serviço dono (own_host, se houver, ganha host_rule à parte).
   host_services = { for k, v in var.lb_services : k => v if v.path_prefix == null }
   hosts         = { for k, v in local.host_services : k => v.host }
   prefixed_by_host = {
     for k, v in local.host_services : k => { for pk, pv in var.lb_services : pk => pv if pv.path_prefix != null && pv.host == v.host }
   }
+  own_hosts = { for k, v in var.lb_services : k => v.own_host if v.own_host != null }
 }
 
 resource "google_compute_global_address" "this" {
@@ -179,6 +180,23 @@ resource "google_compute_url_map" "https" {
           }
         }
       }
+    }
+  }
+
+  # own_host: host próprio de um serviço com prefixo; tudo vai ao backend dele, sem rewrite (fora de local.hosts para não mexer no redirect padrão).
+  dynamic "host_rule" {
+    for_each = local.own_hosts
+    content {
+      hosts        = [host_rule.value]
+      path_matcher = "${host_rule.key}-own"
+    }
+  }
+
+  dynamic "path_matcher" {
+    for_each = local.own_hosts
+    content {
+      name            = "${path_matcher.key}-own"
+      default_service = google_compute_backend_service.this[path_matcher.key].id
     }
   }
 }
