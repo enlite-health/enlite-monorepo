@@ -7978,6 +7978,42 @@
       "cancel": "Fechar"
     }
   },
+  "prescreening": {
+    "title": "Pré-screening",
+    "progress": "Pergunta {{current}} de {{total}}",
+    "answerLabel": "Sua resposta",
+    "answerPlaceholder": "Escreva sua resposta aqui",
+    "submit": "Enviar resposta",
+    "sending": "Enviando...",
+    "loading": "Carregando...",
+    "sendError": {
+      "unavailable": "Não conseguimos enviar sua resposta agora. Seu texto continua aqui: tente de novo.",
+      "generic": "Não conseguimos enviar sua resposta. Seu texto continua aqui: tente de novo."
+    },
+    "completed": {
+      "title": "Recebemos suas respostas!",
+      "body": "Obrigado por responder. A equipe da Enlite vai analisar sua candidatura."
+    },
+    "paused": {
+      "title": "Esta vaga foi pausada",
+      "body": "Suas respostas ficaram salvas, mas você não pode mais continuar nesta vaga. Você pode se candidatar a outra."
+    },
+    "unavailable": {
+      "title": "Esta vaga não está disponível",
+      "body": "Esta vaga não recebe mais candidaturas. Você pode se candidatar a outra."
+    },
+    "otherCta": "Ver outras vagas",
+    "ended": {
+      "title": "Esta sessão terminou",
+      "body": "O tempo para responder acabou. Você pode começar de novo."
+    },
+    "restart": "Começar de novo",
+    "error": {
+      "title": "Não conseguimos carregar as perguntas",
+      "body": "Ocorreu um problema. Tente de novo em instantes."
+    },
+    "retry": "Tentar de novo"
+  },
   "countries": {
     "BR": "Brasil",
     "US": "Estados Unidos",

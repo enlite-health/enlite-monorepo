@@ -8054,6 +8054,42 @@
       "cancel": "Cerrar"
     }
   },
+  "prescreening": {
+    "title": "Preguntas de la vacante",
+    "progress": "Pregunta {{current}} de {{total}}",
+    "answerLabel": "Tu respuesta",
+    "answerPlaceholder": "Escribí tu respuesta acá",
+    "submit": "Enviar respuesta",
+    "sending": "Enviando...",
+    "loading": "Cargando...",
+    "sendError": {
+      "unavailable": "No pudimos enviar tu respuesta ahora. Tu texto sigue acá: probá de nuevo.",
+      "generic": "No pudimos enviar tu respuesta. Tu texto sigue acá: probá de nuevo."
+    },
+    "completed": {
+      "title": "¡Recibimos tus respuestas!",
+      "body": "Gracias por responder. El equipo de Enlite va a revisar tu postulación."
+    },
+    "paused": {
+      "title": "Esta vacante fue pausada",
+      "body": "Tus respuestas quedaron guardadas, pero ya no podés seguir con esta vacante. Podés postularte a otra."
+    },
+    "unavailable": {
+      "title": "Esta vacante no está disponible",
+      "body": "Esta vacante ya no recibe postulaciones. Podés postularte a otra."
+    },
+    "otherCta": "Ver otras vacantes",
+    "ended": {
+      "title": "Esta sesión terminó",
+      "body": "El tiempo para responder se terminó. Podés empezar de nuevo."
+    },
+    "restart": "Empezar de nuevo",
+    "error": {
+      "title": "No pudimos cargar las preguntas",
+      "body": "Ocurrió un problema. Probá de nuevo en unos instantes."
+    },
+    "retry": "Reintentar"
+  },
   "countries": {
     "BR": "Brasil",
     "US": "Estados Unidos",
