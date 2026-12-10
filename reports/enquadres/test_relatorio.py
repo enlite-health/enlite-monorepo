@@ -163,6 +163,12 @@ class RenderEstavel(unittest.TestCase):
         for t in ("Encuadres criados", "Invitados", "Iniciados", "PreScreening", "Completado", "Só os adicionados depois"):
             self.assertIn(t, h)
 
+    def test_mapa_de_criados_vai_ate_hoje_sem_pular_dia(self):
+        """Marcel 10/12: o mapa vai até o dia de hoje, inclusive dia sem dado (fixture: agora = 02/12, nada criado em 01/12)."""
+        h = relatorio.renderizar(FIXTURE)
+        mapa = h.split("Encuadres criados por hora", 1)[1].split("</table>", 1)[0]
+        self.assertEqual([d for d in ("30/11", "01/12", "02/12", "03/12") if d in mapa], ["30/11", "01/12", "02/12"])
+
 
 class ModoJob(unittest.TestCase):
     """RF-1 — com DB_SOCKET_DIR: socket do Cloud SQL, senha do env, sem proxy e sem gcloud."""
