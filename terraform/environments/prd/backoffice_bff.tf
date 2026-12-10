@@ -2,13 +2,25 @@
 # (rota `/bff/*` em edge_lb.tf); `run.app` direto é negado pelo ingress. NÃO APLICADO: o apply é ato do orquestrador/Gabriel, depois do `plan`.
 # O BFF nasce com 0 rotas de negócio (D935): nenhum `run.invoker` BFF -> serviço é declarado ainda (cada MS novo traz o seu).
 
+# Papel mínimo do BFF: ler o usuário (checkRevoked) e criar o cookie de sessão (POST /session). `roles/firebaseauth.viewer`
+# não tem `createSession` (medido em stg: 401 com auth/insufficient-permission); `firebaseauth.admin` daria 11+ permissões.
+resource "google_project_iam_custom_role" "backoffice_bff_session" {
+  project     = var.project_id
+  role_id     = "backofficeBffSession"
+  title       = "Backoffice BFF Session"
+  description = "firebaseauth.users.get (checkRevoked) + firebaseauth.users.createSession (cookie de sessao)"
+  permissions = ["firebaseauth.users.get", "firebaseauth.users.createSession"]
+  stage       = "GA"
+}
+
 module "sa_backoffice_bff" {
   source       = "../../modules/service-account"
   project_id   = var.project_id
   account_id   = "backoffice-bff"
   display_name = "Backoffice BFF"
   project_roles = [
-    "roles/firebaseauth.viewer", # checkRevoked lê o usuário no Firebase Auth (igual ao mobile-bff-sa)
+    # get (checkRevoked) + createSession (POST /session). Montado de role_id (conhecido no plan): `.name` só existe depois do apply e o for_each do módulo exige chave conhecida.
+    "projects/${var.project_id}/roles/${google_project_iam_custom_role.backoffice_bff_session.role_id}",
   ]
 }
 
