@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Heading } from '@presentation/components/atoms/Heading';
@@ -9,7 +9,9 @@ import { usePrescreeningSession } from '@presentation/hooks/usePrescreeningSessi
 import { IncompleteRegistrationModal } from './components/IncompleteRegistrationModal';
 import { PrescreeningInProgressNotice } from './components/PrescreeningInProgressNotice';
 import { PrescreeningNotice } from './components/PrescreeningNotice';
-import { PrescreeningQuestionForm } from './components/PrescreeningQuestionForm';
+import { ChatEntry } from './components/chat/ChatEntry';
+import { ChatScreen } from './components/chat/ChatScreen';
+import { useChatStrip } from './components/chat/useChatStrip';
 
 const Spinner = ({ testId }: { testId?: string }) => (
   <div data-testid={testId} className="flex items-center justify-center py-12">
@@ -21,7 +23,7 @@ export default function PrescreeningPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
   // The hook starts a session on mount: it must not run for a visitor who is about to be redirected.
   if (isLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><Spinner /></div>;
@@ -29,13 +31,30 @@ export default function PrescreeningPage() {
   if (!isAuthenticated) {
     return <Navigate to={`/login?next=${encodeURIComponent(`/vacantes/${id}/prescreening`)}`} replace />;
   }
-  return <PrescreeningAuthed jobPostingId={id} onHome={() => navigate('/')} onOpenOther={(jobId) => navigate(`/vacantes/${jobId}/prescreening`)} title={t('prescreening.title')} />;
+  return <PrescreeningAuthed jobPostingId={id} onHome={() => navigate('/')} onOpenOther={(jobId) => navigate(`/vacantes/${jobId}/prescreening`)} title={t('prescreening.title')} userName={user?.name} />;
 }
 
-function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string }) {
+function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string; userName?: string }) {
   const { t } = useTranslation();
   const { view, submitting, sendError, start, submit } = usePrescreeningSession(jobPostingId);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [entered, setEntered] = useState(false);
+  // Memory only, never persisted: the text of a deviation is shown to the worker herself and nowhere else (DF-38).
+  const [localDeviations, setLocalDeviations] = useState<ReadonlyMap<number, string>>(new Map());
+  const lastText = useRef('');
+  const strip = useChatStrip(jobPostingId, view.kind === 'question');
+  const firstName = userName?.trim().split(/\s+/)[0] || null;
+  const seq = view.kind === 'question' ? view.session.turnSeq : null;
+  const intent = view.kind === 'question' ? view.session.intent : null;
+  useEffect(() => {
+    if (seq == null || intent === 'ANSWER' || !lastText.current) return;
+    const text = lastText.current;
+    setLocalDeviations((m) => new Map(m).set(seq, text));
+  }, [seq, intent]);
+  const send = (text: string) => {
+    lastText.current = text;
+    return submit(text);
+  };
   const otherCta = { label: t('prescreening.otherCta'), onClick: onHome, testId: 'prescreening-other-cta' };
 
   const body = (() => {
@@ -43,14 +62,18 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title }: { jobP
       case 'loading':
         return <Spinner testId="prescreening-loading" />;
       case 'question':
+        if (!entered && view.session.answered === 0 && view.session.history.length === 0) {
+          return <ChatEntry strip={strip} onStart={() => setEntered(true)} />;
+        }
         return (
-          <PrescreeningQuestionForm
-            current={view.current}
-            total={view.total}
-            questionText={view.question.text}
+          <ChatScreen
+            session={view.session}
+            firstName={firstName}
+            localDeviations={localDeviations}
+            strip={strip}
             submitting={submitting}
             sendError={sendError}
-            onSubmit={submit}
+            onSend={send}
           />
         );
       case 'completed':
@@ -102,7 +125,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title }: { jobP
         <Link to="/" aria-label="Enlite"><Logo className="h-9 w-36" /></Link>
       </header>
       <main className="flex-1 px-6 lg:px-[120px] py-8 lg:py-10">
-        <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>
+        {view.kind !== 'question' && <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>}
         {body}
       </main>
       <footer className="border-t border-[#eceff1] px-6 lg:px-[120px] py-8 flex flex-col items-center gap-2">

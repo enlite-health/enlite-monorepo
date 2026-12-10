@@ -13,8 +13,11 @@ import { neutralView } from '../../../test/prescreeningFixtures';
 import PrescreeningPage from './PrescreeningPage';
 import type { PrescreeningView } from '@presentation/hooks/usePrescreeningSession';
 
-let auth = { isAuthenticated: true, isLoading: false };
+let auth: { isAuthenticated: boolean; isLoading: boolean; user?: { name: string } } = { isAuthenticated: true, isLoading: false, user: { name: 'Ana Inventada Silva' } };
 vi.mock('@presentation/hooks/useAuth', () => ({ useAuth: () => auth }));
+vi.mock('@infrastructure/http/PublicApiService', () => ({
+  PublicApiService: { getVacancy: () => Promise.resolve({ required_professions: ['CAREGIVER'], patient_zone: 'Zona Inventada' }) },
+}));
 
 const start = vi.fn();
 const submit = vi.fn();
@@ -23,9 +26,12 @@ vi.mock('@presentation/hooks/usePrescreeningSession', () => ({
   usePrescreeningSession: () => ({ ...hook, start, submit }),
 }));
 
-const session = neutralView({ sessionId: 's-1', jobPostingId: 'vac-1', answered: 1 });
-const question = (): PrescreeningView => ({
-  kind: 'question', session, question: { id: 'q-2', position: 2, text: 'Pergunta inventada dois' }, current: 2, total: 3,
+const q2 = { id: 'q-2', position: 2, text: 'Pergunta inventada dois' };
+const session = neutralView({ sessionId: 's-1', jobPostingId: 'vac-1', answered: 1, nextQuestion: q2 });
+const question = (): PrescreeningView => ({ kind: 'question', session, question: q2, current: 2, total: 3 });
+const fresh = (): PrescreeningView => ({
+  kind: 'question', session: neutralView({ sessionId: 's-1', jobPostingId: 'vac-1', nextQuestion: { ...q2, id: 'q-1', position: 1 } }),
+  question: { ...q2, id: 'q-1', position: 1 }, current: 1, total: 3,
 });
 
 function Where() {
@@ -51,7 +57,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await i18n.changeLanguage('es');
-  auth = { isAuthenticated: true, isLoading: false };
+  auth = { isAuthenticated: true, isLoading: false, user: { name: 'Ana Inventada Silva' } };
   hook = { view: question(), submitting: false, sendError: null };
   start.mockReset();
   submit.mockReset();
@@ -68,8 +74,8 @@ describe('PrescreeningPage', () => {
     hook.view = { kind: 'incomplete', missingFields: ['first_name'] };
     renderPage();
     expect(screen.getByTestId('incomplete-modal-pending-list')).toBeTruthy();
-    expect(screen.queryByTestId('prescreening-question')).toBeNull();
-    expect(screen.queryByTestId('prescreening-answer')).toBeNull();
+    expect(screen.queryByTestId('chat-bubble')).toBeNull();
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
   });
 
   it('a página não tem campo de nome, telefone, e-mail nem CUIL', () => {
@@ -78,30 +84,67 @@ describe('PrescreeningPage', () => {
     expect(container.querySelectorAll('textarea').length).toBe(1);
   });
 
-  it("mostra uma pergunta por vez e o contador 'Pregunta 2 de 3'", () => {
+  it("mostra uma pergunta ativa e o contador 'Pregunta 2 de 3' no chat", () => {
     renderPage();
-    expect(screen.getByTestId('prescreening-progress').textContent).toBe('Pregunta 2 de 3');
-    expect(screen.getByTestId('prescreening-question').textContent).toBe('Pergunta inventada dois');
-    expect(screen.getAllByTestId('prescreening-question').length).toBe(1);
+    expect(screen.getByTestId('chat-progress').textContent).toBe('Pregunta 2 de 3');
+    expect(screen.getAllByTestId('chat-bubble')[0].textContent).toContain('Ana');
+    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].textContent).toBe('Pergunta inventada dois');
   });
 
-  it('enviar chama submit com o texto digitado e limpa o campo quando aceito', async () => {
+  it('sem nenhuma resposta nem histórico: tela de entrada; Comenzar abre o chat', () => {
+    hook.view = fresh();
+    renderPage();
+    expect(screen.getByTestId('chat-entry')).toBeTruthy();
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
+    fireEvent.click(screen.getByTestId('chat-entry-start'));
+    expect(screen.queryByTestId('chat-entry')).toBeNull();
+    expect(screen.getByTestId('chat-composer')).toBeTruthy();
+  });
+
+  it('a faixa da vaga mostra a profissão traduzida e a zona', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('chat-job-strip').textContent).toBe('Cuidador/a · Zona Inventada'));
+  });
+
+  it('enviar chama submit só com o texto digitado e limpa o campo quando aceito', async () => {
     submit.mockResolvedValue(true);
     renderPage();
-    const ta = screen.getByTestId('prescreening-answer') as HTMLTextAreaElement;
+    const ta = screen.getByRole('textbox') as HTMLTextAreaElement;
     fireEvent.change(ta, { target: { value: 'texto inventado' } });
-    fireEvent.click(screen.getByTestId('prescreening-submit'));
+    fireEvent.click(screen.getByTestId('chat-send'));
     expect(submit).toHaveBeenCalledWith('texto inventado');
     await waitFor(() => expect(ta.value).toBe(''));
   });
 
+  it('saudação com o primeiro nome do login', () => {
+    renderPage();
+    expect(screen.getAllByTestId('chat-bubble')[0].textContent).toBe('¡Hola, Ana! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.');
+  });
+
+  it('displayName vazio: saudação sem nome', () => {
+    auth = { ...auth, user: { name: '' } };
+    renderPage();
+    const first = screen.getAllByTestId('chat-bubble')[0].textContent ?? '';
+    expect(first).toBe('¡Hola! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.');
+    expect(first).not.toMatch(/undefined|null/);
+  });
+
+  it('o nome não é enviado ao serviço (submit recebe só o texto: o corpo do POST só tem questionId, text, inputMode)', async () => {
+    submit.mockResolvedValue(true);
+    renderPage();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'texto inventado' } });
+    fireEvent.click(screen.getByTestId('chat-send'));
+    expect(submit.mock.calls).toEqual([['texto inventado']]);
+    expect(JSON.stringify(submit.mock.calls)).not.toContain('Ana');
+  });
+
   it('enviar fica desabilitado com texto vazio ou só espaços', () => {
     renderPage();
-    const btn = screen.getByTestId('prescreening-submit') as HTMLButtonElement;
+    const btn = screen.getByTestId('chat-send') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('prescreening-answer'), { target: { value: '   ' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '   ' } });
     expect(btn.disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('prescreening-answer'), { target: { value: 'a' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a' } });
     expect(btn.disabled).toBe(false);
   });
 
@@ -119,7 +162,7 @@ describe('PrescreeningPage', () => {
     hook.view = { kind: 'unavailable' };
     renderPage();
     expect(screen.getByTestId('prescreening-unavailable').textContent).toContain('Esta vacante no está disponible');
-    expect(screen.queryByTestId('prescreening-question')).toBeNull();
+    expect(screen.queryByTestId('chat-bubble')).toBeNull();
   });
 
   it("vaga pausada no meio: aviso 'Esta vacante fue pausada' e o botão para outras vacantes", () => {
@@ -134,12 +177,12 @@ describe('PrescreeningPage', () => {
     submit.mockResolvedValue(false);
     hook.sendError = 'UPSTREAM_UNAVAILABLE';
     renderPage();
-    const ta = screen.getByTestId('prescreening-answer') as HTMLTextAreaElement;
+    const ta = screen.getByRole('textbox') as HTMLTextAreaElement;
     fireEvent.change(ta, { target: { value: 'texto inventado' } });
-    fireEvent.click(screen.getByTestId('prescreening-submit'));
+    fireEvent.click(screen.getByTestId('chat-send'));
     await waitFor(() => expect(submit).toHaveBeenCalled());
     expect(ta.value).toBe('texto inventado');
-    expect(screen.getByTestId('prescreening-send-error').textContent).toContain('probá de nuevo');
+    expect(screen.getByTestId('chat-send-error').textContent).toContain('probá de nuevo');
   });
 
   it("em pt-BR o aviso de vaga pausada sai 'Esta vaga foi pausada'", async () => {
@@ -183,10 +226,10 @@ describe('PrescreeningPage', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('a pergunta e o campo ficam dentro de data-clarity-mask="True"', () => {
+  it('a conversa e o campo ficam dentro de data-clarity-mask="True"', () => {
     renderPage();
-    const mask = screen.getByTestId('prescreening-question').closest('[data-clarity-mask="True"]');
+    const mask = screen.getAllByTestId('chat-bubble')[0].closest('[data-clarity-mask="True"]');
     expect(mask).not.toBeNull();
-    expect(mask!.contains(screen.getByTestId('prescreening-answer'))).toBe(true);
+    expect(mask!.contains(screen.getByRole('textbox'))).toBe(true);
   });
 });
