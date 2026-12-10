@@ -170,6 +170,14 @@ class RenderEstavel(unittest.TestCase):
         self.assertEqual([d for d in ("30/11", "01/12", "02/12", "03/12") if d in mapa], ["30/11", "01/12", "02/12"])
 
 
+    def test_mapa_de_criados_conta_todo_enquadre_criado_na_semana_nas_duas_visoes(self):
+        """10/12: na visão "realizados" o mapa só contava os enquadres que ACONTECEM na semana — o criado hoje para a
+        semana que vem sumia (prd: 43 criados em 09-10/12, mapa do e-mail com 0). Fixture: o de 02/12 só é "criado"."""
+        mapa = lambda modo: relatorio.recorte(FIXTURE, modo)[1].split("Encuadres criados por hora", 1)[1].split("</table>", 1)[0]
+        self.assertEqual(mapa("realizado"), mapa("criado"))
+        self.assertIn('<td class="tot">1</td></tr>', mapa("realizado").split("02/12", 1)[1])
+
+
 class ModoJob(unittest.TestCase):
     """RF-1 — com DB_SOCKET_DIR: socket do Cloud SQL, senha do env, sem proxy e sem gcloud."""
 

@@ -345,7 +345,8 @@ def recorte(dados, modo, email=False):
     dias_p = dias_ate_hoje(dados, por_dia)
     evs_m = [e for e in dados["por_evento"] if e[modo]]
     enc_h = {}
-    for e in evs_m:  # criado_em = 'AAAA-MM-DD HH:MI' em Buenos Aires
+    # todo enquadre CRIADO na semana, nas duas visões: só os do recorte "realizados" escondia o criado hoje para a semana que vem
+    for e in (x for x in dados["por_evento"] if x["criado"]):  # criado_em = 'AAAA-MM-DD HH:MI' em Buenos Aires
         k = (e["criado_em"][:10], int(e["criado_em"][11:13]))
         enc_h[k] = enc_h.get(k, 0) + 1
     dias_c = dias_ate_hoje(dados, {d for d, _ in enc_h})
