@@ -72,13 +72,13 @@ const BASE_ACCOUNTS_SQL = TEST_BASE_ACCOUNT_EMAILS.map((e) => {
 }).join(', ');
 
 /** workers is_test, fora da allowlist e SEM nenhuma alocação (qualquer status). */
-const TEST_WORKER_IDS = `SELECT w.id FROM workers w WHERE w.is_test = true
+export const TEST_WORKER_IDS = `SELECT w.id FROM workers w WHERE w.is_test = true
               AND (w.email IS NULL OR lower(btrim(w.email)) NOT IN (${BASE_ACCOUNTS_SQL}))
               AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
                               WHERE a.worker_id = w.id)`;
 
 /** job_postings is_test SEM nenhuma alocação (via candidatura da alocação, qualquer status). */
-const TEST_JOB_IDS = `SELECT jp.id FROM job_postings jp WHERE jp.is_test = true
+export const TEST_JOB_IDS = `SELECT jp.id FROM job_postings jp WHERE jp.is_test = true
               AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
                               JOIN worker_job_applications wja ON wja.id = a.application_id
                               WHERE wja.job_posting_id = jp.id)`;
@@ -104,52 +104,68 @@ export interface CleanupTestFixturesResult {
  * (worker_id e/ou job_posting_id restrito a is_test=true). SQL literal (não
  * table name interpolado) para ficar auditável a olho nu / via grep.
  */
-const CHILD_DELETES: ReadonlyArray<{
+export type ChildDelete = {
   key: keyof Omit<CleanupTestFixturesDeletedCounts, 'job_postings' | 'workers'>;
   sql: string;
-}> = [
+};
+
+/** Os mesmos DELETEs filhos para qualquer par de subselects (todos is_test; ver CleanupTestFixturesByIdsUseCase). */
+export const buildChildDeletes = (workerIds: string, jobIds: string): ReadonlyArray<ChildDelete> => [
   {
     key: 'messaging_outbox',
     sql: `DELETE FROM messaging_outbox
-          WHERE worker_id IN (${TEST_WORKER_IDS})
-             OR job_posting_id IN (${TEST_JOB_IDS})`,
+          WHERE worker_id IN (${workerIds})
+             OR job_posting_id IN (${jobIds})`,
   },
   {
     key: 'worker_job_applications',
     sql: `DELETE FROM worker_job_applications
-          WHERE (worker_id IN (${TEST_WORKER_IDS})
-             OR job_posting_id IN (${TEST_JOB_IDS}))
+          WHERE (worker_id IN (${workerIds})
+             OR job_posting_id IN (${jobIds}))
             AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
                             WHERE a.application_id = worker_job_applications.id)`,
   },
   {
     key: 'encuadres',
     sql: `DELETE FROM encuadres
-          WHERE worker_id IN (${TEST_WORKER_IDS})
-             OR job_posting_id IN (${TEST_JOB_IDS})`,
+          WHERE worker_id IN (${workerIds})
+             OR job_posting_id IN (${jobIds})`,
   },
   {
     key: 'worker_service_areas',
     sql: `DELETE FROM worker_service_areas
-          WHERE worker_id IN (${TEST_WORKER_IDS})`,
+          WHERE worker_id IN (${workerIds})`,
   },
   {
     key: 'worker_documents',
     sql: `DELETE FROM worker_documents
-          WHERE worker_id IN (${TEST_WORKER_IDS})`,
+          WHERE worker_id IN (${workerIds})`,
   },
   {
     key: 'worker_availability',
     sql: `DELETE FROM worker_availability
-          WHERE worker_id IN (${TEST_WORKER_IDS})`,
+          WHERE worker_id IN (${workerIds})`,
   },
   {
     key: 'worker_blocked_applications',
     sql: `DELETE FROM worker_blocked_applications
-          WHERE worker_id IN (${TEST_WORKER_IDS})
-             OR job_posting_id IN (${TEST_JOB_IDS})`,
+          WHERE worker_id IN (${workerIds})
+             OR job_posting_id IN (${jobIds})`,
   },
 ];
+
+const CHILD_DELETES = buildChildDeletes(TEST_WORKER_IDS, TEST_JOB_IDS);
+
+export const JOB_POSTINGS_DELETE_SQL = `DELETE FROM job_postings jp WHERE jp.is_test = true
+           AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
+                           JOIN worker_job_applications wja ON wja.id = a.application_id
+                           WHERE wja.job_posting_id = jp.id)`;
+
+// Spec 086: a prestadora sintética da Luz (prueba) é is_test=true mas FICA (auth_uid fixo); os filhos dela acima somem como os de qualquer is_test.
+export const WORKERS_DELETE_SQL = `DELETE FROM workers w WHERE w.is_test = true AND w.auth_uid <> $1
+           AND (w.email IS NULL OR lower(btrim(w.email)) NOT IN (${BASE_ACCOUNTS_SQL}))
+           AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
+                           WHERE a.worker_id = w.id)`;
 
 export class CleanupTestFixturesUseCase {
   constructor(private readonly pool: Pool) {}
@@ -166,22 +182,10 @@ export class CleanupTestFixturesUseCase {
         deleted[key] = res.rowCount ?? 0;
       }
 
-      const jobPostingsRes = await client.query(
-        `DELETE FROM job_postings jp WHERE jp.is_test = true
-           AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
-                           JOIN worker_job_applications wja ON wja.id = a.application_id
-                           WHERE wja.job_posting_id = jp.id)`,
-      );
+      const jobPostingsRes = await client.query(JOB_POSTINGS_DELETE_SQL);
       deleted.job_postings = jobPostingsRes.rowCount ?? 0;
 
-      const workersRes = await client.query(
-        // Spec 086: a prestadora sintética da Luz (prueba) é is_test=true mas FICA (auth_uid fixo); os filhos dela acima somem como os de qualquer is_test.
-        `DELETE FROM workers w WHERE w.is_test = true AND w.auth_uid <> $1
-           AND (w.email IS NULL OR lower(btrim(w.email)) NOT IN (${BASE_ACCOUNTS_SQL}))
-           AND NOT EXISTS (SELECT 1 FROM patient_itinerary_assignment a
-                           WHERE a.worker_id = w.id)`,
-        [LUZ_PRUEBA_SINTETICA_AUTH_UID],
-      );
+      const workersRes = await client.query(WORKERS_DELETE_SQL, [LUZ_PRUEBA_SINTETICA_AUTH_UID]);
       deleted.workers = workersRes.rowCount ?? 0;
 
       await client.query('COMMIT');

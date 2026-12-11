@@ -7,15 +7,29 @@
  *
  * Endpoints:
  *   POST /api/admin/test-fixtures/cleanup
+ *     - sem `ids` no corpo: faxina global de todo is_test (comportamento histórico);
+ *     - com `{ ids: { jobPostings?, workers? } }`: apaga SÓ esses ids (e2e-prod), devolve `remaining`.
  */
 
 import type { Request, Response } from 'express';
 import { Pool } from 'pg';
+import { z } from 'zod';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError } from '@shared/logging';
 import { CleanupTestFixturesUseCase } from '../../../application/testFixtures/CleanupTestFixturesUseCase';
+import { CleanupTestFixturesByIdsUseCase } from '../../../application/testFixtures/CleanupTestFixturesByIdsUseCase';
 
 const log = logger.child({ source: 'AdminTestFixturesController' });
+
+// strict: `patients` (ou qualquer chave desconhecida) é 400, nunca ignorado em silêncio — paciente se purga por DELETE /patients/:id.
+const ByIdsBodySchema = z.object({
+  ids: z
+    .object({
+      jobPostings: z.array(z.string().uuid()).max(500).optional(),
+      workers: z.array(z.string().uuid()).max(500).optional(),
+    })
+    .strict(),
+});
 
 export class AdminTestFixturesController {
   private readonly pool: Pool;
@@ -27,6 +41,18 @@ export class AdminTestFixturesController {
   // POST /api/admin/test-fixtures/cleanup
   async cleanup(req: Request, res: Response): Promise<void> {
     try {
+      if (req.body && typeof req.body === 'object' && 'ids' in req.body) {
+        const parsed = ByIdsBodySchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ success: false, error: 'ids inválido: esperado { jobPostings?: uuid[], workers?: uuid[] }' });
+          return;
+        }
+        const byIds = await new CleanupTestFixturesByIdsUseCase(this.pool).execute(parsed.data.ids);
+        log.info({ msg: 'admin_test_fixtures_cleanup_by_ids_via_endpoint', ...byIds.deleted });
+        res.json({ success: true, data: byIds });
+        return;
+      }
+
       const useCase = new CleanupTestFixturesUseCase(this.pool);
       const result = await useCase.execute();
 
