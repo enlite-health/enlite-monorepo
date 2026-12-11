@@ -15,7 +15,6 @@ interface PrescreeningQuestion {
   required: boolean;
   analyzed: boolean;
   earlyStoppage: boolean;
-  lowAnchor: string | null;
 }
 
 interface FaqItem {
@@ -36,7 +35,6 @@ const defaultQuestion = (): PrescreeningQuestion => ({
   required: false,
   analyzed: true,
   earlyStoppage: false,
-  lowAnchor: null,
 });
 
 const fieldClass = (hasError: boolean) =>
@@ -106,13 +104,6 @@ function QuestionCard({ question, index, expanded, onToggleExpanded, onChange, o
         <textarea rows={2} value={question.desiredResponse} onChange={e => onChange({ ...question, desiredResponse: e.target.value })}
           placeholder={t(`${ps}.desiredResponsePlaceholder`)} className={`${fieldClass(!!errors.desiredResponse)} resize-none`} />
         {errors.desiredResponse && <span className="text-xs text-red-500">{errors.desiredResponse}</span>}
-      </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`low-anchor-${index}`} className="text-xs font-medium text-slate-500 uppercase tracking-wide">{t(`${ps}.lowAnchor`)}</label>
-        <textarea id={`low-anchor-${index}`} data-testid={`prescreening-low-anchor-${index}`} rows={2} value={question.lowAnchor ?? ''}
-          onChange={e => onChange({ ...question, lowAnchor: e.target.value })}
-          placeholder={t(`${ps}.lowAnchorPlaceholder`)} className={`${fieldClass(false)} resize-none`} />
-        <span className="text-xs text-slate-400">{t(`${ps}.lowAnchorHint`)}</span>
       </div>
 
       <div className="flex flex-col gap-1">
@@ -236,11 +227,7 @@ export function VacancyPrescreeningConfig({ vacancyId, isPublished }: VacancyPre
     try {
       setIsSaving(true);
       setFeedback(null);
-      const saved = await AdminApiService.savePrescreeningConfig(vacancyId, {
-        // D-22: a tela manda lowAnchor sempre; branco vira null (o CHECK da coluna recusa texto em branco).
-        questions: questions.map(q => ({ ...q, lowAnchor: q.lowAnchor?.trim() ? q.lowAnchor : null })),
-        faq,
-      });
+      const saved = await AdminApiService.savePrescreeningConfig(vacancyId, { questions, faq });
       // Gravou, mas a vaga publicada não recebeu a edição no Talentum: aviso (não sucesso mudo).
       const warningKey = talentumSyncWarningKey(saved?.talentumSync);
       setFeedback(warningKey

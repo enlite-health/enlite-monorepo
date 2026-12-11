@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { loadQuestionnaireCopyRows } from '@modules/integration/application/prescreeningQuestionRows';
+import { loadLocalPrescreeningQuestions } from '@modules/integration/application/prescreeningQuestionRows';
 import { toQuestionnaireCopyQuestions, type QuestionnaireCopyQuestion } from '../domain/prescreeningQuestionnaireCopy';
 import type { PrescreeningQuestionnaireSource } from '../application/ports/PrescreeningQuestionnairePort';
 import { vacancyStatusOf } from '../interfaces/controllers/vacancyDeBajaGuard';
@@ -13,6 +13,6 @@ export class PgPrescreeningQuestionnaireSource implements PrescreeningQuestionna
   }
 
   async questionsOf(jobPostingId: string): Promise<QuestionnaireCopyQuestion[]> {
-    return toQuestionnaireCopyQuestions(await loadQuestionnaireCopyRows(this.db, jobPostingId));
+    return toQuestionnaireCopyQuestions(await loadLocalPrescreeningQuestions(this.db, jobPostingId));
   }
 }

@@ -13,13 +13,6 @@ export interface PrescreeningQuestionRow {
   early_stoppage: boolean;
 }
 
-/** Linha crua do SELECT único (`selectPrescreeningQuestionRows`): a lista da Talentum e a da tela leem daqui. */
-export interface PrescreeningQuestionDbRow extends PrescreeningQuestionRow {
-  id: string;
-  question_order: number;
-  low_anchor: string | null;
-}
-
 export function rowToTalentumQuestion(row: PrescreeningQuestionRow): TalentumQuestion {
   return {
     question: row.question,
@@ -35,48 +28,17 @@ export function rowToTalentumQuestion(row: PrescreeningQuestionRow): TalentumQue
   };
 }
 
-export async function selectPrescreeningQuestionRows(
+export async function loadLocalPrescreeningQuestions(
   db: Pick<Pool, 'query'>,
   jobPostingId: string,
-): Promise<PrescreeningQuestionDbRow[]> {
+): Promise<TalentumQuestion[]> {
   const result = await db.query(
     `SELECT id, question, response_type, desired_response, weight,
-            required, analyzed, early_stoppage, question_order, low_anchor
+            required, analyzed, early_stoppage
      FROM job_posting_prescreening_questions
      WHERE job_posting_id = $1
      ORDER BY question_order ASC`,
     [jobPostingId],
   );
-  return result.rows;
-}
-
-/** Forma da tela (GET da configuração e releitura do PUT): NULL da âncora vira `null`. */
-export function rowToConfigQuestion(row: PrescreeningQuestionDbRow) {
-  return {
-    id: row.id,
-    question: row.question,
-    responseType: row.response_type,
-    desiredResponse: row.desired_response,
-    weight: row.weight,
-    required: row.required,
-    analyzed: row.analyzed,
-    earlyStoppage: row.early_stoppage,
-    questionOrder: row.question_order,
-    lowAnchor: row.low_anchor ?? null,
-  };
-}
-
-export async function loadLocalPrescreeningQuestions(
-  db: Pick<Pool, 'query'>,
-  jobPostingId: string,
-): Promise<TalentumQuestion[]> {
-  return (await selectPrescreeningQuestionRows(db, jobPostingId)).map(rowToTalentumQuestion);
-}
-
-/** Leitor PRÓPRIO da cópia enviada ao prescreening-service: a Talentum nunca passa por aqui (D-22). */
-export async function loadQuestionnaireCopyRows(
-  db: Pick<Pool, 'query'>,
-  jobPostingId: string,
-): Promise<Array<TalentumQuestion & { lowAnchor: string | null }>> {
-  return (await selectPrescreeningQuestionRows(db, jobPostingId)).map((r) => ({ ...rowToTalentumQuestion(r), lowAnchor: r.low_anchor ?? null }));
+  return result.rows.map(rowToTalentumQuestion);
 }

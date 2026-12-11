@@ -25,7 +25,6 @@ import {
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
 import { parseCaseTitleReference } from '@shared/utils/parseCaseTitleReference';
 import { formatCaseTitle } from '@shared/utils/caseNumberFormat';
-import { resolveLowAnchors, logLowAnchorLoss } from './prescreeningLowAnchor';
 import { loadTalentumProjectDetail } from './loadTalentumProjectDetail';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
 
@@ -368,20 +367,18 @@ export class SyncTalentumVacanciesUseCase {
     jobPostingId: string,
     questions: TalentumQuestionWithId[],
   ): Promise<void> {
-    // D-22: a Talentum não conhece a âncora; ela volta pela chave da pergunta, nunca pela posição.
-    const deleted = await this.db.query(
-      'DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1 RETURNING question, low_anchor',
+    await this.db.query(
+      'DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1',
       [jobPostingId],
     );
-    const { anchors, lost } = resolveLowAnchors(deleted.rows, questions); logLowAnchorLoss(jobPostingId, lost);
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
       await this.db.query(
         `INSERT INTO job_posting_prescreening_questions
            (job_posting_id, question_order, question, response_type,
-            desired_response, weight, required, analyzed, early_stoppage, low_anchor)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            desired_response, weight, required, analyzed, early_stoppage)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           jobPostingId,
           i + 1,
@@ -391,8 +388,9 @@ export class SyncTalentumVacanciesUseCase {
           normalizePrescreeningResponseType(q.responseType),
           q.desiredResponse,
           q.weight,
-          q.required, q.analyzed,
-          q.earlyStoppage, anchors[i],
+          q.required,
+          q.analyzed,
+          q.earlyStoppage,
         ],
       );
     }

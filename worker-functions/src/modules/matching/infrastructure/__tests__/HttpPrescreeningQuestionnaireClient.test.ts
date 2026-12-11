@@ -28,10 +28,9 @@ afterAll(() => new Promise<void>((r) => { (server as http.Server & { closeAllCon
 
 const questions: QuestionnaireCopyQuestion[] = [{
   position: 1, text: 'PERGUNTA-SENTINELA-01', expectedResponse: 'ESPERADA-SENTINELA-01',
-  weight: 5, required: true, analyzed: true, earlyStoppage: false, responseTypes: ['text'], lowAnchor: 'EXEMPLO-SENTINELA-01',
+  weight: 5, required: true, analyzed: true, earlyStoppage: false, responseTypes: ['text'],
 }];
-// o serviço devolve a cópia SEM lowAnchor; o zod `.strict()` da resposta não muda (D-22)
-const stored = { jobPostingId: JOB, version: 2, publishedAt: '2026-12-09T10:00:00.000Z', questions: questions.map(({ lowAnchor: _drop, ...q }) => q) };
+const stored = { jobPostingId: JOB, version: 2, publishedAt: '2026-12-09T10:00:00.000Z', questions };
 const reply = (status: number, payload: unknown): Handler => (_q, _b, res) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(payload));
@@ -52,12 +51,6 @@ describe('HttpPrescreeningQuestionnaireClient', () => {
     expect(seen.path).toBe(`/internal/v1/job-postings/${JOB}/questionnaire`);
     expect(seen.auth).toBe('Bearer tok-oidc');
     expect(Object.keys(JSON.parse(seen.body as string))).toEqual(['questions']);
-  });
-
-  it('o corpo enviado leva lowAnchor; a resposta sem lowAnchor continua valendo (D-22)', async () => {
-    handler = reply(200, stored);
-    await mk().putQuestionnaire(JOB, questions);
-    expect(JSON.parse(seen.body as string).questions[0].lowAnchor).toBe('EXEMPLO-SENTINELA-01');
   });
 
   it('200 válido devolve a cópia', async () => {

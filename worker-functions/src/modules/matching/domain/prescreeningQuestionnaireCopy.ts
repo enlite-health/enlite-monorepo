@@ -10,22 +10,18 @@ export interface QuestionnaireCopyQuestion {
   analyzed: boolean;
   earlyStoppage: boolean;
   responseTypes: ResponseKind[];
-  lowAnchor: string | null; // exemplo que NÃO cumpre (D-22); sempre presente na cópia enviada, NULL = sem exemplo
 }
-
-/** O que o serviço devolve no PUT: sem `lowAnchor` (o zod `.strict()` do monólito em produção rejeitaria o campo; D-22). */
-export type QuestionnaireCopyStoredQuestion = Omit<QuestionnaireCopyQuestion, 'lowAnchor'>;
 
 export interface QuestionnaireCopyStored {
   jobPostingId: string;
   version: number;
   publishedAt: string;
-  questions: QuestionnaireCopyStoredQuestion[];
+  questions: QuestionnaireCopyQuestion[];
 }
 
-/** `rows` = o que `loadQuestionnaireCopyRows` devolve (já ordenado). */
+/** `rows` = o que `loadLocalPrescreeningQuestions` devolve (já ordenado). */
 export function toQuestionnaireCopyQuestions(
-  rows: ReadonlyArray<{ question: string; desiredResponse: string; weight: number; required: boolean; analyzed: boolean; earlyStoppage: boolean; responseType: ResponseKind[]; lowAnchor: string | null }>,
+  rows: ReadonlyArray<{ question: string; desiredResponse: string; weight: number; required: boolean; analyzed: boolean; earlyStoppage: boolean; responseType: ResponseKind[] }>,
 ): QuestionnaireCopyQuestion[] {
   return rows.map((r, i) => ({
     position: i + 1,
@@ -36,14 +32,13 @@ export function toQuestionnaireCopyQuestions(
     analyzed: r.analyzed,
     earlyStoppage: r.earlyStoppage,
     responseTypes: [...r.responseType],
-    lowAnchor: r.lowAnchor,
   }));
 }
 
 const sameSet = (a: ResponseKind[], b: ResponseKind[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** A âncora fica FORA da comparação (o serviço não a devolve; limite aceito da D-22). Diferenças SEM texto: `['count']`, `['2.text']`, `['4.missing']`…; `[]` = iguais. Compara por `position`. */
-export function diffQuestionnaireCopy(sent: ReadonlyArray<QuestionnaireCopyStoredQuestion>, received: ReadonlyArray<QuestionnaireCopyStoredQuestion>): string[] {
+/** Diferenças SEM texto: `['count']`, `['2.text']`, `['4.missing']`…; `[]` = iguais. Compara por `position`. */
+export function diffQuestionnaireCopy(sent: QuestionnaireCopyQuestion[], received: QuestionnaireCopyQuestion[]): string[] {
   if (sent.length !== received.length) return ['count'];
   const diffs: string[] = [];
   const byPos = new Map(received.map((q) => [q.position, q]));

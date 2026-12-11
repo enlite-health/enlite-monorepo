@@ -11,11 +11,9 @@ import { logger } from '@shared/logging';
 const JOB = '11111111-1111-4111-8111-111111111101';
 const qs = (): QuestionnaireCopyQuestion[] => [1, 2].map((n) => ({
   position: n, text: `PERGUNTA-SENTINELA-0${n}`, expectedResponse: `ESPERADA-SENTINELA-0${n}`,
-  weight: 3, required: false, analyzed: true, earlyStoppage: false, responseTypes: ['text'] as ('text' | 'audio')[], lowAnchor: n === 1 ? 'EXEMPLO-SENTINELA-01' : null,
+  weight: 3, required: false, analyzed: true, earlyStoppage: false, responseTypes: ['text'] as ('text' | 'audio')[],
 }));
-// o serviço devolve a cópia SEM lowAnchor (D-22)
-const stored = (questions: Array<Omit<QuestionnaireCopyQuestion, 'lowAnchor'>> = qs().map(({ lowAnchor: _drop, ...q }) => q)): QuestionnaireCopyStored =>
-  ({ jobPostingId: JOB, version: 4, publishedAt: '2026-12-09T10:00:00Z', questions });
+const stored = (questions = qs()): QuestionnaireCopyStored => ({ jobPostingId: JOB, version: 4, publishedAt: '2026-12-09T10:00:00Z', questions });
 
 function setup(over: { exists?: boolean; questions?: QuestionnaireCopyQuestion[]; put?: jest.Mock } = {}) {
   const source = {

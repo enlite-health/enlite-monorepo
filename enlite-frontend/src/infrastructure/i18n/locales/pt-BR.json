@@ -2430,10 +2430,7 @@
       },
       "dismissBanner": "Fechar aviso",
       "prescreening": {
-        "publishedWarning": "Já publicada no Talentum — as alterações salvas são enviadas ao Talentum automaticamente",
-        "lowAnchor": "Exemplo de resposta que NÃO cumpre",
-        "lowAnchorPlaceholder": "Opcional. Uma resposta inventada que não cumpra o esperado",
-        "lowAnchorHint": "Escreva você; não copie respostas de candidatos. Chega ao motor na próxima carga do questionário; não é enviado à Talentum."
+        "publishedWarning": "Já publicada no Talentum — as alterações salvas são enviadas ao Talentum automaticamente"
       },
       "talentumSync": {
         "otherAccount": "Salvo, mas NÃO foi possível enviar ao Talentum: a vaga foi criada lá por outra conta. Edite diretamente no Talentum.",
