@@ -74,6 +74,8 @@ export type { AuditActor } from './application/PublishVacancyToTalentumUseCase';
 export { SyncTalentumVacanciesUseCase } from './application/SyncTalentumVacanciesUseCase';
 export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
+export { selectPrescreeningQuestionRows, rowToConfigQuestion } from './application/prescreeningQuestionRows';
+export { resolveLowAnchors, logLowAnchorLoss } from './application/prescreeningLowAnchor';
 export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
 export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
 export { SyncTalentumWorkersUseCase, parseSyncOptions } from './application/SyncTalentumWorkersUseCase';

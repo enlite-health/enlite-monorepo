@@ -29,6 +29,9 @@ const mockGenerateFromVacancyData = jest.fn();
 const mockPropagate = jest.fn();
 
 jest.mock('@modules/integration', () => ({
+  // Funções puras e sem rede (leitura das perguntas e regra da âncora): valem as reais, não mock.
+  ...jest.requireActual('../../../src/modules/integration/application/prescreeningQuestionRows'),
+  ...jest.requireActual('../../../src/modules/integration/application/prescreeningLowAnchor'),
   PublishVacancyToTalentumUseCase: jest.fn().mockImplementation(() => ({
     publish: mockPublish,
     unpublish: mockUnpublish,
@@ -207,7 +210,7 @@ describe('VacancyTalentumController', () => {
     it('rolls back transaction on error', async () => {
       mockClientQuery
         .mockResolvedValueOnce({}) // BEGIN
-        .mockResolvedValueOnce({}) // DELETE questions
+        .mockResolvedValueOnce({ rows: [] }) // DELETE questions (RETURNING)
         .mockRejectedValueOnce(new Error('relation does not exist'));
 
       const req = mockReq({ questions: validQuestions, faq: [] }, { id: 'v-1' });

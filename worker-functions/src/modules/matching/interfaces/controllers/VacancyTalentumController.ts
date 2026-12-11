@@ -17,6 +17,7 @@ import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
 import type { AuditActor, FastVertexAiServicesFactory } from '@modules/integration';
+import { selectPrescreeningQuestionRows, rowToConfigQuestion, resolveLowAnchors, logLowAnchorLoss } from '@modules/integration';
 import { vacancyIsDeBaja, sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
 import { getVacancyTalentumStatus } from './vacancyTalentumStatusHelper';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
@@ -206,15 +207,8 @@ export class VacancyTalentumController {
     try {
       const { id } = req.params;
 
-      const [questionsResult, faqResult] = await Promise.all([
-        this.db.query(
-          `SELECT id, question, response_type, desired_response, weight,
-                  required, analyzed, early_stoppage, question_order
-           FROM job_posting_prescreening_questions
-           WHERE job_posting_id = $1
-           ORDER BY question_order ASC`,
-          [id],
-        ),
+      const [questionRows, faqResult] = await Promise.all([
+        selectPrescreeningQuestionRows(this.db, id),
         this.db.query(
           `SELECT id, question, answer, faq_order
            FROM job_posting_prescreening_faq
@@ -224,17 +218,7 @@ export class VacancyTalentumController {
         ),
       ]);
 
-      const questions = questionsResult.rows.map(row => ({
-        id: row.id,
-        question: row.question,
-        responseType: row.response_type,
-        desiredResponse: row.desired_response,
-        weight: row.weight,
-        required: row.required,
-        analyzed: row.analyzed,
-        earlyStoppage: row.early_stoppage,
-        questionOrder: row.question_order,
-      }));
+      const questions = questionRows.map(rowToConfigQuestion);
 
       const faq = faqResult.rows.map(row => ({
         id: row.id,
@@ -329,12 +313,26 @@ export class VacancyTalentumController {
           res.status(400).json({ success: false, error: `questions[${i}].weight must be an integer between 1 and 10` });
           return;
         }
+        if (q.lowAnchor !== undefined && q.lowAnchor !== null && typeof q.lowAnchor !== 'string') {
+          res.status(400).json({ success: false, error: `questions[${i}].lowAnchor must be a string or null` });
+          return;
+        }
       }
 
       const client = await this.db.connect();
       try {
         await client.query('BEGIN');
-        await client.query(`DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1`, [id]);
+        // D-22: o DELETE devolve a lista gravada; a âncora volta pela chave da pergunta (campo ausente) ou pelo valor do fio.
+        const deleted = await client.query(
+          `DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1 RETURNING question, low_anchor`, [id]);
+        const { anchors, lost } = resolveLowAnchors(
+          deleted.rows,
+          questions.map(q => {
+            const r = q as Record<string, unknown>;
+            return { question: (r.question as string).trim(), lowAnchor: r.lowAnchor as string | null | undefined };
+          }),
+        );
+        logLowAnchorLoss(id, lost);
         await client.query(`DELETE FROM job_posting_prescreening_faq WHERE job_posting_id = $1`, [id]);
 
         for (let i = 0; i < questions.length; i++) {
@@ -342,8 +340,8 @@ export class VacancyTalentumController {
           await client.query(
             `INSERT INTO job_posting_prescreening_questions
                (job_posting_id, question_order, question, response_type, desired_response,
-                weight, required, analyzed, early_stoppage)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+                weight, required, analyzed, early_stoppage, low_anchor)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
             [
               id, i + 1, (q.question as string).trim(),
               // Ticket 86ajfm80t: persiste a escolha da UI (switch áudio+texto
@@ -351,6 +349,7 @@ export class VacancyTalentumController {
               normalizePrescreeningResponseType(q.responseType),
               (q.desiredResponse as string).trim(),
               Number(q.weight), q.required ?? false, q.analyzed ?? true, q.earlyStoppage ?? false,
+              anchors[i],
             ],
           );
         }
@@ -385,12 +384,7 @@ export class VacancyTalentumController {
       }
 
       const [savedQuestions, savedFaq] = await Promise.all([
-        this.db.query(
-          `SELECT id, question, response_type, desired_response, weight,
-                  required, analyzed, early_stoppage, question_order
-           FROM job_posting_prescreening_questions WHERE job_posting_id = $1 ORDER BY question_order ASC`,
-          [id],
-        ),
+        selectPrescreeningQuestionRows(this.db, id),
         this.db.query(
           `SELECT id, question, answer, faq_order FROM job_posting_prescreening_faq
            WHERE job_posting_id = $1 ORDER BY faq_order ASC`,
@@ -405,12 +399,7 @@ export class VacancyTalentumController {
         success: true,
         ...(talentumSync.status !== 'NOT_PUBLISHED' ? { talentumSync } : {}),
         data: {
-          questions: savedQuestions.rows.map(row => ({
-            id: row.id, question: row.question, responseType: row.response_type,
-            desiredResponse: row.desired_response, weight: row.weight,
-            required: row.required, analyzed: row.analyzed,
-            earlyStoppage: row.early_stoppage, questionOrder: row.question_order,
-          })),
+          questions: savedQuestions.map(rowToConfigQuestion),
           faq: savedFaq.rows.map(row => ({
             id: row.id, question: row.question, answer: row.answer, faqOrder: row.faq_order,
           })),
