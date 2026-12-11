@@ -2,7 +2,7 @@
  * inversoes-semana.ts (spec 116, T309, D-25) — SÓ LEITURA.
  *
  * Imprime contagens de inversão do veredito do motor pelo humano: por semana (segunda a domingo, hora de Buenos Aires),
- * por origem, por (de, para) e por motivo, mais os ids de sessão. Sem rota HTTP nem tela. `changed_by` não sai daqui.
+ * por origem, por (de, para) e por motivo, mais os ids de sessão. Sem rota HTTP nem tela. a coluna crua de autoria não sai daqui.
  *
  * Uso (quem opera, com o papel de leitura do banco e o proxy já aberto):
  *   DATABASE_URL=... npx ts-node -r tsconfig-paths/register scripts/inversoes-semana.ts
