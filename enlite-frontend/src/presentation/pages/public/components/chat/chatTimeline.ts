@@ -46,8 +46,9 @@ export function buildChatTimeline(
   const deviationBubble = (intent: Deviation, speech: string | null, q: PrescreeningQuestion) => {
     const safe = SAFE_KEY[intent];
     const follow = FOLLOW_KEY[intent];
-    const question = lowerFirst(q.text);
-    return [speech?.trim() || (safe ? t(`prescreening.chat.say.safe.${safe}`) : ''), follow ? t(`prescreening.chat.say.follow.${follow}`, { q: question }) : question]
+    // Lower case only inside the connector's sentence (it ends in ":" or ","); after a full stop the question keeps the bank's initial.
+    const question = follow ? t(`prescreening.chat.say.follow.${follow}`, { q: lowerFirst(q.text) }) : q.text;
+    return [speech?.trim() || (safe ? t(`prescreening.chat.say.safe.${safe}`) : ''), question]
       .filter(Boolean).join(' ');
   };
   // Pending validation by Marcel and legal (spec 114, DF-53): the crisis text and the phone numbers in prescreening.chat.crisis (es, pt-BR).

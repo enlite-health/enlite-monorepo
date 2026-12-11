@@ -48,12 +48,12 @@ describe('buildChatTimeline', () => {
       ['HINT', 'es', `Fala do serviço. Retomando, ${q1}`],
       ['NOT_UNDERSTOOD', 'es', `Fala do serviço. Te la dejo de nuevo: ${q1}`],
       ['REPEAT', 'es', `Fala do serviço. Ahora te consulto la siguiente: ${q1}`],
-      ['CHANGE_PREVIOUS', 'es', `Fala do serviço. ${q1}`],
+      ['CHANGE_PREVIOUS', 'es', `Fala do serviço. ${Q1.text}`],
       ['OFF_TOPIC', 'pt-BR', `Fala do serviço. Retomando, ${q1}`],
       ['HINT', 'pt-BR', `Fala do serviço. Retomando, ${q1}`],
       ['NOT_UNDERSTOOD', 'pt-BR', `Fala do serviço. Deixo ela aqui de novo: ${q1}`],
       ['REPEAT', 'pt-BR', `Fala do serviço. Agora vou te perguntar a próxima: ${q1}`],
-      ['CHANGE_PREVIOUS', 'pt-BR', `Fala do serviço. ${q1}`],
+      ['CHANGE_PREVIOUS', 'pt-BR', `Fala do serviço. ${Q1.text}`],
     ];
     it.each(cases)('%s (%s)', (intent, lng, expected) => {
       const view = v_({ history: [turn(1, intent)] });
@@ -71,6 +71,25 @@ describe('buildChatTimeline', () => {
     });
   });
 
+  describe('inicial da pergunta: minúscula só depois de conector que termina em ":" ou ","', () => {
+    const Q = { id: 'q9', position: 1, text: '¿Tenés experiencia con adultos mayores?' };
+    const bubble = (intent: PrescreeningIntent, speech: string | null, lng: 'es' | 'pt-BR' = 'es') =>
+      buildChatTimeline(v_({ history: [turn(1, intent, { question: Q })], activeQuestion: Q, nextQuestion: Q }), mk(lng), live(1, speech)).pop()!.text;
+    it.each(['.', '!', '…'])('CHANGE_PREVIOUS com fala terminando em "%s": a pergunta mantém a inicial do banco (es e pt-BR)', (end) => {
+      for (const lng of ['es', 'pt-BR'] as const) expect(bubble('CHANGE_PREVIOUS', `Fala${end}`, lng)).toBe(`Fala${end} ¿Tenés experiencia con adultos mayores?`);
+    });
+    it('CHANGE_PREVIOUS com speech null: frase segura (termina em ".") e a pergunta com a inicial do banco', () => {
+      expect(bubble('CHANGE_PREVIOUS', null)).toBe('Claro, podés cambiarla ahora. ¿Tenés experiencia con adultos mayores?');
+      expect(bubble('CHANGE_PREVIOUS', null, 'pt-BR')).toBe('Claro, você pode mudar agora. ¿Tenés experiencia con adultos mayores?');
+    });
+    it('OFF_TOPIC, HINT, NOT_UNDERSTOOD e REPEAT continuam minusculizando depois do conector', () => {
+      expect(bubble('OFF_TOPIC', 'Fala.')).toBe('Fala. Retomando, ¿tenés experiencia con adultos mayores?');
+      expect(bubble('HINT', 'Fala.')).toBe('Fala. Retomando, ¿tenés experiencia con adultos mayores?');
+      expect(bubble('NOT_UNDERSTOOD', 'Fala.')).toBe('Fala. Te la dejo de nuevo: ¿tenés experiencia con adultos mayores?');
+      expect(bubble('REPEAT', 'Fala.', 'pt-BR')).toBe('Fala. Agora vou te perguntar a próxima: ¿tenés experiencia con adultos mayores?');
+    });
+  });
+
   describe('speech null: frase segura fixa por intenção (i18n), curta e sem informação', () => {
     const cases: [PrescreeningIntent, 'es' | 'pt-BR', string][] = [
       ['OFF_TOPIC', 'es', `Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento. Retomando, ${q1}`],
@@ -81,8 +100,8 @@ describe('buildChatTimeline', () => {
       ['HINT', 'pt-BR', `Isso depende de você, não posso sugerir uma resposta. Retomando, ${q1}`],
       ['REPEAT', 'es', `Ahora te consulto la siguiente: ${q1}`],
       ['REPEAT', 'pt-BR', `Agora vou te perguntar a próxima: ${q1}`],
-      ['CHANGE_PREVIOUS', 'es', `Claro, podés cambiarla ahora. ${q1}`],
-      ['CHANGE_PREVIOUS', 'pt-BR', `Claro, você pode mudar agora. ${q1}`],
+      ['CHANGE_PREVIOUS', 'es', `Claro, podés cambiarla ahora. ${Q1.text}`],
+      ['CHANGE_PREVIOUS', 'pt-BR', `Claro, você pode mudar agora. ${Q1.text}`],
     ];
     it.each(cases)('%s (%s)', (intent, lng, expected) => {
       const view = v_({ history: [turn(1, intent)] });
