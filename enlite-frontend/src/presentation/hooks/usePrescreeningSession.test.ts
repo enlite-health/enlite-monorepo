@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { usePrescreeningSession } from './usePrescreeningSession';
+import { neutralView } from '../../test/prescreeningFixtures';
 import { PrescreeningError, type PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 
 const start = vi.fn();
@@ -12,11 +13,8 @@ vi.mock('@infrastructure/http/PrescreeningApiService', () => ({
   },
 }));
 
-const view = (o: Partial<PrescreeningSessionView> = {}): PrescreeningSessionView => ({
-  sessionId: 's1', jobPostingId: 'j1', state: 'IN_PROGRESS', cancelReason: null,
-  expiresAt: '2026-12-31T00:00:00Z', answered: 0, total: 3,
-  nextQuestion: { id: 'q1', position: 1, text: 'Pergunta inventada' }, ...o,
-});
+const view = (o: Partial<PrescreeningSessionView> = {}): PrescreeningSessionView =>
+  neutralView({ nextQuestion: { id: 'q1', position: 1, text: 'Pergunta inventada' }, ...o });
 const done = () => view({ state: 'COMPLETED', answered: 3, nextQuestion: null });
 
 async function open(...args: [string?]) {
@@ -42,9 +40,9 @@ describe('usePrescreeningSession', () => {
     expect(result.current.view).toMatchObject({ kind: 'question', current: 3, question: { id: 'q3', position: 3 } });
   });
 
-  it('POST devolve COMPLETED → view completed, sem pergunta', async () => {
+  it('POST devolve COMPLETED → view completed COM a sessão (o chat continua na tela), sem pergunta', async () => {
     start.mockResolvedValue(done());
-    expect((await open()).result.current.view).toEqual({ kind: 'completed' });
+    expect((await open()).result.current.view).toEqual({ kind: 'completed', session: done() });
   });
 
   it('403 com missingFields → view incomplete com a lista', async () => {
@@ -81,16 +79,16 @@ describe('usePrescreeningSession', () => {
     let ok = false;
     await act(async () => { ok = await result.current.submit('resposta inventada'); });
     expect(ok).toBe(true);
-    expect(submitAnswer).toHaveBeenCalledWith('s1', 'q1', 'resposta inventada');
+    expect(submitAnswer).toHaveBeenCalledWith('s1', 'q1', 'resposta inventada', 'es');
     expect(result.current.view).toMatchObject({ kind: 'question', current: 2 });
   });
 
-  it('submit da última pergunta: view completed', async () => {
+  it('submit da última pergunta: view completed com a sessão', async () => {
     start.mockResolvedValue(view({ answered: 2 }));
     submitAnswer.mockResolvedValue(done());
     const { result } = await open();
     await act(async () => { await result.current.submit('x'); });
-    expect(result.current.view).toEqual({ kind: 'completed' });
+    expect(result.current.view).toEqual({ kind: 'completed', session: done() });
   });
 
   it('submit 503: devolve false, sendError UPSTREAM_UNAVAILABLE e a view continua na mesma pergunta', async () => {
@@ -152,5 +150,35 @@ describe('usePrescreeningSession', () => {
     expect(second).toBe(false);
     await act(async () => { release(view({ answered: 1 })); await a; });
     expect(submitAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('question e current usam activeQuestion quando a reabertura está pendente (ativa = P1, answered 2, total 3: current 1, não 3)', async () => {
+    const p1 = { id: 'q1', position: 1, text: 'Pergunta inventada' };
+    start.mockResolvedValue(view({ answered: 2, activeQuestion: p1, nextQuestion: { id: 'q3', position: 3, text: 't' } }));
+    const { result } = await open();
+    expect(result.current.view).toMatchObject({ kind: 'question', current: 1, total: 3, question: { id: 'q1' } });
+  });
+
+  it('a mensagem leva o idioma da interface (locale), e muda junto com ele', async () => {
+    start.mockResolvedValue(view());
+    submitAnswer.mockResolvedValue(view({ answered: 1 }));
+    const h = renderHook(({ lng }: { lng: 'es' | 'pt-BR' }) => usePrescreeningSession('j1', lng), { initialProps: { lng: 'pt-BR' } });
+    await waitFor(() => expect(h.result.current.view.kind).toBe('question'));
+    await act(async () => { await h.result.current.submit('um'); });
+    expect(submitAnswer).toHaveBeenLastCalledWith('s1', 'q1', 'um', 'pt-BR');
+    h.rerender({ lng: 'es' });
+    await act(async () => { await h.result.current.submit('dos'); });
+    expect(submitAnswer).toHaveBeenLastCalledWith('s1', 'q1', 'dos', 'es');
+  });
+
+  it('submit de desvio devolve true e a vista traz o turno novo', async () => {
+    start.mockResolvedValue(view());
+    const turn = { seq: 1, intent: 'OFF_TOPIC' as const, question: { id: 'q1', position: 1, text: 'Pergunta inventada' }, target: null, answerText: null, at: '2026-12-10T15:00:00.000Z' };
+    submitAnswer.mockResolvedValue(view({ intent: 'OFF_TOPIC', turnSeq: 1, history: [turn], speech: 'Fala inventada.' }));
+    const { result } = await open();
+    let ok = false;
+    await act(async () => { ok = await result.current.submit('texto de desvio inventado'); });
+    expect(ok).toBe(true);
+    expect(result.current.view).toMatchObject({ kind: 'question', current: 1, session: { history: [{ seq: 1, intent: 'OFF_TOPIC' }] } });
   });
 });

@@ -10,6 +10,7 @@ import { backofficeBffUrl, bffFetch } from './backofficeBffSession';
 import {
   PrescreeningError,
   type PrescreeningErrorCode,
+  type PrescreeningLocale,
   type PrescreeningSessionView,
 } from '@domain/entities/PrescreeningSession';
 
@@ -70,8 +71,9 @@ export class PrescreeningApiServiceClass {
     return this.request('GET', `/v1/sessions/${encodeURIComponent(sessionId)}`);
   }
 
-  submitAnswer(sessionId: string, questionId: string, text: string) {
-    return this.request('POST', `/v1/sessions/${encodeURIComponent(sessionId)}/answers`, { questionId, text, inputMode: 'text' });
+  /** `locale` = language of the interface: the service writes the deviation speech in it (absent = es). */
+  submitAnswer(sessionId: string, questionId: string, text: string, locale: PrescreeningLocale) {
+    return this.request('POST', `/v1/sessions/${encodeURIComponent(sessionId)}/answers`, { questionId, text, inputMode: 'text', locale });
   }
 }
 

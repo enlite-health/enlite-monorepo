@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PrescreeningApiServiceClass } from '../PrescreeningApiService';
 import { endBackofficeBffSession } from '../backofficeBffSession';
 import { PrescreeningError } from '@domain/entities/PrescreeningSession';
+import postSample from '../../../test/fixtures/prescreening/session-view.post-answers.sample.json';
+import getSample from '../../../test/fixtures/prescreening/session-view.get-session.sample.json';
+import crisisSample from '../../../test/fixtures/prescreening/session-view.crisis.sample.json';
 
 const getIdToken = vi.hoisted(() => vi.fn());
 
@@ -110,13 +113,13 @@ describe('PrescreeningApiService', () => {
     expect(init.body).toBeUndefined();
   });
 
-  it("submitAnswer: POST .../answers com { questionId, text, inputMode: 'text' }", async () => {
+  it("submitAnswer: POST .../answers com { questionId, text, inputMode: 'text', locale } (locale = idioma da interface)", async () => {
     const f = afterSession({ payload: VIEW });
-    await svc.submitAnswer('s1', 'q1', 'resposta inventada');
+    await svc.submitAnswer('s1', 'q1', 'resposta inventada', 'pt-BR');
     const [url, init] = f.mock.calls[1];
     expect(url).toBe(`${BASE}/v1/sessions/s1/answers`);
     expect(init.headers['x-enlite-bff']).toBe('1');
-    expect(JSON.parse(init.body)).toEqual({ questionId: 'q1', text: 'resposta inventada', inputMode: 'text' });
+    expect(JSON.parse(init.body)).toEqual({ questionId: 'q1', text: 'resposta inventada', inputMode: 'text', locale: 'pt-BR' });
   });
 
   it('401 do BFF: recria a sessão UMA vez e repete a chamada', async () => {
@@ -179,9 +182,33 @@ describe('PrescreeningApiService', () => {
     spies.forEach((s) => s.mockClear());
 
     afterSession({ status: 500, payload: { code: 'INTERNAL', message: `eco ${SENTINEL}` } });
-    const e = await errorOf(svc.submitAnswer('s1', 'q1', SENTINEL));
+    const e = await errorOf(svc.submitAnswer('s1', 'q1', SENTINEL, 'es'));
     expect(e.message).not.toContain(SENTINEL);
     expect(spies.some((s) => JSON.stringify(s.mock.calls).includes(SENTINEL))).toBe(false);
     spies.forEach((s) => s.mockRestore());
+  });
+
+  it('submitAnswer devolve a vista do sample POST com intent, activeQuestion e history', async () => {
+    afterSession({ payload: postSample });
+    const v = await svc.submitAnswer('s1', 'q1', 'resposta inventada', 'es');
+    expect(v).toEqual(postSample);
+    expect([v.intent, v.turnSeq, v.history.length]).toEqual(['OFF_TOPIC', 2, 2]);
+    expect(v.speech).toBe(postSample.speech); // a fala do serviço chega inteira, a web não a filtra
+    expect(v.activeQuestion?.id).toBe(postSample.nextQuestion.id);
+  });
+
+  it('crise: intent CRISIS, turnSeq null, speech null e o history intacto', async () => {
+    afterSession({ payload: crisisSample });
+    const v = await svc.submitAnswer('s1', 'q1', 'mensagem inventada', 'es');
+    expect(v).toEqual(crisisSample);
+    expect([v.intent, v.turnSeq, v.speech]).toEqual(['CRISIS', null, null]);
+  });
+
+  it('getSession devolve a vista do sample GET com intent null e o mesmo history', async () => {
+    afterSession({ payload: getSample });
+    const v = await svc.getSession('s1');
+    expect(v).toEqual(getSample);
+    expect([v.intent, v.turnSeq]).toEqual([null, null]);
+    expect(v.history).toEqual(postSample.history);
   });
 });

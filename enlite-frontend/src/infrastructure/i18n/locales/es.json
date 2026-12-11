@@ -8056,11 +8056,42 @@
     }
   },
   "prescreening": {
+    "chat": {
+      "luzName": "Luz",
+      "luzRole": "asistente automático",
+      "typing": "Escribiendo…",
+      "greeting": "¡Hola, {{name}}! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
+      "greetingNoName": "¡Hola! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
+      "progress": "Pregunta {{current}} de {{total}}",
+      "footer": "Tus respuestas solo las ve el equipo de selección",
+      "entry": {
+        "title": "Preguntas de la vacante",
+        "duration": "5 min",
+        "about": "Sobre el puesto",
+        "start": "Comenzar"
+      },
+      "composerPlaceholder": "Escribí tu respuesta",
+      "send": "Enviar",
+      "say": {
+        "changeSaved": {
+          "v0": "Listo, guardé el cambio. Sigamos: {{next}}",
+          "v1": "Perfecto, ya quedó cambiada. Seguimos con: {{next}}"
+        },
+        "safe": {
+          "offTopic": "Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento.",
+          "hint": "Eso depende de vos, no puedo sugerirte una respuesta.",
+          "changePrevious": "Claro, podés cambiarla ahora."
+        },
+        "follow": {
+          "offTopic": "Retomando, {{q}}",
+          "hint": "Retomando, {{q}}",
+          "notUnderstood": "Te la dejo de nuevo: {{q}}",
+          "repeat": "Ahora te consulto la siguiente: {{q}}"
+        }
+      },
+      "crisis": "Lamento mucho lo que estás pasando. Si estás en peligro ahora, llamá al 911. Línea 144: atención por violencia de género, gratis, las 24 horas. Centro de Asistencia al Suicida: 135 desde CABA y Gran Buenos Aires, o (011) 5275-1135 desde todo el país. Cuando quieras, seguimos con las preguntas."
+    },
     "title": "Preguntas de la vacante",
-    "progress": "Pregunta {{current}} de {{total}}",
-    "answerLabel": "Tu respuesta",
-    "answerPlaceholder": "Escribí tu respuesta acá",
-    "submit": "Enviar respuesta",
     "sending": "Enviando...",
     "loading": "Cargando...",
     "sendError": {

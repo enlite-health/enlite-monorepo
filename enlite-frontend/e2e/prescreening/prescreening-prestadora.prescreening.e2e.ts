@@ -48,19 +48,30 @@ function newWorker(): InsertEligibilityWorkerResult {
 }
 
 const urlOf = (jobId: string) => `/vacantes/${jobId}/prescreening`;
-const progress = (page: Page) => page.getByTestId('prescreening-progress');
+const progress = (page: Page) => page.getByTestId('chat-progress');
+
+const composer = (page: Page) => page.getByTestId('chat-composer').getByRole('textbox');
+/** A pergunta aparece como balao da Luz (depois do "Escribiendo…"). */
+const questionBubble = (page: Page, text: string) => page.getByTestId('chat-bubble').filter({ hasText: text }).first();
 
 /** Digita como pessoa (click + keyboard.type) e envia; espera o servico aceitar (a barra avanca ou a tela muda). */
 async function answer(page: Page, text: string): Promise<void> {
-  await page.getByTestId('prescreening-answer').click();
+  await composer(page).click();
   await page.keyboard.type(text);
-  await expect(page.getByTestId('prescreening-answer')).toHaveValue(text);
-  await page.getByTestId('prescreening-submit').click();
+  await expect(composer(page)).toHaveValue(text);
+  await page.getByTestId('chat-send').click();
+}
+
+/** Tela de entrada -> `Comenzar` -> chat com a 1a pergunta. */
+async function startChat(page: Page): Promise<void> {
+  await page.getByTestId('chat-entry-start').click();
+  await expect(progress(page)).toBeVisible({ timeout: 30_000 });
 }
 
 async function openQuestions(page: Page, jobId: string): Promise<void> {
   await page.goto(urlOf(jobId));
-  await expect(page.getByTestId('prescreening-question')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
+  await startChat(page);
 }
 
 async function sessionOf(workerId: string, jobId: string) {
@@ -88,13 +99,16 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
     await openQuestions(page, job);
 
     await expect(progress(page)).toHaveText('Pregunta 1 de 3');
-    await expect(page.getByTestId('prescreening-question')).toHaveText(QUESTIONS[0].text);
+    await expect(questionBubble(page, QUESTIONS[0].text)).toBeVisible();
     await answer(page, `${SENTINEL} sí, tengo experiencia`);
     await expect(progress(page)).toHaveText('Pregunta 2 de 3');
     await answer(page, 'Sí, puedo los fines de semana');
     await expect(progress(page)).toHaveText('Pregunta 3 de 3');
     await answer(page, 'Sí, tengo movilidad propia');
-    await expect(page.getByTestId('prescreening-completed')).toBeVisible({ timeout: 30_000 });
+    // DF-41: ao concluir o chat continua na tela e o fecho e um balao da Luz (nao o aviso antigo `prescreening-completed`).
+    await expect(page.getByTestId('chat-bubble').filter({ hasText: '¡Recibimos tus respuestas!' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('prescreening-completed')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer')).toHaveCount(0);
 
     // A prestadora nao ve nota nem veredito.
     await expect(page.getByTestId('prescreening-page')).not.toContainText(/calificad|rechazad|\d+\s*\/\s*10/i);
@@ -116,7 +130,7 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
     await page.goto(urlOf(job));
 
     await expect(page.getByTestId('incomplete-modal-pending-list')).toContainText('Nombre', { timeout: 30_000 });
-    await expect(page.getByTestId('prescreening-question')).toHaveCount(0);
+    await expect(page.getByTestId('chat-composer')).toHaveCount(0);
     expect(sessionRows(w.workerId)).toHaveLength(0);
     await expect(page).toHaveScreenshot('ca11-alt1-cadastro-incompleto.png', { maxDiffPixelRatio: 0.02 });
   });
@@ -132,7 +146,7 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
 
     await page.reload();
     await expect(progress(page)).toHaveText('Pregunta 2 de 3', { timeout: 30_000 });
-    await expect(page.getByTestId('prescreening-question')).toHaveText(QUESTIONS[1].text);
+    await expect(questionBubble(page, QUESTIONS[1].text)).toBeVisible();
     const after = await sessionOf(w.workerId, job);
     expect(after.id).toBe(before.id);
     expect(answerCount(after.id)).toBe(1);
@@ -172,6 +186,7 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
     const { w, a, b } = await openBWithAOpen(page);
     await page.getByTestId('prescreening-withdraw').click();
     await expect(page).toHaveURL(new RegExp(`${urlOf(b)}$`));
+    await startChat(page);
     await expect(progress(page)).toHaveText('Pregunta 1 de 3', { timeout: 30_000 });
 
     const rows = sessionRows(w.workerId);

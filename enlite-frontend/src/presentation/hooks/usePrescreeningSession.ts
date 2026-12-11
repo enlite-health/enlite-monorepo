@@ -3,6 +3,7 @@ import { PrescreeningApiService } from '@infrastructure/http/PrescreeningApiServ
 import {
   PrescreeningError,
   type OpenElsewhere,
+  type PrescreeningLocale,
   type PrescreeningQuestion,
   type PrescreeningSessionView,
 } from '@domain/entities/PrescreeningSession';
@@ -10,7 +11,7 @@ import {
 export type PrescreeningView =
   | { kind: 'loading' }
   | { kind: 'question'; session: PrescreeningSessionView; question: PrescreeningQuestion; current: number; total: number }
-  | { kind: 'completed' }
+  | { kind: 'completed'; session: PrescreeningSessionView } // the chat stays on screen with the closing bubble (DF-41)
   | { kind: 'incomplete'; missingFields: string[] }
   | { kind: 'otherOpen'; open: OpenElsewhere }
   | { kind: 'unavailable' }
@@ -22,13 +23,15 @@ export type SendError = 'UPSTREAM_UNAVAILABLE' | 'GENERIC' | null;
 
 /** Session state → view. Only the backend decides eligibility and vacancy status. */
 function fromSession(s: PrescreeningSessionView): PrescreeningView {
-  if (s.state === 'COMPLETED') return { kind: 'completed' };
+  if (s.state === 'COMPLETED') return { kind: 'completed', session: s };
   if (s.state === 'EXPIRED') return { kind: 'ended', reason: 'EXPIRED' };
   if (s.state === 'CANCELLED') {
     return s.cancelReason === 'VACANCY_CLOSED' ? { kind: 'paused' } : { kind: 'ended', reason: 'WORKER_WITHDREW' };
   }
-  if (!s.nextQuestion) return { kind: 'error' };
-  return { kind: 'question', session: s, question: s.nextQuestion, current: s.answered + 1, total: s.total };
+  const question = s.activeQuestion ?? s.nextQuestion;
+  if (!question) return { kind: 'error' };
+  // position comes from the service: the page never recomputes it (a reopened question is P1, not answered + 1)
+  return { kind: 'question', session: s, question, current: question.position, total: s.total };
 }
 
 function fromStartError(e: unknown): PrescreeningView {
@@ -40,7 +43,7 @@ function fromStartError(e: unknown): PrescreeningView {
   return { kind: 'error' };
 }
 
-export function usePrescreeningSession(jobPostingId: string | undefined) {
+export function usePrescreeningSession(jobPostingId: string | undefined, locale: PrescreeningLocale = 'es') {
   const [view, setView] = useState<PrescreeningView>({ kind: 'loading' });
   const [submitting, setSubmitting] = useState(false);
   const [sendError, setSendError] = useState<SendError>(null);
@@ -71,7 +74,7 @@ export function usePrescreeningSession(jobPostingId: string | undefined) {
       setSubmitting(true);
       setSendError(null);
       try {
-        setView(fromSession(await PrescreeningApiService.submitAnswer(view.session.sessionId, view.question.id, text)));
+        setView(fromSession(await PrescreeningApiService.submitAnswer(view.session.sessionId, view.question.id, text, locale)));
         return true;
       } catch (e) {
         if (e instanceof PrescreeningError && e.code === 'VACANCY_CLOSED') setView({ kind: 'paused' });
@@ -82,7 +85,7 @@ export function usePrescreeningSession(jobPostingId: string | undefined) {
         setSubmitting(false);
       }
     },
-    [view],
+    [view, locale],
   );
 
   return { view, submitting, sendError, start, submit };
