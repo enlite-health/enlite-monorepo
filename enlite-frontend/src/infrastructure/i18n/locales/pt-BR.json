@@ -8004,7 +8004,8 @@
         "safe": {
           "offTopic": "Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento.",
           "hint": "Isso depende de você, não posso sugerir uma resposta.",
-          "changePrevious": "Claro, você pode mudar agora."
+          "changePrevious": "Claro, você pode mudar agora.",
+          "greeting": "Olá!"
         },
         "follow": {
           "offTopic": "Retomando, {{q}}",

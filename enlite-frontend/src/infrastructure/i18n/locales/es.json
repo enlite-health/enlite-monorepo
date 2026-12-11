@@ -8080,7 +8080,8 @@
         "safe": {
           "offTopic": "Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento.",
           "hint": "Eso depende de vos, no puedo sugerirte una respuesta.",
-          "changePrevious": "Claro, podés cambiarla ahora."
+          "changePrevious": "Claro, podés cambiarla ahora.",
+          "greeting": "¡Hola!"
         },
         "follow": {
           "offTopic": "Retomando, {{q}}",

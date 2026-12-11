@@ -45,6 +45,8 @@ describe('buildChatTimeline', () => {
   describe('desvio ao vivo com fala do serviço: balão = fala + conector + pergunta exata', () => {
     const cases: [PrescreeningIntent, string, string][] = [
       ['OFF_TOPIC', 'es', `Fala do serviço. Retomando, ${q1}`],
+      ['GREETING', 'es', `Fala do serviço. Retomando, ${q1}`],
+      ['GREETING', 'pt-BR', `Fala do serviço. Retomando, ${q1}`],
       ['HINT', 'es', `Fala do serviço. Retomando, ${q1}`],
       ['NOT_UNDERSTOOD', 'es', `Fala do serviço. Te la dejo de nuevo: ${q1}`],
       ['REPEAT', 'es', `Fala do serviço. Ahora te consulto la siguiente: ${q1}`],
@@ -94,6 +96,8 @@ describe('buildChatTimeline', () => {
     const cases: [PrescreeningIntent, 'es' | 'pt-BR', string][] = [
       ['OFF_TOPIC', 'es', `Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento. Retomando, ${q1}`],
       ['OFF_TOPIC', 'pt-BR', `Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento. Retomando, ${q1}`],
+      ['GREETING', 'es', `¡Hola! Retomando, ${q1}`],
+      ['GREETING', 'pt-BR', `Olá! Retomando, ${q1}`],
       ['NOT_UNDERSTOOD', 'es', `Te la dejo de nuevo: ${q1}`],
       ['NOT_UNDERSTOOD', 'pt-BR', `Deixo ela aqui de novo: ${q1}`],
       ['HINT', 'es', `Eso depende de vos, no puedo sugerirte una respuesta. Retomando, ${q1}`],
@@ -109,6 +113,14 @@ describe('buildChatTimeline', () => {
     });
   });
 
+  it('GREETING com a fala do serviço "¡Hola!": fala + conector + pergunta', () => {
+    expect(tail(v_({ history: [turn(1, 'GREETING')] }), live(1, '¡Hola!'))[1]).toEqual(['luz', `¡Hola! Retomando, ${q1}`]);
+  });
+  it('intenção desconhecida não lança e mostra a pergunta atual de novo', () => {
+    const view = v_({ history: [turn(1, 'XYZ' as PrescreeningIntent)] });
+    expect(() => buildChatTimeline(view, t, live(1, null))).not.toThrow();
+    expect(tail(view, live(1, null))[1]).toEqual(['luz', Q1.text]);
+  });
   it('desvio mais antigo continua com a fala que o serviço deu naquele turno (3 desvios = 3 balões, a pergunta nunca solta)', () => {
     const view = v_({ history: [turn(1, 'OFF_TOPIC'), turn(2, 'NOT_UNDERSTOOD'), turn(3, 'HINT')] });
     const o: Opts = { ...noLocal, localDeviations: new Map([[1, { text: 'a', speech: 'F1.' }], [2, { text: 'b', speech: 'F2.' }], [3, { text: 'c', speech: 'F3.' }]]) };

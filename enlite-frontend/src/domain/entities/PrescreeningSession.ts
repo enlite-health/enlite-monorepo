@@ -1,7 +1,7 @@
 export type PrescreeningSessionState = 'INITIATED' | 'IN_PROGRESS' | 'COMPLETED' | 'EXPIRED' | 'CANCELLED';
 export interface PrescreeningQuestion { id: string; position: number; text: string }
 export type PrescreeningIntent =
-  | 'ANSWER' | 'OFF_TOPIC' | 'NOT_UNDERSTOOD' | 'REPEAT' | 'CHANGE_PREVIOUS' | 'HINT';
+  | 'ANSWER' | 'OFF_TOPIC' | 'NOT_UNDERSTOOD' | 'REPEAT' | 'CHANGE_PREVIOUS' | 'HINT' | 'GREETING';
 /** CRISIS only appears as the intent of the turn answer, never in `history[].intent` (nothing is recorded). */
 export type PrescreeningTurnIntent = PrescreeningIntent | 'CRISIS';
 /** Language of the interface; the service writes the deviation speech in it. */
