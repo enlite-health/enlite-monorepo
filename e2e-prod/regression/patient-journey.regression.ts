@@ -36,6 +36,7 @@ import { test, expect, type APIRequestContext, type Browser, type Page } from '@
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { newAdminApiContext } from '../src/support/adminApi';
+import { recordCreated } from '../src/support/ledger';
 import { waitForLog, payloadString } from '../src/support/cloudLogging';
 import { escolherServico } from '../src/support/admissionForm';
 import { findAdmissionEventAtSlot, waitForSlotFree } from '../src/support/admissionCalendar';
@@ -123,14 +124,8 @@ test.describe.serial('Jornada do paciente — do form no site ao big number na t
   });
 
   test.afterAll(async () => {
-    // Rede de segurança: se um passo intermediário quebrou DEPOIS de criar o
-    // paciente, o purge do passo final não rodou. Tenta aqui; o sweeper cobre o
-    // resto. Nunca falha o run por causa da limpeza — o alerta é do teste.
-    if (journey.patientId && adminCtx) {
-      await adminCtx
-        .delete(`/api/admin/patients/${journey.patientId}`)
-        .catch(() => undefined);
-    }
+    // Se um passo intermediário quebrou DEPOIS de criar o paciente, o purge do passo final não rodou:
+    // o paciente sai por id no globalTeardown (ledger), provado e com falha alta.
     await adminCtx?.dispose();
   });
 
@@ -166,6 +161,7 @@ test.describe.serial('Jornada do paciente — do form no site ao big number na t
     expect(leadResponse.status(), 'POST /leads deveria criar (201)').toBe(201);
     journey.patientId = ((await leadResponse.json()) as { data?: { id?: string } }).data?.id;
     expect(journey.patientId, 'a resposta do lead precisa trazer o id do paciente').toBeTruthy();
+    recordCreated('patient', journey.patientId); // nasceu pela TELA (fora do trackedCreate): registra no ledger já
 
     // ⚠️ ORDEM CRÍTICA: marcar is_test AGORA, entre o lead e o agendamento.
     // O gate anti-WhatsApp do notifier lê a flag NO MOMENTO DO BOOKING. Marcar

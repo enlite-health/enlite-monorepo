@@ -93,6 +93,8 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { newAdminApiContext } from '../src/support/adminApi';
 import { signUpWorker, newWorkerApiContext, deleteWorkerAuthAccount } from '../src/support/workerApi';
 import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/workerRegistration';
+import { createVacancy, initWorker } from '../src/support/trackedCreate';
+import { getTestPatient } from '../src/support/testPatient';
 
 /**
  * Senha throwaway só-de-teste (idêntica às Fatias 1/2). NÃO é segredo de valor: a conta
@@ -108,12 +110,6 @@ const WORKER_EMAIL_F3 = `gabriel+e2e-worker-f3-${Date.now()}@gmail.com`;
 interface WorkerDetailBody {
   success: boolean;
   data: { id: string; status: string; isTest: boolean };
-}
-interface PatientsListBody {
-  success: boolean;
-  // caseNumber vem de patients.case_number (INTEGER, migration 164) — número ou null.
-  data: Array<{ id: string; caseNumber: number | null }>;
-  total: number;
 }
 interface CreateVacancyBody {
   success: boolean;
@@ -137,17 +133,9 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
   let vacancyId: string | undefined;
 
   test.afterAll(async () => {
-    // Teardown best-effort — afterAll NUNCA falha por causa de limpeza. O cleanup
-    // is_test apaga TANTO o worker QUANTO a vaga (CleanupTestFixturesUseCase:
-    // DELETE job_postings WHERE is_test + DELETE workers WHERE is_test + filhos).
+    // A limpeza do banco (worker + vaga + filhos) é do globalTeardown: por id, provada, falha alto.
+    // Aqui só a conta Firebase do worker.
     if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-      } catch {
-        // best-effort.
-      }
-    }
     await workerCtx?.dispose();
     await adminCtx?.dispose();
   });
@@ -164,9 +152,7 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
     workerIdToken = idToken;
     workerCtx = await newWorkerApiContext(idToken);
 
-    const initRes = await workerCtx.post('/api/workers/init', {
-      data: { authUid: localId, email: WORKER_EMAIL_F3, lgpdOptIn: true, country: 'AR' },
-    });
+    const initRes = await initWorker(workerCtx, { authUid: localId, email: WORKER_EMAIL_F3, lgpdOptIn: true, country: 'AR' });
     expect(initRes.status(), 'POST /api/workers/init deve criar o worker (201)').toBe(201);
     const initBody = (await initRes.json()) as { success: boolean; data: { status: string; worker: { id: string } } };
     workerId = initBody.data.worker.id;
@@ -189,17 +175,8 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
     expect(workerBody.data.status, 'worker completou o cadastro (REGISTERED) — pode postular').toBe('REGISTERED');
     expect(workerBody.data.isTest, 'worker continua is_test=true').toBe(true);
 
-    // ── PASSO 4: ADMIN obtém um PACIENTE REAL existente (não cria nem limpa paciente) ──
-    // A vaga is_test referencia um paciente real; a vaga NÃO casa worker real (realm TEST)
-    // e o cleanup apaga a VAGA (não o paciente — patients não tem is_test).
-    const patientsRes = await adminCtx.get('/api/admin/patients');
-    expect(patientsRes.status(), 'GET /api/admin/patients deve responder 200').toBe(200);
-    const patientsBody = (await patientsRes.json()) as PatientsListBody;
-    const [patient] = patientsBody.data;
-    if (!patient) {
-      test.skip(true, 'prod não tem paciente para referenciar a vaga is_test');
-      return;
-    }
+    // ── PASSO 4: a vaga se ancora no paciente is_test DA EXECUÇÃO (globalSetup) — nunca num paciente real ──
+    const patient = getTestPatient();
 
     // ── PASSO 5: ADMIN cria a VAGA is_test JÁ PUBLICÁVEL (is_draft=false, feed-safe) ──
     // `worker_attributes` é uma string única: é o valor que provaremos no DOM (fidelidade
@@ -210,23 +187,21 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
     // semaforo-da-vaga F4: o POST NÃO aceita `status` (400 VACANCY_STATUS_NOT_WRITABLE): a vaga nasce PENDING_ACTIVATION, que é publicável
     // (dono: vacancyPublication.ts). A página pública e a candidatura servem a vaga `is_test` (opção `incluirTeste` do dono); o feed não.
     const uniqueAttrs = `E2E-PERFIL-${Date.now()}`;
-    const createRes = await adminCtx.post('/api/admin/vacancies', {
-      data: {
-        // case_number é INTEGER no job_postings (mig 014); UNIQUE já removida (mig 114/119),
-        // então reusar o do paciente é permitido. Fallback 0 se o paciente não tiver.
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        is_draft: false,
-        // SEGURANÇA: profissão que o worker (CAREGIVER) NÃO tem → o auto-invite (vivo, sem
-        // skip de is_test) NÃO casa o nosso worker → 0 WhatsApp. Ver header. Postularse é
-        // manual e não checa profissão, então a WJA é criada mesmo assim.
-        required_professions: ['PSYCHOLOGIST'],
-        worker_attributes: uniqueAttrs,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const createRes = await createVacancy(adminCtx, {
+      // case_number é INTEGER no job_postings (mig 014); UNIQUE já removida (mig 114/119),
+      // então reusar o do paciente é permitido. Fallback 0 se o paciente não tiver.
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      is_draft: false,
+      // SEGURANÇA: profissão que o worker (CAREGIVER) NÃO tem → o auto-invite (vivo, sem
+      // skip de is_test) NÃO casa o nosso worker → 0 WhatsApp. Ver header. Postularse é
+      // manual e não checa profissão, então a WJA é criada mesmo assim.
+      required_professions: ['PSYCHOLOGIST'],
+      worker_attributes: uniqueAttrs,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(createRes.status(), 'POST /api/admin/vacancies cria a vaga is_test (201)').toBe(201);
     const createBody = (await createRes.json()) as CreateVacancyBody;
@@ -278,8 +253,10 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
     ).toBeVisible();
 
     // ── PASSO 9: TEARDOWN VERIFICADO — cleanup apaga worker E vaga is_test; provamos ──
-    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test deve responder 200').toBe(200);
+    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', {
+      data: { ids: { workers: [workerId!], jobPostings: [vacancyId!] } },
+    });
+    expect(cleanupRes.status(), 'cleanup por id deve responder 200').toBe(200);
     const workerGone = await adminCtx.get(`/api/admin/workers/${workerId}`);
     expect(workerGone.status(), 'após cleanup, o worker is_test sumiu (404)').toBe(404);
     const vacancyGone = await adminCtx.get(`/api/admin/vacancies/${vacancyId}`);

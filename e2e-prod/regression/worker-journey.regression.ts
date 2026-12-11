@@ -43,6 +43,8 @@ import {
 // A FATIA 2 não monta mais payload nem sobe documento por API — quem faz isso
 // agora é a TELA (workerRegistrationUi). Sobra só o gerador de telefone único.
 import { uniqueArMobile } from '../src/support/workerRegistration';
+import { initWorker } from '../src/support/trackedCreate';
+import { recordCreated } from '../src/support/ledger';
 import {
   registerWorkerViaUi,
   openWorkerProfile,
@@ -89,24 +91,9 @@ test.describe('Jornada worker — FATIA 1 (encanamento: signup → init → is_t
   let workerId: string | undefined;
 
   test.afterAll(async () => {
-    // Teardown best-effort — afterAll NUNCA deve falhar por causa de limpeza.
-    // (1) Remove a CREDENCIAL Firebase do worker (accounts:delete). A linha no banco
-    //     fica marcada is_test=true, que é o marcador do sweeper e já a exclui do
-    //     matchmaking (hard filter is_test).
+    // A limpeza do banco é do globalTeardown (por id, provada, falha alto). Aqui só a CREDENCIAL
+    // Firebase do worker (accounts:delete); a linha no banco sai por id no fim da execução.
     if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-
-    // (2) Forward-compat: quando o endpoint de purga de fixtures for deployado, esta
-    //     chamada apaga a linha is_test do banco também. HOJE (branch
-    //     feat/e2e-prod-worker-journey) esse endpoint NÃO existe — verificado por grep
-    //     em 2026-07-13. A chamada é tolerante (Playwright não lança em 404; só o status
-    //     é observável), então funcionará sem alteração de código quando ele chegar.
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: { onlyTestWorkers: true } });
-      } catch {
-        // best-effort — endpoint ainda não existe nesta branch.
-      }
-    }
 
     await workerCtx?.dispose();
     await adminCtx?.dispose();
@@ -128,9 +115,7 @@ test.describe('Jornada worker — FATIA 1 (encanamento: signup → init → is_t
     // authUid = localId (UID Firebase). O Bearer do worker é OBRIGATÓRIO (H2/D650: uid/email
     // saem só do token). Omitimos `phone` de propósito: sem telefone não
     // há caminho de claim/OTP (imported-worker match) — mantém a fatia determinística.
-    const initRes = await workerCtx.post('/api/workers/init', {
-      data: { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' },
-    });
+    const initRes = await initWorker(workerCtx, { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' });
     expect(initRes.status(), 'POST /api/workers/init deve criar o worker (201)').toBe(201);
     const initBody = (await initRes.json()) as InitOkBody;
     expect(initBody.success).toBe(true);
@@ -162,11 +147,9 @@ test.describe('Jornada worker — FATIA 1 (encanamento: signup → init → is_t
 
     // ── PASSO 5: TEARDOWN VERIFICADO — cleanup apaga o worker is_test e PROVAMOS que sumiu ──
     // "teardown obrigatório" é regra da suíte: aqui a limpeza é ASSERTADA (não só best-effort).
-    // O afterAll continua como rede de segurança (Firebase delete + cleanup tolerante).
-    // NOTA: o cleanup apaga TODO is_test (faxina global) — ok em execução sequencial; se um dia
-    // a suíte rodar journeys em paralelo, trocar por purga escopada ao workerId.
-    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test deve responder 200').toBe(200);
+    // Purga escopada ao workerId (nunca a faxina global); o globalTeardown ainda confere por id no fim.
+    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: { ids: { workers: [workerId!] } } });
+    expect(cleanupRes.status(), 'cleanup por id deve responder 200').toBe(200);
     const goneRes = await adminCtx.get(`/api/admin/workers/${workerId}`);
     expect(goneRes.status(), 'após cleanup, o worker is_test foi APAGADO do banco (404)').toBe(404);
   });
@@ -227,23 +210,22 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
   let workerId: string | undefined;
 
   test.afterAll(async () => {
-    // Teardown best-effort — afterAll NUNCA falha por causa de limpeza.
     if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-    try {
-      // A conta nasce na TELA, então ela pode existir mesmo se o teste morreu antes
-      // do passo que marca is_test — e o cleanup só apaga o que está marcado. Sem
-      // esta rede, uma falha no meio deixa worker REAL em prod (aconteceu 2×).
+    // A conta nasce na TELA, então ela pode existir mesmo se o teste morreu antes do passo que a
+    // registra/marca is_test. Sem esta rede, uma falha no meio deixa worker REAL em prod (aconteceu 2×):
+    // acha pelo e-mail, REGISTRA no ledger e marca is_test — o globalTeardown apaga por id.
+    if (!workerId) {
       adminCtx ??= await newAdminApiContext();
-      const orphanId = workerId ?? (await findWorkerIdByEmail(adminCtx, WORKER_EMAIL_F2));
-      await adminCtx.patch(`/api/admin/workers/${orphanId}/test-flag`, { data: { isTest: true } });
-    } catch {
-      // Sem worker para marcar (o cadastro nem chegou a criar) — nada a limpar.
-    }
-    if (adminCtx) {
+      let orphanId: string | undefined;
       try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: { onlyTestWorkers: true } });
+        orphanId = await findWorkerIdByEmail(adminCtx, WORKER_EMAIL_F2);
       } catch {
-        // best-effort — endpoint pode não existir nesta branch.
+        // Único catch que sobra, e é a ausência legítima: o cadastro nem chegou a criar o worker.
+      }
+      if (orphanId) {
+        recordCreated('worker', orphanId);
+        const flag = await adminCtx.patch(`/api/admin/workers/${orphanId}/test-flag`, { data: { isTest: true } });
+        if (flag.status() !== 200) throw new Error(`afterAll: marcar is_test do worker órfão ${orphanId} respondeu HTTP ${flag.status()}`);
       }
     }
     await workerCtx?.dispose();
@@ -268,6 +250,7 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     // gate do MirrorWorkerService já esteja no banco e o espelho AnaCare seja pulado.
     adminCtx = await newAdminApiContext();
     workerId = await findWorkerIdByEmail(adminCtx, WORKER_EMAIL_F2);
+    recordCreated('worker', workerId); // nasceu pela TELA (fora do trackedCreate): registra no ledger antes de qualquer outra coisa
     const flagRes = await adminCtx.patch(`/api/admin/workers/${workerId}/test-flag`, {
       data: { isTest: true },
     });
@@ -330,8 +313,8 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     expect(getBody.data.anaCareSyncedAt ?? null, 'gate segurou: ana_care_synced_at NULL').toBeNull();
 
     // ── PASSO 10: TEARDOWN VERIFICADO — cleanup apaga o worker is_test e provamos que sumiu ──
-    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test deve responder 200').toBe(200);
+    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: { ids: { workers: [workerId!] } } });
+    expect(cleanupRes.status(), 'cleanup por id deve responder 200').toBe(200);
     const goneRes = await adminCtx.get(`/api/admin/workers/${workerId}`);
     expect(goneRes.status(), 'após cleanup, o worker is_test foi APAGADO do banco (404)').toBe(404);
   });
