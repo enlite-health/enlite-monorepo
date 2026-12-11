@@ -152,7 +152,7 @@ describe('PrescreeningPage', () => {
     kind: 'completed',
     session: neutralView({
       state: 'COMPLETED', answered: 3, nextQuestion: null,
-      history: [{ seq: 1, intent: 'ANSWER', answerText: 'resposta inventada um', question: { id: 'q-1', position: 1, text: 'Pergunta inventada um' }, target: null, limit: false, at: '2026-12-01T10:00:00Z' }],
+      history: [{ seq: 1, intent: 'ANSWER', answerText: 'resposta inventada um', question: { id: 'q-1', position: 1, text: 'Pergunta inventada um' }, target: null, at: '2026-12-01T10:00:00Z' }],
     }),
   });
 

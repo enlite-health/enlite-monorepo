@@ -11,7 +11,7 @@ export const q2 = { id: 'q-2', position: 2, text: 'Pergunta inventada dois' };
 export const q3 = { id: 'q-3', position: 3, text: 'Pergunta inventada tres' };
 
 export const turn = (over: Partial<PrescreeningHistoryTurn> & Pick<PrescreeningHistoryTurn, 'seq' | 'intent'>): PrescreeningHistoryTurn => ({
-  question: q1, target: null, answerText: null, limit: false, at: '2026-12-10T15:00:00.000Z', ...over,
+  question: q1, target: null, answerText: null, at: '2026-12-10T15:00:00.000Z', ...over,
 });
 
 export const view = (over: Partial<PrescreeningSessionView> = {}) => neutralView({ nextQuestion: q1, ...over });

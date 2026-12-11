@@ -7997,43 +7997,23 @@
       "composerPlaceholder": "Escreva sua resposta",
       "send": "Enviar",
       "say": {
-        "offTopic": {
-          "v0": "Isso é com a equipe de recrutamento, eles vão te explicar. Enquanto isso, me conta: {{next}}",
-          "v1": "Essa dúvida é para a equipe de recrutamento; eu só te acompanho nestas perguntas. Voltando ao nosso assunto: {{next}}"
-        },
-        "notUnderstood": {
-          "v0": "Não consegui entender sua mensagem, mas tudo bem. Vamos tentar de novo: {{next}}",
-          "v1": "Desculpa, não te acompanhei direito. Pergunto de novo, sem pressa: {{next}}"
-        },
-        "repeat": {
-          "v0": "A pergunta era: «{{question}}». E agora estávamos nesta: {{next}}",
-          "v1": "Claro, era esta: «{{question}}». Retomando, agora é a vez de: {{next}}"
-        },
-        "repeatSame": {
-          "v0": "Repito a pergunta: {{next}}",
-          "v1": "Claro, vai de novo: {{next}}"
-        },
-        "changePrevious": {
-          "v0": "Certo, vamos mudar: o que você mandar agora substitui a resposta anterior. {{next}}",
-          "v1": "Pronto, você pode mudar. A resposta nova substitui a anterior: {{next}}"
-        },
-        "changePreviousAlone": {
-          "v0": "Você pediu para mudar uma resposta anterior; vamos reabrir: {{next}}",
-          "v1": "Você pediu para mudar esta resposta: {{next}}"
-        },
         "changeSaved": {
           "v0": "Pronto, guardei a mudança. Vamos seguir: {{next}}",
           "v1": "Perfeito, a mudança ficou salva. Seguimos com: {{next}}"
         },
-        "hint": {
-          "v0": "Não existe resposta melhor que outra: me conta o que é verdade no seu caso. {{next}}",
-          "v1": "O que vale é a sua experiência real, então me conta como foi no seu caso: {{next}}"
+        "safe": {
+          "offTopic": "Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento.",
+          "hint": "Isso depende de você, não posso sugerir uma resposta.",
+          "changePrevious": "Claro, você pode mudar agora."
         },
-        "limit": {
-          "v0": "Para dúvidas, fale com a equipe de recrutamento; eu só posso seguir com as perguntas: {{next}}",
-          "v1": "Para consultas sobre a vaga, fale com a equipe de recrutamento. Quando quiser, seguimos: {{next}}"
+        "follow": {
+          "offTopic": "Retomando, {{q}}",
+          "hint": "Retomando, {{q}}",
+          "notUnderstood": "Deixo ela aqui de novo: {{q}}",
+          "repeat": "Agora vou te perguntar a próxima: {{q}}"
         }
-      }
+      },
+      "crisis": "Sinto muito pelo que você está passando. Se você está em perigo agora, ligue 190. CVV, apoio emocional gratuito, 24 horas: ligue 188. Central de Atendimento à Mulher: ligue 180. Quando quiser, continuamos com as perguntas."
     },
     "title": "Pré-screening",
     "sending": "Enviando...",

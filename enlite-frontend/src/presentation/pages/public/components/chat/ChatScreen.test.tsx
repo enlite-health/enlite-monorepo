@@ -2,13 +2,14 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { expectNoRawEnumLeaks } from '../../../../../test/rawEnumLeakGuard';
 import { ChatScreen } from './ChatScreen';
+import type { LocalCrisis, LocalDeviation } from './chatTimeline';
 import { esJson, ptBRJson, i18n, q1, q2, q3, turn, setupRealI18n, view } from './chatTestSetup';
 
 setupRealI18n();
 afterEach(() => { vi.useRealTimers(); });
 
 const strip = { profession: 'Cuidador/a', zone: 'Zona Inventada' };
-const base = { firstName: 'Ana', localDeviations: new Map<number, string>(), strip, submitting: false, sendError: null, onSend: vi.fn() };
+const base = { firstName: 'Ana', localDeviations: new Map<number, LocalDeviation>(), crises: [] as LocalCrisis[], strip, submitting: false, sendError: null, onSend: vi.fn() };
 const ui = (session = view({ activeQuestion: q1 }), over: Record<string, unknown> = {}) => <ChatScreen {...base} session={session} {...over} />;
 const bubbles = () => screen.getAllByTestId('chat-bubble').map((b) => [b.getAttribute('data-kind'), b.textContent]);
 
@@ -44,14 +45,26 @@ describe('ChatScreen', () => {
     ]);
   });
 
-  it('desvio mostra a fala do catálogo e não o código da intenção', () => {
-    const session = view({ activeQuestion: q1, history: [turn({ seq: 1, intent: 'OFF_TOPIC' })], deviationCount: 1 });
-    const { container } = render(ui(session, { localDeviations: new Map([[1, 'texto do desvio']]) }));
+  it('desvio mostra a fala do serviço + conector + pergunta, e não o código da intenção', () => {
+    const session = view({ activeQuestion: q1, history: [turn({ seq: 1, intent: 'OFF_TOPIC' })] });
+    const { container } = render(ui(session, { localDeviations: new Map([[1, { text: 'texto do desvio', speech: 'Fala inventada do serviço.' }]]) }));
     const b = bubbles();
     expect(b).toContainEqual(['deviation', 'texto do desvio']);
-    expect(b).toContainEqual(['luz', esJson.prescreening.chat.say.offTopic.v1.replace('{{next}}', q1.text)]);
+    expect(b).toContainEqual(['luz', 'Fala inventada do serviço. Retomando, pergunta inventada um']);
     expect(container.textContent).not.toMatch(/OFF_TOPIC|NOT_UNDERSTOOD|REPEAT|CHANGE_PREVIOUS|HINT/);
     expectNoRawEnumLeaks(container);
+  });
+
+  it('crise: balão de acolhimento sem cobrança, pergunta pendente visível e campo de texto ativo', () => {
+    const session = view({ activeQuestion: q1, intent: 'CRISIS' });
+    const { container } = render(ui(session, { crises: [{ after: 0, text: 'mensagem de crise inventada' }] }));
+    const luz = bubbles().filter((x) => x[0] === 'luz').map((x) => x[1]);
+    expect(luz).toContain(esJson.prescreening.chat.crisis);
+    expect(luz).toContain(q1.text); // a pergunta atual continua na tela, uma vez só
+    expect(luz.filter((x) => x === q1.text)).toHaveLength(1);
+    expect(luz.join('|')).not.toMatch(/Retomando|Te la dejo|Ahora te consulto/);
+    expect(screen.getByTestId('chat-composer')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/CRISIS/);
   });
 
   it('"Escribiendo…" aparece antes do balão novo e não ao carregar o histórico', () => {
@@ -84,13 +97,13 @@ describe('ChatScreen', () => {
     expect(screen.queryByTestId('chat-composer')).toBeNull();
   });
 
-  it('pt-BR: mesmo cenário sem texto em espanhol nos balões da Luz', async () => {
+  it('pt-BR: desvio com speech null mostra a frase segura e o conector em português, sem espanhol', async () => {
     await i18n.changeLanguage('pt-BR');
-    const session = view({ activeQuestion: q1, history: [turn({ seq: 1, intent: 'OFF_TOPIC' })], deviationCount: 1 });
-    const { container } = render(ui(session, { localDeviations: new Map([[1, 'texto do desvio']]) }));
+    const session = view({ activeQuestion: q1, history: [turn({ seq: 1, intent: 'OFF_TOPIC' })] });
+    const { container } = render(ui(session, { localDeviations: new Map([[1, { text: 'texto do desvio', speech: null }]]) }));
     const luz = bubbles().filter((x) => x[0] === 'luz').map((x) => x[1]);
-    expect(luz).toContain(ptBRJson.prescreening.chat.say.offTopic.v1.replace('{{next}}', q1.text));
-    expect(luz.join(' ')).not.toMatch(/Soy Luz|Te voy|Tus respuestas|Volvamos/);
+    expect(luz).toContain('Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento. Retomando, pergunta inventada um');
+    expect(luz.join(' ')).not.toMatch(/Soy Luz|Te voy|Tus respuestas|Volvamos|Sobre eso/);
     expect(screen.getByTestId('chat-header').textContent).toContain('assistente automático');
     expect(screen.getByTestId('chat-footer').textContent).toBe(ptBRJson.prescreening.chat.footer);
     expectNoRawEnumLeaks(container);

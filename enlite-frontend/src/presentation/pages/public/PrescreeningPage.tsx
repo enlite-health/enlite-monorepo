@@ -5,13 +5,14 @@ import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { Logo } from '@presentation/components/shared/Logo';
 import { useAuth } from '@presentation/hooks/useAuth';
-import type { PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
+import type { PrescreeningLocale, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import { usePrescreeningSession } from '@presentation/hooks/usePrescreeningSession';
 import { IncompleteRegistrationModal } from './components/IncompleteRegistrationModal';
 import { PrescreeningInProgressNotice } from './components/PrescreeningInProgressNotice';
 import { PrescreeningNotice } from './components/PrescreeningNotice';
 import { ChatEntry } from './components/chat/ChatEntry';
 import { ChatScreen } from './components/chat/ChatScreen';
+import type { LocalCrisis, LocalDeviation } from './components/chat/chatTimeline';
 import { useChatStrip } from './components/chat/useChatStrip';
 
 const Spinner = ({ testId }: { testId?: string }) => (
@@ -36,22 +37,26 @@ export default function PrescreeningPage() {
 }
 
 function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string; userName?: string }) {
-  const { t } = useTranslation();
-  const { view, submitting, sendError, start, submit } = usePrescreeningSession(jobPostingId);
+  const { t, i18n } = useTranslation();
+  const locale: PrescreeningLocale = i18n.language === 'pt-BR' ? 'pt-BR' : 'es';
+  const { view, submitting, sendError, start, submit } = usePrescreeningSession(jobPostingId, locale);
   const [withdrawing, setWithdrawing] = useState(false);
   const [entered, setEntered] = useState(false);
-  // Memory only, never persisted: the text of a deviation is shown to the worker herself and nowhere else (DF-38).
-  const [localDeviations, setLocalDeviations] = useState<ReadonlyMap<number, string>>(new Map());
+  // Memory only, never persisted: what she said and the service's speech live here and nowhere else (DF-38, DF-47).
+  const [localDeviations, setLocalDeviations] = useState<ReadonlyMap<number, LocalDeviation>>(new Map());
+  const [crises, setCrises] = useState<readonly LocalCrisis[]>([]);
   const lastText = useRef('');
   const strip = useChatStrip(jobPostingId, view.kind === 'question' || view.kind === 'completed');
   const firstName = userName?.trim().split(/\s+/)[0] || null;
-  const seq = view.kind === 'question' ? view.session.turnSeq : null;
-  const intent = view.kind === 'question' ? view.session.intent : null;
+  const answered = view.kind === 'question' ? view.session : null; // a new object per service response
   useEffect(() => {
-    if (seq == null || intent === 'ANSWER' || !lastText.current) return;
     const text = lastText.current;
-    setLocalDeviations((m) => new Map(m).set(seq, text));
-  }, [seq, intent]);
+    if (!answered || !text) return;
+    lastText.current = '';
+    const { intent, turnSeq, speech, history } = answered;
+    if (intent === 'CRISIS') setCrises((c) => [...c, { after: history[history.length - 1]?.seq ?? 0, text }]);
+    else if (turnSeq != null && intent !== 'ANSWER') setLocalDeviations((m) => new Map(m).set(turnSeq, { text, speech }));
+  }, [answered]);
   const send = (text: string) => {
     lastText.current = text;
     return submit(text);
@@ -61,6 +66,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
       session={session}
       firstName={firstName}
       localDeviations={localDeviations}
+      crises={crises}
       strip={strip}
       submitting={submitting}
       sendError={sendError}

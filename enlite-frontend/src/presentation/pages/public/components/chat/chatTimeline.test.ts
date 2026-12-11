@@ -4,7 +4,7 @@ import esJson from '@infrastructure/i18n/locales/es.json';
 import ptBRJson from '@infrastructure/i18n/locales/pt-BR.json';
 import type { PrescreeningHistoryTurn, PrescreeningIntent, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import { neutralView } from '../../../../../test/prescreeningFixtures';
-import { buildChatTimeline } from './chatTimeline';
+import { buildChatTimeline, type LocalCrisis, type LocalDeviation } from './chatTimeline';
 
 const mk = (lng: 'es' | 'pt-BR') => {
   const i = i18next.createInstance();
@@ -14,12 +14,16 @@ const mk = (lng: 'es' | 'pt-BR') => {
 const t = mk('es');
 const Q1 = { id: 'q1', position: 1, text: 'Pergunta um inventada' };
 const Q2 = { id: 'q2', position: 2, text: 'Pergunta dois inventada' };
-const noLocal: { firstName: string | null; localDeviations: ReadonlyMap<number, string> } = { firstName: 'Ana', localDeviations: new Map<number, string>() };
+const q1 = 'pergunta um inventada'; // first letter in lower case, as the connector glues it (contract)
+type Opts = { firstName: string | null; localDeviations: ReadonlyMap<number, LocalDeviation>; crises?: readonly LocalCrisis[] };
+const noLocal: Opts = { firstName: 'Ana', localDeviations: new Map<number, LocalDeviation>() };
+const live = (seq: number, speech: string | null, text = 'desvio inventado'): Opts => ({ ...noLocal, localDeviations: new Map([[seq, { text, speech }]]) });
 const turn = (seq: number, intent: PrescreeningIntent, o: Partial<PrescreeningHistoryTurn> = {}): PrescreeningHistoryTurn => ({
-  seq, intent, question: Q1, target: null, answerText: intent === 'ANSWER' ? 'resposta inventada' : null, limit: false, at: '2026-12-10T15:00:00.000Z', ...o,
+  seq, intent, question: Q1, target: null, answerText: intent === 'ANSWER' ? 'resposta inventada' : null, at: '2026-12-10T15:00:00.000Z', ...o,
 });
 const v_ = (o: Partial<PrescreeningSessionView> = {}) => neutralView({ nextQuestion: Q1, activeQuestion: Q1, ...o });
-const texts = (view: PrescreeningSessionView, tt = t, o = noLocal) => buildChatTimeline(view, tt, o).map((i) => i.text);
+const tail = (view: PrescreeningSessionView, o: Opts, tt = t, n = 2) => buildChatTimeline(view, tt, o).slice(-n).map((i) => [i.kind, i.text]);
+const texts = (view: PrescreeningSessionView, tt = t, o: Opts = noLocal) => buildChatTimeline(view, tt, o).map((i) => i.text);
 
 describe('buildChatTimeline', () => {
   it('saudação usa o primeiro nome quando existe', () => {
@@ -37,82 +41,97 @@ describe('buildChatTimeline', () => {
     const items = buildChatTimeline(v_({ history: [turn(1, 'ANSWER')], activeQuestion: Q2, nextQuestion: Q2, answered: 1 }), t, noLocal);
     expect(items.slice(2).map((i) => [i.kind, i.text])).toEqual([['answer', 'resposta inventada'], ['luz', Q2.text]]);
   });
-  it('OFF_TOPIC ao vivo: UM balão da Luz com a fala e a pergunta pendente (variação seq%2)', () => {
-    for (const [seq, v] of [[2, 'v0'], [1, 'v1']] as const) {
-      const view = v_({ history: [turn(seq, 'OFF_TOPIC')] });
-      const items = buildChatTimeline(view, t, { ...noLocal, localDeviations: new Map([[seq, 'desvio inventado']]) });
-      expect(items.slice(2).map((i) => [i.kind, i.text])).toEqual([
-        ['deviation', 'desvio inventado'], ['luz', t(`prescreening.chat.say.offTopic.${v}`, { next: Q1.text })],
-      ]);
-    }
+
+  describe('desvio ao vivo com fala do serviço: balão = fala + conector + pergunta exata', () => {
+    const cases: [PrescreeningIntent, string, string][] = [
+      ['OFF_TOPIC', 'es', `Fala do serviço. Retomando, ${q1}`],
+      ['HINT', 'es', `Fala do serviço. Retomando, ${q1}`],
+      ['NOT_UNDERSTOOD', 'es', `Fala do serviço. Te la dejo de nuevo: ${q1}`],
+      ['REPEAT', 'es', `Fala do serviço. Ahora te consulto la siguiente: ${q1}`],
+      ['CHANGE_PREVIOUS', 'es', `Fala do serviço. ${q1}`],
+      ['OFF_TOPIC', 'pt-BR', `Fala do serviço. Retomando, ${q1}`],
+      ['HINT', 'pt-BR', `Fala do serviço. Retomando, ${q1}`],
+      ['NOT_UNDERSTOOD', 'pt-BR', `Fala do serviço. Deixo ela aqui de novo: ${q1}`],
+      ['REPEAT', 'pt-BR', `Fala do serviço. Agora vou te perguntar a próxima: ${q1}`],
+      ['CHANGE_PREVIOUS', 'pt-BR', `Fala do serviço. ${q1}`],
+    ];
+    it.each(cases)('%s (%s)', (intent, lng, expected) => {
+      const view = v_({ history: [turn(1, intent)] });
+      expect(tail(view, live(1, 'Fala do serviço.'), mk(lng as 'es' | 'pt-BR'))).toEqual([['deviation', 'desvio inventado'], ['luz', expected]]);
+    });
+    it('a web não inventa fala: o texto do serviço vai inteiro, sem acréscimo antes dele', () => {
+      const view = v_({ history: [turn(1, 'OFF_TOPIC')] });
+      const luz = buildChatTimeline(view, t, live(1, 'Nada que a web escreva')).pop()!;
+      expect(luz.text.startsWith('Nada que a web escreva ')).toBe(true);
+    });
+    it('pergunta que começa com "¿" mantém o "¿" e minusculiza a letra seguinte', () => {
+      const Q = { id: 'q9', position: 1, text: '¿Tenés movilidad propia?' };
+      const view = v_({ history: [turn(1, 'OFF_TOPIC', { question: Q })], activeQuestion: Q, nextQuestion: Q });
+      expect(tail(view, live(1, 'Fala.'))[1][1]).toBe('Fala. Retomando, ¿tenés movilidad propia?');
+    });
   });
-  it('a pergunta nunca sai em balão separado depois de um desvio (3 desvios = 3 falas, 1 cópia por fala)', () => {
+
+  describe('speech null: frase segura fixa por intenção (i18n), curta e sem informação', () => {
+    const cases: [PrescreeningIntent, 'es' | 'pt-BR', string][] = [
+      ['OFF_TOPIC', 'es', `Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento. Retomando, ${q1}`],
+      ['OFF_TOPIC', 'pt-BR', `Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento. Retomando, ${q1}`],
+      ['NOT_UNDERSTOOD', 'es', `Te la dejo de nuevo: ${q1}`],
+      ['NOT_UNDERSTOOD', 'pt-BR', `Deixo ela aqui de novo: ${q1}`],
+      ['HINT', 'es', `Eso depende de vos, no puedo sugerirte una respuesta. Retomando, ${q1}`],
+      ['HINT', 'pt-BR', `Isso depende de você, não posso sugerir uma resposta. Retomando, ${q1}`],
+      ['REPEAT', 'es', `Ahora te consulto la siguiente: ${q1}`],
+      ['REPEAT', 'pt-BR', `Agora vou te perguntar a próxima: ${q1}`],
+      ['CHANGE_PREVIOUS', 'es', `Claro, podés cambiarla ahora. ${q1}`],
+      ['CHANGE_PREVIOUS', 'pt-BR', `Claro, você pode mudar agora. ${q1}`],
+    ];
+    it.each(cases)('%s (%s)', (intent, lng, expected) => {
+      const view = v_({ history: [turn(1, intent)] });
+      expect(tail(view, live(1, null), mk(lng))).toEqual([['deviation', 'desvio inventado'], ['luz', expected]]);
+    });
+  });
+
+  it('desvio mais antigo continua com a fala que o serviço deu naquele turno (3 desvios = 3 balões, a pergunta nunca solta)', () => {
     const view = v_({ history: [turn(1, 'OFF_TOPIC'), turn(2, 'NOT_UNDERSTOOD'), turn(3, 'HINT')] });
-    const local = new Map([[1, 'a'], [2, 'b'], [3, 'c']]);
-    const items = buildChatTimeline(view, t, { ...noLocal, localDeviations: local });
+    const o: Opts = { ...noLocal, localDeviations: new Map([[1, { text: 'a', speech: 'F1.' }], [2, { text: 'b', speech: 'F2.' }], [3, { text: 'c', speech: 'F3.' }]]) };
+    const items = buildChatTimeline(view, t, o);
     expect(items.filter((i) => i.kind === 'luz' && i.text === Q1.text)).toHaveLength(1); // só a pergunta inicial
-    expect(items.filter((i) => i.kind === 'luz' && i.text.includes(Q1.text))).toHaveLength(4);
+    expect(items.filter((i) => i.kind === 'luz').map((i) => i.text).slice(2)).toEqual([
+      `F1. Retomando, ${q1}`, `F2. Te la dejo de nuevo: ${q1}`, `F3. Retomando, ${q1}`,
+    ]);
   });
   it('a mesma lista de turnos gera a MESMA linha do tempo duas vezes (remonta igual)', () => {
     const view = v_({ history: [turn(1, 'OFF_TOPIC'), turn(2, 'HINT')] });
-    const o = { ...noLocal, localDeviations: new Map([[1, 'a'], [2, 'b']]) };
+    const o: Opts = { ...noLocal, localDeviations: new Map([[1, { text: 'a', speech: 'x.' }], [2, { text: 'b', speech: null }]]) };
     expect(buildChatTimeline(view, t, o)).toEqual(buildChatTimeline(view, t, o));
   });
-  it('seq par e seq ímpar escolhem variações diferentes', () => {
-    const at = (seq: number) => buildChatTimeline(v_({ history: [turn(seq, 'HINT')] }), t, { ...noLocal, localDeviations: new Map([[seq, 'x']]) })[3].text;
-    expect(at(1)).not.toBe(at(2));
-  });
-  it('REPEAT cita o target e reconduz à pendente', () => {
+  it('REPEAT conecta com a pergunta pendente (activeQuestion), sem citar a repetida', () => {
     const view = v_({ history: [turn(1, 'REPEAT', { question: Q2, target: Q1 })], activeQuestion: Q2, nextQuestion: Q2 });
-    const luz = buildChatTimeline(view, t, { ...noLocal, localDeviations: new Map([[1, 'x']]) }).pop()!;
-    expect(luz.text).toBe(t('prescreening.chat.say.repeat.v1', { question: Q1.text, next: Q2.text }));
-    expect(luz.text).toContain(Q1.text);
-    expect(luz.text).toContain(Q2.text);
+    expect(buildChatTimeline(view, t, live(1, 'Fala.')).pop()!.text).toBe('Fala. Ahora te consulto la siguiente: pergunta dois inventada');
   });
-  it('REPEAT sem target (ou do mesmo alvo da pendente) não deixa {{question}} cru nem cita duas vezes', () => {
-    for (const target of [null, Q1]) {
-      for (const lng of ['es', 'pt-BR'] as const) {
-        const view = v_({ history: [turn(1, 'REPEAT', { target })] });
-        const luz = buildChatTimeline(view, mk(lng), { ...noLocal, localDeviations: new Map([[1, 'x']]) }).pop()!;
-        expect(luz.text).not.toMatch(/\{\{|undefined/);
-        expect(luz.text.split(Q1.text)).toHaveLength(2);
-      }
-    }
-  });
-  it('CHANGE_PREVIOUS ao vivo: UM balão que traz a pergunta reaberta', () => {
-    const view = v_({ history: [turn(1, 'CHANGE_PREVIOUS', { question: Q2, target: Q1 })], activeQuestion: Q1 });
-    const items = buildChatTimeline(view, t, { ...noLocal, localDeviations: new Map([[1, 'quero trocar']]) });
-    expect(items.slice(-2).map((i) => [i.kind, i.text])).toEqual([
-      ['deviation', 'quero trocar'], ['luz', t('prescreening.chat.say.changePrevious.v1', { next: Q1.text })],
-    ]);
-  });
-  it('turno com limit true usa say.limit (e some sem texto local)', () => {
-    const view = v_({ history: [turn(1, 'OFF_TOPIC', { limit: true })], deviationCount: 3, limitReached: true });
-    const tx = buildChatTimeline(view, t, { ...noLocal, localDeviations: new Map([[1, 'x']]) }).map((i) => i.text);
-    expect(tx).toContain(t('prescreening.chat.say.limit.v1', { next: Q1.text }));
-    expect(tx.join('|')).not.toContain(t('prescreening.chat.say.offTopic.v1', { next: Q1.text }));
-    expect(texts(view)).toEqual([t('prescreening.chat.greeting', { name: 'Ana' }), Q1.text]);
-  });
-  it('recarga (sem texto local): desvio OFF_TOPIC/NOT_UNDERSTOOD/HINT/REPEAT/limit some por inteiro', () => {
-    for (const intent of ['OFF_TOPIC', 'NOT_UNDERSTOOD', 'HINT', 'REPEAT'] as const) {
+
+  describe('recarga (DF-47): desvio e fala somem juntos', () => {
+    it.each(['OFF_TOPIC', 'NOT_UNDERSTOOD', 'HINT', 'REPEAT'] as const)('%s sem texto local não emite balão', (intent) => {
       expect(texts(v_({ history: [turn(1, intent, { target: Q1 })] }))).toEqual([t('prescreening.chat.greeting', { name: 'Ana' }), Q1.text]);
-    }
+    });
+    it('nenhuma frase segura nem conector aparece na conversa remontada', () => {
+      const all = (['OFF_TOPIC', 'NOT_UNDERSTOOD', 'HINT', 'REPEAT'] as const).map((it, k) => turn(k + 1, it));
+      for (const lng of ['es', 'pt-BR'] as const) {
+        const joined = texts(v_({ history: all }), mk(lng)).join('|');
+        expect(joined).not.toMatch(/Retomando|Te la dejo|Ahora te consulto|Deixo ela|Agora vou|no tengo información|não tenho informação|depende de vos|depende de você/);
+      }
+    });
+    it('CHANGE_PREVIOUS sem texto local: a pergunta reaberta aparece sozinha, sem fala da Luz', () => {
+      const view = v_({ history: [turn(1, 'ANSWER'), turn(2, 'CHANGE_PREVIOUS', { question: Q2, target: Q1 })], activeQuestion: Q1 });
+      expect(tail(view, noLocal, t, 3)).toEqual([['answer', 'resposta inventada'], ['luz', Q2.text], ['luz', Q1.text]]);
+    });
   });
-  it('recarga: CHANGE_PREVIOUS sem texto local vira UM balão que se explica sozinho', () => {
-    const view = v_({ history: [turn(1, 'ANSWER'), turn(2, 'CHANGE_PREVIOUS', { question: Q2, target: Q1 })], activeQuestion: Q1 });
-    const items = buildChatTimeline(view, t, noLocal);
-    expect(items.slice(-3).map((i) => [i.kind, i.text])).toEqual([
-      ['answer', 'resposta inventada'], ['luz', Q2.text], ['luz', t('prescreening.chat.say.changePreviousAlone.v0', { next: Q1.text })],
-    ]);
-  });
+
   it('troca respondida: a volta à pendente leva ponte (ao vivo e recarregado), nunca a pergunta seca', () => {
-    const history = [
-      turn(1, 'ANSWER'), turn(2, 'CHANGE_PREVIOUS', { question: Q2, target: Q1 }), turn(3, 'ANSWER', { question: Q1 }),
-    ];
+    const history = [turn(1, 'ANSWER'), turn(2, 'CHANGE_PREVIOUS', { question: Q2, target: Q1 }), turn(3, 'ANSWER', { question: Q1 })];
     const view = v_({ history, activeQuestion: Q2, nextQuestion: Q2 });
     const bridge = t('prescreening.chat.say.changeSaved.v1', { next: Q2.text });
-    for (const local of [new Map<number, string>(), new Map([[2, 'quero trocar']])]) {
-      const items = buildChatTimeline(view, t, { ...noLocal, localDeviations: local });
+    for (const local of [noLocal, live(2, 'Fala.')]) {
+      const items = buildChatTimeline(view, t, local);
       expect(items[items.length - 1]).toMatchObject({ kind: 'luz', text: bridge });
       expect(items.filter((i) => i.text === Q2.text)).toHaveLength(1); // só a 1ª vez que a P2 foi feita
     }
@@ -124,30 +143,52 @@ describe('buildChatTimeline', () => {
   it('nunca dois balões seguidos da Luz com a mesma pergunta, ao vivo e recarregado', () => {
     const history = [turn(1, 'OFF_TOPIC'), turn(2, 'HINT'), turn(3, 'CHANGE_PREVIOUS', { question: Q1, target: Q1 })];
     const view = v_({ history, activeQuestion: Q1 });
-    for (const local of [new Map<number, string>(), new Map([[1, 'a'], [2, 'b'], [3, 'c']])]) {
-      const tx = buildChatTimeline(view, t, { ...noLocal, localDeviations: local });
+    const all: Opts = { ...noLocal, localDeviations: new Map([[1, { text: 'a', speech: null }], [2, { text: 'b', speech: 'F.' }], [3, { text: 'c', speech: null }]]) };
+    for (const o of [noLocal, all]) {
+      const tx = buildChatTimeline(view, t, o);
       tx.forEach((it, k) => { if (k && it.kind === 'luz' && tx[k - 1].kind === 'luz') expect(it.text.includes(Q1.text) && tx[k - 1].text.includes(Q1.text)).toBe(false); });
     }
   });
   it('COMPLETED fecha com completed.title e completed.body', () => {
     const view = v_({ state: 'COMPLETED', history: [turn(1, 'ANSWER')], activeQuestion: null, nextQuestion: null, answered: 1 });
-    const items = buildChatTimeline(view, t, noLocal);
-    const last = items[items.length - 1];
+    const last = buildChatTimeline(view, t, noLocal).pop()!;
     expect(last.key).toBe('closing');
     expect(last.text).toContain(t('prescreening.completed.title'));
     expect(last.text).toContain(t('prescreening.completed.body'));
   });
   it('nenhum texto de saída contém intenção crua nem "en línea"', () => {
     const all: PrescreeningIntent[] = ['ANSWER', 'OFF_TOPIC', 'NOT_UNDERSTOOD', 'REPEAT', 'CHANGE_PREVIOUS', 'HINT'];
-    const view = v_({
-      history: all.map((it, k) => turn(k + 1, it, { target: it === 'REPEAT' || it === 'CHANGE_PREVIOUS' ? Q2 : null })),
-      state: 'COMPLETED', activeQuestion: null,
-    });
+    const view = v_({ history: all.map((it, k) => turn(k + 1, it, { target: it === 'REPEAT' || it === 'CHANGE_PREVIOUS' ? Q2 : null })), state: 'COMPLETED', activeQuestion: null });
     for (const lng of ['es', 'pt-BR'] as const) {
-      const local = new Map(all.map((_, k) => [k + 1, 'desvio inventado'] as [number, string]));
+      const local = new Map(all.map((_, k) => [k + 1, { text: 'desvio inventado', speech: null }] as [number, LocalDeviation]));
       for (const x of texts(view, mk(lng), { ...noLocal, localDeviations: local })) {
-        expect(x).not.toMatch(/ANSWER|OFF_TOPIC|NOT_UNDERSTOOD|REPEAT|CHANGE_PREVIOUS|HINT|en línea/);
+        expect(x).not.toMatch(/ANSWER|OFF_TOPIC|NOT_UNDERSTOOD|REPEAT|CHANGE_PREVIOUS|HINT|CRISIS|en línea|\{\{/);
       }
     }
+  });
+
+  describe('CRISIS: acolhimento fixo, sem conector de cobrança, pergunta pendente preservada', () => {
+    const ES = 'Lamento mucho lo que estás pasando. Si estás en peligro ahora, llamá al 911. Línea 144: atención por violencia de género, gratis, las 24 horas. Centro de Asistencia al Suicida: 135 desde CABA y Gran Buenos Aires, o (011) 5275-1135 desde todo el país. Cuando quieras, seguimos con las preguntas.';
+    const PT = 'Sinto muito pelo que você está passando. Se você está em perigo agora, ligue 190. CVV, apoio emocional gratuito, 24 horas: ligue 188. Central de Atendimento à Mulher: ligue 180. Quando quiser, continuamos com as perguntas.';
+    const crisis = (after: number, text = 'mensagem de crise inventada'): Opts => ({ ...noLocal, crises: [{ after, text }] });
+    it.each([['es', ES], ['pt-BR', PT]] as const)('texto fixo (%s), sem conector e sem repetir a pergunta', (lng, expected) => {
+      const items = buildChatTimeline(v_(), mk(lng), crisis(0));
+      expect(items.slice(-2).map((i) => [i.kind, i.text])).toEqual([['deviation', 'mensagem de crise inventada'], ['luz', expected]]);
+      const joined = items.map((i) => i.text).join('|');
+      expect(joined).not.toMatch(/Retomando|Te la dejo|Ahora te consulto|Deixo ela|Agora vou/);
+      expect(items.filter((i) => i.text.includes(Q1.text))).toHaveLength(1); // a pergunta pendente segue na tela, uma vez só
+    });
+    it('entra depois do último turno gravado e não muda o histórico', () => {
+      const view = v_({ history: [turn(1, 'ANSWER')], activeQuestion: Q2, nextQuestion: Q2, answered: 1 });
+      const items = buildChatTimeline(view, t, crisis(1));
+      expect(items.slice(2).map((i) => [i.kind, i.text])).toEqual([['answer', 'resposta inventada'], ['luz', Q2.text], ['deviation', 'mensagem de crise inventada'], ['luz', ES]]);
+    });
+    it('duas crises seguidas: dois acolhimentos, na ordem', () => {
+      const items = buildChatTimeline(v_(), t, { ...noLocal, crises: [{ after: 0, text: 'um' }, { after: 0, text: 'dois' }] });
+      expect(items.slice(2).map((i) => i.text)).toEqual(['um', ES, 'dois', ES]);
+    });
+    it('recarga: sem crise local, nenhum balão de acolhimento', () => {
+      expect(texts(v_({ history: [turn(1, 'ANSWER')], activeQuestion: Q2, nextQuestion: Q2 })).join('|')).not.toContain('Lamento');
+    });
   });
 });

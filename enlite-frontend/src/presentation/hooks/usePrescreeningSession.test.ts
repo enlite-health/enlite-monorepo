@@ -79,7 +79,7 @@ describe('usePrescreeningSession', () => {
     let ok = false;
     await act(async () => { ok = await result.current.submit('resposta inventada'); });
     expect(ok).toBe(true);
-    expect(submitAnswer).toHaveBeenCalledWith('s1', 'q1', 'resposta inventada');
+    expect(submitAnswer).toHaveBeenCalledWith('s1', 'q1', 'resposta inventada', 'es');
     expect(result.current.view).toMatchObject({ kind: 'question', current: 2 });
   });
 
@@ -159,10 +159,22 @@ describe('usePrescreeningSession', () => {
     expect(result.current.view).toMatchObject({ kind: 'question', current: 1, total: 3, question: { id: 'q1' } });
   });
 
+  it('a mensagem leva o idioma da interface (locale), e muda junto com ele', async () => {
+    start.mockResolvedValue(view());
+    submitAnswer.mockResolvedValue(view({ answered: 1 }));
+    const h = renderHook(({ lng }: { lng: 'es' | 'pt-BR' }) => usePrescreeningSession('j1', lng), { initialProps: { lng: 'pt-BR' } });
+    await waitFor(() => expect(h.result.current.view.kind).toBe('question'));
+    await act(async () => { await h.result.current.submit('um'); });
+    expect(submitAnswer).toHaveBeenLastCalledWith('s1', 'q1', 'um', 'pt-BR');
+    h.rerender({ lng: 'es' });
+    await act(async () => { await h.result.current.submit('dos'); });
+    expect(submitAnswer).toHaveBeenLastCalledWith('s1', 'q1', 'dos', 'es');
+  });
+
   it('submit de desvio devolve true e a vista traz o turno novo', async () => {
     start.mockResolvedValue(view());
-    const turn = { seq: 1, intent: 'OFF_TOPIC' as const, question: { id: 'q1', position: 1, text: 'Pergunta inventada' }, target: null, answerText: null, limit: false, at: '2026-12-10T15:00:00.000Z' };
-    submitAnswer.mockResolvedValue(view({ intent: 'OFF_TOPIC', turnSeq: 1, deviationCount: 1, history: [turn] }));
+    const turn = { seq: 1, intent: 'OFF_TOPIC' as const, question: { id: 'q1', position: 1, text: 'Pergunta inventada' }, target: null, answerText: null, at: '2026-12-10T15:00:00.000Z' };
+    submitAnswer.mockResolvedValue(view({ intent: 'OFF_TOPIC', turnSeq: 1, history: [turn], speech: 'Fala inventada.' }));
     const { result } = await open();
     let ok = false;
     await act(async () => { ok = await result.current.submit('texto de desvio inventado'); });

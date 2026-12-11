@@ -7,25 +7,26 @@ import { ChatBubble } from './ChatBubble';
 import { ChatComposer } from './ChatComposer';
 import { ChatHeader } from './ChatHeader';
 import type { ChatStrip } from './chatStrip';
-import { buildChatTimeline } from './chatTimeline';
+import { buildChatTimeline, type LocalCrisis, type LocalDeviation } from './chatTimeline';
 
 const TYPING_MS = 600;
 
 interface Props {
   session: PrescreeningSessionView;
   firstName: string | null;
-  localDeviations: ReadonlyMap<number, string>;
+  localDeviations: ReadonlyMap<number, LocalDeviation>;
+  crises: readonly LocalCrisis[];
   strip: ChatStrip | null;
   submitting: boolean;
   sendError: SendError;
   onSend: (text: string) => Promise<boolean>;
 }
 
-export function ChatScreen({ session, firstName, localDeviations, strip, submitting, sendError, onSend }: Props) {
+export function ChatScreen({ session, firstName, localDeviations, crises, strip, submitting, sendError, onSend }: Props) {
   const { t } = useTranslation();
   const items = useMemo(
-    () => buildChatTimeline(session, t, { firstName, localDeviations }),
-    [session, t, firstName, localDeviations],
+    () => buildChatTimeline(session, t, { firstName, localDeviations, crises }),
+    [session, t, firstName, localDeviations, crises],
   );
   // History loads at once; only items added later are revealed one by one (a Luz bubble after "Escribiendo…").
   const [shown, setShown] = useState(items.length);

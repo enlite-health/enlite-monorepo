@@ -8073,43 +8073,23 @@
       "composerPlaceholder": "Escribí tu respuesta",
       "send": "Enviar",
       "say": {
-        "offTopic": {
-          "v0": "Eso lo ve el equipo de reclutamiento, ellos te lo van a contar. Mientras tanto, contame: {{next}}",
-          "v1": "Esa consulta es para el equipo de reclutamiento; yo solo te acompaño con estas preguntas. Volviendo a lo nuestro: {{next}}"
-        },
-        "notUnderstood": {
-          "v0": "No llegué a entender tu mensaje, pero no pasa nada. Probemos de nuevo: {{next}}",
-          "v1": "Perdoná, no te seguí del todo. Te lo pregunto de nuevo, tranqui: {{next}}"
-        },
-        "repeat": {
-          "v0": "La pregunta era: «{{question}}». Y ahora estábamos en esta: {{next}}",
-          "v1": "Claro, era esta: «{{question}}». Retomando, ahora toca: {{next}}"
-        },
-        "repeatSame": {
-          "v0": "Te la repito: {{next}}",
-          "v1": "Claro, va de nuevo: {{next}}"
-        },
-        "changePrevious": {
-          "v0": "Dale, la cambiamos: lo que mandes ahora reemplaza tu respuesta anterior. {{next}}",
-          "v1": "Listo, podés cambiarla. Tu respuesta nueva reemplaza a la anterior: {{next}}"
-        },
-        "changePreviousAlone": {
-          "v0": "Pediste cambiar una respuesta anterior; la reabrimos: {{next}}",
-          "v1": "Pediste cambiar esta respuesta: {{next}}"
-        },
         "changeSaved": {
           "v0": "Listo, guardé el cambio. Sigamos: {{next}}",
           "v1": "Perfecto, ya quedó cambiada. Seguimos con: {{next}}"
         },
-        "hint": {
-          "v0": "No hay una respuesta mejor que otra: contame lo que es verdad en tu caso. {{next}}",
-          "v1": "Lo que vale es tu experiencia real, así que contame cómo fue en tu caso: {{next}}"
+        "safe": {
+          "offTopic": "Sobre eso no tengo información. Podés consultarlo con el equipo de reclutamiento.",
+          "hint": "Eso depende de vos, no puedo sugerirte una respuesta.",
+          "changePrevious": "Claro, podés cambiarla ahora."
         },
-        "limit": {
-          "v0": "Para dudas, hablá con el equipo de reclutamiento; yo solo puedo seguir con las preguntas: {{next}}",
-          "v1": "Para consultas sobre la vacante, hablá con el equipo de reclutamiento. Cuando quieras, seguimos: {{next}}"
+        "follow": {
+          "offTopic": "Retomando, {{q}}",
+          "hint": "Retomando, {{q}}",
+          "notUnderstood": "Te la dejo de nuevo: {{q}}",
+          "repeat": "Ahora te consulto la siguiente: {{q}}"
         }
-      }
+      },
+      "crisis": "Lamento mucho lo que estás pasando. Si estás en peligro ahora, llamá al 911. Línea 144: atención por violencia de género, gratis, las 24 horas. Centro de Asistencia al Suicida: 135 desde CABA y Gran Buenos Aires, o (011) 5275-1135 desde todo el país. Cuando quieras, seguimos con las preguntas."
     },
     "title": "Preguntas de la vacante",
     "sending": "Enviando...",
