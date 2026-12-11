@@ -216,12 +216,13 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     // acha pelo e-mail, REGISTRA no ledger e marca is_test — o globalTeardown apaga por id.
     if (!workerId) {
       adminCtx ??= await newAdminApiContext();
-      let orphanId: string | undefined;
-      try {
-        orphanId = await findWorkerIdByEmail(adminCtx, WORKER_EMAIL_F2);
-      } catch {
-        // Único catch que sobra, e é a ausência legítima: o cadastro nem chegou a criar o worker.
-      }
+      // Lista vazia = ausência legítima (o cadastro nem criou o worker). Erro HTTP NÃO é ausência: lança,
+      // senão um worker real fica órfão em prod sem ninguém saber.
+      const busca = await adminCtx.get(`/api/admin/workers?search=${encodeURIComponent(WORKER_EMAIL_F2)}&limit=5`);
+      if (busca.status() !== 200) throw new Error(`afterAll: busca do worker órfão por e-mail respondeu HTTP ${busca.status()}`);
+      const corpo = (await busca.json()) as { data?: Array<{ id: string }> | { workers?: Array<{ id: string }> } };
+      const linhas = Array.isArray(corpo.data) ? corpo.data : (corpo.data?.workers ?? []);
+      const orphanId: string | undefined = linhas[0]?.id;
       if (orphanId) {
         recordCreated('worker', orphanId);
         const flag = await adminCtx.patch(`/api/admin/workers/${orphanId}/test-flag`, { data: { isTest: true } });
