@@ -16,6 +16,7 @@ import { VacancyAddressReviewController } from '../controllers/VacancyAddressRev
 import { WorkerVacancyDeliveryStatusController } from '../controllers/WorkerVacancyDeliveryStatusController';
 import { PromoteBlockedApplicationController } from '../controllers/PromoteBlockedApplicationController';
 import { VacancySourceChangeNoticeController } from '../controllers/VacancySourceChangeNoticeController';
+import { PrescreeningGradesController } from '../controllers/PrescreeningGradesController';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
 
 /**
@@ -78,6 +79,8 @@ export function createAdminVacanciesRoutes(
   const promoteBlockedController = new PromoteBlockedApplicationController();
   // Idem (F3 vaga-le-do-servico): o controller do "marcar como atendido" resolve o pool sozinho.
   const sourceChangeNoticeController = new VacancySourceChangeNoticeController();
+  // Idem (spec 116 T307): notas por pergunta, repassadas do prescreening-service (cliente e pool lazy).
+  const prescreeningGradesController = new PrescreeningGradesController();
 
   // ── Read (VacanciesController) ────────────────────────────────────────────────
   router.get('/vacancies', authMiddleware.requireStaff(), perm.require('vacancy', 'read'), (req: Request, res: Response) =>
@@ -212,6 +215,11 @@ export function createAdminVacanciesRoutes(
       funnelTableController!.getEncuadreFunnelTable(req, res),
     );
   }
+
+  // ── Notas por pergunta do pré-screening (spec 116 T307, D-23) — a MESMA célula da lista do Kanban ──
+  router.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', authMiddleware.requireStaff(), perm.require('funnel', 'read'), (req: Request, res: Response) =>
+    prescreeningGradesController.get(req, res),
+  );
 
   // ── Coordinator Dashboard (EncuadreDashboardController) ──────────────────────
   router.get('/dashboard/coordinator-capacity', authMiddleware.requireStaff(), perm.require('dashboard', 'read'), (req: Request, res: Response) =>

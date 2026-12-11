@@ -69,6 +69,8 @@ const ESPERADO: Record<string, string> = {
   'GET /vacancies/:id/talentum-status': 'talentum:read',
   'GET /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:read',
   'GET /vacancies/:vacancyId/workers/:workerId/delivery-status': 'messaging:read',
+  // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
+  'GET /vacancies/:vacancyId/workers/:workerId/prescreening-grades': 'funnel:read',
   'GET /vacancies/by-address': 'vacancy:read',
   'GET /vacancies/cases-for-select': 'vacancy:read',
   'GET /vacancies/filter-options': 'vacancy:read',
@@ -143,7 +145,7 @@ function declaradas(): Record<string, string | null> {
   );
 }
 
-describe('família admin.vacancies — 47 rotas declaram célula', () => {
+describe('família admin.vacancies — 49 rotas declaram célula', () => {
   it('a família é `admin.vacancies` — o nome que PERMISSION_ENFORCED_ROUTES liga', () => {
     expect(ADMIN_VACANCIES_FAMILY).toBe('admin.vacancies');
   });
@@ -156,9 +158,9 @@ describe('família admin.vacancies — 47 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 48 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084)', () => {
-    expect(Object.keys(ESPERADO)).toHaveLength(48);
-    expect(scanExpressRouter(build())).toHaveLength(48);
+  it('a família soma exatamente 49 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116)', () => {
+    expect(Object.keys(ESPERADO)).toHaveLength(49);
+    expect(scanExpressRouter(build())).toHaveLength(49);
   });
 
   it('as 2 rotas de controller OPCIONAL estão presentes — montadas como em produção', () => {
@@ -167,7 +169,7 @@ describe('família admin.vacancies — 47 rotas declaram célula', () => {
     expect(rotas['GET /vacancies/:id/funnel-table']).toBe('funnel:read');
   });
 
-  it('sem os controllers opcionais, o router encolhe para 46 — o motivo de o teste montar com eles', () => {
+  it('sem os controllers opcionais, o router encolhe para 47 — o motivo de o teste montar com eles', () => {
     const semOpcionais = createAdminVacanciesRoutes(
       dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
         'getVacancyById']) as never,
@@ -184,7 +186,7 @@ describe('família admin.vacancies — 47 rotas declaram célula', () => {
       authDouble(),
       permissionsDouble(),
     );
-    expect(scanExpressRouter(semOpcionais)).toHaveLength(46);
+    expect(scanExpressRouter(semOpcionais)).toHaveLength(47);
   });
 
   describe('as células que separam ações de peso diferente', () => {
