@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '@shared/logging';
 import { matchesOwnedDocumentPrefixAny } from '../domain/documentPathGuard';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Lançado por `generateViewSignedUrl` / `deleteFile` quando o `filePath`
  * pedido não tem a forma de um documento de NENHUM dos `allowedWorkerIds`
@@ -185,6 +187,24 @@ export class GCSStorageService {
 
     const file = this.getBucket().file(resolvedPath);
     await file.delete({ ignoreNotFound: true });
+  }
+
+  /**
+   * Apaga TODOS os objetos do namespace `workers/<workerId>/` (documentos fixos, adicionais e
+   * ingeridos — nem todos têm linha no banco). SÓ para o teardown de worker is_test
+   * (CleanupTestFixturesByIdsUseCase, que confirma `is_test` no banco antes de chamar): o prefixo
+   * termina em `/` e o id é UUID validado aqui, então não alcança outro worker. Devolve quantos
+   * objetos apagou; qualquer falha propaga (o chamador mantém o worker para nova tentativa).
+   */
+  async deleteAllWorkerObjects(workerId: string): Promise<number> {
+    if (!UUID_RE.test(workerId)) throw new Error('deleteAllWorkerObjects: workerId não é UUID');
+    if (this.mockMode) {
+      console.log('[GCSStorageService] Mock deleteAll for worker:', workerId);
+      return 0;
+    }
+    const [files] = await this.getBucket().getFiles({ prefix: `workers/${workerId.toLowerCase()}/` });
+    for (const file of files) await file.delete({ ignoreNotFound: true });
+    return files.length;
   }
 
   /**

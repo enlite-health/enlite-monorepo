@@ -3,7 +3,7 @@ const mockFile = {
   delete: jest.fn(),
   save: jest.fn(),
 };
-const mockBucket = { file: jest.fn().mockReturnValue(mockFile) };
+const mockBucket = { file: jest.fn().mockReturnValue(mockFile), getFiles: jest.fn() };
 const mockStorage = { bucket: jest.fn().mockReturnValue(mockBucket) };
 
 jest.mock('firebase-admin', () => ({
@@ -256,6 +256,37 @@ describe('GCSStorageService', () => {
       await expect(svc.deleteFile(`workers/${WORKER_1}/../${WORKER_2}/identity_document/${DOC_UUID}.pdf`, [WORKER_1]))
         .rejects.toBeInstanceOf(DocumentPathOwnershipError);
       expect(mockFile.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteAllWorkerObjects (teardown de worker is_test)', () => {
+    it('lista SÓ o prefixo workers/<id>/ (com barra final) e apaga cada objeto; devolve a contagem', async () => {
+      const f1 = { delete: jest.fn().mockResolvedValue(undefined) };
+      const f2 = { delete: jest.fn().mockResolvedValue(undefined) };
+      mockBucket.getFiles.mockResolvedValue([[f1, f2]]);
+      const n = await buildRealModeService().deleteAllWorkerObjects(WORKER_1.toUpperCase());
+
+      expect(mockBucket.getFiles).toHaveBeenCalledWith({ prefix: `workers/${WORKER_1}/` });
+      expect(f1.delete).toHaveBeenCalledWith({ ignoreNotFound: true });
+      expect(f2.delete).toHaveBeenCalledWith({ ignoreNotFound: true });
+      expect(n).toBe(2);
+    });
+
+    it('falha de um objeto PROPAGA (o chamador mantém o worker)', async () => {
+      mockBucket.getFiles.mockResolvedValue([[{ delete: jest.fn().mockRejectedValue(new Error('403')) }]]);
+      await expect(buildRealModeService().deleteAllWorkerObjects(WORKER_1)).rejects.toThrow('403');
+    });
+
+    it('recusa id que não é UUID (prefixo nunca vira workers//, workers/../ ou curinga) sem tocar o bucket', async () => {
+      for (const bad of ['', '..', 'workers', `${WORKER_1}/../${WORKER_2}`]) {
+        await expect(buildRealModeService().deleteAllWorkerObjects(bad)).rejects.toThrow('não é UUID');
+      }
+      expect(mockBucket.getFiles).not.toHaveBeenCalled();
+    });
+
+    it('modo mock não chama o bucket', async () => {
+      expect(await buildMockModeService().deleteAllWorkerObjects(WORKER_1)).toBe(0);
+      expect(mockBucket.getFiles).not.toHaveBeenCalled();
     });
   });
 });

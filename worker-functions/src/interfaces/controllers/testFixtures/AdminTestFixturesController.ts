@@ -8,7 +8,8 @@
  * Endpoints:
  *   POST /api/admin/test-fixtures/cleanup
  *     - sem `ids` no corpo: faxina global de todo is_test (comportamento histórico);
- *     - com `{ ids: { jobPostings?, workers? } }`: apaga SÓ esses ids (e2e-prod), devolve `remaining`.
+ *     - com `{ ids: { jobPostings?, workers? } }`: apaga SÓ esses ids (e2e-prod), devolve `remaining`;
+ *       também apaga os objetos GCS do worker e despublica da Talentum a vaga publicada (falha = fica em `remaining`).
  */
 
 import type { Request, Response } from 'express';
@@ -18,6 +19,8 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError } from '@shared/logging';
 import { CleanupTestFixturesUseCase } from '../../../application/testFixtures/CleanupTestFixturesUseCase';
 import { CleanupTestFixturesByIdsUseCase } from '../../../application/testFixtures/CleanupTestFixturesByIdsUseCase';
+import { GCSStorageService } from '../../../modules/worker/infrastructure/GCSStorageService';
+import { deleteVacancyTalentumProject } from '../../../modules/matching/application/deleteVacancyTalentumProject';
 
 const log = logger.child({ source: 'AdminTestFixturesController' });
 
@@ -47,7 +50,16 @@ export class AdminTestFixturesController {
           res.status(400).json({ success: false, error: 'ids inválido: esperado { jobPostings?: uuid[], workers?: uuid[] }' });
           return;
         }
-        const byIds = await new CleanupTestFixturesByIdsUseCase(this.pool).execute(parsed.data.ids);
+        const byIds = await new CleanupTestFixturesByIdsUseCase(
+          this.pool,
+          { deleteAllObjects: (workerId) => new GCSStorageService().deleteAllWorkerObjects(workerId) },
+          {
+            unpublish: async (vacancyId, projectId) => {
+              const r = await deleteVacancyTalentumProject({ vacancyId, projectId });
+              if (r.status !== 'OK') throw new Error(`talentum delete ${r.status}`);
+            },
+          },
+        ).execute(parsed.data.ids);
         log.info({ msg: 'admin_test_fixtures_cleanup_by_ids_via_endpoint', ...byIds.deleted });
         res.json({ success: true, data: byIds });
         return;
