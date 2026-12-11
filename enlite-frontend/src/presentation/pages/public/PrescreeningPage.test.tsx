@@ -163,7 +163,7 @@ describe('PrescreeningPage', () => {
     const texts = screen.getAllByTestId('chat-bubble').map((b) => b.textContent ?? '');
     expect(texts).toContain('Pergunta inventada um');
     expect(texts).toContain('resposta inventada um');
-    expect(texts.slice(-1)[0]).toBe('¡Recibimos tus respuestas! Gracias por responder. El equipo de Enlite va a revisar tu postulación.');
+    expect(texts.slice(-1)[0]).toBe('¡Recibimos tus respuestas! Gracias por responder. Si tu perfil avanza, el equipo de Enlite se va a comunicar con vos.');
     expect(screen.queryByTestId('prescreening-completed')).toBeNull();
     expect(screen.queryByTestId('chat-composer')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();

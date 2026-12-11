@@ -7987,7 +7987,7 @@
       "greeting": "Oi, {{name}}! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "greetingNoName": "Oi! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "progress": "Pergunta {{current}} de {{total}}",
-      "footer": "Suas respostas só são vistas pela equipe de seleção",
+      "footer": "Suas respostas são lidas por um sistema automático para dar a nota e são vistas pela equipe de seleção.",
       "entry": {
         "title": "Pré-screening",
         "duration": "5 min",
@@ -8025,7 +8025,7 @@
     },
     "completed": {
       "title": "Recebemos suas respostas!",
-      "body": "Obrigado por responder. A equipe da Enlite vai analisar sua candidatura."
+      "body": "Obrigado por responder. Se o seu perfil avançar, a equipe da Enlite vai entrar em contato."
     },
     "paused": {
       "title": "Esta vaga foi pausada",
