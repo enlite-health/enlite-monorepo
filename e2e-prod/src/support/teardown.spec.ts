@@ -15,6 +15,7 @@ const W1 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const P1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const STRAY_V = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const STRAY_W = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const STRAY_P = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const START = Date.parse('2026-12-11T06:00:00Z');
 const NEW = '2026-12-11T06:05:00Z';
 const OLD = '2026-12-10T06:05:00Z';
@@ -23,6 +24,8 @@ interface World {
   jobs: Map<string, { is_test: boolean; created_at: string }>;
   workers: Map<string, { is_test: boolean; created_at: string }>;
   patients: Set<string>;
+  /** pacientes fora do ledger que a lista de pacientes devolve */
+  strayPatients: Map<string, { isTest: boolean; createdAt: string }>;
   calls: string[];
   cleanupStatus: number;
   patientDeleteStatus: number;
@@ -36,6 +39,7 @@ function world(): World {
     jobs: new Map([[V1, { is_test: true, created_at: NEW }]]),
     workers: new Map([[W1, { is_test: true, created_at: NEW }]]),
     patients: new Set([P1]),
+    strayPatients: new Map(),
     calls: [],
     cleanupStatus: 200,
     patientDeleteStatus: 200,
@@ -79,6 +83,14 @@ function fakeApi(w: World): TeardownApi {
       if (path === '/api/admin/vacancies') {
         if (w.listStatus !== 200) return res(w.listStatus);
         return res(200, { data: [...w.jobs.keys()].map((i) => ({ id: i })), qs });
+      }
+      if (path === '/api/admin/patients') {
+        if (w.listStatus !== 200) return res(w.listStatus);
+        const rows = [
+          ...[...w.patients].map((i) => ({ id: i, isTest: true, createdAt: NEW })),
+          ...[...w.strayPatients].map(([i, r]) => ({ id: i, ...r })),
+        ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)); // DESC, como a rota real
+        return res(200, { data: rows });
       }
       if (path === '/api/admin/workers') {
         if (w.listStatus !== 200) return res(w.listStatus);
@@ -172,6 +184,19 @@ test.describe('teardownOrThrow', () => {
     const quiet = world();
     quiet.jobs.set(STRAY_V, { is_test: true, created_at: OLD }); // fixture antiga (ex.: spec 114): não é desta execução
     quiet.workers.set(STRAY_W, { is_test: false, created_at: NEW }); // real criado no mesmo horário: não é is_test
+    await teardownOrThrow(fakeApi(quiet), ledgerWith(ALL), START);
+  });
+
+  test('REDE DE SEGURANÇA: paciente is_test novo fora do ledger → LANÇA com o id; velho ou não-is_test NÃO acusa', async () => {
+    const w = world();
+    w.strayPatients.set(STRAY_P, { isTest: true, createdAt: NEW });
+    await expect(teardownOrThrow(fakeApi(w), ledgerWith(ALL), START)).rejects.toThrow(
+      new RegExp(`patient ${STRAY_P} is_test criado nesta execução e FORA do registro`),
+    );
+
+    const quiet = world();
+    quiet.strayPatients.set(STRAY_P, { isTest: true, createdAt: OLD }); // resíduo de run antigo: é do sweeper, não desta execução
+    quiet.strayPatients.set('99999999-9999-4999-8999-999999999999', { isTest: false, createdAt: NEW }); // paciente real
     await teardownOrThrow(fakeApi(quiet), ledgerWith(ALL), START);
   });
 

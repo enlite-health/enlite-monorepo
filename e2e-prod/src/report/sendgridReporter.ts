@@ -24,6 +24,7 @@ import type {
   Reporter,
   Suite,
   TestCase,
+  TestError,
   TestResult,
 } from '@playwright/test/reporter';
 import sgMail from '@sendgrid/mail';
@@ -61,8 +62,24 @@ interface TestListEntry {
   evidence: string[];
 }
 
+/**
+ * Erro GLOBAL (fora de qualquer teste), vindo de `onError`: globalSetup, globalTeardown, worker caído.
+ * `cleanup` = o globalTeardown acusou sobra em prod; `setup` = caiu antes de qualquer teste começar.
+ */
+interface GlobalErrorEntry {
+  kind: 'cleanup' | 'setup' | 'other';
+  message: string;
+}
+
+/** Marca que `teardown.ts` põe em toda pendência de limpeza (ids, tipos, status HTTP — nunca PII). */
+const TEARDOWN_MARK = '[e2e-prod teardown]';
+
 interface FailuresReport {
   runAt: string;
+  /** Status final do Playwright (`passed` | `failed` | `timedout` | `interrupted`). */
+  status: string;
+  /** Erros de globalSetup/globalTeardown — o e-mail os põe no topo; `failed` só conta testes. */
+  globalErrors: GlobalErrorEntry[];
   total: number;
   passed: number;
   failed: number;
@@ -97,6 +114,13 @@ function stripAnsi(input: string): string {
   return input.replace(ANSI_REGEX, '');
 }
 
+const EMAIL_RE = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g;
+
+/** Mensagem de erro global pronta pro e-mail: sem ANSI, sem e-mail (rede de segurança de PII), com teto. */
+function sanitizeGlobalError(raw: string): string {
+  return stripAnsi(raw).replace(EMAIL_RE, '[e-mail removido]').trim().slice(0, 4000);
+}
+
 function escapeHtml(input: string): string {
   return input
     .replace(/&/g, '&amp;')
@@ -109,9 +133,22 @@ export default class SendGridReporter implements Reporter {
   private rootDir = process.cwd();
   /** Último resultado por teste (chave = test.id), pra computar contagens no onEnd. */
   private readonly finalByTest = new Map<string, { test: TestCase; result: TestResult }>();
+  private readonly globalErrors: GlobalErrorEntry[] = [];
+  private testsStarted = false;
 
   onBegin(config: FullConfig, _suite: Suite): void {
     this.rootDir = config.rootDir ?? process.cwd();
+  }
+
+  onTestBegin(): void {
+    this.testsStarted = true;
+  }
+
+  /** globalSetup/globalTeardown que lançam chegam aqui, não em `onTestEnd` — sem isto o e-mail diria "tudo OK". */
+  onError(error: TestError): void {
+    const message = sanitizeGlobalError(error.message ?? error.value ?? '(erro sem mensagem)');
+    const kind = message.includes(TEARDOWN_MARK) ? 'cleanup' : this.testsStarted ? 'other' : 'setup';
+    this.globalErrors.push({ kind, message });
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
@@ -164,6 +201,8 @@ export default class SendGridReporter implements Reporter {
     const total = passed + failed + skipped + flaky;
     const report: FailuresReport = {
       runAt,
+      status: result.status,
+      globalErrors: this.globalErrors,
       total,
       passed,
       failed,
@@ -206,10 +245,24 @@ export default class SendGridReporter implements Reporter {
     return rel && !rel.startsWith('..') ? rel : absPath;
   }
 
+  /** Rótulos dos blocos de erro global, na ordem de gravidade: sobra em prod > setup > outro. */
+  private globalLabels(r: FailuresReport): string[] {
+    const has = (k: GlobalErrorEntry['kind']) => r.globalErrors.some((e) => e.kind === k);
+    return [
+      ...(has('cleanup') ? ['LIMPEZA FALHOU'] : []),
+      ...(has('setup') ? ['SETUP FALHOU'] : []),
+      ...(has('other') ? ['ERRO GLOBAL'] : []),
+    ];
+  }
+
   private buildSubject(r: FailuresReport): string {
-    return r.failed > 0
-      ? `🔴 Monitor Enlite prod — ${r.failed} falha(s) / ${r.total}`
-      : `✅ Monitor Enlite prod — ${r.passed}/${r.total} OK`;
+    const labels = this.globalLabels(r);
+    const tag = labels.length > 0 ? `${labels.join(' + ')} — ` : '';
+    if (r.failed > 0) return `🔴 ${tag}Monitor Enlite prod — ${r.failed} falha(s) / ${r.total}`;
+    if (labels.length > 0) return `🔴 ${tag}Monitor Enlite prod — ${r.passed}/${r.total} testes OK`;
+    // Sem falha de teste e sem erro global, mas o Playwright não terminou `passed` (timeout/interrupção).
+    if (r.status !== 'passed') return `🔴 Monitor Enlite prod — execução ${r.status}`;
+    return `✅ Monitor Enlite prod — ${r.passed}/${r.total} OK`;
   }
 
   private writeFailuresJson(report: FailuresReport): string {
@@ -221,6 +274,11 @@ export default class SendGridReporter implements Reporter {
 
   private buildTextBody(r: FailuresReport, failuresPath: string): string {
     const lines: string[] = [];
+    if (r.globalErrors.length > 0) {
+      lines.push(`!!! ${this.globalLabels(r).join(' + ')} !!!`);
+      for (const e of r.globalErrors) lines.push('', e.message);
+      lines.push('', '------------------------------------------------------------', '');
+    }
     lines.push(`Run: ${r.runAt}`);
     lines.push(`Duração: ${(r.durationMs / 1000).toFixed(1)}s`);
     lines.push('');
@@ -259,7 +317,16 @@ export default class SendGridReporter implements Reporter {
   }
 
   private buildHtmlBody(r: FailuresReport): string {
-    const color = r.failed > 0 ? '#c0392b' : '#1e8449';
+    const color = r.failed > 0 || r.globalErrors.length > 0 || r.status !== 'passed' ? '#c0392b' : '#1e8449';
+    const globalHtml =
+      r.globalErrors.length > 0
+        ? `<div style="border:2px solid #c0392b;background:#fdecea;padding:10px 12px;margin:12px 0;">` +
+          `<div style="font-weight:bold;color:#c0392b;font-size:16px;">${escapeHtml(this.globalLabels(r).join(' + '))}</div>` +
+          r.globalErrors
+            .map((e) => `<pre style="margin:6px 0 0;font-size:12px;white-space:pre-wrap;color:#333;">${escapeHtml(e.message)}</pre>`)
+            .join('') +
+          `</div>`
+        : '';
     const rows = [
       ['Total', r.total],
       ['Passou', r.passed],
@@ -329,6 +396,7 @@ export default class SendGridReporter implements Reporter {
 
     return `
 <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#333;">
+  ${globalHtml}
   <h2 style="color:${color};margin-bottom:4px;">Monitor Enlite prod</h2>
   <p style="color:#666;margin-top:0;font-size:13px;">Run: ${escapeHtml(r.runAt)} · Duração: ${(r.durationMs / 1000).toFixed(1)}s</p>
   <table style="border-collapse:collapse;margin:12px 0;">${rows}</table>

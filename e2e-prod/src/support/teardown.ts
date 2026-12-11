@@ -111,6 +111,41 @@ async function findEscaped(api: TeardownApi, known: LedgerEntry[], startedAt: nu
       if (rows.length < SCAN_LIMIT) break;
     }
   }
+  escaped.push(...(await findEscapedPatients(api, knownIds, startedAt)));
+  return escaped;
+}
+
+/**
+ * Pacientes is_test nascidos desde o início da execução e fora do ledger. A lista (created_at DESC)
+ * já traz `isTest` e `createdAt`, então não precisa de detalhe por id. Rota de leitura já existente
+ * (a mesma do sweeper). Encuadre NÃO entra: não há rota de leitura global por criação — os que
+ * pendem de vaga/worker/paciente do ledger morrem com o pai (a releitura 404 do pai prova), e os
+ * que pendem de pai fora do ledger aparecem como o pai acusado aqui ou em `findEscaped`.
+ */
+async function findEscapedPatients(api: TeardownApi, knownIds: Set<string>, startedAt: number): Promise<string[]> {
+  const escaped: string[] = [];
+  for (let page = 0; page < SCAN_MAX_PAGES; page++) {
+    const list = await api.get(`/api/admin/patients?limit=${SCAN_LIMIT}&offset=${page * SCAN_LIMIT}`);
+    if (list.status() !== 200) {
+      escaped.push(`varredura de patient falhou: lista respondeu HTTP ${list.status()} (rede de segurança não pôde conferir)`);
+      break;
+    }
+    const rows: any[] = (await list.json())?.data ?? [];
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      if (knownIds.has(row.id)) continue;
+      const createdAt = Date.parse(String(row.createdAt));
+      if (Number.isNaN(createdAt)) {
+        if (row.isTest === true) escaped.push(`patient ${row.id}: sem createdAt legível (não deu para conferir)`);
+        continue;
+      }
+      if (createdAt < startedAt) return escaped; // lista é DESC: o resto é mais velho
+      if (row.isTest === true) {
+        escaped.push(`patient ${row.id} is_test criado nesta execução e FORA do registro (ponto de criação sem helper)`);
+      }
+    }
+    if (rows.length < SCAN_LIMIT) break;
+  }
   return escaped;
 }
 
