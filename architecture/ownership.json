@@ -4690,6 +4690,13 @@
    "path": "/api/internal/prescreening/eligibility",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes.ts:52",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230",
+   "owner": "scheduler"
   }
  ]
 }

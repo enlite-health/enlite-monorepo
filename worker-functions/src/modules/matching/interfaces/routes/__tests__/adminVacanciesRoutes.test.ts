@@ -33,6 +33,7 @@ import {
   authDouble,
   permissionsDouble,
 } from '@modules/identity/interfaces/middleware/__tests__/permissionFamilyDoubles';
+import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { createAdminVacanciesRoutes, ADMIN_VACANCIES_FAMILY } from '../adminVacanciesRoutes';
 
 jest.mock('@shared/logging', () => ({
@@ -47,6 +48,12 @@ jest.mock('../../controllers/VacancyBajaController', () => ({
     baja: (_req: unknown, res: { json: (b: unknown) => void }) => res.json({ m: 'baja.baja' }),
   })),
 }));
+
+// Spec 116 T307: o router monta o controller das notas por pergunta INTERNAMENTE; sem rede nem banco: o gateway HTTP e o decisor de merge são dublês, o Pg real roda sobre um pool falso.
+jest.mock('../../../infrastructure/HttpPrescreeningGradesClient', () => ({
+  HttpPrescreeningGradesClient: jest.fn().mockImplementation(() => ({ gradesOf: async (sessionId: string) => ({ sessionId }) })),
+}));
+jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonicalWorkerId: async (_pool: unknown, id: string) => id }));
 
 /** Mapa esperado — copiado do route-permission-map.md, não do código. */
 const ESPERADO: Record<string, string> = {
@@ -349,6 +356,8 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       ['get', '/api/admin/vacancies/v1/notes', 'AUX'],
       ['post', '/api/admin/vacancies/v1/notes', 'AUX'],
       ['get', '/api/admin/vacancies/v1/workers/w1/delivery-status', 'AUX'],
+      // spec 116 T307: `v1`/`w1` não são UUID — o controller REAL responde 400 sem tocar banco.
+      ['get', '/api/admin/vacancies/v1/workers/w1/prescreening-grades', 'AUX'],
   ] as const)('%s %s → %s', async (metodo, caminho, esperado) => {
     const app = appDeRota('adminVacancies', '/api/admin', build);
 
@@ -356,5 +365,22 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
 
     if (esperado === 'AUX') expect(res.body.m).toBeUndefined();
     else expect(res.body.m).toBe(esperado);
+  });
+
+  it('spec 116 T307: notas por pergunta — sem recibo direto, o worker canônico acha o recibo da vaga e o serviço devolve as notas', async () => {
+    const [vaga, worker, outro] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+    const query = jest.fn()
+      .mockResolvedValueOnce({ rows: [] })                          // recibo direto do worker da candidatura: nenhum
+      .mockResolvedValueOnce({ rows: [{ worker_id: worker }] })     // workers distintos dos recibos da vaga
+      .mockResolvedValueOnce({ rows: [{ session_id: outro }] });    // recibo mais recente entre os que resolvem para o worker
+    const pool = jest.spyOn(DatabaseConnection.getInstance(), 'getPool').mockReturnValue({ query } as never);
+    const app = appDeRota('adminVacancies', '/api/admin', build);
+
+    const res = await request(app).get(`/api/admin/vacancies/${vaga}/workers/${worker}/prescreening-grades`);
+
+    pool.mockRestore();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ source: 'SERVICE', sessionId: outro });
+    expect(query).toHaveBeenCalledTimes(3);
   });
 });
