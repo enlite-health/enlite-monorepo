@@ -13,9 +13,15 @@ import axios from 'axios';
 import { Pool } from 'pg';
 import { PrescreeningGradesController } from '../../src/modules/matching/interfaces/controllers/PrescreeningGradesController';
 import { HttpPrescreeningGradesClient } from '../../src/modules/matching/infrastructure/HttpPrescreeningGradesClient';
+import { PgPrescreeningReceiptReader } from '../../src/modules/matching/infrastructure/PgPrescreeningReceiptReader';
+import { GetPrescreeningGradesForApplicationUseCase } from '../../src/modules/matching/application/prescreening/GetPrescreeningGradesForApplicationUseCase';
+import type { PrescreeningGradesGateway } from '../../src/modules/matching/application/ports/PrescreeningGradesPorts';
+import { resolveCanonicalWorkerId } from '../../src/shared/database/resolveCanonicalWorkerId';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const RUN = Date.now().toString(36);
+const grades = (pool: Pool, gateway: PrescreeningGradesGateway) =>
+  new PrescreeningGradesController(new GetPrescreeningGradesForApplicationUseCase(new PgPrescreeningReceiptReader(() => pool), gateway, (id) => resolveCanonicalWorkerId(pool, id)));
 
 const body = (sessionId: string) => ({
   sessionId,
@@ -70,7 +76,7 @@ describe('prescreening-service: notas por pergunta no monólito (spec 116, T307)
     await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
     fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 
-    const controller = new PrescreeningGradesController(pool, new HttpPrescreeningGradesClient({ baseUrl: fakeUrl, authNone: true, timeoutMs: 1000 }));
+    const controller = grades(pool, new HttpPrescreeningGradesClient({ baseUrl: fakeUrl, authNone: true, timeoutMs: 1000 }));
     const a = express();
     a.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', (req, res) => controller.get(req, res));
     app = http.createServer(a);
@@ -118,7 +124,7 @@ describe('prescreening-service: notas por pergunta no monólito (spec 116, T307)
     await receipt(randomUUID(), w);
     const down = new HttpPrescreeningGradesClient({ baseUrl: 'http://127.0.0.1:1', authNone: true, timeoutMs: 500 });
     const a = express();
-    a.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', (req, res) => new PrescreeningGradesController(pool, down).get(req, res));
+    a.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', (req, res) => grades(pool, down).get(req, res));
     const s = http.createServer(a);
     await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
     try {

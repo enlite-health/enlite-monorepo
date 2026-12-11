@@ -17,6 +17,11 @@ import { WorkerVacancyDeliveryStatusController } from '../controllers/WorkerVaca
 import { PromoteBlockedApplicationController } from '../controllers/PromoteBlockedApplicationController';
 import { VacancySourceChangeNoticeController } from '../controllers/VacancySourceChangeNoticeController';
 import { PrescreeningGradesController } from '../controllers/PrescreeningGradesController';
+import { GetPrescreeningGradesForApplicationUseCase } from '../../application/prescreening/GetPrescreeningGradesForApplicationUseCase';
+import { PgPrescreeningReceiptReader } from '../../infrastructure/PgPrescreeningReceiptReader';
+import { HttpPrescreeningGradesClient } from '../../infrastructure/HttpPrescreeningGradesClient';
+import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
 
 /**
@@ -79,8 +84,13 @@ export function createAdminVacanciesRoutes(
   const promoteBlockedController = new PromoteBlockedApplicationController();
   // Idem (F3 vaga-le-do-servico): o controller do "marcar como atendido" resolve o pool sozinho.
   const sourceChangeNoticeController = new VacancySourceChangeNoticeController();
-  // Idem (spec 116 T307): notas por pergunta, repassadas do prescreening-service (cliente e pool lazy).
-  const prescreeningGradesController = new PrescreeningGradesController();
+  // Idem (spec 116 T307): notas por pergunta, repassadas do prescreening-service. Montagem das portas aqui; pool lazy.
+  const lazyPool = () => DatabaseConnection.getInstance().getPool();
+  const prescreeningGradesController = new PrescreeningGradesController(new GetPrescreeningGradesForApplicationUseCase(
+    new PgPrescreeningReceiptReader(lazyPool),
+    new HttpPrescreeningGradesClient(),
+    (workerId) => resolveCanonicalWorkerId(lazyPool(), workerId),
+  ));
 
   // ── Read (VacanciesController) ────────────────────────────────────────────────
   router.get('/vacancies', authMiddleware.requireStaff(), perm.require('vacancy', 'read'), (req: Request, res: Response) =>

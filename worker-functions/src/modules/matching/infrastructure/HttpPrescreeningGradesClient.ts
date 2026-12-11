@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { googleIdTokenHeaders, type IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
 import { PrescreeningServiceUnavailableError } from '../application/ports/PrescreeningQuestionnairePort';
+import type { PrescreeningGradesGateway, SessionGrades } from '../application/ports/PrescreeningGradesPorts';
 import { prescreeningServiceOptsFromEnv, type HttpPrescreeningQuestionnaireClientOpts } from './HttpPrescreeningQuestionnaireClient';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
 // Contrato §9.2 do serviço (GET /internal/v1/sessions/:id/grades). Nenhum campo de texto da resposta.
-const gradesSchema = z.object({
+const gradesSchema: z.ZodType<SessionGrades> = z.object({
   sessionId: z.string().uuid(),
   verdict: z.object({
     label: z.enum(['QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT']),
@@ -31,13 +32,6 @@ const gradesSchema = z.object({
     }).strict().nullable(),
   }).strict()),
 }).strict();
-
-export type SessionGrades = z.infer<typeof gradesSchema>;
-
-export interface PrescreeningGradesGateway {
-  /** Qualquer falha (sem URL, token, rede, timeout, 404, 5xx, corpo fora do contrato) vira `PrescreeningServiceUnavailableError`. */
-  gradesOf(sessionId: string): Promise<SessionGrades>;
-}
 
 /** `GET ${PRESCREENING_SERVICE_URL}/internal/v1/sessions/<id>/grades` com ID token OIDC. Só leitura. */
 export class HttpPrescreeningGradesClient implements PrescreeningGradesGateway {
