@@ -51,8 +51,8 @@
  *  · Não prova a coluna BLOQUEADO (exige um cadastro incompleto, outro fixture).
  *
  * ── TEARDOWN ─────────────────────────────────────────────────────────────────
- * `POST /api/admin/test-fixtures/cleanup` (worker + vaga + linha de outbox), provado
- * por releitura 404.
+ * worker e vaga nascem por `initWorker`/`createVacancy` (ledger); o globalTeardown apaga por id
+ * (worker + vaga + linha de outbox) e prova. O passo 1.5 exercita a rota por id e prova por releitura 404.
  */
 import { test, expect, type APIRequestContext, type Browser, type Page, type Response } from '@playwright/test';
 import * as path from 'path';
@@ -60,6 +60,8 @@ import { fileURLToPath } from 'url';
 import { newAdminApiContext } from '../src/support/adminApi';
 import { signUpWorker, newWorkerApiContext, deleteWorkerAuthAccount } from '../src/support/workerApi';
 import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/workerRegistration';
+import { createVacancy, initWorker } from '../src/support/trackedCreate';
+import { getTestPatient } from '../src/support/testPatient';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_AUTH_FILE = path.join(__dirname, '..', '.auth', 'admin.json');
@@ -225,13 +227,6 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
 
   test.afterAll(async () => {
     if (kanban.workerIdToken) await deleteWorkerAuthAccount(kanban.workerIdToken);
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-      } catch {
-        // best-effort
-      }
-    }
     await workerCtx?.dispose();
     await adminCtx?.dispose();
   });
@@ -242,9 +237,7 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
     kanban.workerIdToken = idToken;
     workerCtx = await newWorkerApiContext(idToken);
 
-    const initRes = await workerCtx.post('/api/workers/init', {
-      data: { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' },
-    });
+    const initRes = await initWorker(workerCtx, { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' });
     expect(initRes.status(), 'POST /api/workers/init cria o worker (201)').toBe(201);
     // ⚠️ `/api/workers/init` devolve `{ status, worker }` — NÃO `{ id }`.
     // Medido em 31/08 lendo `InitWorkerOutput` (união discriminada) depois de prod
@@ -288,28 +281,21 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
 
     await completeCaregiverRegistration(workerCtx, uniqueArMobile());
 
-    // ── vaga is_test sobre um paciente REAL (não criamos paciente aqui) ───────
-    const patientsRes = await adminCtx!.get('/api/admin/patients');
-    const [patient] = ((await patientsRes.json()) as { data: { id: string; caseNumber: number | null }[] }).data;
-    if (!patient) {
-      test.skip(true, 'prod não tem paciente para referenciar a vaga is_test');
-      return;
-    }
+    // ── vaga is_test sobre o paciente is_test DA EXECUÇÃO (globalSetup), nunca um paciente real ──
+    const patient = getTestPatient();
 
-    const createRes = await adminCtx!.post('/api/admin/vacancies', {
-      data: {
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        // Desde 26/09 a vaga nasce rascunho e o detalhe redireciona para /borrador (sem Kanban).
-        // `is_draft:false` só vale com is_test=true (vacancyCrudHelpers.ts:383) e NÃO passa pelo Talentum.
-        is_draft: false,
-        required_professions: ['CAREGIVER'],
-        worker_attributes: ATTRS,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const createRes = await createVacancy(adminCtx!, {
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      // Desde 26/09 a vaga nasce rascunho e o detalhe redireciona para /borrador (sem Kanban).
+      // `is_draft:false` só vale com is_test=true (vacancyCrudHelpers.ts:383) e NÃO passa pelo Talentum.
+      is_draft: false,
+      required_professions: ['CAREGIVER'],
+      worker_attributes: ATTRS,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(createRes.status(), 'POST /api/admin/vacancies cria a vaga is_test (201)').toBe(201);
     const criada = (await createRes.json()) as { data: { id: string; is_test: boolean } };
@@ -550,8 +536,10 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
   });
 
   test('1.5 — a limpeza é PROVADA por releitura', async () => {
-    const cleanupRes = await adminCtx!.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test responde 200').toBe(200);
+    const cleanupRes = await adminCtx!.post('/api/admin/test-fixtures/cleanup', {
+      data: { ids: { workers: [kanban.workerId!], jobPostings: [kanban.vacancyId!] } },
+    });
+    expect(cleanupRes.status(), 'cleanup por id responde 200').toBe(200);
 
     expect(
       (await adminCtx!.get(`/api/admin/workers/${kanban.workerId}`)).status(),

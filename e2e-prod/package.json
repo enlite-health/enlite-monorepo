@@ -11,9 +11,9 @@
     "sweep": "tsx src/sweeper/cleanup.ts",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
-    "coverage:flows": "playwright test --project=coverage-gate",
-    "test:unit": "playwright test --project=unit",
-    "coverage:unit": "c8 --include='src/support/cloudLogging.ts' --all --check-coverage --statements 100 --lines 100 --functions 100 --branches 100 --reporter=text playwright test --project=unit"
+    "coverage:flows": "E2E_LEDGER=off playwright test --project=coverage-gate",
+    "test:unit": "E2E_LEDGER=off playwright test --project=unit",
+    "coverage:unit": "E2E_LEDGER=off c8 --include='src/support/cloudLogging.ts' --all --check-coverage --statements 100 --lines 100 --functions 100 --branches 100 --reporter=text playwright test --project=unit"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",

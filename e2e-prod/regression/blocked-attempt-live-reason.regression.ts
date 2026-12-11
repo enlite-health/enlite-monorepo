@@ -38,8 +38,8 @@
  *   mostra, sem acoplar a um seletor de dropdown que pode mudar de texto.
  *
  * ── SEGURANÇA / TEARDOWN (mesmo padrão de worker-journey-postularse.regression.ts) ──
- *   Worker + vaga nascem is_test=true. `POST /api/admin/test-fixtures/cleanup` apaga
- *   os DOIS *e também* a linha de `worker_blocked_applications` (CleanupTestFixturesUseCase,
+ *   Worker + vaga nascem is_test=true (por `initWorker`/`createVacancy`, que registram o id no ledger).
+ *   O globalTeardown apaga os DOIS por id (a rota por id vale para o passo 9 também) *e também* a linha de `worker_blocked_applications` (CleanupTestFixturesUseCase,
  *   chave 'worker_blocked_applications': DELETE WHERE worker_id IN (workers is_test) OR
  *   job_posting_id IN (job_postings is_test)) — teardown único cobre as 3 tabelas.
  *   Vaga nasce PENDING_ACTIVATION/draft (feed-safe) com profissão que o worker (CAREGIVER)
@@ -52,6 +52,8 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { newAdminApiContext } from '../src/support/adminApi';
 import { signUpWorker, newWorkerApiContext, deleteWorkerAuthAccount } from '../src/support/workerApi';
 import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/workerRegistration';
+import { createVacancy, initWorker } from '../src/support/trackedCreate';
+import { getTestPatient } from '../src/support/testPatient';
 
 const WORKER_PASSWORD = process.env.E2E_WORKER_PASSWORD ?? 'E2eProdWorker!2026#throwaway';
 
@@ -72,10 +74,6 @@ interface WorkerInitBody {
 interface WorkerDetailBody {
   success: boolean;
   data: { id: string; status: string; isTest: boolean };
-}
-interface PatientsListBody {
-  success: boolean;
-  data: Array<{ id: string; caseNumber: number | null }>;
 }
 interface CreateVacancyBody {
   success: boolean;
@@ -109,15 +107,8 @@ test.describe('Tentativa bloqueada — o motivo é AO VIVO, nunca o instantâneo
   let vacancyId: string | undefined;
 
   test.afterAll(async () => {
-    // Teardown best-effort — afterAll nunca falha por causa de limpeza.
+    // A limpeza do banco é do globalTeardown (por id, provada, falha alto). Aqui só a conta Firebase.
     if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-      } catch {
-        // best-effort.
-      }
-    }
     await workerCtx?.dispose();
     await adminCtx?.dispose();
   });
@@ -136,9 +127,7 @@ test.describe('Tentativa bloqueada — o motivo é AO VIVO, nunca o instantâneo
     workerIdToken = idToken;
     workerCtx = await newWorkerApiContext(idToken);
 
-    const initRes = await workerCtx.post('/api/workers/init', {
-      data: { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' },
-    });
+    const initRes = await initWorker(workerCtx, { authUid: localId, email: WORKER_EMAIL, lgpdOptIn: true, country: 'AR' });
     expect(initRes.status(), 'POST /api/workers/init deve criar o worker (201)').toBe(201);
     const initBody = (await initRes.json()) as WorkerInitBody;
     workerId = initBody.data.worker.id;
@@ -166,30 +155,21 @@ test.describe('Tentativa bloqueada — o motivo é AO VIVO, nunca o instantâneo
     );
     expect(preBody.data.isTest, 'worker está marcado is_test — dentro da rede do cleanup').toBe(true);
 
-    // ── PASSO 3: ADMIN obtém um paciente real e cria a vaga is_test (draft, feed-safe) ──
-    const patientsRes = await adminCtx.get('/api/admin/patients');
-    expect(patientsRes.status(), 'GET /api/admin/patients deve responder 200').toBe(200);
-    const patientsBody = (await patientsRes.json()) as PatientsListBody;
-    const [patient] = patientsBody.data;
-    if (!patient) {
-      test.skip(true, 'prod não tem paciente para referenciar a vaga is_test');
-      return;
-    }
+    // ── PASSO 3: ADMIN cria a vaga is_test (draft, feed-safe) no paciente is_test DA EXECUÇÃO ──
+    const patient = getTestPatient();
 
-    const createRes = await adminCtx.post('/api/admin/vacancies', {
-      data: {
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        // Mitigação defensiva contra auto-invite (mesmo motivo da Fatia 3): o worker é
-        // CAREGIVER, a vaga pede PSYCHOLOGIST — 0 candidatos mesmo se o auto-invite
-        // for religado antes do cleanup.
-        required_professions: ['PSYCHOLOGIST'],
-        worker_attributes: `E2E-LIVEBLOCK-${Date.now()}`,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const createRes = await createVacancy(adminCtx, {
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      // Mitigação defensiva contra auto-invite (mesmo motivo da Fatia 3): o worker é
+      // CAREGIVER, a vaga pede PSYCHOLOGIST — 0 candidatos mesmo se o auto-invite
+      // for religado antes do cleanup.
+      required_professions: ['PSYCHOLOGIST'],
+      worker_attributes: `E2E-LIVEBLOCK-${Date.now()}`,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(createRes.status(), 'POST /api/admin/vacancies cria a vaga is_test (201)').toBe(201);
     const createBody = (await createRes.json()) as CreateVacancyBody;
@@ -266,8 +246,10 @@ test.describe('Tentativa bloqueada — o motivo é AO VIVO, nunca o instantâneo
     ).toBe(false);
 
     // ── PASSO 9: TEARDOWN VERIFICADO — cleanup apaga worker, vaga E a tentativa bloqueada ──
-    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test deve responder 200').toBe(200);
+    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', {
+      data: { ids: { workers: [workerId!], jobPostings: [vacancyId!] } },
+    });
+    expect(cleanupRes.status(), 'cleanup por id deve responder 200').toBe(200);
     const workerGone = await adminCtx.get(`/api/admin/workers/${workerId}`);
     expect(workerGone.status(), 'após cleanup, o worker is_test sumiu (404)').toBe(404);
     const vacancyGone = await adminCtx.get(`/api/admin/vacancies/${vacancyId}`);
