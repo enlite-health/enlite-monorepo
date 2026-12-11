@@ -8004,14 +8004,14 @@
         "safe": {
           "offTopic": "Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento.",
           "hint": "Isso depende de você, não posso sugerir uma resposta.",
-          "changePrevious": "Claro, você pode mudar agora.",
-          "greeting": "Olá!"
+          "changePrevious": "Claro, você pode mudar agora."
         },
         "follow": {
           "offTopic": "Retomando, {{q}}",
           "hint": "Retomando, {{q}}",
           "notUnderstood": "Deixo ela aqui de novo: {{q}}",
-          "repeat": "Agora vou te perguntar a próxima: {{q}}"
+          "repeat": "Agora vou te perguntar a próxima: {{q}}",
+          "noAnswer": "Para continuar, preciso que você me responda: {{q}}"
         }
       },
       "crisis": "Sinto muito pelo que você está passando. Se você está em perigo agora, ligue 190. CVV, apoio emocional gratuito, 24 horas: ligue 188. Central de Atendimento à Mulher: ligue 180. Quando quiser, continuamos com as perguntas."
