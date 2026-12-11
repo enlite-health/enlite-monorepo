@@ -75,7 +75,7 @@ const LEAD: Record<Lang, { resume: string; again: string; next: string }> = {
 const lower = (s: string) => s.replace(/^(¿?)(.)/su, (_, mark: string, c: string) => mark + c.toLowerCase());
 /** Balao da Luz esperado no desvio: fala + conector + pergunta exata (CHANGE_PREVIOUS: so a pergunta reaberta, sem conector). */
 function luzOf(lang: Lang, intent: Dev, active: string, target: string): string {
-  if (intent === 'CHANGE_PREVIOUS') return `${SPEECH[lang][intent]} ${lower(target)}`;
+  if (intent === 'CHANGE_PREVIOUS') return `${SPEECH[lang][intent]} ${target}`; // a pergunta reaberta mantem a inicial do banco
   const lead = intent === 'NOT_UNDERSTOOD' ? 'again' : intent === 'REPEAT' ? 'next' : 'resume';
   return `${SPEECH[lang][intent]} ${LEAD[lang][lead]} ${lower(active)}`;
 }
