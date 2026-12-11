@@ -15,20 +15,20 @@ const RUN = Date.now().toString(36);
 const internalHeaders = () => ({ 'X-Internal-Secret': process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only' });
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64');
 
-type Type = 'INITIATED' | 'IN_PROGRESS' | 'COMPLETED' | 'ANALYZED' | 'EXPIRED';
+type Type = 'INITIATED' | 'IN_PROGRESS' | 'COMPLETED' | 'ANALYZED' | 'EXPIRED' | 'WITHDRAWN';
 
 describe('prescreening-service: eventos no monólito (spec 114) @integration', () => {
   const api = createApiClient();
   let pool: Pool;
-  const CASES = ['feliz', 'dup', 'ordem', 'expira', 'conc'] as const;
+  const CASES = ['feliz', 'dup', 'ordem', 'expira', 'conc', 'falha', 'desiste'] as const;
   type Case = (typeof CASES)[number];
   const wid = {} as Record<Case, string>;
   const jid = {} as Record<Case, string>;
   const sid = {} as Record<Case, string>;
   let minute = 0;
 
-  const event = (c: Case, type: Type, verdict: string | null = null, score: number | null = null, eventId = randomUUID()) => ({
-    eventId, type, sessionId: sid[c], workerId: wid[c], jobPostingId: jid[c], verdict, score, source: 'engine',
+  const event = (c: Case, type: Type, verdict: string | null = null, score: number | null = null, eventId = randomUUID(), source = 'engine') => ({
+    eventId, type, sessionId: sid[c], workerId: wid[c], jobPostingId: jid[c], verdict, score, source,
     occurredAt: new Date(Date.UTC(2026, 0, 1, 10, (minute += 1))).toISOString(),
   });
   const post = (e: unknown, headers: Record<string, string> = internalHeaders()) =>
@@ -101,6 +101,15 @@ describe('prescreening-service: eventos no monólito (spec 114) @integration', (
     const res = await Promise.all(Array.from({ length: 5 }, () => post(e)));
     expect(res.every((r) => r.status === 200)).toBe(true);
     expect(await receipts('conc')).toHaveLength(1);
+  });
+
+  it('CA-12: com média 75; falha do motor (média nula) e desistência ficam NULL, nunca 0', async () => {
+    expect((await post(event('feliz', 'ANALYZED', 'QUALIFIED', 7.5))).status).toBe(200);
+    expect((await post(event('falha', 'ANALYZED', 'IN_DOUBT', null))).status).toBe(200);
+    expect((await post(event('desiste', 'WITHDRAWN', null, null, randomUUID(), 'worker'))).status).toBe(200);
+    expect(Number((await wja('feliz')).match_score)).toBe(75);
+    expect((await wja('falha')).match_score).toBeNull();
+    expect((await wja('desiste')).match_score).toBeNull();
   });
 
   it('sem identidade → 403', async () => {

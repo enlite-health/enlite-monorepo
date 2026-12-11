@@ -28,7 +28,7 @@ export interface CardSyncTarget {
 export interface CardSyncInput {
   subtype: string;
   statusLabel?: string;
-  score?: number;
+  score?: number | null;
 }
 
 /**
@@ -97,13 +97,13 @@ export class PrescreeningCardSync {
       return guard === 'AFTER_MANUAL' ? 'SKIPPED_AFTER_MANUAL' : 'SKIPPED_HUMAN_LAST';
     }
 
-    console.log(`${TAG} syncFunnel | subtype=${input.subtype} | statusLabel=${input.statusLabel ?? 'none'} → funnelStage=${funnelStage} | score=${input.score ?? 0}`);
+    console.log(`${TAG} syncFunnel | subtype=${input.subtype} | statusLabel=${input.statusLabel ?? 'none'} → funnelStage=${funnelStage} | score=${input.score ?? null}`);
 
     await ensureEncuadre();
 
     if (funnelStage !== 'ANALYZED') {
       return this.upsertApplicationAndEmitEvent(
-        target.workerId, target.jobPostingId, funnelStage, input.score ?? 0, target.id, manual,
+        target.workerId, target.jobPostingId, funnelStage, input.score ?? null, target.id, manual,
       );
     }
     console.log(`${TAG} syncFunnel: skipped WJA upsert (ANALYZED without statusLabel)`);
@@ -114,7 +114,7 @@ export class PrescreeningCardSync {
     workerId: string,
     jobPostingId: string,
     funnelStage: string,
-    matchScore: number,
+    matchScore: number | null,
     prescreeningId?: string,
     manual = false,
   ): Promise<TalentumCardOutcome> {

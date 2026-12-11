@@ -1976,6 +1976,47 @@
         "unique_conflict": "Otra persona promovió esta tarjeta al mismo tiempo.",
         "unknown": "No pudimos promover la tarjeta. Intentá de nuevo.",
         "worker_opted_out": "La persona pidió no recibir mensajes. Hablá con ella por otro canal antes de promover."
+      },
+      "grades": {
+        "button": "Notas por pregunta",
+        "loading": "Cargando...",
+        "none": "sin notas por pregunta",
+        "unavailable": "no disponible",
+        "average": "Promedio del pre-screening (0-10)",
+        "noScore": "sin promedio",
+        "cutoff": "Corte",
+        "rule": "Regla",
+        "nota": "Nota",
+        "noVerdict": "sin veredicto",
+        "cumple": {
+          "si": "cumple",
+          "no": "no cumple",
+          "no_se": "no se sabe"
+        },
+        "motivo": {
+          "cumple": "cumple",
+          "parcial": "parcial",
+          "contradice": "contradice",
+          "no_responde": "no responde",
+          "fuera_de_tema": "fuera de tema",
+          "ambigua": "ambigua"
+        },
+        "status": {
+          "GRADED": "calificada",
+          "NOT_ANALYZED": "no analizada",
+          "NOT_REACHED": "no alcanzada",
+          "ENGINE_FAILURE": "falla del motor"
+        },
+        "rules": {
+          "REQUIRED_NO": "obligatoria con no",
+          "REQUIRED_UNSURE": "obligatoria con duda",
+          "BELOW_CUTOFF": "debajo del corte",
+          "ABOVE_CUTOFF": "sobre el corte",
+          "EARLY_STOP": "corte anticipado",
+          "ENGINE_FAILURE": "falla del motor",
+          "NO_ANALYZED_QUESTION": "sin pregunta analizada",
+          "NEAR_CUTOFF": "cerca del corte"
+        }
       }
     },
     "workerDetail": {
@@ -8063,7 +8104,7 @@
       "greeting": "¡Hola, {{name}}! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
       "greetingNoName": "¡Hola! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.",
       "progress": "Pregunta {{current}} de {{total}}",
-      "footer": "Tus respuestas solo las ve el equipo de selección",
+      "footer": "Tus respuestas las lee un sistema automático para calificarlas y las ve el equipo de selección.",
       "entry": {
         "title": "Preguntas de la vacante",
         "duration": "5 min",
@@ -8101,7 +8142,7 @@
     },
     "completed": {
       "title": "¡Recibimos tus respuestas!",
-      "body": "Gracias por responder. El equipo de Enlite va a revisar tu postulación."
+      "body": "Gracias por responder. Si tu perfil avanza, el equipo de Enlite se va a comunicar con vos."
     },
     "paused": {
       "title": "Esta vacante fue pausada",

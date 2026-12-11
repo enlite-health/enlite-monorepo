@@ -86,9 +86,9 @@ describe('ChatScreen', () => {
     expect(bubbles().map((x) => x[1])).toContain(q3.text);
   });
 
-  it('rodapé "Tus respuestas solo las ve el equipo de selección"', () => {
+  it('rodapé "Tus respuestas las lee un sistema automático para calificarlas y las ve el equipo de selección."', () => {
     render(ui());
-    expect(screen.getByTestId('chat-footer').textContent).toBe('Tus respuestas solo las ve el equipo de selección');
+    expect(screen.getByTestId('chat-footer').textContent).toBe('Tus respuestas las lee un sistema automático para calificarlas y las ve el equipo de selección.');
   });
 
   it('COMPLETED mostra o balão de fecho', () => {

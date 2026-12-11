@@ -1976,6 +1976,47 @@
         "unique_conflict": "Outra pessoa promoveu este card ao mesmo tempo.",
         "unknown": "Não foi possível promover o card. Tente de novo.",
         "worker_opted_out": "A pessoa pediu para não receber mensagens. Fale com ela por outro canal antes de promover."
+      },
+      "grades": {
+        "button": "Notas por pergunta",
+        "loading": "Carregando...",
+        "none": "sem notas por pergunta",
+        "unavailable": "indisponível",
+        "average": "Média do pré-screening (0-10)",
+        "noScore": "sem média",
+        "cutoff": "Corte",
+        "rule": "Regra",
+        "nota": "Nota",
+        "noVerdict": "sem veredito",
+        "cumple": {
+          "si": "cumpre",
+          "no": "não cumpre",
+          "no_se": "não se sabe"
+        },
+        "motivo": {
+          "cumple": "cumpre",
+          "parcial": "parcial",
+          "contradice": "contradiz",
+          "no_responde": "não responde",
+          "fuera_de_tema": "fora do tema",
+          "ambigua": "ambígua"
+        },
+        "status": {
+          "GRADED": "avaliada",
+          "NOT_ANALYZED": "não analisada",
+          "NOT_REACHED": "não alcançada",
+          "ENGINE_FAILURE": "falha do motor"
+        },
+        "rules": {
+          "REQUIRED_NO": "obrigatória com não",
+          "REQUIRED_UNSURE": "obrigatória com dúvida",
+          "BELOW_CUTOFF": "abaixo do corte",
+          "ABOVE_CUTOFF": "acima do corte",
+          "EARLY_STOP": "corte antecipado",
+          "ENGINE_FAILURE": "falha do motor",
+          "NO_ANALYZED_QUESTION": "sem pergunta analisada",
+          "NEAR_CUTOFF": "perto do corte"
+        }
       }
     },
     "workerDetail": {
@@ -7987,7 +8028,7 @@
       "greeting": "Oi, {{name}}! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "greetingNoName": "Oi! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "progress": "Pergunta {{current}} de {{total}}",
-      "footer": "Suas respostas só são vistas pela equipe de seleção",
+      "footer": "Suas respostas são lidas por um sistema automático para dar a nota e são vistas pela equipe de seleção.",
       "entry": {
         "title": "Pré-screening",
         "duration": "5 min",
@@ -8025,7 +8066,7 @@
     },
     "completed": {
       "title": "Recebemos suas respostas!",
-      "body": "Obrigado por responder. A equipe da Enlite vai analisar sua candidatura."
+      "body": "Obrigado por responder. Se o seu perfil avançar, a equipe da Enlite vai entrar em contato."
     },
     "paused": {
       "title": "Esta vaga foi pausada",

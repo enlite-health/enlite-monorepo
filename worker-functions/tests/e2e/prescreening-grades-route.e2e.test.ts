@@ -1,0 +1,172 @@
+/**
+ * prescreening-grades-route.e2e.test.ts @integration — spec 116 (T307, D-23).
+ *
+ * `GET .../vacancies/:vacancyId/workers/:workerId/prescreening-grades`: controller + cliente HTTP REAIS, banco real e um
+ * prescreening-service FALSO (servidor local). Monta o controller em processo (o serviço falso precisa estar no mesmo
+ * host que o teste; a célula `funnel:read` é provada em adminVacanciesRoutes.test.ts). Fixture inventada; canal real: nenhum.
+ */
+import http from 'http';
+import { randomUUID } from 'crypto';
+import type { AddressInfo } from 'net';
+import express from 'express';
+import axios from 'axios';
+import { Pool } from 'pg';
+import { PrescreeningGradesController } from '../../src/modules/matching/interfaces/controllers/PrescreeningGradesController';
+import { HttpPrescreeningGradesClient } from '../../src/modules/matching/infrastructure/HttpPrescreeningGradesClient';
+import { PgPrescreeningReceiptReader } from '../../src/modules/matching/infrastructure/PgPrescreeningReceiptReader';
+import { GetPrescreeningGradesForApplicationUseCase } from '../../src/modules/matching/application/prescreening/GetPrescreeningGradesForApplicationUseCase';
+import type { PrescreeningGradesGateway } from '../../src/modules/matching/application/ports/PrescreeningGradesPorts';
+import { resolveCanonicalWorkerId } from '../../src/shared/database/resolveCanonicalWorkerId';
+
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
+const RUN = Date.now().toString(36);
+const grades = (pool: Pool, gateway: PrescreeningGradesGateway) =>
+  new PrescreeningGradesController(new GetPrescreeningGradesForApplicationUseCase(new PgPrescreeningReceiptReader(() => pool), gateway, (id) => resolveCanonicalWorkerId(pool, id)));
+
+const body = (sessionId: string) => ({
+  sessionId,
+  verdict: { label: 'QUALIFIED', ruleFired: 'ABOVE_CUTOFF', score: 7.5, cutoff: 6, engineVersionId: randomUUID(), decidedAt: '2026-12-11T10:00:00.000Z' },
+  questions: [{
+    questionId: randomUUID(), position: 1, text: 'Pergunta inventada 1', weight: 5, required: true, status: 'GRADED',
+    grade: { cumple: 'si', nota: 8, motivo: 'cumple', samples: 1 },
+  }],
+});
+
+describe('prescreening-service: notas por pergunta no monólito (spec 116, T307) @integration', () => {
+  let pool: Pool;
+  let fake: http.Server;
+  let app: http.Server;
+  let fakeUrl: string;
+  let appUrl: string;
+  let job: string;
+  const workers: string[] = [];
+  const serviceCalls: string[] = [];
+  let serviceMode: 'ok' | '404' | 'down' = 'ok';
+
+  const mkWorker = async (tag: string, mergedInto: string | null = null) => {
+    const id = (await pool.query(
+      `INSERT INTO workers (auth_uid, email, status, country, timezone, merged_into_id)
+       VALUES ($1, $2, 'REGISTERED', 'AR', 'America/Argentina/Buenos_Aires', $3) RETURNING id`,
+      [`uid-g116-${tag}-${RUN}`, `g116-${tag}-${RUN}@e2e.test`, mergedInto],
+    )).rows[0].id as string;
+    workers.push(id);
+    return id;
+  };
+  const receipt = async (sessionId: string, workerId: string, o: { type?: string; source?: string; at?: string } = {}) =>
+    pool.query(
+      `INSERT INTO prescreening_event_receipt (event_id, session_id, worker_id, job_posting_id, event_type, verdict, score, source, occurred_at, card_outcome)
+       VALUES ($1, $2, $3, $4, $5, 'QUALIFIED', 7.50, $6, $7, 'CARD_MOVED')`,
+      [randomUUID(), sessionId, workerId, job, o.type ?? 'ANALYZED', o.source ?? 'engine', o.at ?? '2026-12-11T10:00:00Z'],
+    );
+  const get = (workerId: string) =>
+    axios.get(`${appUrl}/vacancies/${job}/workers/${workerId}/prescreening-grades`, { validateStatus: () => true });
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL });
+    job = (await pool.query(`INSERT INTO job_postings (title, description, status) VALUES ($1, 'test', 'SEARCHING') RETURNING id`, [`CASO G116 ${RUN}`])).rows[0].id;
+
+    fake = http.createServer((req, res) => {
+      const m = /^\/internal\/v1\/sessions\/([^/]+)\/grades$/.exec(req.url ?? '');
+      if (req.method !== 'GET' || !m) { res.statusCode = 400; res.end(); return; }
+      serviceCalls.push(m[1]);
+      if (serviceMode === '404') { res.statusCode = 404; res.end('{}'); return; }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(body(m[1])));
+    });
+    await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+    fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+
+    const controller = grades(pool, new HttpPrescreeningGradesClient({ baseUrl: fakeUrl, authNone: true, timeoutMs: 1000 }));
+    const a = express();
+    a.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', (req, res) => controller.get(req, res));
+    app = http.createServer(a);
+    await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
+    appUrl = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((r) => app.close(r));
+    await new Promise((r) => fake.close(r));
+    await pool.query(`DELETE FROM prescreening_event_receipt WHERE job_posting_id = $1`, [job]);
+    await pool.query(`DELETE FROM workers WHERE id = ANY($1::uuid[])`, [[...workers].reverse()]);
+    await pool.query(`DELETE FROM job_postings WHERE id = $1`, [job]);
+    await pool.end();
+  });
+
+  beforeEach(() => { serviceMode = 'ok'; serviceCalls.length = 0; });
+
+  it('com recibo do motor e serviço de pé → 200 SERVICE com o corpo do serviço', async () => {
+    const w = await mkWorker('feliz');
+    const session = randomUUID();
+    await receipt(session, w);
+    const res = await get(w);
+    expect(res.status).toBe(200);
+    expect(res.data.source).toBe('SERVICE');
+    expect(res.data.sessionId).toBe(session);
+    expect(res.data.questions[0].grade.nota).toBe(8);
+    expect(serviceCalls).toEqual([session]);
+  });
+
+  it('sem recibo do motor (outro tipo, outra origem ou nenhum) → 200 NONE e 0 chamada ao serviço', async () => {
+    const semRecibo = await mkWorker('nenhum');
+    const outro = await mkWorker('outro');
+    await receipt(randomUUID(), outro, { type: 'COMPLETED' });
+    await receipt(randomUUID(), outro, { source: 'timer' });
+    expect((await get(semRecibo)).data).toEqual({ source: 'NONE' });
+    const res = await get(outro);
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ source: 'NONE' });
+    expect(serviceCalls).toEqual([]);
+  });
+
+  it('recibo existe e o serviço está parado → 502 UNAVAILABLE (nunca NONE)', async () => {
+    const w = await mkWorker('parado');
+    await receipt(randomUUID(), w);
+    const down = new HttpPrescreeningGradesClient({ baseUrl: 'http://127.0.0.1:1', authNone: true, timeoutMs: 500 });
+    const a = express();
+    a.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', (req, res) => grades(pool, down).get(req, res));
+    const s = http.createServer(a);
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    try {
+      const res = await axios.get(`http://127.0.0.1:${(s.address() as AddressInfo).port}/vacancies/${job}/workers/${w}/prescreening-grades`, { validateStatus: () => true });
+      expect(res.status).toBe(502);
+      expect(res.data).toEqual({ source: 'UNAVAILABLE' });
+    } finally {
+      await new Promise((r) => s.close(r));
+    }
+  });
+
+  it('404 do serviço para sessão que tem recibo → 502 UNAVAILABLE (nunca NONE)', async () => {
+    const w = await mkWorker('404');
+    await receipt(randomUUID(), w);
+    serviceMode = '404';
+    const res = await get(w);
+    expect(res.status).toBe(502);
+    expect(res.data).toEqual({ source: 'UNAVAILABLE' });
+  });
+
+  it('recibo com o worker_id cru de um cadastro fundido e candidatura no canônico → SERVICE', async () => {
+    const canonico = await mkWorker('canon');
+    const fundido = await mkWorker('fundido', canonico);
+    const session = randomUUID();
+    await receipt(session, fundido);
+    const res = await get(canonico);
+    expect(res.status).toBe(200);
+    expect(res.data.source).toBe('SERVICE');
+    expect(serviceCalls).toEqual([session]);
+  });
+
+  it('vários recibos do mesmo worker → o mais recente', async () => {
+    const w = await mkWorker('recente');
+    const velha = randomUUID();
+    const nova = randomUUID();
+    await receipt(velha, w, { at: '2026-12-01T10:00:00Z' });
+    await receipt(nova, w, { at: '2026-12-10T10:00:00Z' });
+    expect((await get(w)).data.sessionId).toBe(nova);
+  });
+
+  it('id que não é uuid → 400', async () => {
+    const res = await axios.get(`${appUrl}/vacancies/${job}/workers/nao-e-uuid/prescreening-grades`, { validateStatus: () => true });
+    expect(res.status).toBe(400);
+  });
+});

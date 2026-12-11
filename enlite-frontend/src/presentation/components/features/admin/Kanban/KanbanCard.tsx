@@ -3,6 +3,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import { Hand, MapPin, Phone, Star } from 'lucide-react';
 import { formatPhoneDisplay } from '@presentation/utils/recruitmentHelpers';
 import { KanbanCardNotesButton } from './KanbanCardNotesButton';
+import { KanbanCardGrades } from './KanbanCardGrades';
 import { MoveToMenu } from './MoveToMenu';
 import { convocationLabel } from '@presentation/components/features/admin/VacancyDetail/Enquadre/enquadreEventTime';
 import { KanbanCardStageMessage } from './KanbanCardStageMessage';
@@ -91,6 +92,8 @@ interface KanbanCardProps {
   convocation?: { startsAt: string } | null;
   /** Spec 052: enquadre em que foi marcado. Só aparece em SELECTED e QUICK_RESPONSE_TEAM; nos outros estágios é ignorada. */
   enquadreOrigin?: { eventCode: string } | null;
+  /** Spec 116 D-17: vaga do funil; com workerId habilita o botão "Notas por pregunta". Ausente = sem botão. */
+  vacancyId?: string;
 }
 
 const ACQUISITION_CHANNEL_STYLE: Record<string, { bg: string; text: string }> = {
@@ -168,6 +171,7 @@ export function KanbanCard({
   resendMessage,
   resendBlockedReason,
   presentationInvite,
+  vacancyId,
 }: KanbanCardProps) {
   const { t } = useTranslation();
   const talentumStyle = talentumStatus ? TALENTUM_STATUS_STYLE[talentumStatus] : null;
@@ -341,6 +345,8 @@ export function KanbanCard({
       )}
 
       {onOpenNotes && !compactNotes && <KanbanCardNotesButton onOpen={onOpenNotes} count={contactNotesCount} />}
+
+      {vacancyId && workerId && <KanbanCardGrades vacancyId={vacancyId} workerId={workerId} />}
 
       <KanbanCardStageMessage lastStageMessage={lastStageMessage} />
       {presentationInvite && <KanbanCardPresentationInvite onInvite={presentationInvite.onInvite} state={presentationInvite.state} lastInvitedAt={presentationInvite.lastInvitedAt} />}
