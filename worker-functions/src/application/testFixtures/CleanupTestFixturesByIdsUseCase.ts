@@ -54,9 +54,13 @@ export interface WorkerObjectsPort {
   deleteAllObjects(workerId: string): Promise<number>;
 }
 
-/** Despublica a vaga na Talentum e limpa o ponteiro `talentum_*`. Falha propaga. */
+/**
+ * Apaga o projeto da vaga na Talentum pelo id do PROJETO (404 = já não existe = sucesso). Falha propaga.
+ * Pelo projeto e não pela vaga: a vaga de teste costuma já estar soft-deleted (deleted_at) e o "despublicar"
+ * por vaga responde 404 nesse caso — ficaria presa em `remaining` para sempre.
+ */
 export interface TalentumUnpublishPort {
-  unpublish(jobPostingId: string): Promise<void>;
+  unpublish(jobPostingId: string, talentumProjectId: string): Promise<void>;
 }
 
 export type CleanupByIdsDeletedCounts = CleanupTestFixturesDeletedCounts & {
@@ -102,9 +106,12 @@ export class CleanupTestFixturesByIdsUseCase {
             .rows.map((r) => r.id as string)
         : [];
       const talentumJobs = jobs.length
-        ? (await client.query(`${TEST_JOB_IDS} ${requestedJobScope} AND jp.talentum_project_id IS NOT NULL`)).rows.map(
-            (r) => r.id as string,
-          )
+        ? (
+            await client.query(
+              `SELECT t.id, t.talentum_project_id FROM job_postings t
+               WHERE t.talentum_project_id IS NOT NULL AND t.id IN (${TEST_JOB_IDS} ${requestedJobScope})`,
+            )
+          ).rows.map((r) => ({ id: r.id as string, projectId: r.talentum_project_id as string }))
         : [];
 
       let gcsObjects = 0;
@@ -118,9 +125,9 @@ export class CleanupTestFixturesByIdsUseCase {
         }
       }
       const blockedJobs = new Set<string>();
-      for (const id of talentumJobs) {
+      for (const { id, projectId } of talentumJobs) {
         try {
-          await this.talentum.unpublish(id);
+          await this.talentum.unpublish(id, projectId);
         } catch (err) {
           blockedJobs.add(id);
           log.error({

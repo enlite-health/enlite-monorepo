@@ -20,7 +20,7 @@ import { logger, reportError } from '@shared/logging';
 import { CleanupTestFixturesUseCase } from '../../../application/testFixtures/CleanupTestFixturesUseCase';
 import { CleanupTestFixturesByIdsUseCase } from '../../../application/testFixtures/CleanupTestFixturesByIdsUseCase';
 import { GCSStorageService } from '../../../modules/worker/infrastructure/GCSStorageService';
-import { PublishVacancyToTalentumUseCase } from '../../../modules/integration/application/PublishVacancyToTalentumUseCase';
+import { deleteVacancyTalentumProject } from '../../../modules/matching/application/deleteVacancyTalentumProject';
 
 const log = logger.child({ source: 'AdminTestFixturesController' });
 
@@ -53,7 +53,12 @@ export class AdminTestFixturesController {
         const byIds = await new CleanupTestFixturesByIdsUseCase(
           this.pool,
           { deleteAllObjects: (workerId) => new GCSStorageService().deleteAllWorkerObjects(workerId) },
-          { unpublish: (jobPostingId) => new PublishVacancyToTalentumUseCase().unpublish({ jobPostingId }) },
+          {
+            unpublish: async (vacancyId, projectId) => {
+              const r = await deleteVacancyTalentumProject({ vacancyId, projectId });
+              if (r.status !== 'OK') throw new Error(`talentum delete ${r.status}`);
+            },
+          },
         ).execute(parsed.data.ids);
         log.info({ msg: 'admin_test_fixtures_cleanup_by_ids_via_endpoint', ...byIds.deleted });
         res.json({ success: true, data: byIds });

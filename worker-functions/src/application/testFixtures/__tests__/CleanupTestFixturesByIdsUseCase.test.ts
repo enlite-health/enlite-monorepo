@@ -48,7 +48,7 @@ function makeClient(
       if (opts.failOn?.test(t)) throw new Error('boom');
       if (t.startsWith('SELECT jp.id FROM job_postings jp WHERE true')) return rowsOf(opts.remaining?.jobs);
       if (t.startsWith('SELECT w.id FROM workers w WHERE true')) return rowsOf(opts.remaining?.workers);
-      if (t.startsWith('SELECT jp.id') && t.includes('talentum_project_id IS NOT NULL')) return rowsOf(opts.eligible?.talentumJobs);
+      if (t.startsWith('SELECT t.id, t.talentum_project_id')) return { rows: (opts.eligible?.talentumJobs ?? []).map((id) => ({ id, talentum_project_id: `proj-${id}` })), rowCount: 0 };
       if (t.startsWith('SELECT jp.id')) return rowsOf(opts.eligible?.jobs);
       if (t.startsWith('SELECT w.id')) return rowsOf(opts.eligible?.workers);
       return { rows: [], rowCount: t.startsWith('DELETE') ? 1 : 0 };
@@ -69,7 +69,7 @@ function makePorts(sqls: string[], fail: { workers?: string[]; jobs?: string[] }
     }),
   };
   const talentum = {
-    unpublish: jest.fn(async (id: string) => {
+    unpublish: jest.fn(async (id: string, _projectId: string) => {
       calls.push({ kind: 'talentum', id, sqlsSoFar: [...sqls] });
       if (fail.jobs?.includes(id)) throw new Error('talentum boom');
     }),
@@ -97,6 +97,17 @@ describe('CleanupTestFixturesByIdsUseCase', () => {
     }
     expect(d[7]).toMatch(/^DELETE FROM job_postings jp WHERE jp\.is_test = true[\s\S]*jp\.id IN \('3333/);
     expect(d[8]).toMatch(/^DELETE FROM workers w WHERE w\.is_test = true[\s\S]*w\.id IN \('1111[\s\S]*'2222/);
+  });
+
+  it('Talentum: apaga o projeto PELO ID DO PROJETO (vaga soft-deleted não fica presa), sem filtro de deleted_at', async () => {
+    const { pool, sqls } = makeClient({ eligible: { jobs: [J1], talentumJobs: [J1] } });
+    const b = build(pool, sqls);
+    await b.useCase.execute({ workers: [], jobPostings: [J1] });
+
+    expect(b.talentum.unpublish).toHaveBeenCalledWith(J1, `proj-${J1}`);
+    const pre = sqls.find((q) => q.startsWith('SELECT t.id, t.talentum_project_id'));
+    expect(pre).toBeDefined();
+    expect(pre).not.toMatch(/deleted_at/);
   });
 
   it('ordem: filhos antes dos pais, remaining lido por último e dentro da transação', async () => {

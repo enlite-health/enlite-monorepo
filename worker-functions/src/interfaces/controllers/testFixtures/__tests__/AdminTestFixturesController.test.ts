@@ -21,14 +21,16 @@ jest.mock('@shared/logging', () => ({
 jest.mock('../../../../application/testFixtures/CleanupTestFixturesUseCase');
 jest.mock('../../../../application/testFixtures/CleanupTestFixturesByIdsUseCase');
 jest.mock('../../../../modules/worker/infrastructure/GCSStorageService');
-jest.mock('../../../../modules/integration/application/PublishVacancyToTalentumUseCase');
+jest.mock('../../../../modules/matching/application/deleteVacancyTalentumProject', () => ({
+  deleteVacancyTalentumProject: jest.fn(async () => ({ status: 'OK' })),
+}));
 
 import type { Request, Response } from 'express';
 import { AdminTestFixturesController } from '../AdminTestFixturesController';
 import { CleanupTestFixturesUseCase } from '../../../../application/testFixtures/CleanupTestFixturesUseCase';
 import { CleanupTestFixturesByIdsUseCase } from '../../../../application/testFixtures/CleanupTestFixturesByIdsUseCase';
 import { GCSStorageService } from '../../../../modules/worker/infrastructure/GCSStorageService';
-import { PublishVacancyToTalentumUseCase } from '../../../../modules/integration/application/PublishVacancyToTalentumUseCase';
+import { deleteVacancyTalentumProject } from '../../../../modules/matching/application/deleteVacancyTalentumProject';
 import { reportError } from '@shared/logging';
 
 function makeRes(): jest.Mocked<Pick<Response, 'status' | 'json'>> {
@@ -107,7 +109,7 @@ describe('AdminTestFixturesController', () => {
       expect(res.json).toHaveBeenCalledWith({ success: true, data: payload });
     });
 
-    it('liga as portas reais: GCS do worker e despublicação Talentum da vaga (efeitos fora do banco)', async () => {
+    it('liga as portas reais: GCS do worker e exclusão do projeto Talentum pelo id do projeto (efeitos fora do banco)', async () => {
       (CleanupTestFixturesByIdsUseCase.prototype.execute as jest.Mock).mockResolvedValue({});
       await new AdminTestFixturesController().cleanup(
         makeReq({ ids: { workers: [W], jobPostings: [J] } }),
@@ -116,9 +118,18 @@ describe('AdminTestFixturesController', () => {
 
       const [, workerObjects, talentum] = (CleanupTestFixturesByIdsUseCase as unknown as jest.Mock).mock.calls.at(-1)!;
       await workerObjects.deleteAllObjects(W);
-      await talentum.unpublish(J);
+      await talentum.unpublish(J, 'proj-1');
       expect(GCSStorageService.prototype.deleteAllWorkerObjects).toHaveBeenCalledWith(W);
-      expect(PublishVacancyToTalentumUseCase.prototype.unpublish).toHaveBeenCalledWith({ jobPostingId: J });
+      expect(deleteVacancyTalentumProject).toHaveBeenCalledWith({ vacancyId: J, projectId: 'proj-1' });
+    });
+
+    it('exclusão na Talentum que não volta OK LANÇA (a vaga fica em remaining, nunca some calada)', async () => {
+      (CleanupTestFixturesByIdsUseCase.prototype.execute as jest.Mock).mockResolvedValue({});
+      (deleteVacancyTalentumProject as jest.Mock).mockResolvedValueOnce({ status: 'FAILED', message: 'x' });
+      await new AdminTestFixturesController().cleanup(makeReq({ ids: { jobPostings: [J] } }), makeRes() as unknown as Response);
+
+      const [, , talentum] = (CleanupTestFixturesByIdsUseCase as unknown as jest.Mock).mock.calls.at(-1)!;
+      await expect(talentum.unpublish(J, 'proj-1')).rejects.toThrow('talentum delete FAILED');
     });
 
     it.each([
