@@ -72,3 +72,11 @@ export async function loadLocalPrescreeningQuestions(
 ): Promise<TalentumQuestion[]> {
   return (await selectPrescreeningQuestionRows(db, jobPostingId)).map(rowToTalentumQuestion);
 }
+
+/** Leitor PRÓPRIO da cópia enviada ao prescreening-service: a Talentum nunca passa por aqui (D-22). */
+export async function loadQuestionnaireCopyRows(
+  db: Pick<Pool, 'query'>,
+  jobPostingId: string,
+): Promise<Array<TalentumQuestion & { lowAnchor: string | null }>> {
+  return (await selectPrescreeningQuestionRows(db, jobPostingId)).map((r) => ({ ...rowToTalentumQuestion(r), lowAnchor: r.low_anchor ?? null }));
+}

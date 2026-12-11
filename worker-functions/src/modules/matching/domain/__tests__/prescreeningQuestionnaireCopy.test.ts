@@ -10,17 +10,18 @@ const base = (): QuestionnaireCopyQuestion[] =>
     analyzed: true,
     earlyStoppage: false,
     responseTypes: ['text', 'audio'] as ('text' | 'audio')[],
+    lowAnchor: n === 1 ? 'EXEMPLO-SENTINELA-01' : null,
   }));
 
 describe('prescreeningQuestionnaireCopy', () => {
-  it('toQuestionnaireCopyQuestions numera de 1 a n pela ordem recebida e mapeia os 8 campos', () => {
+  it('toQuestionnaireCopyQuestions numera de 1 a n pela ordem recebida e mapeia os 9 campos (lowAnchor inclusive; NULL fica null)', () => {
     const out = toQuestionnaireCopyQuestions([
-      { question: 'PERGUNTA-SENTINELA-01', desiredResponse: 'ESPERADA-SENTINELA-01', weight: 7, required: true, analyzed: false, earlyStoppage: true, responseType: ['audio'] },
-      { question: 'PERGUNTA-SENTINELA-02', desiredResponse: 'ESPERADA-SENTINELA-02', weight: 1, required: false, analyzed: true, earlyStoppage: false, responseType: ['text', 'audio'] },
+      { question: 'PERGUNTA-SENTINELA-01', desiredResponse: 'ESPERADA-SENTINELA-01', weight: 7, required: true, analyzed: false, earlyStoppage: true, responseType: ['audio'], lowAnchor: 'EXEMPLO-SENTINELA-01' },
+      { question: 'PERGUNTA-SENTINELA-02', desiredResponse: 'ESPERADA-SENTINELA-02', weight: 1, required: false, analyzed: true, earlyStoppage: false, responseType: ['text', 'audio'], lowAnchor: null },
     ]);
     expect(out).toEqual([
-      { position: 1, text: 'PERGUNTA-SENTINELA-01', expectedResponse: 'ESPERADA-SENTINELA-01', weight: 7, required: true, analyzed: false, earlyStoppage: true, responseTypes: ['audio'] },
-      { position: 2, text: 'PERGUNTA-SENTINELA-02', expectedResponse: 'ESPERADA-SENTINELA-02', weight: 1, required: false, analyzed: true, earlyStoppage: false, responseTypes: ['text', 'audio'] },
+      { position: 1, text: 'PERGUNTA-SENTINELA-01', expectedResponse: 'ESPERADA-SENTINELA-01', weight: 7, required: true, analyzed: false, earlyStoppage: true, responseTypes: ['audio'], lowAnchor: 'EXEMPLO-SENTINELA-01' },
+      { position: 2, text: 'PERGUNTA-SENTINELA-02', expectedResponse: 'ESPERADA-SENTINELA-02', weight: 1, required: false, analyzed: true, earlyStoppage: false, responseTypes: ['text', 'audio'], lowAnchor: null },
     ]);
   });
 
@@ -40,6 +41,11 @@ describe('prescreeningQuestionnaireCopy', () => {
     const received = base();
     mutate(received[1]);
     expect(diffQuestionnaireCopy(base(), received)).toEqual([`2.${field}`]);
+  });
+
+  it('a âncora fica fora do diff: o serviço não a devolve, então cópia sem lowAnchor é igual', () => {
+    const received = base().map(({ lowAnchor: _drop, ...rest }) => rest);
+    expect(diffQuestionnaireCopy(base(), received)).toEqual([]);
   });
 
   it("diff com quantidade diferente devolve ['count']", () => {
