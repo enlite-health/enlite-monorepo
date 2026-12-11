@@ -199,6 +199,75 @@ describe('VacancyPrescreeningConfig', () => {
     expect(screen.queryByDisplayValue('¿Cuánto pagan?')).not.toBeInTheDocument();
   });
 
+  describe('spec 116 T607 — exemplo de resposta que NÃO cumpre (lowAnchor)', () => {
+    const carregada = (lowAnchor: string | null) => ({
+      questions: [{
+        question: 'Pergunta inventada', responseType: ['text'], desiredResponse: 'esperado inventado',
+        weight: 5, required: false, analyzed: true, earlyStoppage: false, lowAnchor,
+      }],
+      faq: [],
+    });
+    const enviado = () => vi.mocked(AdminApiService.savePrescreeningConfig).mock.calls[0][1].questions[0];
+    const salvar = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /\bsave\b/ }));
+      await waitFor(() => expect(AdminApiService.savePrescreeningConfig).toHaveBeenCalled());
+    };
+
+    beforeEach(() => {
+      vi.mocked(AdminApiService.savePrescreeningConfig).mockResolvedValue({ questions: [], faq: [] });
+    });
+
+    it('mostra o campo opcional com o aviso (chaves i18n)', async () => {
+      vi.mocked(AdminApiService.getPrescreeningConfig).mockResolvedValue(carregada(null));
+      await renderLoaded();
+      expect(screen.getByText(/^admin\.vacancyDetail\.prescreening\.lowAnchor$/)).toBeInTheDocument();
+      expect(screen.getByText(/^admin\.vacancyDetail\.prescreening\.lowAnchorHint$/)).toBeInTheDocument();
+    });
+
+    it('pergunta nova (defaultQuestion) envia lowAnchor: null, nunca ausente', async () => {
+      await renderLoaded();
+      fireEvent.click(screen.getByText(/addQuestion/));
+      const [questionArea, desiredArea] = screen.getAllByRole('textbox');
+      fireEvent.change(questionArea, { target: { value: 'q' } });
+      fireEvent.change(desiredArea, { target: { value: 'r' } });
+      await salvar();
+      expect(enviado()).toHaveProperty('lowAnchor', null);
+    });
+
+    it('(a) salvar sem tocar no campo reenvia o valor carregado', async () => {
+      vi.mocked(AdminApiService.getPrescreeningConfig).mockResolvedValue(carregada('exemplo inventado'));
+      await renderLoaded();
+      await salvar();
+      expect(enviado().lowAnchor).toBe('exemplo inventado');
+    });
+
+    it('(b) apagar o campo envia null', async () => {
+      vi.mocked(AdminApiService.getPrescreeningConfig).mockResolvedValue(carregada('exemplo inventado'));
+      await renderLoaded();
+      fireEvent.change(screen.getByDisplayValue('exemplo inventado'), { target: { value: '' } });
+      await salvar();
+      expect(enviado().lowAnchor).toBeNull();
+    });
+
+    it('(c) editar o texto da pergunta mantém o lowAnchor nela', async () => {
+      vi.mocked(AdminApiService.getPrescreeningConfig).mockResolvedValue(carregada('exemplo inventado'));
+      await renderLoaded();
+      fireEvent.change(screen.getByDisplayValue('Pergunta inventada'), { target: { value: 'Pergunta inventada editada' } });
+      await salvar();
+      expect(enviado()).toMatchObject({ question: 'Pergunta inventada editada', lowAnchor: 'exemplo inventado' });
+    });
+
+    it('(d) campo só com espaços envia null', async () => {
+      vi.mocked(AdminApiService.getPrescreeningConfig).mockResolvedValue(carregada(null));
+      await renderLoaded();
+      const campo = screen.getAllByRole('textbox')[2];
+      fireEvent.change(campo, { target: { value: '   ' } });
+      expect(campo).toHaveValue('   ');
+      await salvar();
+      expect(enviado().lowAnchor).toBeNull();
+    });
+  });
+
   it('D269 — enforcement=on sem prescreening:write: botão salvar NÃO existe', async () => {
     comEnforcement([], 'on');
     await renderLoaded();
