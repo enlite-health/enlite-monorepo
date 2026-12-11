@@ -226,9 +226,13 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
   });
 
   test.afterAll(async () => {
-    if (kanban.workerIdToken) await deleteWorkerAuthAccount(kanban.workerIdToken);
-    await workerCtx?.dispose();
-    await adminCtx?.dispose();
+    // Lança se a conta Firebase NÃO sumir (prova no helper); o finally garante o dispose mesmo assim.
+    try {
+      if (kanban.workerIdToken) await deleteWorkerAuthAccount(kanban.workerIdToken);
+    } finally {
+      await workerCtx?.dispose();
+      await adminCtx?.dispose();
+    }
   });
 
   test('[@route:POST /api/admin/vacancies @depth:happy] 1.0 — fixture: worker is_test REGISTERED + vaga is_test + tarjeta no Kanban', async () => {

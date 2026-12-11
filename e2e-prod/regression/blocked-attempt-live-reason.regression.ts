@@ -108,9 +108,13 @@ test.describe('Tentativa bloqueada — o motivo é AO VIVO, nunca o instantâneo
 
   test.afterAll(async () => {
     // A limpeza do banco é do globalTeardown (por id, provada, falha alto). Aqui só a conta Firebase.
-    if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-    await workerCtx?.dispose();
-    await adminCtx?.dispose();
+    // Lança se a conta Firebase NÃO sumir (prova no helper); o finally garante o dispose mesmo assim.
+    try {
+      if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
+    } finally {
+      await workerCtx?.dispose();
+      await adminCtx?.dispose();
+    }
   });
 
   test('worker completa o cadastro depois de ser bloqueado → a MESMA linha para de aparecer como bloqueada', async () => {

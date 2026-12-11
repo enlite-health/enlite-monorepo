@@ -93,10 +93,13 @@ test.describe('Jornada worker — FATIA 1 (encanamento: signup → init → is_t
   test.afterAll(async () => {
     // A limpeza do banco é do globalTeardown (por id, provada, falha alto). Aqui só a CREDENCIAL
     // Firebase do worker (accounts:delete); a linha no banco sai por id no fim da execução.
-    if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
-
-    await workerCtx?.dispose();
-    await adminCtx?.dispose();
+    // Lança se a conta Firebase NÃO sumir (prova no helper); o finally garante o dispose mesmo assim.
+    try {
+      if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
+    } finally {
+      await workerCtx?.dispose();
+      await adminCtx?.dispose();
+    }
   });
 
   test('cria worker fresco, marca is_test e confirma que PAROU em INCOMPLETE_REGISTER (antes do espelho AnaCare)', async () => {
@@ -210,7 +213,14 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
   let workerId: string | undefined;
 
   test.afterAll(async () => {
-    if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
+    // A exclusão da conta Firebase LANÇA se a conta não sumir; guardamos o erro para a rede abaixo rodar
+    // antes e só então relançamos (senão um worker órfão ficaria sem registro).
+    let authDeleteError: unknown;
+    try {
+      if (workerIdToken) await deleteWorkerAuthAccount(workerIdToken);
+    } catch (e) {
+      authDeleteError = e;
+    }
     // A conta nasce na TELA, então ela pode existir mesmo se o teste morreu antes do passo que a
     // registra/marca is_test. Sem esta rede, uma falha no meio deixa worker REAL em prod (aconteceu 2×):
     // acha pelo e-mail, REGISTRA no ledger e marca is_test — o globalTeardown apaga por id.
@@ -231,6 +241,7 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     }
     await workerCtx?.dispose();
     await adminCtx?.dispose();
+    if (authDeleteError) throw authDeleteError;
   });
 
   test('completa o cadastro NA TELA até REGISTERED e confirma que o espelho AnaCare foi barrado', async ({ page }) => {
