@@ -8086,7 +8086,8 @@
           "offTopic": "Retomando, {{q}}",
           "hint": "Retomando, {{q}}",
           "notUnderstood": "Te la dejo de nuevo: {{q}}",
-          "repeat": "Ahora te consulto la siguiente: {{q}}"
+          "repeat": "Ahora te consulto la siguiente: {{q}}",
+          "noAnswer": "Para continuar necesito que me respondas: {{q}}"
         }
       },
       "crisis": "Lamento mucho lo que estás pasando. Si estás en peligro ahora, llamá al 911. Línea 144: atención por violencia de género, gratis, las 24 horas. Centro de Asistencia al Suicida: 135 desde CABA y Gran Buenos Aires, o (011) 5275-1135 desde todo el país. Cuando quieras, seguimos con las preguntas."

@@ -15,7 +15,7 @@ export interface LocalCrisis { after: number; text: string }
 // Fixed safe phrase when the service sends `speech: null` (DF-46). NOT_UNDERSTOOD and REPEAT have none: only connector + question.
 const SAFE_KEY: Partial<Record<Deviation, string>> = { OFF_TOPIC: 'offTopic', HINT: 'hint', CHANGE_PREVIOUS: 'changePrevious' };
 // Connector the CODE glues before the exact question (DF-45, contract table). CHANGE_PREVIOUS has none: the reopened question follows.
-const FOLLOW_KEY: Partial<Record<Deviation, string>> = { OFF_TOPIC: 'offTopic', HINT: 'hint', NOT_UNDERSTOOD: 'notUnderstood', REPEAT: 'repeat' };
+const FOLLOW_KEY: Partial<Record<Deviation, string>> = { OFF_TOPIC: 'offTopic', HINT: 'hint', NOT_UNDERSTOOD: 'notUnderstood', REPEAT: 'repeat', NO_ANSWER: 'noAnswer' };
 
 /** First letter in lower case, keeping a leading "¿" (the service builds the same text). */
 const lowerFirst = (s: string) => s.replace(/^(¿?)(.)/su, (_, mark: string, c: string) => mark + c.toLowerCase());
