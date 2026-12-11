@@ -27,9 +27,9 @@ export interface PrescreeningServiceEvent {
   occurredAt: string;
 }
 
-/** Nota 0–10 do evento → `match_score` 0–100 (null = 0, como o caminho antigo). */
-export const matchScoreOf = (score: number | null): number =>
-  (score == null ? 0 : Math.min(100, Math.max(0, Math.round(score * 1000) / 100)));
+/** Nota 0–10 do evento → `match_score` 0–100; sem nota = null, nunca 0 (D-21). */
+export const matchScoreOf = (score: number | null): number | null =>
+  (score == null ? null : Math.min(100, Math.max(0, Math.round(score * 1000) / 100)));
 
 export const toFunnelInput = (e: PrescreeningServiceEvent) =>
   ({ subtype: e.type, data: { response: { statusLabel: e.verdict ?? undefined } } });

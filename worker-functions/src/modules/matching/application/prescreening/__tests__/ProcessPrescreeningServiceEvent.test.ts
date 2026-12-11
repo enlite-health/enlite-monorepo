@@ -128,6 +128,12 @@ describe('ProcessPrescreeningServiceEvent', () => {
     expect(w.log.indexOf('PUBLISH')).toBeGreaterThan(w.log.indexOf('COMMIT'));
   });
 
+  it('ANALYZED sem média (falha do motor): match_score NULL, nunca 0 (D-21)', async () => {
+    const { w, uc, ev } = setup();
+    await uc.execute(ev({ type: 'ANALYZED', verdict: 'IN_DOUBT', score: null }));
+    expect(w.wja?.score).toBeNull();
+  });
+
   it('ANALYZED/IN_DOUBT: etapa IN_DOUBT', async () => {
     const { w, uc, ev } = setup();
     await uc.execute(ev({ type: 'ANALYZED', verdict: 'IN_DOUBT', score: 5 }));

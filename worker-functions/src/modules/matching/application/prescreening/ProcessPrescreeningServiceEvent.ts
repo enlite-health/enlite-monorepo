@@ -111,7 +111,7 @@ export class ProcessPrescreeningServiceEvent {
     await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_WITHDRAWN_REASON]);
     await this.ensureEncuadreByIds(tx, workerId, event.jobPostingId);
     const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
-      { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: 0 }, client,
+      { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: null }, client,
     );
     await applyWithdrawnTransition(client, workerId, event.jobPostingId, previousStage, event.sessionId);
     return record(cardOutcomeOf(previousStage, currentStage, 'REJECTED') as PrescreeningEventOutcome);

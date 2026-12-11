@@ -27,9 +27,9 @@ describe('prescreeningEventContract', () => {
     expect([...PRESCREENING_EVENT_SOURCES]).toEqual(['engine', 'timer', 'worker']);
     expect(PRESCREENING_EVENT_SOURCES).not.toContain('human');
   });
-  it('matchScoreOf(7.5) = 75 e matchScoreOf(null) = 0', () => {
+  it('matchScoreOf(7.5) = 75 e matchScoreOf(null) = null (sem nota não é 0, D-21)', () => {
     expect(matchScoreOf(7.5)).toBe(75);
-    expect(matchScoreOf(null)).toBe(0);
+    expect(matchScoreOf(null)).toBeNull();
   });
   it('matchScoreOf(10) = 100', () => expect(matchScoreOf(10)).toBe(100));
 });
