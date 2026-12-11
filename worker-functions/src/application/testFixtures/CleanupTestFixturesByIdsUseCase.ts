@@ -30,6 +30,7 @@ import type { Pool, PoolClient } from 'pg';
 import { logger, reportError } from '@shared/logging';
 import { safeStorageErrorFields } from '../../modules/case/infrastructure/safeStorageErrorFields';
 import { LUZ_PRUEBA_SINTETICA_AUTH_UID } from '../../modules/agentes/domain/LuzPruebaSintetica';
+import { deleteTestEntityDomainEvents } from '../../modules/notification/infrastructure/deleteTestEntityDomainEvents';
 import {
   TEST_WORKER_IDS,
   TEST_JOB_IDS,
@@ -148,16 +149,7 @@ export class CleanupTestFixturesByIdsUseCase {
       const eventJobs = (
         jobs.length ? (await client.query(`${TEST_JOB_IDS} ${jobScope}`)).rows.map((r) => r.id as string) : []
       );
-      deleted.domain_events =
-        eventWorkers.length || eventJobs.length
-          ? (
-              await client.query(
-                `DELETE FROM domain_events
-                 WHERE payload->>'workerId' = ANY($1::text[]) OR payload->>'jobPostingId' = ANY($2::text[])`,
-                [eventWorkers, eventJobs],
-              )
-            ).rowCount ?? 0
-          : 0;
+      deleted.domain_events = await deleteTestEntityDomainEvents(client, eventWorkers, eventJobs);
       deleted.gcs_objects = gcsObjects;
 
       deleted.job_postings = (await client.query(`${JOB_POSTINGS_DELETE_SQL} ${jobScope}`)).rowCount ?? 0;
