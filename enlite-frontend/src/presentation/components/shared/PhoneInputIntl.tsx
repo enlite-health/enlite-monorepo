@@ -4,6 +4,11 @@ import PhoneInput, { Country, getCountryCallingCode, parsePhoneNumber } from 're
 import 'react-phone-number-input/style.css';
 import { extractNationalNumber, getMaxDigitsForCountry, getPlaceholderForCountry, getSortedCountries } from './phoneInputHelpers';
 
+// No Android o input-format reposiciona o cursor num setTimeout(0); digitando rápido, o dígito
+// seguinte cai antes do timeout e o cursor volta para trás, embaralhando o número. Lá o cursor
+// fica com o navegador (perde só o "pular pontuação" ao editar no meio).
+const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 interface PhoneInputIntlProps {
   value: string;
   onChange: (value: string) => void;
@@ -101,6 +106,7 @@ export function PhoneInputIntl({
         disabled={disabled}
         readOnly={readOnly}
         international
+        smartCaret={!IS_ANDROID}
         countryCallingCodeEditable={false}
         defaultCountry={defaultCountry}
         countries={sortedCountries}
