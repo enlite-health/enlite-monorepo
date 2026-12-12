@@ -307,7 +307,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     expect(planted).toMatch(RAW_INTENT);
     expect(planted).toMatch(ONLINE);
     expect(await pageText(page)).not.toMatch(RAW_INTENT);
-    await expect(page).toHaveScreenshot('chat-guarda-pt-br.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-guarda-pt-br.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   test('CA-63 es: as cinco mensagens do Gabriel numa conversa só (fala do serviço + conector + pergunta do banco)', async ({ page }) => {
@@ -323,7 +323,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     expect(turnRows((await sessionOf(w.workerId, job)).id).map((t) => t.intent)).toEqual(
       ['ANSWER', 'OFF_TOPIC', 'NOT_UNDERSTOOD', 'REPEAT', 'CHANGE_PREVIOUS', 'HINT'],
     );
-    await expect(page).toHaveScreenshot('chat-fala-cinco-es.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-fala-cinco-es.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   test('CA-63 fala reprovada pelo porteiro: o serviço devolve speech null e a tela mostra a frase segura da intenção', async ({ page }) => {
@@ -336,7 +336,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     const text = await pageText(page);
     expect(text).not.toContain('Cuánto pagan');
     expect(text).not.toContain(SPEECH.es.OFF_TOPIC);
-    await expect(page).toHaveScreenshot('chat-fala-segura.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-fala-segura.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   test('CA-63 crise: acolhimento com os telefones, sem conector; a pergunta pendente segue e a sessão conclui', async ({ page }) => {
@@ -358,7 +358,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     await expect(progress(page)).toContainText('2');
     const s = await sessionOf(w.workerId, job);
     expect(turnRows(s.id).map((t) => t.intent)).toEqual(['ANSWER']); // a crise nao grava turno
-    await expect(page).toHaveScreenshot('chat-crise.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-crise.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
 
     await page.reload(); // o balao de crise nao volta (nada foi gravado) e a pergunta pendente continua la
     await expect(progress(page)).toBeVisible({ timeout: 30_000 });
@@ -402,7 +402,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     for (const speech of Object.values(SPEECH.es)) expect(textAfter).not.toContain(speech);
     expect(textAfter).not.toMatch(CONNECTOR_ANY);
     expect(textAfter).not.toMatch(SAFE_ANY);
-    await expect(page).toHaveScreenshot('chat-volta.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-volta.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   test('CA-63 pt-BR: as cinco mensagens em português, com fala e conector em português, e a crise em português', async ({ page }) => {
@@ -417,7 +417,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     expect(turnRows((await sessionOf(w.workerId, job)).id).map((t) => t.intent)).toEqual(
       ['ANSWER', 'OFF_TOPIC', 'NOT_UNDERSTOOD', 'REPEAT', 'CHANGE_PREVIOUS', 'HINT'],
     );
-    await expect(page).toHaveScreenshot('chat-fala-cinco-pt-br.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-fala-cinco-pt-br.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   test('CA-53 / CA-62 pela borda: nem o texto do desvio, nem o da fala, nem o da crise estão no banco ou nos logs', async ({ page }) => {
@@ -455,7 +455,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     for (const l of allLogs()) expect(l).toMatchObject({ svc: 0, bff: 0, api: 0 });
     for (const k of ['desvio', 'fala', 'crise'] as const) expect(countText(s.id, sentinels[k])).toBe(0);
     console.log(`[CA-53] banco: desvio=${countText(s.id, sentinels.desvio)} fala=${countText(s.id, sentinels.fala)} crise=${countText(s.id, sentinels.crise)} resposta(controle)=${countText(s.id, sentinels.resposta)}; logs(svc,bff,api) somados: ${JSON.stringify(allLogs())}`);
-    await expect(page).toHaveScreenshot('chat-ca53.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-ca53.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 
   // Os dois casos de jornada (que conferem o balao de fecho, DF-41) vao por ULTIMO: em modo serial uma falha pula o resto,
@@ -475,7 +475,7 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     // A prestadora nunca ve nota nem veredito.
     expect(await pageText(page)).not.toMatch(/calificad|rechazad|\d+\s*\/\s*10/i);
     await expectClosingBubble(page, 'es');
-    await expect(page).toHaveScreenshot('chat-es-fecho.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-es-fecho.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
   test('CA-54 pt-BR: o mesmo percurso com localStorage.i18nextLng = pt-BR', async ({ page }) => {
     const { w, job } = await journey(page, 'pt-BR', async (pg) => {
@@ -488,6 +488,6 @@ test.describe('@prescreening chat da prestadora (CA-53 a CA-55, CA-63)', () => {
     });
     await expect.poll(() => sessionOf(w.workerId, job).then((s) => s.state), { timeout: 30_000 }).toBe('COMPLETED');
     await expectClosingBubble(page, 'pt-BR');
-    await expect(page).toHaveScreenshot('chat-pt-br-fecho.png', { maxDiffPixelRatio: 0.02 });
+    await expect(page).toHaveScreenshot('chat-pt-br-fecho.png', { maxDiffPixelRatio: 0.02, mask: [page.getByTestId('chat-bubble-time')] });
   });
 });
