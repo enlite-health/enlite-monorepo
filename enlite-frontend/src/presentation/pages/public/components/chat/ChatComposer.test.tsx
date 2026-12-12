@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ChatComposer } from './ChatComposer';
+import i18n from 'i18next';
 import { setupRealI18n } from './chatTestSetup';
 
 setupRealI18n();
@@ -40,5 +41,26 @@ describe('ChatComposer', () => {
     expect(container.querySelector('input[type="file"]')).toBeNull();
     expect(container.querySelectorAll('button').length).toBe(1);
     expect(container.innerHTML).not.toMatch(/audio|adjunt|anexo|attach|microphone/i);
+  });
+
+  it('botão de enviar tem rótulo acessível e envia no clique', async () => {
+    const onSend = vi.fn().mockResolvedValue(true);
+    render(<ChatComposer submitting={false} onSend={onSend} />);
+    type('texto inventado');
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('prescreening.chat.send') }));
+    expect(onSend).toHaveBeenCalledWith('texto inventado');
+    await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(''));
+  });
+
+  it('mostra a nota em es e pt-BR', async () => {
+    const { rerender } = render(<ChatComposer submitting={false} onSend={vi.fn()} />);
+    const es = i18n.t('prescreening.chat.footer');
+    expect(screen.getByTestId('chat-composer-note').textContent).toBe(es);
+    await i18n.changeLanguage('pt-BR');
+    rerender(<ChatComposer submitting={false} onSend={vi.fn()} />);
+    const pt = i18n.t('prescreening.chat.footer');
+    expect(pt).not.toBe(es);
+    expect(screen.getByTestId('chat-composer-note').textContent).toBe(pt);
+    await i18n.changeLanguage('es');
   });
 });
