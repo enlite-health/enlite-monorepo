@@ -6,13 +6,10 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { BulkDispatchIncompleteWorkersUseCase } from '../../application/BulkDispatchIncompleteWorkersUseCase';
 import { BuildVacancyMatchVariablesUseCase } from '../../application/BuildVacancyMatchVariablesUseCase';
-import { assertVacancyInviteAllowed } from '../../application/VacancyInviteGuard';
+import { assertVacancyInviteAllowed, inviteDetailOf, VACANCY_INVITE_CHANNEL } from '../../application/VacancyInviteGuard';
 import { AuthMiddleware } from '@modules/identity';
 import { logger, reportError, safeErrorFields } from '@shared/logging';
-import { WorkerMessageAuditRepository } from '@shared/messaging/WorkerMessageAuditRepository';
-
-const SLUG_COMPLETE   = 'ar_vacancy_match_complete';
-const SLUG_INCOMPLETE = 'ar_vacancy_match_incomplete';
+import { isWorkerStatusAtDispatch, WorkerMessageAuditRepository } from '@shared/messaging/WorkerMessageAuditRepository';
 
 export class MessagingController {
   private messaging: IMessagingService;
@@ -49,67 +46,56 @@ export class MessagingController {
       return;
     }
 
-    const workerResult = await this.db.query<{
-      status: string | null;
-      whatsapp_phone_encrypted: string | null;
-      phone: string | null;
-      messaging_channel: string | null;
-    }>(
-      `SELECT status, whatsapp_phone_encrypted, phone, messaging_channel
-       FROM workers
-       WHERE id = $1
-       LIMIT 1`,
-      [workerId],
-    );
-
-    if (workerResult.rows.length === 0) {
-      res.status(404).json({ error: 'Worker não encontrado' });
-      return;
-    }
-
-    const { status, whatsapp_phone_encrypted, phone, messaging_channel } = workerResult.rows[0];
-
-    let slug: string;
-    if (status === 'REGISTERED') {
-      slug = SLUG_COMPLETE;
-    } else if (status === 'INCOMPLETE_REGISTER') {
-      slug = SLUG_INCOMPLETE;
-    } else {
-      res
-        .status(422)
-        .json({
-          error: 'WORKER_STATUS_INVALID',
-          detail: `Worker em status ${status ?? 'desconhecido'} não pode receber convite de match`,
-        });
-      return;
-    }
-
-    // Travas anti-spam (espelham o VacancyAutoInviteHandler + throttle de
-    // não-resposta). Rodam ANTES de resolver telefone/variáveis pra não gerar
-    // token PII num envio que será bloqueado.
+    // UM veredito decide status, telefone, régua D217, janelas e template (spec 106, DF-1b). O controller não decide nada.
     const mode = resend === true ? 'resend' : 'invite';
-    const guard = await assertVacancyInviteAllowed(this.db, String(workerId), String(jobPostingId), { mode });
-    if (!guard.allowed) {
-      logger.info({ workerId, jobPostingId, code: guard.code, mode }, 'Convite de vaga bloqueado pelo guard');
-      res.status(422).json({ error: guard.code, detail: guard.detail, ...(guard.until ? { until: guard.until } : {}) });
+    const triggeredBy = `admin:${AuthMiddleware.getAuthContext(req)?.principal.id ?? 'unknown'}`;
+    const verdict = await assertVacancyInviteAllowed(this.db, String(workerId), String(jobPostingId), {
+      mode,
+      enc: this.encryptionService,
+    });
+    if (!verdict.allowed) {
+      if (verdict.notFound) {
+        res.status(404).json({ error: 'Worker não encontrado' });
+        return;
+      }
+      logger.info({ workerId, jobPostingId, code: verdict.code, mode }, 'Convite de vaga bloqueado pelo guard');
+      logger.info({ code: verdict.code, source: 'individual' }, 'vacancy_invite.refused');
+      // `template_slug` é NOT NULL na auditoria: sem template (status inválido) fica só o log acima (DF-8).
+      if (verdict.templateSlug) {
+        await this.auditRepo.record(this.db, {
+          workerId: String(workerId),
+          jobPostingId: String(jobPostingId),
+          templateSlug: verdict.templateSlug,
+          channel: VACANCY_INVITE_CHANNEL,
+          source: 'individual',
+          actorUid: triggeredBy,
+          workerStatusAtDispatch: isWorkerStatusAtDispatch(verdict.workerStatus) ? verdict.workerStatus : null,
+          outcome: 'skipped',
+          skipReason: verdict.code,
+        });
+      }
+      res.status(422).json({
+        error: verdict.code,
+        detail: verdict.detail,
+        ...(verdict.until ? { until: verdict.until } : {}),
+      });
       return;
     }
 
-    const whatsappPhone = whatsapp_phone_encrypted
-      ? await this.encryptionService.decrypt(whatsapp_phone_encrypted)
-      : null;
-    const to = whatsappPhone || phone;
-
+    const slug = verdict.templateSlug;
+    const status = verdict.workerStatus;
+    const to = verdict.to;
     if (!to) {
-      logger.info({ workerId, jobPostingId, code: 'WORKER_NO_PHONE' }, 'Convite de vaga bloqueado: worker sem telefone');
-      res.status(422).json({ error: 'WORKER_NO_PHONE', detail: 'Worker não possui número de telefone cadastrado' });
+      // Defesa: o veredito já recusa telefone vazio/ilegível; chegar aqui é falha de dado, não regra.
+      res.status(422).json({ error: 'PHONE_UNREADABLE', detail: inviteDetailOf('PHONE_UNREADABLE') });
       return;
     }
 
     const builder = new BuildVacancyMatchVariablesUseCase(this.db, this.encryptionService);
     const variables = await builder.execute(String(workerId), String(jobPostingId), slug);
 
-    const channel: 'twilio' | 'periskope' = messaging_channel === 'periskope' ? 'periskope' : 'twilio';
+    // O convite de vaga SEMPRE sai pela API oficial (Constituição II.10); nunca lê o campo de canal do prestador.
+    const channel = VACANCY_INVITE_CHANNEL;
     const result = await this.messaging.sendWhatsApp({
       to,
       templateSlug: slug,
@@ -123,7 +109,6 @@ export class MessagingController {
     }
 
     const { externalId } = result.getValue()!;
-    const triggeredBy = `admin:${AuthMiddleware.getAuthContext(req)?.principal.id ?? 'unknown'}`;
 
     // Atualiza messaged_at na candidatura — best-effort
     await this.db
@@ -164,7 +149,7 @@ export class MessagingController {
       channel,
       source: 'individual',
       actorUid: triggeredBy,
-      workerStatusAtDispatch: status as 'REGISTERED' | 'INCOMPLETE_REGISTER',
+      workerStatusAtDispatch: isWorkerStatusAtDispatch(status) ? status : null,
       outcome: 'sent',
     });
 

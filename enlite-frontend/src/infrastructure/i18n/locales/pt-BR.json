@@ -5200,7 +5200,12 @@
         "ALREADY_INVITED": "O worker já foi convidado para esta vaga nos últimos 7 dias.",
         "UNANSWERED_THROTTLE": "O worker recebeu vários convites sem nunca responder. Envio pausado até engajar.",
         "WORKER_STATUS_INVALID": "O status do worker não permite enviar o convite de match.",
-        "WORKER_NO_PHONE": "O worker não tem telefone cadastrado."
+        "WORKER_NO_PHONE": "O worker não tem telefone cadastrado.",
+        "NOT_AR_CONTACT": "Não foi possível confirmar que o país e o telefone sejam da Argentina.",
+        "NO_VERIFIABLE_LINK": "Sem vínculo verificável com a Enlite: não há aceite de termos registrado ou a ficha veio de uma importação.",
+        "INVITE_IN_PROGRESS": "Tem um convite em andamento; poderá ser convidado quando ele terminar.",
+        "PHONE_UNREADABLE": "Não foi possível ler o telefone cadastrado.",
+        "VERDICT_UNAVAILABLE": "Não foi possível verificar agora; tente de novo em alguns minutos."
       }
     },
     "interviews": {
