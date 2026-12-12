@@ -9,7 +9,7 @@ export const COMPOSER_BAR = 'border-t border-neutral-200 bg-white px-3 pt-2 md:p
 export function ChatComposerNote() {
   const { t } = useTranslation();
   return (
-    <div className="mt-1 text-center text-[10px] leading-[1.5] text-neutral-600" data-testid="chat-composer-note">
+    <div className="mt-1 text-center font-lexend text-[10px] leading-[1.5] text-neutral-600" data-testid="chat-composer-note">
       {t('prescreening.chat.footer')}
     </div>
   );

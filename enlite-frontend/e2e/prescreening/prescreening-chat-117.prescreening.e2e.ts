@@ -166,6 +166,33 @@ test('117 teclado encolhe: abrindo o teclado com a conversa aberta (360x640 para
   expect((await box(bar)).y + (await box(bar)).height, 'barra dentro da janela').toBeLessThanOrEqual(320);
 });
 
+test('117 fonte: hora, nota, separador de dia e pilula usam a mesma familia do texto do balao (e o navegador a renderiza em Lexend)', async ({ page }) => {
+  await openChat(page, 'es', 'CASO E2E 117 FONTE');
+  await say(page, ANSWERS[0]);
+  const fam = (loc: Locator) => css(loc.first(), 'font-family');
+  const texto = await fam(page.locator('[data-kind=luz] [data-clarity-mask]'));
+  expect(texto, 'controle: o texto do balao e Lexend').toContain('Lexend');
+  const alvos: [string, string][] = [
+    ['hora (Luz)', '[data-kind=luz] [data-testid=chat-bubble-time]'],
+    ['hora (pessoa)', '[data-kind=answer] [data-testid=chat-bubble-time]'],
+    ['nota', '[data-testid=chat-composer-note]'],
+    ['separador de dia', '[data-testid=chat-day-separator] span span'],
+    ['pilula', '[data-testid=chat-context-bar] > span:last-child, [data-testid=chat-context-bar] > :last-child'],
+  ];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument');
+  for (const [nome, sel] of alvos) {
+    const loc = page.locator(sel);
+    expect(await loc.count(), `controle: ${nome} existe`).toBeGreaterThanOrEqual(1);
+    expect(await fam(loc), `${nome}: fontFamily = a do texto do balao`).toBe(texto);
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel.split(',')[0] });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    expect(fonts.map((f) => f.familyName), `${nome}: fonte realmente usada pelo navegador`).toEqual(['Lexend']);
+  }
+});
+
 test('117 contraste: hora, nota, texto guia e texto dos baloes com razao >= 7', async ({ page }) => {
   await openChat(page, 'es', 'CASO E2E 117 CONTRASTE');
   await say(page, ANSWERS[0]);
@@ -208,6 +235,8 @@ for (const lang of ['es', 'pt-BR'] as const) {
     for (const size of [{ width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await scrollToEnd(page);
+      { const cdp = await page.context().newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable'); const { root } = await cdp.send('DOM.getDocument');
+        for (const sel of ['[data-kind=luz] [data-testid=chat-bubble-time]', '[data-kind=luz] [data-clarity-mask]']) { const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel }); console.log('PROBE', size.width, sel, JSON.stringify((await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts)); } }
       // CA-12: print sem mascara para o olho, so quando pedido.
       if (process.env.CHAT_117_PRINT_DIR) await page.screenshot({ path: `${process.env.CHAT_117_PRINT_DIR}/jornada-${lang}-${size.width}.png` });
       await expect(page).toHaveScreenshot(`jornada-${lang}-${size.width}.png`, { ...SHOT, mask: [page.getByTestId('chat-bubble-time')] });
