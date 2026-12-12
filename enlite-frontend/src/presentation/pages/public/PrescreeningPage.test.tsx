@@ -16,7 +16,7 @@ import type { PrescreeningView } from '@presentation/hooks/usePrescreeningSessio
 let auth: { isAuthenticated: boolean; isLoading: boolean; user?: { name: string } } = { isAuthenticated: true, isLoading: false, user: { name: 'Ana Inventada Silva' } };
 vi.mock('@presentation/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@infrastructure/http/PublicApiService', () => ({
-  PublicApiService: { getVacancy: () => Promise.resolve({ required_professions: ['CAREGIVER'], patient_zone: 'Zona Inventada' }) },
+  PublicApiService: { getVacancy: () => Promise.resolve({ required_professions: ['CAREGIVER'], patient_zone: 'Zona Inventada', case_number: 1411, vacancy_number: 7030, talentum_description: 'Descricao inventada da vaga.' }) },
 }));
 
 const start = vi.fn();
@@ -99,6 +99,16 @@ describe('PrescreeningPage', () => {
     fireEvent.click(screen.getByTestId('chat-entry-start'));
     expect(screen.queryByTestId('chat-entry')).toBeNull();
     expect(screen.getByTestId('chat-composer')).toBeTruthy();
+  });
+
+  it('na entrada: carrega a vaga (caso e descrição) e header/footer só de md para cima', async () => {
+    hook.view = fresh();
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('chat-entry-invite').textContent).toContain('CASO EN1411-7030'));
+    expect(screen.getByTestId('chat-entry-description').textContent).toBe('Descricao inventada da vaga.');
+    const page = screen.getByTestId('prescreening-page');
+    expect(page.querySelector('header')?.className).toContain('hidden md:flex');
+    expect(page.querySelector('footer')?.className).toContain('hidden md:flex');
   });
 
   it('a faixa da vaga mostra a profissão traduzida e a zona', async () => {

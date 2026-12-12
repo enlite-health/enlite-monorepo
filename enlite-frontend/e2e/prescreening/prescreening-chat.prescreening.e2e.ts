@@ -97,11 +97,11 @@ const CONNECTOR_ANY = /Retomando|Te la dejo de nuevo|Ahora te consulto la siguie
 /** Copy do catalogo (es.json / pt-BR.json) so no que o teste confere. A variacao da ponte e `turn.seq % 2` (DF-37). */
 const COPY: Record<Lang, { title: string; about: string; start: string; greeting: string; savedV0: string; closing: string; crisis: RegExp }> = {
   es: {
-    title: 'Preguntas de la vacante', about: 'Sobre el puesto', start: 'Comenzar', greeting: `¡Hola, ${FIRST_NAME}! Soy Luz`,
+    title: 'conversación corta', about: 'Sobre el puesto', start: 'Comenzar', greeting: `¡Hola, ${FIRST_NAME}! Soy Luz`,
     savedV0: 'Listo, guardé el cambio', closing: '¡Recibimos tus respuestas!', crisis: /Lamento mucho lo que estás pasando.*911.*144.*135/s,
   },
   'pt-BR': {
-    title: 'Pré-screening', about: 'Sobre a vaga', start: 'Começar', greeting: `Oi, ${FIRST_NAME}! Eu sou a Luz`,
+    title: 'conversa curta', about: 'Sobre a vaga', start: 'Começar', greeting: `Oi, ${FIRST_NAME}! Eu sou a Luz`,
     savedV0: 'Pronto, guardei a mudança', closing: 'Recebemos suas respostas!', crisis: /Sinto muito pelo que você está passando.*190.*188.*180/s,
   },
 };

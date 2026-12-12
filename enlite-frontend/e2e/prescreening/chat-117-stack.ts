@@ -48,9 +48,18 @@ async function newNamedWorker(): Promise<InsertEligibilityWorkerResult> {
   return w;
 }
 
-function newVacancy(title: string, zone?: string): string {
+/** Descricao publica INVENTADA, longa e em varias linhas: passa de 3 linhas em 1280 px e mais ainda em 360 px. */
+export const DESCRIPTION_LINES = [
+  'Descripcion inventada para la prueba: acompanamiento en un domicilio ficticio, con visitas de lunes a viernes.',
+  'Segunda linea inventada: se coordina con una familia imaginaria y se registra cada visita en un cuaderno de ejemplo.',
+  'Tercera linea inventada: materiales de ejemplo, horarios de ejemplo y reuniones de ejemplo cada semana.',
+  'Cuarta linea inventada: esta ultima frase existe solo para que el texto largo crezca al expandir.',
+];
+
+function newVacancy(title: string, zone?: string, description?: string[]): string {
   const id = insertMinimalVacancy({ includeInPublicListing: true });
   monolithSql(`UPDATE job_postings SET title = '${title}' WHERE id = '${id}'`);
+  if (description) monolithSql(`UPDATE job_postings SET talentum_description = E'${description.join('\\n')}' WHERE id = '${id}'`);
   // Zona longa (so fixture): faz o texto da vaga passar da largura de uma linha em 360 px.
   if (zone) monolithSql(`UPDATE patient_addresses SET neighborhood = '${zone}' WHERE patient_id = (SELECT patient_id FROM job_postings WHERE id = '${id}')`);
   seedQuestionnaire(id, QUESTIONS);
@@ -72,14 +81,20 @@ export async function say(page: Page, text: string): Promise<void> {
   await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
 }
 
-/** Prestadora nova, vaga nova, login pela tela, chat aberto na P1 (viewport escolhido DEPOIS do login). */
-export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string) {
+/** Prestadora nova, vaga nova (com descricao se pedida), login pela tela, parada NA TELA DE ENTRADA. */
+export async function openEntry(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string, description?: string[]) {
   await page.setViewportSize(size);
   const w = await newNamedWorker();
-  const job = newVacancy(title, zone);
+  const job = newVacancy(title, zone, description);
   await loginAsEmulatorWorker(page, w, { lang });
   await page.goto(urlOf(job));
   await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
+  return { w, job };
+}
+
+/** Prestadora nova, vaga nova, login pela tela, chat aberto na P1 (viewport escolhido DEPOIS do login). */
+export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string) {
+  const { w, job } = await openEntry(page, lang, title, size, zone);
   await page.getByTestId('chat-entry-start').click();
   await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
