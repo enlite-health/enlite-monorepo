@@ -368,9 +368,9 @@ export class AdminItineraryWriteController {
       });
       return;
     }
-    // `LEAVE_SERVICE` de quem tem agendamento: o `rejectWith` recusa e a transação inteira desfaz (Fase 4; a Fase 8 troca por aviso).
+    // `LEAVE_SERVICE` de quem segue vigente em OUTRA faixa do serviço (o painel encerra só a clicada): o `rejectWith` recusa e a transação desfaz.
     if (err instanceof ServiceTeamWorkerAllocatedError) {
-      res.status(422).json({ success: false, code: 'SERVICE_TEAM_WORKER_ALLOCATED', error: 'tiene atenciones agendadas; cancele antes' });
+      res.status(422).json({ success: false, code: 'SERVICE_TEAM_WORKER_ALLOCATED', error: 'sigue en otras franjas de este servicio; quitalo de esas primero' });
       return;
     }
     if (err instanceof ServiceTeamNotSelectedError) {
