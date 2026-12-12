@@ -173,7 +173,7 @@ async function sessionOf(workerId: string, jobId: string) {
 }
 
 const bubbles = (page: Page) =>
-  page.getByTestId('chat-bubble').evaluateAll((els) => els.map((e) => ({ kind: (e as HTMLElement).dataset.kind ?? '', text: e.textContent ?? '' })));
+  page.getByTestId('chat-bubble').evaluateAll((els) => els.map((e) => ({ kind: (e as HTMLElement).dataset.kind ?? '', text: (e.querySelector('[data-clarity-mask]') ?? e).textContent ?? '' }))); // spec 117: a hora vive DENTRO do balao; o texto e so o do span mascarado
 
 /** Texto visivel da pagina inteira (o que a prestadora le). */
 const pageText = (page: Page) => page.locator('body').innerText();
