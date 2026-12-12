@@ -4,7 +4,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import type { PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import type { SendError } from '@presentation/hooks/usePrescreeningSession';
 import { ChatBubble } from './ChatBubble';
-import { ChatComposer } from './ChatComposer';
+import { ChatComposer, ChatComposerNote, COMPOSER_BAR } from './ChatComposer';
 import { ChatContextBar } from './ChatContextBar';
 import { ChatDaySeparator } from './ChatDaySeparator';
 import { ChatHeader } from './ChatHeader';
@@ -27,12 +27,18 @@ interface Props {
 
 export function ChatScreen({ session, firstName, localDeviations, crises, strip, submitting, sendError, onSend, onBack }: Props) {
   const { t, i18n } = useTranslation();
-  // DF-5: a bubble with no turn shows when it appeared in THIS visit; after a reload with history it has no time.
-  const [appearedAt] = useState(() => (session.history.length === 0 ? new Date().toISOString() : null));
-  const items = useMemo(
-    () => buildChatTimeline(session, t, { firstName, localDeviations, crises, appearedAt }),
-    [session, t, firstName, localDeviations, crises, appearedAt],
-  );
+  // DF-5: a no-turn bubble has no time if it was already there on the first render with history; else the instant it appeared in THIS visit (per key).
+  const stamps = useRef<Map<string, string | null> | null>(null);
+  const built = useMemo(() => buildChatTimeline(session, t, { firstName, localDeviations, crises }), [session, t, firstName, localDeviations, crises]);
+  const items = useMemo(() => {
+    const first = stamps.current === null;
+    const map = (stamps.current ??= new Map());
+    return built.map((i) => {
+      if (i.at !== null) return i;
+      if (!map.has(i.key)) map.set(i.key, first && session.history.length > 0 ? null : new Date().toISOString());
+      return { ...i, at: map.get(i.key) ?? null };
+    });
+  }, [built, session.history.length]);
   // History loads at once; only items added later are revealed one by one (a Luz bubble after "Escribiendo…").
   const [shown, setShown] = useState(items.length);
   const bottom = useRef<HTMLDivElement>(null);
@@ -83,7 +89,7 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
           </Text>
         </div>
       )}
-      {active && <ChatComposer submitting={submitting} onSend={onSend} />}
+      {active ? <ChatComposer submitting={submitting} onSend={onSend} /> : <div className={COMPOSER_BAR}><ChatComposerNote /></div>}
     </div>
   );
 }

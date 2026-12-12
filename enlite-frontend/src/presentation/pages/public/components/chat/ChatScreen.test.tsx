@@ -133,4 +133,28 @@ describe('ChatScreen', () => {
     const b = render(ui(view({ answered: 1, activeQuestion: q2, history: [turn({ seq: 1, intent: 'ANSWER', answerText: 'r' })] })));
     expect(b.container.querySelectorAll('[data-kind="luz"] [data-testid="chat-bubble-time"]')).toHaveLength(1); // only q2, born from the turn
   });
+
+  it('nota de privacidade: 1 ocorrência em sessão ativa e em COMPLETED', () => {
+    const a = render(ui());
+    expect(screen.getAllByTestId('chat-composer-note')).toHaveLength(1);
+    a.unmount();
+    render(ui(view({ state: 'COMPLETED', answered: 1, activeQuestion: null, nextQuestion: null, history: [turn({ seq: 1, intent: 'ANSWER', answerText: 'r' })] })));
+    expect(screen.queryByTestId('chat-composer')).toBeNull();
+    expect(screen.getAllByTestId('chat-composer-note')).toHaveLength(1);
+  });
+
+  it('DF-5: fecho que aparece depois de montar com histórico ganha hora; os sem turno do primeiro render seguem sem hora', () => {
+    vi.useFakeTimers();
+    const t1 = turn({ seq: 1, intent: 'ANSWER', answerText: 'r' });
+    const { rerender, container } = render(ui(view({ answered: 1, activeQuestion: q2, history: [t1] })));
+    const luzTimes = () => container.querySelectorAll('[data-kind="luz"] [data-testid="chat-bubble-time"]').length;
+    expect(luzTimes()).toBe(1); // only q2, from the turn
+    const t2 = turn({ seq: 2, intent: 'ANSWER', question: q2, answerText: 's' });
+    rerender(ui(view({ state: 'COMPLETED', answered: 2, activeQuestion: null, nextQuestion: null, history: [t1, t2] })));
+    act(() => { vi.advanceTimersByTime(600); });
+    const luz = [...container.querySelectorAll('[data-kind="luz"]')];
+    expect(luz[luz.length - 1].textContent).toContain('¡Recibimos tus respuestas!');
+    expect(luz[luz.length - 1].querySelector('[data-testid="chat-bubble-time"]')).not.toBeNull();
+    expect(luz[0].querySelector('[data-testid="chat-bubble-time"]')).toBeNull(); // greeting stays timeless
+  });
 });

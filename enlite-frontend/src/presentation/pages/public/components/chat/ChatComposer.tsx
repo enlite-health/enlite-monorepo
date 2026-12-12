@@ -3,6 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Send } from 'lucide-react';
 import { Textarea } from '@presentation/components/atoms/Textarea';
 
+export const COMPOSER_BAR = 'border-t border-neutral-200 bg-white px-3 pt-2 md:px-[31px] pb-[max(0.5rem,env(safe-area-inset-bottom))]';
+
+/** Privacy note: always on screen, inside the composer or alone when the session is closed. */
+export function ChatComposerNote() {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-1 text-center text-[10px] leading-[1.5] text-neutral-600" data-testid="chat-composer-note">
+      {t('prescreening.chat.footer')}
+    </div>
+  );
+}
+
 interface Props { submitting: boolean; onSend: (text: string) => Promise<boolean> }
 
 export function ChatComposer({ submitting, onSend }: Props) {
@@ -23,10 +35,7 @@ export function ChatComposer({ submitting, onSend }: Props) {
   };
 
   return (
-    <div
-      data-testid="chat-composer"
-      className="border-t border-neutral-200 bg-white px-3 pt-2 md:px-[31px] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-    >
+    <div data-testid="chat-composer" className={COMPOSER_BAR}>
       <div className="flex items-end gap-2">
         <Textarea
           rows={1}
@@ -49,9 +58,7 @@ export function ChatComposer({ submitting, onSend }: Props) {
           <Send size={18} aria-hidden="true" />
         </button>
       </div>
-      <div className="mt-1 text-center text-[10px] leading-[1.5] text-neutral-600" data-testid="chat-composer-note">
-        {t('prescreening.chat.footer')}
-      </div>
+      <ChatComposerNote />
     </div>
   );
 }
