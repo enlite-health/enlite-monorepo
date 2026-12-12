@@ -25,7 +25,7 @@ export function ChatEntry({ strip, onStart }: { strip: ChatStrip | null; onStart
   const description = strip?.description ?? null;
   const caseLabel = strip?.caseCode ? t('prescreening.chat.entry.caseLabel', { code: strip.caseCode }) : null;
   return (
-    <div data-testid="chat-entry" className="flex flex-col gap-5 w-full max-w-[640px]">
+    <div data-testid="chat-entry" className="mx-auto flex flex-col gap-5 w-full max-w-[640px]">
       <Text size="xs" weight="semibold" className="!tracking-[0.12em] !text-neutral-600">{t('prescreening.chat.entry.label')}</Text>
       <Heading level={1} weight="semibold" color="inherit" className="text-neutral-900 sm:!text-[32px] sm:!leading-tight">
         <Trans i18nKey="prescreening.chat.entry.title" components={{ accent: <span className="text-primary" /> }} />

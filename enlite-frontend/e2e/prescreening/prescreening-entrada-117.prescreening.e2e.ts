@@ -39,6 +39,9 @@ for (const lang of ['es', 'pt-BR'] as const) {
       expect(await invite.textContent(), `sem null/undefined ${tag}`).not.toMatch(/null|undefined/);
       const w = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       expect(w[0], `sem rolagem horizontal ${tag}`).toBeLessThanOrEqual(w[1]);
+      // Coluna centralizada na janela (pedido do Gabriel, 12/12): margens esquerda e direita iguais.
+      const box = (await page.getByTestId('chat-entry').boundingBox())!;
+      expect(Math.abs(box.x - (size.width - box.x - box.width)), `coluna centralizada ${tag}`).toBeLessThanOrEqual(1);
       if (size.width < 768) { await expect(header, `header oculto ${tag}`).toBeHidden(); await expect(footer).toBeHidden(); }
       else { await expect(header, `header visivel ${tag}`).toBeVisible(); await expect(footer).toBeVisible(); }
       const cards = await entry.locator('.grid > div').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right]; }));
