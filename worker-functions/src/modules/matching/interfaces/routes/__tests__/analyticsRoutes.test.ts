@@ -85,7 +85,7 @@ describe('família admin.analytics — 14 rotas declaram célula', () => {
     expect(declaradas()['POST /dedup/run']).toBeUndefined();
   });
 
-  it('POST /analytics/dedup/run responde 404 — a rota (Groq) saiu do router (D923)', async () => {
+  it('POST /analytics/dedup/run responde 404 — a rota saiu do router (D923)', async () => {
     const app = appDeRota('analytics', '/analytics', build);
 
     await request(app).post('/analytics/dedup/run').expect(404);

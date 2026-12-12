@@ -3,7 +3,6 @@
 
 locals {
   automatic_secrets = [
-    "groq-api-key",
     "internal-token-secret",
     "sendgrid-api-key",
     "short-io-api-key",
