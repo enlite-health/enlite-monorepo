@@ -1,3 +1,4 @@
+import { formatCalendarDate, formatInstant, getInstantParts } from '@presentation/utils/dateTimeFormat';
 import type { PrescreeningHistoryTurn, PrescreeningIntent, PrescreeningQuestion, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 
 /** `at`: ISO of the turn that produced the bubble; for a bubble with no turn, the moment it appeared in THIS visit, else null (DF-5). `open`: the pending question (DF-8). */
@@ -91,29 +92,30 @@ export function buildChatTimeline(
   return items;
 }
 
-const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+/** Calendar day (YYYY-MM-DD) of an instant in the operation zone (-03), the same one the time is shown in. */
+const dayOf = (d: Date) => { const p = getInstantParts(d)!; return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`; };
 
-/** "HH:mm" 24h, browser time zone; null stays null. */
+/** "HH:mm" 24h, operation zone (-03); null stays null. */
 export function formatTime(at: string | null, locale: string): string | null {
-  return at === null ? null : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+  return at === null ? null : formatInstant(at, { hour: '2-digit', minute: '2-digit' }, locale);
 }
 
-/** One separator before the first item of each local day. An item with no time inherits the day of the previous timed one (leading ones, of the first timed); none timed, no separator. */
+/** One separator before the first item of each day (operation zone). An item with no time inherits the day of the previous timed one (leading ones, of the first timed); none timed, no separator. */
 export function groupByDay(items: ChatItem[], now: Date, t: (key: string) => string, locale: string): DayMark[] {
   const marks: DayMark[] = [];
-  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  const today = dayOf(now);
+  const yesterday = dayOf(new Date(now.getTime() - 86_400_000)); // shortcut: 24h back, valid while the zone has no DST (Argentina has none)
   let at = items.find((i) => i.at !== null)?.at ?? null;
   let current: string | null = null;
   for (const item of items) {
     at = item.at ?? at;
     if (at === null) continue;
-    const d = new Date(at);
-    const day = dayOf(d);
+    const day = dayOf(new Date(at));
     if (day === current) continue;
     current = day;
-    const label = day === dayOf(now) ? t('prescreening.chat.day.today')
-      : day === dayOf(yesterday) ? t('prescreening.chat.day.yesterday')
-      : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(d);
+    const label = day === today ? t('prescreening.chat.day.today')
+      : day === yesterday ? t('prescreening.chat.day.yesterday')
+      : formatCalendarDate(day, { day: 'numeric', month: 'long' }, locale) ?? day;
     marks.push({ key: `day-${day}`, label, beforeKey: item.key });
   }
   return marks;

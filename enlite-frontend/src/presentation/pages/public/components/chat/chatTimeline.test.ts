@@ -225,15 +225,14 @@ describe('buildChatTimeline', () => {
 });
 
 describe('linha do tempo: hora, dia, aberta, avatar (spec 117 CA-3)', () => {
-  const AT = '2026-12-10T15:00:00.000Z';
-  const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const AT = '2026-12-10T15:30:00.000Z'; // 12:30 in -03, whatever the machine zone
   const view = () => v_({ history: [turn(1, 'ANSWER', { at: AT })], activeQuestion: Q2, nextQuestion: Q2, answered: 1 });
 
   it('turno com at mostra HH:mm; item sem turno reconstruído fica sem hora', () => {
     const items = buildChatTimeline(view(), t, noLocal);
     const ans = items.find((i) => i.kind === 'answer')!;
     expect(ans.at).toBe(AT);
-    expect(formatTime(ans.at, 'es')).toBe(hhmm(AT));
+    expect(formatTime(ans.at, 'es')).toBe('12:30');
     expect(items[0].at).toBeNull();
     expect(formatTime(items[0].at, 'es')).toBeNull();
   });
@@ -243,8 +242,8 @@ describe('linha do tempo: hora, dia, aberta, avatar (spec 117 CA-3)', () => {
     expect(items.find((i) => i.kind === 'answer')!.at).toBe(AT);
   });
   it('itens em dois dias geram dois separadores (hoje e ontem/data)', () => {
-    const now = new Date(2026, 11, 12, 12, 0, 0);
-    const y = new Date(2026, 11, 11, 9, 0, 0).toISOString();
+    const now = new Date('2026-12-12T15:00:00Z');
+    const y = '2026-12-11T12:00:00Z';
     const items = [
       { key: 'a', kind: 'luz', text: '', at: y, open: false },
       { key: 'b', kind: 'luz', text: '', at: null, open: false },
@@ -255,8 +254,15 @@ describe('linha do tempo: hora, dia, aberta, avatar (spec 117 CA-3)', () => {
       { key: expect.any(String), label: t('prescreening.chat.day.yesterday'), beforeKey: 'a' },
       { key: expect.any(String), label: t('prescreening.chat.day.today'), beforeKey: 'c' },
     ]);
-    const old = groupByDay([{ ...items[0], at: new Date(2026, 11, 3, 9).toISOString() }], now, t, 'es');
+    const old = groupByDay([{ ...items[0], at: '2026-12-03T12:00:00Z' }], now, t, 'es');
     expect(old[0].label).toBe('3 de diciembre');
+  });
+  it('virada de dia em -03: 02:30Z é 23:30 do dia anterior (hora e separador no mesmo fuso)', () => {
+    const at = '2026-12-12T02:30:00Z';
+    expect(formatTime(at, 'es')).toBe('23:30');
+    const now = new Date('2026-12-12T15:00:00Z'); // 12:00 on the 12th in -03
+    const marks = groupByDay([{ key: 'a', kind: 'luz', text: '', at, open: false }], now, t, 'es');
+    expect(marks[0].label).toBe(t('prescreening.chat.day.yesterday')); // 11th in -03, not "today" (12th UTC)
   });
   it('nenhum item com hora: sem separador', () => {
     expect(groupByDay(buildChatTimeline(v_(), t, noLocal), new Date(), t, 'es')).toEqual([]);
