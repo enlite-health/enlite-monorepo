@@ -235,19 +235,36 @@ test('117 contraste: todo texto da tela (cabecalho, vaga, progresso, pilula, sep
   expect(razoes.length).toBeGreaterThanOrEqual(15);
 });
 
+const PRINT_SIZES = [{ width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }];
+/** CA-12: print sem mascara para o olho, so quando pedido; esconde o aviso do emulador como o `SHOT`. */
+async function eyePrint(page: Page, nome: string): Promise<void> {
+  if (!process.env.CHAT_117_PRINT_DIR) return;
+  await page.addStyleTag({ path: SHOT.stylePath });
+  await page.screenshot({ path: `${process.env.CHAT_117_PRINT_DIR}/${nome}.png` });
+}
+
 for (const lang of ['es', 'pt-BR'] as const) {
   test(`117 jornada ${lang}: 3 respostas digitadas com Enter, fecho e print em 360, 768 e 1280`, async ({ page }) => {
     await openChat(page, lang, `CASO E2E 117 JORNADA ${lang}`);
-    await answerAll(page, lang);
-    await expect(page.getByTestId('chat-composer')).toHaveCount(0);
-    expect(await bubbles(page).count()).toBeGreaterThanOrEqual(8); // saudacao + 3 perguntas + 3 respostas + fecho
-    for (const size of [{ width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
+    await say(page, ANSWERS[0]);
+    await say(page, ANSWERS[1]);
+    await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('[data-testid=chat-bubble][data-open]'), 'sessao ativa: pergunta em aberto').toHaveCount(1);
+    for (const size of PRINT_SIZES) {
       await page.setViewportSize(size);
       await scrollToEnd(page);
-      { const cdp = await page.context().newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable'); const { root } = await cdp.send('DOM.getDocument');
-        for (const sel of ['[data-kind=luz] [data-testid=chat-bubble-time]', '[data-kind=luz] [data-clarity-mask]']) { const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: sel }); console.log('PROBE', size.width, sel, JSON.stringify((await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts)); } }
-      // CA-12: print sem mascara para o olho, so quando pedido.
-      if (process.env.CHAT_117_PRINT_DIR) await page.screenshot({ path: `${process.env.CHAT_117_PRINT_DIR}/jornada-${lang}-${size.width}.png` });
+      await eyePrint(page, `conversa-${lang}-${size.width}`);
+    }
+    await composer(page).click();
+    await page.keyboard.type(ANSWERS[2]);
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('chat-bubble').filter({ hasText: CLOSING[lang] })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('chat-composer')).toHaveCount(0);
+    expect(await bubbles(page).count()).toBeGreaterThanOrEqual(8); // saudacao + 3 perguntas + 3 respostas + fecho
+    for (const size of PRINT_SIZES) {
+      await page.setViewportSize(size);
+      await scrollToEnd(page);
+      await eyePrint(page, `jornada-${lang}-${size.width}`);
       await expect(page).toHaveScreenshot(`jornada-${lang}-${size.width}.png`, { ...SHOT, mask: [page.getByTestId('chat-bubble-time')] });
     }
   });
