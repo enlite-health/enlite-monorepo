@@ -42,6 +42,8 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
   // History loads at once; only items added later are revealed one by one (a Luz bubble after "Escribiendo…").
   const [shown, setShown] = useState(items.length);
   const bottom = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
   useEffect(() => {
     if (shown > items.length) return setShown(items.length);
     if (shown === items.length) return;
@@ -50,6 +52,19 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
     return () => clearTimeout(id);
   }, [shown, items]);
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [shown]);
+  // RF-9: the list area shrinks (phone keyboard) with no new message: keep the end in view, unless the person scrolled up to reread.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const near = () => el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+    const onScroll = () => { atEnd.current = near(); };
+    const follow = () => { if (atEnd.current) el.scrollTop = el.scrollHeight; };
+    el.addEventListener('scroll', onScroll);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
+    ro?.observe(el);
+    window.visualViewport?.addEventListener('resize', follow);
+    return () => { el.removeEventListener('scroll', onScroll); ro?.disconnect(); window.visualViewport?.removeEventListener('resize', follow); };
+  }, []);
 
   const visible = useMemo(() => items.slice(0, shown), [items, shown]);
   const marks = useMemo(() => groupByDay(visible, new Date(), t, i18n.language), [visible, t, i18n.language]);
@@ -69,7 +84,7 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
         typing={typing}
         status={session.state === 'COMPLETED' ? 'done' : 'active'}
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-[31px]">
+      <div ref={list} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-[31px]">
         {visible.map((i, n) => {
           const mark = marks.find((m) => m.beforeKey === i.key);
           const sameAuthor = n > 0 && (visible[n - 1].kind === 'luz') === (i.kind === 'luz');

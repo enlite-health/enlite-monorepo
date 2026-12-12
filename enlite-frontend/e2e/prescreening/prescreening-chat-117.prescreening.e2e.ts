@@ -150,6 +150,22 @@ test('117 teclado: com a janela de 360x320 (teclado aberto) o campo e a ultima m
   await expect(page).toHaveScreenshot('teclado-360x320.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time')] });
 });
 
+test('117 teclado encolhe: abrindo o teclado com a conversa aberta (360x640 para 360x320) o campo e o ultimo balao seguem visiveis', async ({ page }) => {
+  await openChat(page, 'es', 'CASO E2E 117 TECLADO ENCOLHE', { width: 360, height: 640 });
+  await say(page, ANSWERS[0]);
+  await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
+  await scrollToEnd(page);
+  await page.setViewportSize({ width: 360, height: 320 }); // sem mensagem nova: so a janela encolhe
+  const bar = page.getByTestId('chat-composer');
+  await expect.poll(async () => {
+    const b = await box(bar);
+    const u = await box(bubbles(page).last());
+    return u.y + u.height <= b.y + 1;
+  }, { message: 'ultimo balao acima da barra apos encolher a janela' }).toBe(true);
+  expect((await box(composer(page))).y, 'campo dentro da janela').toBeGreaterThanOrEqual(0);
+  expect((await box(bar)).y + (await box(bar)).height, 'barra dentro da janela').toBeLessThanOrEqual(320);
+});
+
 test('117 contraste: hora, nota, texto guia e texto dos baloes com razao >= 7', async ({ page }) => {
   await openChat(page, 'es', 'CASO E2E 117 CONTRASTE');
   await say(page, ANSWERS[0]);
