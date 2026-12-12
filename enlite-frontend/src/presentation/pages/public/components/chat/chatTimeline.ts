@@ -1,9 +1,8 @@
 import type { PrescreeningHistoryTurn, PrescreeningIntent, PrescreeningQuestion, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 
-export type ChatItem =
-  | { key: string; kind: 'luz'; text: string }
-  | { key: string; kind: 'answer'; text: string }
-  | { key: string; kind: 'deviation'; text: string };
+/** `at`: ISO of the turn that produced the bubble; for a bubble with no turn, the moment it appeared in THIS visit, else null (DF-5). `open`: the pending question (DF-8). */
+export type ChatItem = { key: string; kind: 'luz' | 'answer' | 'deviation'; text: string; at: string | null; open: boolean };
+export type DayMark = { key: string; label: string; beforeKey: string };
 
 type Deviation = Exclude<PrescreeningIntent, 'ANSWER'>;
 
@@ -32,16 +31,17 @@ type Say = (turn: PrescreeningHistoryTurn, kind: string, vars: Record<string, un
 export function buildChatTimeline(
   view: PrescreeningSessionView,
   t: (key: string, o?: Record<string, unknown>) => string,
-  o: { firstName: string | null; localDeviations: ReadonlyMap<number, LocalDeviation>; crises?: readonly LocalCrisis[] },
+  o: { firstName: string | null; localDeviations: ReadonlyMap<number, LocalDeviation>; crises?: readonly LocalCrisis[]; appearedAt?: string | null },
 ): ChatItem[] {
   const items: ChatItem[] = [];
   let askedId: string | null = null; // question carried by the last bubble when it is a Luz one; null after any other bubble
-  const luz = (key: string, text: string, qid: string | null = null) => {
+  const noTurnAt = o.appearedAt ?? null; // bubbles with no turn (greeting, first question, crisis, closing)
+  const luz = (key: string, text: string, qid: string | null = null, at: string | null = noTurnAt) => {
     if (qid !== null && qid === askedId) return; // never two Luz bubbles in a row with the same question
-    items.push({ key, kind: 'luz', text });
+    items.push({ key, kind: 'luz', text, at, open: false });
     askedId = qid;
   };
-  const other = (item: ChatItem) => { items.push(item); askedId = null; };
+  const other = (item: Omit<ChatItem, 'at' | 'open'> & { at?: string | null }) => { items.push({ at: noTurnAt, ...item, open: false }); askedId = null; };
   const say: Say = (turn, kind, vars) => t(`prescreening.chat.say.${kind}.v${turn.seq % 2}`, vars);
   const deviationBubble = (intent: Deviation, speech: string | null, q: PrescreeningQuestion) => {
     const safe = SAFE_KEY[intent];
@@ -67,8 +67,8 @@ export function buildChatTimeline(
   view.history.forEach((turn: PrescreeningHistoryTurn, i) => {
     const next = view.history[i + 1]?.question ?? view.activeQuestion;
     if (turn.intent === 'ANSWER') {
-      other({ key: `a-${turn.seq}`, kind: 'answer', text: turn.answerText ?? '' });
-      if (next) luz(`q-${turn.seq}`, reopened ? say(turn, 'changeSaved', { next: next.text }) : next.text, next.id);
+      other({ key: `a-${turn.seq}`, kind: 'answer', text: turn.answerText ?? '', at: turn.at });
+      if (next) luz(`q-${turn.seq}`, reopened ? say(turn, 'changeSaved', { next: next.text }) : next.text, next.id, turn.at);
       reopened = false;
     } else {
       const local = o.localDeviations.get(turn.seq);
@@ -76,13 +76,50 @@ export function buildChatTimeline(
       if (reopens) reopened = true;
       const q = next ?? turn.question;
       if (local) {
-        other({ key: `d-${turn.seq}`, kind: 'deviation', text: local.text });
-        luz(`s-${turn.seq}`, deviationBubble(turn.intent, local.speech, q), q.id);
-      } else if (reopens) luz(`s-${turn.seq}`, q.text, q.id);
+        other({ key: `d-${turn.seq}`, kind: 'deviation', text: local.text, at: turn.at });
+        luz(`s-${turn.seq}`, deviationBubble(turn.intent, local.speech, q), q.id, turn.at);
+      } else if (reopens) luz(`s-${turn.seq}`, q.text, q.id, turn.at);
     }
     crises(turn.seq);
   });
 
   if (view.state === 'COMPLETED') luz('closing', `${t('prescreening.completed.title')} ${t('prescreening.completed.body')}`);
+  if (view.state !== 'COMPLETED') {
+    const last = items.map((i) => i.kind).lastIndexOf('luz');
+    if (last >= 0) items[last].open = true;
+  }
   return items;
+}
+
+const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+/** "HH:mm" 24h, browser time zone; null stays null. */
+export function formatTime(at: string | null, locale: string): string | null {
+  return at === null ? null : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+}
+
+/** One separator before the first item of each local day. An item with no time inherits the day of the previous timed one (leading ones, of the first timed); none timed, no separator. */
+export function groupByDay(items: ChatItem[], now: Date, t: (key: string) => string, locale: string): DayMark[] {
+  const marks: DayMark[] = [];
+  const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  let at = items.find((i) => i.at !== null)?.at ?? null;
+  let current: string | null = null;
+  for (const item of items) {
+    at = item.at ?? at;
+    if (at === null) continue;
+    const d = new Date(at);
+    const day = dayOf(d);
+    if (day === current) continue;
+    current = day;
+    const label = day === dayOf(now) ? t('prescreening.chat.day.today')
+      : day === dayOf(yesterday) ? t('prescreening.chat.day.yesterday')
+      : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(d);
+    marks.push({ key: `day-${day}`, label, beforeKey: item.key });
+  }
+  return marks;
+}
+
+/** Keys of the Luz items that end a run of consecutive Luz bubbles: where the avatar goes (DF-9). */
+export function lastOfGroup(items: ChatItem[]): string[] {
+  return items.filter((i, n) => i.kind === 'luz' && items[n + 1]?.kind !== 'luz').map((i) => i.key);
 }

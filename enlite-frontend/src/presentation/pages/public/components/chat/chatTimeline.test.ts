@@ -4,7 +4,7 @@ import esJson from '@infrastructure/i18n/locales/es.json';
 import ptBRJson from '@infrastructure/i18n/locales/pt-BR.json';
 import type { PrescreeningHistoryTurn, PrescreeningIntent, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import { neutralView } from '../../../../../test/prescreeningFixtures';
-import { buildChatTimeline, type LocalCrisis, type LocalDeviation } from './chatTimeline';
+import { buildChatTimeline, formatTime, groupByDay, lastOfGroup, type ChatItem, type LocalCrisis, type LocalDeviation } from './chatTimeline';
 
 const mk = (lng: 'es' | 'pt-BR') => {
   const i = i18next.createInstance();
@@ -221,5 +221,54 @@ describe('buildChatTimeline', () => {
     it('recarga: sem crise local, nenhum balão de acolhimento', () => {
       expect(texts(v_({ history: [turn(1, 'ANSWER')], activeQuestion: Q2, nextQuestion: Q2 })).join('|')).not.toContain('Lamento');
     });
+  });
+});
+
+describe('linha do tempo: hora, dia, aberta, avatar (spec 117 CA-3)', () => {
+  const AT = '2026-12-10T15:00:00.000Z';
+  const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const view = () => v_({ history: [turn(1, 'ANSWER', { at: AT })], activeQuestion: Q2, nextQuestion: Q2, answered: 1 });
+
+  it('turno com at mostra HH:mm; item sem turno reconstruído fica sem hora', () => {
+    const items = buildChatTimeline(view(), t, noLocal);
+    const ans = items.find((i) => i.kind === 'answer')!;
+    expect(ans.at).toBe(AT);
+    expect(formatTime(ans.at, 'es')).toBe(hhmm(AT));
+    expect(items[0].at).toBeNull();
+    expect(formatTime(items[0].at, 'es')).toBeNull();
+  });
+  it('appearedAt informado vai para os itens sem turno', () => {
+    const items = buildChatTimeline(view(), t, { ...noLocal, appearedAt: '2026-12-12T10:00:00.000Z' });
+    expect(items[0].at).toBe('2026-12-12T10:00:00.000Z');
+    expect(items.find((i) => i.kind === 'answer')!.at).toBe(AT);
+  });
+  it('itens em dois dias geram dois separadores (hoje e ontem/data)', () => {
+    const now = new Date(2026, 11, 12, 12, 0, 0);
+    const y = new Date(2026, 11, 11, 9, 0, 0).toISOString();
+    const items = [
+      { key: 'a', kind: 'luz', text: '', at: y, open: false },
+      { key: 'b', kind: 'luz', text: '', at: null, open: false },
+      { key: 'c', kind: 'answer', text: '', at: now.toISOString(), open: false },
+    ] as ChatItem[];
+    const marks = groupByDay(items, now, t, 'es');
+    expect(marks).toEqual([
+      { key: expect.any(String), label: t('prescreening.chat.day.yesterday'), beforeKey: 'a' },
+      { key: expect.any(String), label: t('prescreening.chat.day.today'), beforeKey: 'c' },
+    ]);
+    const old = groupByDay([{ ...items[0], at: new Date(2026, 11, 3, 9).toISOString() }], now, t, 'es');
+    expect(old[0].label).toBe('3 de diciembre');
+  });
+  it('nenhum item com hora: sem separador', () => {
+    expect(groupByDay(buildChatTimeline(v_(), t, noLocal), new Date(), t, 'es')).toEqual([]);
+  });
+  it('open só no último luz ativo; 0 em COMPLETED', () => {
+    const active = buildChatTimeline(view(), t, noLocal);
+    expect(active.filter((i) => i.open).map((i) => i.key)).toEqual([active.filter((i) => i.kind === 'luz').slice(-1)[0].key]);
+    const done = buildChatTimeline(v_({ history: [turn(1, 'ANSWER')], state: 'COMPLETED', activeQuestion: null, nextQuestion: null }), t, noLocal);
+    expect(done.filter((i) => i.open)).toHaveLength(0);
+  });
+  it('lastOfGroup: último luz de cada sequência', () => {
+    const items = buildChatTimeline(view(), t, noLocal); // greeting, q1, answer, q2
+    expect(lastOfGroup(items)).toEqual(['q-0', 'q-1']);
   });
 });
