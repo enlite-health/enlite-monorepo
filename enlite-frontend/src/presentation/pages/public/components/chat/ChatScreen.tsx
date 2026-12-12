@@ -5,9 +5,11 @@ import type { PrescreeningSessionView } from '@domain/entities/PrescreeningSessi
 import type { SendError } from '@presentation/hooks/usePrescreeningSession';
 import { ChatBubble } from './ChatBubble';
 import { ChatComposer } from './ChatComposer';
+import { ChatContextBar } from './ChatContextBar';
+import { ChatDaySeparator } from './ChatDaySeparator';
 import { ChatHeader } from './ChatHeader';
 import type { ChatStrip } from './chatStrip';
-import { buildChatTimeline, type LocalCrisis, type LocalDeviation } from './chatTimeline';
+import { buildChatTimeline, groupByDay, lastOfGroup, type LocalCrisis, type LocalDeviation } from './chatTimeline';
 
 const TYPING_MS = 600;
 
@@ -20,13 +22,16 @@ interface Props {
   submitting: boolean;
   sendError: SendError;
   onSend: (text: string) => Promise<boolean>;
+  onBack: () => void;
 }
 
-export function ChatScreen({ session, firstName, localDeviations, crises, strip, submitting, sendError, onSend }: Props) {
-  const { t } = useTranslation();
+export function ChatScreen({ session, firstName, localDeviations, crises, strip, submitting, sendError, onSend, onBack }: Props) {
+  const { t, i18n } = useTranslation();
+  // DF-5: a bubble with no turn shows when it appeared in THIS visit; after a reload with history it has no time.
+  const [appearedAt] = useState(() => (session.history.length === 0 ? new Date().toISOString() : null));
   const items = useMemo(
-    () => buildChatTimeline(session, t, { firstName, localDeviations, crises }),
-    [session, t, firstName, localDeviations, crises],
+    () => buildChatTimeline(session, t, { firstName, localDeviations, crises, appearedAt }),
+    [session, t, firstName, localDeviations, crises, appearedAt],
   );
   // History loads at once; only items added later are revealed one by one (a Luz bubble after "Escribiendo…").
   const [shown, setShown] = useState(items.length);
@@ -40,37 +45,45 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
   }, [shown, items]);
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [shown]);
 
+  const visible = useMemo(() => items.slice(0, shown), [items, shown]);
+  const marks = useMemo(() => groupByDay(visible, new Date(), t, i18n.language), [visible, t, i18n.language]);
+  const avatarOn = useMemo(() => new Set(lastOfGroup(visible)), [visible]);
+
   const typing = shown < items.length && items[shown].kind === 'luz';
   const active = session.activeQuestion;
-  const profession = strip?.profession;
-  const zone = strip?.zone;
+  const stripText = [strip?.profession, strip?.zone].filter(Boolean).join(' · ') || null;
 
   return (
     // The answers are personal data and Clarity records an identified session.
-    <div data-clarity-mask="True" className="flex flex-col gap-4 max-w-[640px]">
-      <ChatHeader />
-      {(profession || zone) && (
-        <Text size="sm" color="muted" data-testid="chat-job-strip">{[profession, zone].filter(Boolean).join(' · ')}</Text>
-      )}
-      {active && (
-        <Text size="sm" color="muted" data-testid="chat-progress">
-          {t('prescreening.chat.progress', { current: active.position, total: session.total })}
-        </Text>
-      )}
-      <div className="flex flex-col gap-2">
-        {items.slice(0, shown).map((i) => <ChatBubble key={i.key} kind={i.kind} text={i.text} />)}
-        {typing && <Text size="sm" color="muted" data-testid="chat-typing">{t('prescreening.chat.typing')}</Text>}
+    <div data-clarity-mask="True" className="flex h-[100dvh] flex-col bg-chat-page">
+      <ChatHeader onBack={onBack} />
+      <ChatContextBar
+        strip={stripText}
+        progress={active ? t('prescreening.chat.progress', { current: active.position, total: session.total }) : null}
+        typing={typing}
+        status={session.state === 'COMPLETED' ? 'done' : 'active'}
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-[31px]">
+        {visible.map((i, n) => {
+          const mark = marks.find((m) => m.beforeKey === i.key);
+          const sameAuthor = n > 0 && (visible[n - 1].kind === 'luz') === (i.kind === 'luz');
+          return (
+            <div key={i.key} className={`flex flex-col ${n === 0 ? '' : sameAuthor ? 'mt-[3px]' : 'mt-[10px]'}`}>
+              {mark && <ChatDaySeparator label={mark.label} />}
+              <ChatBubble kind={i.kind} text={i.text} at={i.at} open={i.open} showAvatar={avatarOn.has(i.key)} />
+            </div>
+          );
+        })}
         <div ref={bottom} />
       </div>
       {sendError !== null && (
-        <div className="text-red-600" data-testid="chat-send-error">
+        <div className="px-3 text-red-600 md:px-[31px]" data-testid="chat-send-error">
           <Text color="inherit">
             {sendError === 'UPSTREAM_UNAVAILABLE' ? t('prescreening.sendError.unavailable') : t('prescreening.sendError.generic')}
           </Text>
         </div>
       )}
       {active && <ChatComposer submitting={submitting} onSend={onSend} />}
-      <Text size="xs" color="muted" data-testid="chat-footer">{t('prescreening.chat.footer')}</Text>
     </div>
   );
 }
