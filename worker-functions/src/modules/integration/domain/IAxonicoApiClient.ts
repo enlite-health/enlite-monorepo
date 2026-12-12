@@ -13,6 +13,13 @@
  * `AxonicoApiClient`, nunca chega a quem chama a porta.
  */
 
+/** Diagnóstico de uma busca por DNI sem resultado aproveitável (sem PII). */
+export interface AxonicoPatientLookupMiss {
+  docTipo: string;
+  httpStatus: number;
+  resultCount: number;
+}
+
 /** Resultado de `findPatientByDni` — o vínculo Axonico do paciente (D367: nada de PII aqui). */
 export interface AxonicoPatientMatch {
   /** Identificador do paciente no Axonico (`historia_clinica`, resposta de `paciente/filter`). */
@@ -71,8 +78,12 @@ export interface AxonicoSubmitResult {
 }
 
 export interface IAxonicoApiClient {
-  /** `POST /api/paciente/filter` (`doc_tipo: "0"`). `null` quando não encontra o paciente. */
-  findPatientByDni(dni: string): Promise<AxonicoPatientMatch | null>;
+  /**
+   * `POST /api/paciente/filter` (`doc_tipo: "0"`). `null` quando não encontra o paciente. Quando
+   * devolve `null`, chama `onMiss` (se passado) com o diagnóstico da busca — só metadados, nunca
+   * DNI nem corpo do Axonico — para a mensagem de erro dizer o que o terceiro respondeu.
+   */
+  findPatientByDni(dni: string, onMiss?: (miss: AxonicoPatientLookupMiss) => void): Promise<AxonicoPatientMatch | null>;
 
   /**
    * `POST /api/comprobante/filter` — existe pelo menos um comprobante ativo (`estado` A/P) para
