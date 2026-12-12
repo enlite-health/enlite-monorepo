@@ -18,11 +18,11 @@ export function ChatContextBar({ strip, progress, typing, status }: Props) {
     <div data-testid="chat-context-bar" className="flex h-[45px] shrink-0 items-center gap-3 border-b border-neutral-200 bg-white px-4">
       <Briefcase aria-hidden="true" size={16} className="shrink-0 text-neutral-600" />
       <div className="min-w-0 flex-1">
-        {strip && <Text size="sm" color="muted" className="truncate" data-testid="chat-job-strip">{strip}</Text>}
+        {strip && <Text size="sm" color="inherit" className="truncate text-neutral-600" data-testid="chat-job-strip">{strip}</Text>}
       </div>
       {typing
-        ? <Text size="xs" color="muted" className="shrink-0" data-testid="chat-typing">{t('prescreening.chat.typing')}</Text>
-        : progress && <Text size="xs" color="muted" className="shrink-0" data-testid="chat-progress">{progress}</Text>}
+        ? <Text size="xs" color="inherit" className="shrink-0 text-neutral-600" data-testid="chat-typing">{t('prescreening.chat.typing')}</Text>
+        : progress && <Text size="xs" color="inherit" className="shrink-0 text-neutral-600" data-testid="chat-progress">{progress}</Text>}
       <Badge tone={status === 'active' ? 'success' : 'brand'} className="shrink-0">{t(`prescreening.chat.status.${status}`)}</Badge>
     </div>
   );

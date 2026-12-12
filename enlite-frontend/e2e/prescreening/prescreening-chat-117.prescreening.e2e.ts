@@ -193,7 +193,7 @@ test('117 fonte: hora, nota, separador de dia e pilula usam a mesma familia do t
   }
 });
 
-test('117 contraste: hora, nota, texto guia e texto dos baloes com razao >= 7', async ({ page }) => {
+test('117 contraste: todo texto da tela (cabecalho, vaga, progresso, pilula, separador, baloes, hora, nota, guia) com razao >= 7', async ({ page }) => {
   await openChat(page, 'es', 'CASO E2E 117 CONTRASTE');
   await say(page, ANSWERS[0]);
   await say(page, OFF_TOPIC.es);
@@ -203,6 +203,15 @@ test('117 contraste: hora, nota, texto guia e texto dos baloes com razao >= 7', 
     expect(n, `controle: ${name} existe`).toBeGreaterThanOrEqual(min);
     for (let i = 0; i < n; i += 1) razoes.push([`${name}#${i}`, await readTextContrastRatio(loc.nth(i))]);
   };
+  const header = page.getByTestId('chat-header');
+  await all('cabecalho: nome', header.locator('p').nth(0), 1);
+  await all('cabecalho: papel (asistente automatico)', header.locator('p').nth(1), 1);
+  await all('texto da vaga', page.getByTestId('chat-job-strip'), 1);
+  await all('progresso', page.getByTestId('chat-progress'), 1);
+  await all('pilula (texto x fundo da pilula)', page.getByTestId('chat-context-bar').locator('> :last-child'), 1);
+  await all('separador de dia (texto x fundo dele)', page.getByTestId('chat-day-separator').locator('span span'), 1);
+  const digitando = page.getByTestId('chat-typing'); // so existe enquanto a Luz responde: medido se pego
+  if (await digitando.count()) await all('digitando', digitando, 1);
   await all('hora (balao da Luz)', page.locator('[data-kind=luz] [data-testid=chat-bubble-time]'), 1);
   await all('hora (balao da pessoa)', page.locator('[data-kind=answer] [data-testid=chat-bubble-time], [data-kind=deviation] [data-testid=chat-bubble-time]'), 2);
   await all('nota', page.getByTestId('chat-composer-note'), 1);
@@ -223,7 +232,7 @@ test('117 contraste: hora, nota, texto guia e texto dos baloes com razao >= 7', 
   razoes.push(['texto guia', contrastRatioFromCss(guia.fg, guia.bg)]);
   const baixas = razoes.filter(([, r]) => r < 7).map(([n, r]) => `${n}=${r.toFixed(2)}`);
   expect(baixas, `razoes < 7: ${baixas.join(', ')} (de ${razoes.length} medidas)`).toEqual([]);
-  expect(razoes.length).toBeGreaterThanOrEqual(9);
+  expect(razoes.length).toBeGreaterThanOrEqual(15);
 });
 
 for (const lang of ['es', 'pt-BR'] as const) {

@@ -23,7 +23,7 @@ export function ChatHeader({ onBack }: Props) {
         <Text weight="semibold" color="primary">{t('prescreening.chat.luzName')}</Text>
         <div className="flex items-center gap-1.5">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-green-600" />
-          <Text size="xs" color="muted">{t('prescreening.chat.luzRole')}</Text>
+          <Text size="xs" color="inherit" className="text-neutral-600">{t('prescreening.chat.luzRole')}</Text>
         </div>
       </div>
       <Logo className="h-6 w-20 shrink-0" />
