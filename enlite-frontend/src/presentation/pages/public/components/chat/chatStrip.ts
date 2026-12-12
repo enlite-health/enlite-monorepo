@@ -2,7 +2,7 @@ import { formatCaseNumber } from '@domain/value-objects/caseNumberFormat';
 
 /**
  * Data of the vacancy shown around the chat. The entry screen shows the case number and the public
- * description (DF-19, 2026-12-12); the context bar still shows only profession and zone.
+ * description (DF-19, 2026-12-12); the context bar shows profession, case and zone.
  */
 export interface ChatStrip {
   profession: string | null;

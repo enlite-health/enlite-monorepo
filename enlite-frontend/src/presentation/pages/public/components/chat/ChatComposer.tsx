@@ -43,7 +43,8 @@ export function ChatComposer({ submitting, onSend }: Props) {
           aria-label={t('prescreening.chat.composerPlaceholder')}
           placeholder={t('prescreening.chat.composerPlaceholder')}
           value={text}
-          disabled={submitting}
+          // readOnly, not disabled: a disabled field drops the focus (and closes the phone keyboard) on every send.
+          readOnly={submitting}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
         />

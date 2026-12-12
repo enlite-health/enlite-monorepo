@@ -111,9 +111,9 @@ describe('PrescreeningPage', () => {
     expect(page.querySelector('footer')?.className).toContain('hidden md:flex');
   });
 
-  it('a faixa da vaga mostra a profissão traduzida e a zona', async () => {
+  it('a faixa da vaga mostra a profissão traduzida, o caso e a zona', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByTestId('chat-job-strip').textContent).toBe('Cuidador/a · Zona Inventada'));
+    await waitFor(() => expect(screen.getByTestId('chat-job-strip').textContent).toBe('Cuidador/a · CASO EN1411-7030 · Zona Inventada'));
   });
 
   it('enviar chama submit só com o texto digitado e limpa o campo quando aceito', async () => {

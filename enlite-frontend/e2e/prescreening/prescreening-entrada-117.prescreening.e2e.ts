@@ -6,7 +6,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { readTextContrastRatio } from '../helpers/contrast-helper';
-import { DESCRIPTION_LINES, SHOT, cleanupAll, openEntry, type Lang } from './chat-117-stack';
+import { ANSWERS, DESCRIPTION_LINES, SHOT, cleanupAll, composer, openChat, openEntry, say, type Lang } from './chat-117-stack';
 
 test.setTimeout(180_000);
 test.afterAll(cleanupAll);
@@ -76,3 +76,13 @@ for (const lang of ['es', 'pt-BR'] as const) {
     await expect(page.getByTestId('chat-entry')).toHaveCount(0);
   });
 }
+
+// Pedidos do Gabriel (12/12): o caso aparece ao lado da profissao na faixa da vaga; o campo nao perde o foco ao enviar.
+test('117 foco e caso: campo segue focado depois de enviar e a faixa da vaga traz o caso', async ({ page }) => {
+  await openChat(page, 'es', 'Acompanante demo foco');
+  await expect(page.getByTestId('chat-job-strip')).toHaveText(/· CASO (EN)?\d+-\d+/);
+  await say(page, ANSWERS[0]);
+  await expect(composer(page), 'foco depois do envio').toBeFocused();
+  await page.keyboard.type('sigo escribiendo');
+  await expect(composer(page), 'digita sem clicar de novo').toHaveValue('sigo escribiendo');
+});

@@ -37,9 +37,10 @@ describe('ChatComposer', () => {
     expect((screen.getByTestId('chat-send') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('desabilitado enquanto envia', () => {
+  it('travado enquanto envia, sem desabilitar o campo (desabilitar tira o foco)', () => {
     render(<ChatComposer submitting onSend={vi.fn()} />);
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).readOnly).toBe(true);
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(false);
     expect((screen.getByTestId('chat-send') as HTMLButtonElement).disabled).toBe(true);
   });
 
