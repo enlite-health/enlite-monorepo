@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { ChatComposer } from './ChatComposer';
 import i18n from 'i18next';
 import { setupRealI18n } from './chatTestSetup';
@@ -56,11 +56,11 @@ describe('ChatComposer', () => {
     const { rerender } = render(<ChatComposer submitting={false} onSend={vi.fn()} />);
     const es = i18n.t('prescreening.chat.footer');
     expect(screen.getByTestId('chat-composer-note').textContent).toBe(es);
-    await i18n.changeLanguage('pt-BR');
+    await act(async () => { await i18n.changeLanguage('pt-BR'); });
     rerender(<ChatComposer submitting={false} onSend={vi.fn()} />);
     const pt = i18n.t('prescreening.chat.footer');
     expect(pt).not.toBe(es);
     expect(screen.getByTestId('chat-composer-note').textContent).toBe(pt);
-    await i18n.changeLanguage('es');
+    await act(async () => { await i18n.changeLanguage('es'); });
   });
 });
