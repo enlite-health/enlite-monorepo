@@ -1,0 +1,93 @@
+/**
+ * chat-117-stack.ts — peças comuns do e2e da tela do chat (spec 117). Mesma stack real da 114 (front, BFF, monolito, servico,
+ * 2 Postgres, emulador do Firebase); zero `page.route`; modelo = stub (nenhuma chamada paga). Texto TODO inventado.
+ * Digita como gente: click no campo + keyboard.type + Enter (nunca fill()).
+ */
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+import { expect, type Locator, type Page } from '@playwright/test';
+import {
+  insertAptoWorker, insertMinimalVacancy, cleanupEligibilityWorker, cleanupMinimalVacancy,
+  type InsertEligibilityWorkerResult,
+} from '../helpers/eligibility-worker-helper';
+import { seedQuestionnaire, cleanupService, monolithSql } from '../helpers/prescreening-stack-helper';
+import { loginAsEmulatorWorker } from '../helpers/prescreening-worker-login';
+
+export type Lang = 'es' | 'pt-BR';
+export const QUESTIONS = [
+  { text: '¿Tenés experiencia acompañando a adultos mayores?', expected: 'Tiene experiencia previa acompañando a adultos mayores' },
+  { text: '¿Podés trabajar los fines de semana?', expected: 'Puede trabajar sábados y domingos' },
+  { text: '¿Tenés movilidad propia para llegar al domicilio?', expected: 'Cuenta con movilidad propia' },
+];
+export const ANSWERS = ['Sí, tengo tres años de experiencia', 'Sí, puedo los fines de semana', 'Sí, tengo movilidad propia'];
+/** Mensagem que o motor falso reconhece como desvio (nao vira resposta). */
+export const OFF_TOPIC: Record<Lang, string> = { es: 'Cuanto pagan?', 'pt-BR': 'Quanto vocês pagam?' };
+export const CLOSING: Record<Lang, string> = { es: '¡Recibimos tus respuestas!', 'pt-BR': 'Recebemos suas respostas!' };
+const PASSWORD = 'TestWorker123!';
+/** Opcoes comuns dos prints: tolerancia da 114 e o CSS que esconde o aviso do emulador. */
+export const SHOT = { maxDiffPixelRatio: 0.02, stylePath: join(dirname(fileURLToPath(import.meta.url)), 'chat-117-print.css') };
+
+const workers: string[] = [];
+const vacancies: string[] = [];
+
+export const cleanupAll = (): void => {
+  cleanupService(workers, vacancies);
+  vacancies.forEach((v) => cleanupMinimalVacancy(v));
+  workers.forEach((w) => cleanupEligibilityWorker(w));
+};
+
+async function newNamedWorker(): Promise<InsertEligibilityWorkerResult> {
+  const w = insertAptoWorker();
+  workers.push(w.workerId);
+  const res = await fetch(`${process.env.E2E_FIREBASE_EMULATOR || 'http://127.0.0.1:9391'}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=any`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: w.email, password: PASSWORD, displayName: 'Marisol Gomez', returnSecureToken: true }),
+  });
+  expect(res.ok).toBe(true);
+  return w;
+}
+
+function newVacancy(title: string, zone?: string): string {
+  const id = insertMinimalVacancy({ includeInPublicListing: true });
+  monolithSql(`UPDATE job_postings SET title = '${title}' WHERE id = '${id}'`);
+  // Zona longa (so fixture): faz o texto da vaga passar da largura de uma linha em 360 px.
+  if (zone) monolithSql(`UPDATE patient_addresses SET neighborhood = '${zone}' WHERE patient_id = (SELECT patient_id FROM job_postings WHERE id = '${id}')`);
+  seedQuestionnaire(id, QUESTIONS);
+  vacancies.push(id);
+  return id;
+}
+
+export const urlOf = (jobId: string) => `/vacantes/${jobId}/prescreening`;
+export const composer = (page: Page) => page.getByTestId('chat-composer').getByRole('textbox');
+export const bubbles = (page: Page) => page.getByTestId('chat-bubble');
+
+/** Click no campo, keyboard.type, ENTER; espera o servico aceitar (campo limpo) e a Luz terminar de "escrever". */
+export async function say(page: Page, text: string): Promise<void> {
+  await composer(page).click();
+  await page.keyboard.type(text);
+  await expect(composer(page)).toHaveValue(text);
+  await page.keyboard.press('Enter');
+  await expect(composer(page)).toHaveValue('', { timeout: 30_000 });
+  await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
+}
+
+/** Prestadora nova, vaga nova, login pela tela, chat aberto na P1 (viewport escolhido DEPOIS do login). */
+export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string) {
+  await page.setViewportSize(size);
+  const w = await newNamedWorker();
+  const job = newVacancy(title, zone);
+  await loginAsEmulatorWorker(page, w, { lang });
+  await page.goto(urlOf(job));
+  await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('chat-entry-start').click();
+  await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
+  return { w, job };
+}
+
+/** Elemento que rola: o ancestral do primeiro balao com overflow-y auto/scroll. */
+export const scroller = (page: Page): Locator =>
+  page.locator('xpath=//*[@data-testid="chat-bubble"][1]/ancestor::*[contains(@class,"overflow-y-auto")][1]');
+
+export const scrollToEnd = (page: Page) => scroller(page).evaluate((el) => { el.scrollTop = el.scrollHeight; });

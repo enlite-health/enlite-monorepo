@@ -39,7 +39,7 @@ const tree = () => (
     <Routes><Route path="/vacantes/:id/prescreening" element={<PrescreeningPage />} /></Routes>
   </MemoryRouter>
 );
-const bubbles = () => screen.getAllByTestId('chat-bubble').map((b) => [b.getAttribute('data-kind'), b.textContent]);
+const bubbles = () => screen.getAllByTestId('chat-bubble').map((b) => [b.getAttribute('data-kind'), b.firstElementChild?.textContent]);
 /** The worker sends `text`; the service answers with `next` (the hook state changes after the click, as in the real flow). */
 const sendThen = (r: ReturnType<typeof render>, text: string, next: PrescreeningSessionView) => {
   submit.mockResolvedValue(true);

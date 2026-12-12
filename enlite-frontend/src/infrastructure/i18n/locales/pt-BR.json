@@ -8028,7 +8028,7 @@
       "greeting": "Oi, {{name}}! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "greetingNoName": "Oi! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
       "progress": "Pergunta {{current}} de {{total}}",
-      "footer": "Suas respostas são lidas por um sistema automático para dar a nota e são vistas pela equipe de seleção.",
+      "footer": "Suas respostas são lidas por um sistema automático para dar a nota e são vistas pela equipe de seleção da Enlite Health.",
       "entry": {
         "title": "Pré-screening",
         "duration": "5 min",
@@ -8037,6 +8037,10 @@
       },
       "composerPlaceholder": "Escreva sua resposta",
       "send": "Enviar",
+      "back": "Voltar",
+      "status": { "active": "Em andamento", "done": "Finalizado" },
+      "day": { "today": "HOJE", "yesterday": "ONTEM" },
+      "delivered": "Mensagem guardada",
       "say": {
         "changeSaved": {
           "v0": "Pronto, guardei a mudança. Vamos seguir: {{next}}",
