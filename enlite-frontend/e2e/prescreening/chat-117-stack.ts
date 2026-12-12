@@ -48,9 +48,11 @@ async function newNamedWorker(): Promise<InsertEligibilityWorkerResult> {
   return w;
 }
 
-function newVacancy(title: string): string {
+function newVacancy(title: string, zone?: string): string {
   const id = insertMinimalVacancy({ includeInPublicListing: true });
   monolithSql(`UPDATE job_postings SET title = '${title}' WHERE id = '${id}'`);
+  // Zona longa (so fixture): faz o texto da vaga passar da largura de uma linha em 360 px.
+  if (zone) monolithSql(`UPDATE patient_addresses SET neighborhood = '${zone}' WHERE patient_id = (SELECT patient_id FROM job_postings WHERE id = '${id}')`);
   seedQuestionnaire(id, QUESTIONS);
   vacancies.push(id);
   return id;
@@ -71,10 +73,10 @@ export async function say(page: Page, text: string): Promise<void> {
 }
 
 /** Prestadora nova, vaga nova, login pela tela, chat aberto na P1 (viewport escolhido DEPOIS do login). */
-export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }) {
+export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string) {
   await page.setViewportSize(size);
   const w = await newNamedWorker();
-  const job = newVacancy(title);
+  const job = newVacancy(title, zone);
   await loginAsEmulatorWorker(page, w, { lang });
   await page.goto(urlOf(job));
   await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });

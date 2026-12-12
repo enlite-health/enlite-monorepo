@@ -106,7 +106,7 @@ test('117 aberta: um unico balao da Luz com a borda de destaque na sessao ativa 
 });
 
 test('117 responsiva: sem rolagem horizontal e sem nada fora da janela em 360, 768 e 1280', async ({ page }) => {
-  await openChat(page, 'es', 'CASO E2E 117 RESPONSIVA');
+  await openChat(page, 'es', 'CASO E2E 117 RESPONSIVA', { width: 1280, height: 800 }, 'Barrio inventado largo');
   await say(page, `${ANSWERS[0]} acompañando a personas mayores y también a chicos en sus casas`);
   await say(page, OFF_TOPIC.es);
   for (const size of SIZES) {
@@ -123,6 +123,18 @@ test('117 responsiva: sem rolagem horizontal e sem nada fora da janela em 360, 7
     expect(m.doc[0], `documento ${size.width}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(m.doc[1]);
     expect(m.list[0], `lista ${size.width}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(m.list[1]);
     expect(m.fora, `nada fora da janela em ${size.width}`).toBe(0);
+    // RF-10: texto nao cortado (nem reticencias) no cabecalho, na vaga, no progresso e na pilula.
+    const cortados = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid=chat-context-bar]') as HTMLElement;
+      const alvos: [string, Element | null][] = [
+        ['vaga', document.querySelector('[data-testid=chat-job-strip]')],
+        ['cabecalho', document.querySelector('[data-testid=chat-header]')],
+        ['progresso', document.querySelector('[data-testid=chat-progress]')],
+        ['pilula', bar.lastElementChild],
+      ];
+      return alvos.map(([nome, el]) => [nome, !el ? 'ausente' : [el, ...el.querySelectorAll('*')].some((e) => e.scrollWidth > e.clientWidth)] as const);
+    });
+    expect(cortados, `texto nao cortado em ${size.width}`).toEqual([['vaga', false], ['cabecalho', false], ['progresso', false], ['pilula', false]]);
     await expect(page.getByTestId('chat-composer').getByRole('textbox')).toBeVisible();
   }
   await expect(page).toHaveScreenshot('responsiva-1280.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time')] });
@@ -179,6 +191,8 @@ test('117 fonte: hora, nota, separador de dia e pilula usam a mesma familia do t
     ['separador de dia', '[data-testid=chat-day-separator] span span'],
     ['pilula', '[data-testid=chat-context-bar] > span:last-child, [data-testid=chat-context-bar] > :last-child'],
   ];
+  const tam = (loc: Locator) => css(loc.first(), 'font-size');
+  expect(await tam(composer(page)), 'campo de resposta: font-size = o do texto do balao').toBe(await tam(page.locator('[data-kind=luz] [data-clarity-mask]')));
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
