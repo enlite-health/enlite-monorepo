@@ -39,7 +39,7 @@ export function ChatComposer({ submitting, onSend }: Props) {
       <div className="flex items-end gap-2">
         <Textarea
           rows={1}
-          className="flex-1 min-h-[44px] !rounded-[22px] !border !border-chat-ink !text-chat-ink placeholder:!text-neutral-600"
+          className="flex-1 !h-[44px] !py-[10px] !rounded-[22px] !border !border-chat-ink !text-chat-ink placeholder:!text-neutral-600"
           aria-label={t('prescreening.chat.composerPlaceholder')}
           placeholder={t('prescreening.chat.composerPlaceholder')}
           value={text}

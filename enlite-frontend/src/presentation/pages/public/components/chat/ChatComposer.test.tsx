@@ -20,6 +20,13 @@ describe('ChatComposer', () => {
     await waitFor(() => expect(ta.value).toBe(''));
   });
 
+  it('campo com 44px de altura e raio 22px (medida da referência, CA-9)', () => {
+    render(<ChatComposer submitting={false} onSend={vi.fn()} />);
+    const cls = screen.getByRole('textbox').className;
+    expect(cls).toContain('!h-[44px]');
+    expect(cls).toContain('!rounded-[22px]');
+  });
+
   it('não envia texto vazio', () => {
     const onSend = vi.fn();
     render(<ChatComposer submitting={false} onSend={onSend} />);
