@@ -208,6 +208,8 @@ for (const lang of ['es', 'pt-BR'] as const) {
     for (const size of [{ width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
       await page.setViewportSize(size);
       await scrollToEnd(page);
+      // CA-12: print sem mascara para o olho, so quando pedido.
+      if (process.env.CHAT_117_PRINT_DIR) await page.screenshot({ path: `${process.env.CHAT_117_PRINT_DIR}/jornada-${lang}-${size.width}.png` });
       await expect(page).toHaveScreenshot(`jornada-${lang}-${size.width}.png`, { ...SHOT, mask: [page.getByTestId('chat-bubble-time')] });
     }
   });
