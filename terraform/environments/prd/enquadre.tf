@@ -16,7 +16,7 @@
 # Sem bucket de ensaio, sem métricas e sem alertas por ora (lista de pendências da fase).
 
 locals {
-  # Os 2 jobs do enquadre (separados dos da admissão — D506). Mesma cadência: post-call a cada 15 min, import defasado 7 min
+  # Os jobs do enquadre (separados dos da admissão — D506). Mesma cadência: post-call a cada 15 min, import defasado 7 min
   # (o import lê o que o post-call acabou de fechar).
   enquadre_jobs = {
     enquadre-post-call = {
@@ -26,6 +26,12 @@ locals {
     enquadre-import = {
       schedule = "7,22,37,52 * * * *"
       path     = "/api/internal/jobs/enquadre-import"
+    }
+    # spec 119 F41(c): renova os canais events.watch da agenda do encuadre (vencem em ~7 dias) e lê o delta ao final. De hora em
+    # hora; a rota roda `internalAuthMiddleware` (X-Internal-Secret, sem oidc_token), igual aos demais jobs deste arquivo.
+    enquadre-calendar-watch-renew = {
+      schedule = "13 * * * *"
+      path     = "/api/internal/enquadre/calendar-watch/renew"
     }
   }
 }
