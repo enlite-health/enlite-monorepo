@@ -89,7 +89,7 @@ interface KanbanCardProps {
    */
   selfAppliedAt?: string | null;
   /** Evento de enquadre para o qual o prestador foi convocado (spec 052): vira a etiqueta "Convocado · dd/mm hh:mm". */
-  convocation?: { startsAt: string } | null;
+  convocation?: { startsAt: string; workerResponse?: 'confirmed' | 'declined' | null } | null;
   /** Spec 052: enquadre em que foi marcado. Só aparece em SELECTED e QUICK_RESPONSE_TEAM; nos outros estágios é ignorada. */
   enquadreOrigin?: { eventCode: string } | null;
   /** Spec 116 D-17: vaga do funil; com workerId habilita o botão "Notas por pregunta". Ausente = sem botão. */
@@ -314,6 +314,14 @@ export function KanbanCard({
           <span data-testid="convocation-badge" className="inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700">
             {t('admin.vacancyDetail.enquadre.kanban.convoked', { date: convocationLabel(convocation.startsAt) })}
           </span>
+          {convocation.workerResponse && (
+            <span
+              data-testid="worker-response-badge"
+              className={`ml-1 inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium ${convocation.workerResponse === 'confirmed' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}
+            >
+              {t(`admin.vacancyDetail.enquadre.kanban.workerResponse.${convocation.workerResponse}`)}
+            </span>
+          )}
         </div>
       )}
 

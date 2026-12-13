@@ -2963,6 +2963,10 @@
             "busy": "Cerrando…"
           },
           "convoked": "Convocado · {{date}}",
+          "workerResponse": {
+            "confirmed": "Confirmó",
+            "declined": "No puede"
+          },
           "readOnly": "Evento terminado: solo lectura",
           "returned": "Devuelto",
           "closeError": "No se pudo cerrar el evento.",
