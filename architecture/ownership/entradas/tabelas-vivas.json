@@ -43,6 +43,7 @@
 "public.anacare_sync_run",
 "public.axonico_comprobante_lancamento",
 "public.blacklist",
+"public.calendar_watch_channels",
 "public.clickup_diagnosis_labels",
 "public.contracted_service_authorization",
 "public.contracted_service_contract",
@@ -219,5 +220,5 @@
 "terminology.icd_releases",
 "terminology.icd_synonyms"
 ],
-"migrations_sql": 522
+"migrations_sql": 523
 }

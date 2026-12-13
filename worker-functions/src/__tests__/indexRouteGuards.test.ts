@@ -49,3 +49,12 @@ describe('init com canal app (spec 077 D734)', () => {
   it('T-F0b-42 POST /api/workers/init passa por appChannel() depois do requireAuth', () =>
     expect(linha("app.post('/api/workers/init'")).toContain('authMiddleware.requireAuth(), appChannel(), (req: Request, res: Response) => {'));
 });
+
+describe('convocatórias de encuadre do prestador (spec 119, T105)', () => {
+  it('GET exige requireAuth + célula worker:read; PUT exige requireAuth + worker:update + appChannel(); parâmetro é :eventId', () => {
+    const get = linha("app.get('/api/workers/me/enquadres'");
+    expect(get).toContain("authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req");
+    const put = linha("app.put('/api/workers/me/enquadres/:eventId/response'");
+    expect(put).toContain("authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req");
+  });
+});

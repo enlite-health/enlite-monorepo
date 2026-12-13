@@ -1,7 +1,7 @@
 {
  "versao": 1,
  "fonte": {
-  "migrations_sql": 522,
+  "migrations_sql": 523,
   "rotas": "T101 origin/main b8709924",
   "gerador": "architecture/ownership/gerar-ownership.py"
  },
@@ -229,6 +229,11 @@
   },
   "public.blacklist": {
    "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.calendar_watch_channels": {
+   "owner": "scheduler",
    "origem": "classify",
    "extracted": false
   },
@@ -4696,6 +4701,34 @@
    "method": "GET",
    "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/enquadres",
+   "declaracao": "worker-functions/src/index.ts:571",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/enquadres/:eventId/response",
+   "declaracao": "worker-functions/src/index.ts:574",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/google-calendar",
+   "declaracao": "worker-functions/src/index.ts:1122",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/enquadre/calendar-watch/renew",
+   "declaracao": "worker-functions/src/index.ts:1125",
    "owner": "scheduler"
   }
  ]

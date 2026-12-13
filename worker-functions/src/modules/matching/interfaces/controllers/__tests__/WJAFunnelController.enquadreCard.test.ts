@@ -48,8 +48,26 @@ beforeEach(() => mockQuery.mockReset());
 describe('getEncuadreFunnel — convocation e enquadreOrigin (T-30c)', () => {
   it('(11a) convocado ativo: convocation com o início em ISO; sem origem', async () => {
     const { stages } = await funnel([row('c1', 'COMPLETED', { convocation_starts_at: new Date('2026-10-16T17:00:00.000Z') })]);
-    expect(stages.COMPLETED[0].convocation).toEqual({ startsAt: '2026-10-16T17:00:00.000Z' });
+    expect(stages.COMPLETED[0].convocation).toEqual({ startsAt: '2026-10-16T17:00:00.000Z', workerResponse: null });
     expect(stages.COMPLETED[0].enquadreOrigin).toBeNull();
+  });
+
+  it.each([['confirmed', 'confirmed'], ['declined', 'declined'], [null, null], ['lixo', null]])(
+    'spec 119: worker_response %s -> workerResponse %s, com o startsAt da mesma linha',
+    async (raw, esperado) => {
+      const { stages } = await funnel([row('r1', 'COMPLETED', {
+        convocation_starts_at: new Date('2026-10-16T17:00:00.000Z'), convocation_worker_response: raw,
+      })]);
+      expect(stages.COMPLETED[0].convocation).toEqual({ startsAt: '2026-10-16T17:00:00.000Z', workerResponse: esperado });
+    },
+  );
+
+  it('spec 119: um LEFT JOIN LATERAL unico (startsAt e worker_response da mesma linha) com o helper de participacao ativa', async () => {
+    const { sql } = await funnel([]);
+    const flat = sql.replace(/\s+/g, ' ');
+    expect(flat).toContain('conv.starts_at AS convocation_starts_at');
+    expect(flat).toContain('conv.worker_response AS convocation_worker_response');
+    expect(flat).toMatch(/LEFT JOIN LATERAL \( SELECT ev\.starts_at, ep\.worker_response FROM enquadre_event_participants ep .*?ep\.released_at IS NULL ORDER BY ev\.starts_at DESC LIMIT 1 \) conv ON TRUE/);
   });
 
   it('(11b) selecionado com evento: enquadreOrigin com o código; sem convocação', async () => {

@@ -520,3 +520,7 @@
 | 506 | POST | `/api/internal/prescreening/job-postings/:jobPostingId/load` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26` | scheduler | carga do questionario da vaga (spec 114); montagem index.ts:1041 |
 | 507 | POST | `/api/internal/prescreening/eligibility` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes.ts:52` | scheduler | elegibilidade da prestadora para o prescreening-service, OIDC da SA (spec 114); montagem index.ts:1049 |
 | 508 | GET | `/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades` | `worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230` | scheduler | notas por pergunta do pre-screening no card (spec 116); montagem index.ts:891 |
+| 509 | GET | `/api/workers/me/enquadres` | `worker-functions/src/index.ts:571` | scheduler | convocatorias ativas da prestadora no app (spec 119); montagem direta |
+| 510 | PUT | `/api/workers/me/enquadres/:eventId/response` | `worker-functions/src/index.ts:574` | scheduler | resposta da prestadora a convocatoria, com appChannel (spec 119); montagem direta |
+| 511 | POST | `/api/webhooks/google-calendar` | `worker-functions/src/index.ts:1122` | scheduler | webhook do Google Calendar da agenda do encuadre, token por hash (spec 119); montagem direta |
+| 512 | POST | `/api/internal/enquadre/calendar-watch/renew` | `worker-functions/src/index.ts:1125` | scheduler | job horario que renova os canais events.watch e le o delta (spec 119); montagem direta |

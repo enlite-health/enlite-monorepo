@@ -50,6 +50,9 @@ const REACHES: Record<string, string> = {
   'POST /api/webhooks/twilio/inbound': 'InboundWhatsAppController.ts:293 pula a assinatura sem TWILIO_INBOUND_WEBHOOK_URL+TWILIO_AUTH_TOKEN (stack de teste); em prd setados (backend-prd.yml:148,205)',
   'POST /api/webhooks-test/twilio/inbound': 'idem (mesmo controller montado em /api/webhooks-test)',
   'POST /api/webhooks/chatwoot/mirror': 'ChatwootMirrorController.ts:25 pula o token sem CHATWOOT_MIRROR_WEBHOOK_TOKEN; 200 sem efeito com PERISKOPE_NOTE_MIRROR_ENABLED≠true',
+  // spec 119: o Google não pode receber erro — o handler SEMPRE responde 200 por desenho; a autenticação é o token do canal
+  // (X-Goog-Channel-Token + canal vivo no banco), não requireAuth: com token ausente/inválido é 200 sem efeito.
+  'POST /api/webhooks/google-calendar': 'routeClass(service) sem requireAuth (index.ts:1122): resposta 200 por desenho; quem autentica é o token do canal (GoogleCalendarWebhookController), canal desconhecido = 200 sem efeito',
   'GET /api/docs/openapi.json': 'swaggerRouter sem guard fora de NODE_ENV=production (shouldGateDocs); classe staff só vale gateado',
   'GET /api/docs/_routes': 'idem — enumera as rotas registradas',
   'GET /api/docs': 'idem — UI do Swagger (301 → /api/docs/)',

@@ -3,7 +3,7 @@
 Uso (da raiz do repo): python3 -I architecture/ownership/gerar-ownership.py > architecture/ownership.json
 
 Entradas (copias das evidencias da change decompor-worker-functions, ebrain specs/decompor-worker-functions/evidencias/):
-  entradas/tabelas-vivas.json  <- tables.json (gerar-tables-json.py sobre o oraculo: 522 .sql de worker-functions/migrations aplicadas)
+  entradas/tabelas-vivas.json  <- tables.json (gerar-tables-json.py sobre o oraculo: 523 .sql de worker-functions/migrations aplicadas)
   entradas/rotas-por-dono.md   <- rotas-por-dono.md (T101, origin/main b8709924)
 Dono da tabela = regra por nome do classify.py (T103) + D870 por cima (inventario-dominios.md §"Dono D870 das 32").
 Dono da rota   = coluna `dono` do inventario T101, sem reinterpretar. `INCERTO` vira owner null + pendencia (nao se inventa dono).
@@ -23,7 +23,7 @@ RULES = [
     ('notification', r'^public\.(messaging_|message_template|notification|whatsapp_bulk|funnel_stage_message|worker_reminder_state|worker_message_audit|domain_events|presentation_invite|interview_invite_skips|coordination_alert|itinerary_uncovered_alert)'),
     ('media', r'^public\.(stored_files|patient_photo)'),
     ('patient', r'^public\.(_?patient|patients|admission_|contracted_service|service_shift_template|service_exit_reasons|itinerary_daily_run|daily_reports|ana_care_patient_document|coordinators|coordinator_weekly)'),
-    ('scheduler', r'^public\.(job_posting|encuadre|enquadre_|interview_|wja_|publications|prescreening_event_receipt|vacancy_|worker_job_application|worker_blocked_applications|worker_placement_audits)'),
+    ('scheduler', r'^public\.(calendar_watch_|job_posting|encuadre|enquadre_|interview_|wja_|publications|prescreening_event_receipt|vacancy_|worker_job_application|worker_blocked_applications|worker_placement_audits)'),
     ('provider', r'^public\.(worker|workers|blacklist|dedup_dismissed|talentum_prescreening|talentum_questions)'),
     ('profile', r'^(public|iam)\.(user_departments|staff_presence)'),
 ]
