@@ -36,12 +36,8 @@ export class CalendarRsvpRepository {
     await client.query(`UPDATE enquadre_event_participants SET calendar_rsvp_seen = $2 WHERE id = $1`, [participantId, seen]);
   }
 
-  /** Um lock por agenda: duas leituras da mesma agenda se enfileiram (webhook × job). Sessão, liberado no `finally`. */
+  /** Um lock por agenda: duas leituras da mesma agenda se enfileiram (webhook × job). De TRANSAÇÃO: solto no COMMIT/ROLLBACK. */
   async lockCalendar(client: PoolClient, calendarId: string): Promise<void> {
-    await client.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [`enquadre-rsvp:${calendarId}`]);
-  }
-
-  async unlockCalendar(client: PoolClient, calendarId: string): Promise<void> {
-    await client.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [`enquadre-rsvp:${calendarId}`]);
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`enquadre-rsvp:${calendarId}`]);
   }
 }

@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import { logger } from '@shared/logging';
 import { CalendarRsvpRepository } from '../infrastructure/CalendarRsvpRepository';
@@ -39,22 +39,21 @@ export class ImportCalendarRsvps {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
+  /**
+   * UMA transação, UMA conexão: `pg_advisory_xact_lock` da agenda toma o lock e o Postgres o solta no COMMIT/ROLLBACK/queda
+   * (molde `ProcessTalentumInboxUseCase`). Lock de sessão + `withActorContext` pegava outra conexão do mesmo pool com a primeira
+   * presa: `DB_SYSTEM_POOL_MAX=5` e 5 leituras simultâneas travavam o pool até o timeout; e vazava se o `unlock` falhasse.
+   * Custo aceito: a conexão fica aberta durante o `events.list` do Google (serializar a agenda inteira é o ponto do lock).
+   */
   async execute(calendarId: string): Promise<ImportResult> {
-    const lockClient = await this.pool.connect();
-    try {
-      await this.rsvps.lockCalendar(lockClient, calendarId);
-      try {
-        return await this.run(calendarId);
-      } finally {
-        await this.rsvps.unlockCalendar(lockClient, calendarId);
-      }
-    } finally {
-      lockClient.release();
-    }
+    return withActorContext(this.pool, async (c) => {
+      await this.rsvps.lockCalendar(c, calendarId);
+      return this.run(c, calendarId);
+    });
   }
 
-  private async run(calendarId: string): Promise<ImportResult> {
-    const channel = await withActorContext(this.pool, (c) => this.channels.findLive(c, calendarId));
+  private async run(c: PoolClient, calendarId: string): Promise<ImportResult> {
+    const channel = await this.channels.findLive(c, calendarId);
     if (!channel) return { channel: false, applied: 0, seenOnly: 0 };
 
     const full = () => this.gateway.listEvents({ calendarId, timeMin: new Date(this.now().getTime() - FIRST_READ_WINDOW_MS) });
@@ -65,13 +64,13 @@ export class ImportCalendarRsvps {
         page = await this.gateway.listEvents({ calendarId, syncToken: channel.sync_token });
       } catch (err) {
         if (!(err instanceof SyncTokenExpired)) throw err;
-        await withActorContext(this.pool, (c) => this.channels.setSyncToken(c, channel.channel_id, null));
+        await this.channels.setSyncToken(c, channel.channel_id, null);
         page = await full(); // 410: zera o cursor e completa
       }
     }
 
     const counts = { applied: 0, seenOnly: 0 };
-    await withActorContext(this.pool, async (c) => {
+    {
       const byEvent = new Map(page.events.map((e) => [e.id, e]));
       const rows = await this.rsvps.lockParticipantsByCalendarEvents(c, [...byEvent.keys()]);
       for (const row of rows) {
@@ -89,7 +88,7 @@ export class ImportCalendarRsvps {
         else counts.seenOnly++;
       }
       if (page.nextSyncToken) await this.channels.setSyncToken(c, channel.channel_id, page.nextSyncToken);
-    });
+    }
     logger.info({ msg: 'enquadre.calendar_rsvp_import', applied: counts.applied, seenOnly: counts.seenOnly });
     return { channel: true, ...counts };
   }
