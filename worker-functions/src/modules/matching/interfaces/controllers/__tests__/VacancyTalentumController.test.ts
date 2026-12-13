@@ -88,6 +88,9 @@ const makeAiServices = jest.fn(() => ({
   parserService: { generateFromVacancyData: mockGenerateFromVacancyData },
 })) as never;
 
+// Spec 118: o loader é obrigatório no controller; aqui não é o assunto, então um que não faz nada.
+const noopLoader = { loadIfPublished: async () => undefined };
+
 function makeMockReq(): Partial<Request> {
   return {
     params: {},
@@ -127,7 +130,7 @@ describe('VacancyTalentumController — syncFromTalentum', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController(makeAiServices);
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -310,7 +313,7 @@ describe('VacancyTalentumController — generateAIContent', () => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
     mockQuery.mockResolvedValue({ rows: [] });
-    controller = new VacancyTalentumController(makeAiServices);
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -383,7 +386,7 @@ describe('VacancyTalentumController — getTalentumStatus', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController(makeAiServices);
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -474,7 +477,7 @@ describe('VacancyTalentumController — vaga DE_BAJA (spec 084 R2/P7)', () => {
       const req = makeMockReq();
       req.params = { id: 'jp-1' };
 
-      await new VacancyTalentumController(makeAiServices)[method](req as Request, res as Response);
+      await new VacancyTalentumController(makeAiServices, noopLoader)[method](req as Request, res as Response);
 
       expect(getStatus()).toBe(409);
       expect(getBody()).toMatchObject({
@@ -491,7 +494,7 @@ describe('VacancyTalentumController — vaga DE_BAJA (spec 084 R2/P7)', () => {
     const { res, getStatus } = makeMockRes();
     const req = makeMockReq();
     req.params = { id: 'jp-1' };
-    await new VacancyTalentumController(makeAiServices).publishToTalentum(req as Request, res as Response);
+    await new VacancyTalentumController(makeAiServices, noopLoader).publishToTalentum(req as Request, res as Response);
     expect(getStatus()).toBe(200);
     expect(publishSpy).toHaveBeenCalled();
   });

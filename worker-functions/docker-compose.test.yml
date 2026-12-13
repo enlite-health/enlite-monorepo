@@ -173,6 +173,11 @@ services:
       SHORT_IO_BASE_URL: ${SHORT_IO_BASE_URL:-http://host.docker.internal:9915}
       SHORT_IO_API_KEY: ${SHORT_IO_API_KEY:-stub-key-e2e-only}
       SHORT_IO_DOMAIN: ${SHORT_IO_DOMAIN:-go.stub-e2e.local}
+      # prescreening-service (spec 118 DF-8, carga do questionário ao publicar/mudar as perguntas): aponta para o STUB local (porta 9916, medida livre em
+      # 13/12: 9911-9915 já têm dono). Sem isto a carga cairia em `sem_url` e nenhum e2e provaria a chamada HTTP. `PRESCREENING_AUTH=none` dispensa o ID token
+      # (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`). Sem o stub no ar a chamada falha rápido (conexão recusada) e a carga, best-effort, só loga.
+      PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://host.docker.internal:9916}
+      PRESCREENING_AUTH: "none"
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).
       #
       # LIGADO aqui, que é arquivo só de teste, pelo mesmo motivo do bloco

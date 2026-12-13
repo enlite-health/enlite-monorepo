@@ -102,7 +102,7 @@ describe('SyncTalentumVacanciesUseCase (API v2)', () => {
     jest.spyOn(console, 'log').mockImplementation();
     jest.spyOn(console, 'error').mockImplementation();
     mockFake = new FakeJobPostingsDb();
-    useCase = new SyncTalentumVacanciesUseCase();
+    useCase = new SyncTalentumVacanciesUseCase({ loadIfPublished: async () => undefined });
   });
 
   afterEach(() => {
