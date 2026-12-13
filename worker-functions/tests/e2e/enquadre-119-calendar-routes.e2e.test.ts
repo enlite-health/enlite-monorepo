@@ -4,9 +4,11 @@
  * FORA daqui; ele é provado pela classe, com Google falso, em `enquadre-119-import-calendar-rsvps.e2e.test.ts`.
  * Aqui: webhook com token errado / canal desconhecido / sem cabeçalhos / handshake `sync` → 200 SEM efeito (cursor e canal
  * intactos); renew sem segredo → 403 · com segredo e sem ENQUADRE_CALENDAR_WEBHOOK_URL → 503 (nada criado).
- * Limite: "sem efeito" no banco não distingue "rejeitou" de "tentou ler o Google e falhou" (sem credencial a leitura falha e o
- * webhook ainda responde 200); o que morre de verdade é o status das rotas (403/503) e a criação de canal. Massa sintética,
- * apagada no afterAll.
+ * "Sem efeito" no banco NÃO distingue "rejeitou" de "aceitou e a leitura do Google falhou" (sem credencial ela falha, a transação
+ * dá rollback e o webhook ainda responde 200). Quem distingue é o advisory lock da agenda: o teste segura o lock numa transação
+ * própria e dispara o webhook; se o controller aceitou, o import fica ESPERANDO o lock (visível em `pg_locks`, granted=false) —
+ * se recusou, responde na hora sem tocar o lock. O caso `token certo + exists` é o controle positivo (o instrumento enxerga
+ * aceitação). Massa sintética, apagada no afterAll.
  */
 import { createHash } from 'crypto';
 import { Pool } from 'pg';
@@ -50,10 +52,37 @@ describe('spec 119 — rotas do Calendar pela borda (webhook + renew) @integrati
     await pool.end();
   });
 
+  /** Dispara o webhook com o lock da agenda preso por nós; devolve se o import chegou a esperar por ele (= o controller aceitou). */
+  async function dispararEVerSeAceitou(headers: Record<string, string>): Promise<{ aceito: boolean; status: number }> {
+    const key = `enquadre-rsvp:${CAL}`;
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [key]);
+      let settled = false;
+      const request = api.post(WEBHOOK, {}, { headers }).finally(() => { settled = true; });
+      let aceito = false;
+      for (let i = 0; i < 60 && !aceito && !settled; i++) {
+        const { rows } = await pool.query(
+          `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 0)`,
+          [key],
+        );
+        aceito = rows.length > 0;
+        if (!aceito) await new Promise((r) => setTimeout(r, 50));
+      }
+      await holder.query('COMMIT'); // solta o lock: o import (se aceito) segue, falha sem credencial e o webhook responde 200
+      return { aceito, status: (await request).status };
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
+    }
+  }
+
   async function semEfeito(headers: Record<string, string>): Promise<void> {
     const before = await channelRow();
-    const res = await api.post(WEBHOOK, {}, { headers });
-    expect(res.status).toBe(200);
+    const { aceito, status } = await dispararEVerSeAceitou(headers);
+    expect(aceito).toBe(false);
+    expect(status).toBe(200);
     expect(await channelRow()).toEqual(before);
     expect(before).toHaveLength(1);
     expect(before[0].sync_token).toBe(SEED_SYNC);
@@ -65,6 +94,11 @@ describe('spec 119 — rotas do Calendar pela borda (webhook + renew) @integrati
     it('channel id desconhecido (com token certo de outro canal): 200 e nada muda', () => semEfeito(hdr(`${RUN}-nao-existe`, TOKEN)));
     it('sem cabeçalhos do Google: 200 e nada muda', () => semEfeito({}));
     it('token certo + handshake `sync`: 200, não lê o Google, cursor intacto', () => semEfeito(hdr(CHANNEL, TOKEN, 'sync')));
+    it('controle positivo: token certo + `exists` ESPERA o lock da agenda (o instrumento enxerga aceitação)', async () => {
+      const { aceito, status } = await dispararEVerSeAceitou(hdr(CHANNEL, TOKEN));
+      expect(aceito).toBe(true);
+      expect(status).toBe(200);
+    });
   });
 
   describe('POST /api/internal/enquadre/calendar-watch/renew', () => {
