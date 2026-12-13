@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import { MyEnquadresRepository, type MyEnquadreRow, type RespondRefusal } from '../infrastructure/MyEnquadresRepository';
 
@@ -55,5 +55,15 @@ export class RespondToEnquadre {
       if (row) return { ok: true, item: toMyEnquadreItem(row) };
       return { ok: false, code: await this.repo.diagnose(c, authUid, eventId) };
     });
+  }
+
+  /**
+   * Origem `google` (DF-11): mesmas recusas (evento aberto, não começou, participação ativa), prestador já resolvido
+   * pelo importador. Roda na transação do chamador, para gravar a resposta e o `calendar_rsvp_seen` juntos.
+   */
+  async executeFromGoogle(c: PoolClient, workerId: string, eventId: string, response: EnquadreResponse): Promise<RespondResult> {
+    const row = await this.repo.respondByWorkerId(c, workerId, eventId, response);
+    if (row) return { ok: true, item: toMyEnquadreItem(row) };
+    return { ok: false, code: await this.repo.diagnoseByWorkerId(c, workerId, eventId) };
   }
 }
