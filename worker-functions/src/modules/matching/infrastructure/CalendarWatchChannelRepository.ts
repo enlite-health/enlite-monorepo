@@ -34,6 +34,15 @@ export class CalendarWatchChannelRepository {
     return rows[0] ?? null;
   }
 
+  /** Webhook: o canal vivo pelo `X-Goog-Channel-ID`. Encerrado ou desconhecido = `null`. */
+  async findLiveByChannelId(client: PoolClient, channelId: string): Promise<CalendarWatchChannel | null> {
+    const { rows } = await client.query<CalendarWatchChannel>(
+      `SELECT * FROM calendar_watch_channels WHERE channel_id = $1 AND stopped_at IS NULL`,
+      [channelId],
+    );
+    return rows[0] ?? null;
+  }
+
   /**
    * Troca atômica (renovação): encerra o canal vivo e abre o novo, que herda o `sync_token`. Devolve o canal
    * encerrado (para o `channels.stop` no Google) ou `null` se não havia vivo. Exige transação aberta pelo chamador.

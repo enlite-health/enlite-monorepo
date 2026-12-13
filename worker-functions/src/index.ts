@@ -173,7 +173,14 @@ import { createTactiqLinkRoutes, createTactiqLinkCallbackRoute, createTactiqChec
 import { AdmissionImportService } from '@modules/matching/application/AdmissionImportService';
 import { AdmissionSummaryRetryService } from '@modules/matching/application/AdmissionSummaryRetryService';
 import { AdmissionImportRepository } from '@modules/matching/infrastructure/AdmissionImportRepository';
-import { logger } from '@shared/logging';
+import { logger, toSafeError } from '@shared/logging';
+import { withActorContext } from '@shared/database/actorContext';
+import { GoogleCalendarWebhookController } from '@modules/matching/interfaces/controllers/GoogleCalendarWebhookController';
+import { RenewCalendarWatchChannels } from '@modules/matching/application/RenewCalendarWatchChannels';
+import { ImportCalendarRsvps } from '@modules/matching/application/ImportCalendarRsvps';
+import { GoogleCalendarWatchGateway } from '@modules/matching/infrastructure/GoogleCalendarWatchGateway';
+import { CalendarWatchChannelRepository } from '@modules/matching/infrastructure/CalendarWatchChannelRepository';
+import { enquadreCalendarIdEnvName } from '@modules/matching/domain/enquadreCalendarConfig';
 import { ImportNoticeRepository } from '@modules/matching/infrastructure/ImportNoticeRepository';
 import { ImportBlockNotifier } from '@modules/matching/application/ImportBlockNotifier';
 import type { AdmissionLogger } from '@modules/matching/application/AdmissionMessagingService';
@@ -1095,6 +1102,42 @@ const admissionReminderController = new AdmissionReminderController(
 app.post('/api/internal/reminders/admission-30min', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:admission-reminder'), (req: Request, res: Response) =>
   admissionReminderController.handle(req, res),
 );
+
+// spec 119 §9.6: Google Calendar -> nós (RSVP pelo Gmail). Webhook público (o token do canal é a prova de origem) e job
+// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job recusa (503) e nada é criado.
+const enquadreWatchGateway = new GoogleCalendarWatchGateway();
+const enquadreWatchChannels = new CalendarWatchChannelRepository();
+const enquadreRsvpImporter = new ImportCalendarRsvps(dbPool, enquadreWatchGateway);
+const googleCalendarWebhookRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests' },
+});
+const googleCalendarWebhookController = new GoogleCalendarWebhookController(
+  (channelId) => withActorContext(dbPool, (c) => enquadreWatchChannels.findLiveByChannelId(c, channelId)),
+  enquadreRsvpImporter,
+);
+app.post('/api/webhooks/google-calendar', systemContextMiddleware('webhook:google-calendar'), routeClass('service'), googleCalendarWebhookRateLimit, (req: Request, res: Response) =>
+  googleCalendarWebhookController.handle(req, res),
+);
+app.post('/api/internal/enquadre/calendar-watch/renew', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:enquadre-calendar-watch'), async (_req: Request, res: Response) => {
+  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim();
+  if (!webhookUrl) { res.status(503).json({ success: false, error: 'ENQUADRE_CALENDAR_WEBHOOK_URL not configured' }); return; }
+  const calendarIdByCountry: Record<string, string> = {};
+  for (const country of ['AR', 'BR'] as const) {
+    const id = process.env[enquadreCalendarIdEnvName(country)]?.trim();
+    if (id) calendarIdByCountry[country] = id;
+  }
+  try {
+    const out = await new RenewCalendarWatchChannels(dbPool, enquadreWatchGateway, enquadreRsvpImporter, { calendarIdByCountry, webhookUrl }).execute();
+    res.status(out.errors > 0 ? 500 : 200).json({ success: out.errors === 0, ...out });
+  } catch (error) {
+    reportError(toSafeError(error), { source: 'EnquadreCalendarWatchRenew' });
+    res.status(500).json({ success: false, error: 'Internal error' });
+  }
+});
 
 // ========== Permissões (painel de grupos, grupo 2) ==========
 // Neutro por padrão: registra os handlers de invalidação de cache, publica o
