@@ -30,6 +30,7 @@ import { PubSubClient } from '@shared/events/PubSubClient';
 import { MOVABLE_FUNNEL_STAGES, isMovableFunnelStage } from '../../application/FunnelStageEventEmitter';
 import { moveApplicationStage } from '../../application/moveApplicationStage';
 import { publishStageEvent } from '../../application/publishStageEvent';
+import { activeEnquadreParticipationSql } from '../../infrastructure/activeEnquadreParticipation';
 import { candidateDistanceKmSql } from '../../infrastructure/candidateDistanceSql';
 import {
   MoveReasonRequiredError,
@@ -177,10 +178,8 @@ export class WJAFunnelController {
               WHERE l.worker_id = wja.worker_id AND l.job_posting_id = wja.job_posting_id AND l.status = 'queued'
               ORDER BY l.created_at DESC LIMIT 1) AS last_stage_message,
              -- Spec 052: convocação ATIVA do par num evento de enquadre (etiqueta "Convocado · dd/mm hh:mm").
-             (SELECT ev.starts_at FROM enquadre_event_participants ep
-                JOIN enquadre_events ev ON ev.id = ep.event_id
-               WHERE ep.worker_id = wja.worker_id AND ep.job_posting_id = wja.job_posting_id AND ep.released_at IS NULL
-               ORDER BY ev.starts_at DESC LIMIT 1) AS convocation_starts_at,
+             conv.starts_at AS convocation_starts_at,
+             conv.worker_response AS convocation_worker_response,
              -- Spec 052: código do evento (não cancelado) em que o par foi marcado — só para Selecionados / Resposta rápida.
              CASE WHEN wja.application_funnel_stage IN ('SELECTED', 'QUICK_RESPONSE_TEAM') THEN
                (SELECT ev.event_code FROM enquadre_event_participants ep
@@ -194,6 +193,13 @@ export class WJAFunnelController {
              ${candidateDistanceKmSql('wja.worker_id', 'wja.job_posting_id')} AS distance_km
            FROM worker_job_applications wja
            LEFT JOIN workers w ON w.id = wja.worker_id
+           -- Spec 119 §9.2: startsAt e workerResponse da MESMA linha (convocação ativa mais recente), não dois subselects.
+           LEFT JOIN LATERAL (
+             SELECT ev.starts_at, ep.worker_response FROM enquadre_event_participants ep
+               JOIN enquadre_events ev ON ev.id = ep.event_id
+              WHERE ep.worker_id = wja.worker_id AND ep.job_posting_id = wja.job_posting_id AND ${activeEnquadreParticipationSql('ep')}
+              ORDER BY ev.starts_at DESC LIMIT 1
+           ) conv ON TRUE
            LEFT JOIN LATERAL (
              SELECT id, worker_raw_name, worker_raw_phone, occupation_raw,
                     interview_date, interview_time, meet_link, resultado, attended,
@@ -355,7 +361,11 @@ export class WJAFunnelController {
           selfAppliedAt: row.self_applied_at ?? null,
           // Spec 052: derivados no servidor (a tela só mostra). Linha sem as colunas (mock, leitura antiga) = null.
           convocation: row.convocation_starts_at
-            ? { startsAt: new Date(row.convocation_starts_at as string | Date).toISOString() }
+            ? {
+                startsAt: new Date(row.convocation_starts_at as string | Date).toISOString(),
+                workerResponse: row.convocation_worker_response === 'confirmed' || row.convocation_worker_response === 'declined'
+                  ? row.convocation_worker_response : null,
+              }
             : null,
           enquadreOrigin: row.enquadre_origin_code ? { eventCode: row.enquadre_origin_code as string } : null,
           // Último envio de WhatsApp a esta candidatura (manual ou em lote) —
