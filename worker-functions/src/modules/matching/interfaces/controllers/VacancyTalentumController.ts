@@ -40,7 +40,7 @@ export class VacancyTalentumController {
   constructor(
     private readonly makeAiServices: FastVertexAiServicesFactory,
     /** Spec 118 (DF-8): carga do questionário no prescreening-service; fiado no index.ts (uma fábrica só). */
-    private readonly questionnaireLoader?: QuestionnaireLoadPort,
+    private readonly questionnaireLoader: QuestionnaireLoadPort,
   ) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
@@ -390,7 +390,7 @@ export class VacancyTalentumController {
       }
 
       // Spec 118 (DF-8): commit fechado → carrega a cópia (só se publicada); o loader nunca rejeita, o salvar não falha.
-      await this.questionnaireLoader?.loadIfPublished(id);
+      await this.questionnaireLoader.loadIfPublished(id);
 
       const [savedQuestions, savedFaq] = await Promise.all([
         this.db.query(

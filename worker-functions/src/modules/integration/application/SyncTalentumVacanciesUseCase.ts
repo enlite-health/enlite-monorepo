@@ -65,7 +65,7 @@ export class SyncTalentumVacanciesUseCase {
   private db: Pool;
   private auditRepo: JobPostingAuditRepository;
 
-  constructor(private readonly questionnaireLoader?: QuestionnaireLoadPort) {
+  constructor(private readonly questionnaireLoader: QuestionnaireLoadPort) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
   }
@@ -229,7 +229,7 @@ export class SyncTalentumVacanciesUseCase {
     if (source.questions?.length) {
       await this.syncQuestions(jobPostingId, source.questions);
       // Spec 118 (DF-8): perguntas gravadas (sem transação aberta) → carrega a cópia; o loader nunca rejeita.
-      await this.questionnaireLoader?.loadIfPublished(jobPostingId);
+      await this.questionnaireLoader.loadIfPublished(jobPostingId);
     }
 
     console.log(

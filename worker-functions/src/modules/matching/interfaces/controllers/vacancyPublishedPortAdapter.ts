@@ -11,7 +11,7 @@ import { tryEnsureShortLink } from '../../application/vacancyShortLinks';
  * do paciente (`PgTalentumPauseMarker`); depois do commit sai a pausa dos ids marcados (`dispatchTalentumPause`, o mesmo envio do
  * escritor) e nasce o short link do feed (que só existe se a vaga é publicável — vaga de paciente pausado não ganha link agora).
  */
-export function buildVacancyPublishedPort(db: Pool, questionnaireLoader?: QuestionnaireLoadPort): VacancyPublishedPort {
+export function buildVacancyPublishedPort(db: Pool, questionnaireLoader: QuestionnaireLoadPort): VacancyPublishedPort {
   const marker = new PgTalentumPauseMarker();
   return {
     markPauseInTx: (tx, vacancyId) => marker.markVacancyIfPatientPaused(tx, vacancyId),
@@ -20,7 +20,7 @@ export function buildVacancyPublishedPort(db: Pool, questionnaireLoader?: Questi
       // O link do feed nasce quando a vaga vira publicável (depois do commit); escopo de sistema, como os pós-commit da vaga.
       await withSystemDbContext('job:vacancy-publish-shortlink', () => tryEnsureShortLink(db, vacancyId));
       // Spec 118 (DF-8): cópia das perguntas no prescreening-service; o loader nunca rejeita (loga `error` com o jobPostingId).
-      await questionnaireLoader?.loadIfPublished(vacancyId);
+      await questionnaireLoader.loadIfPublished(vacancyId);
     },
   };
 }
