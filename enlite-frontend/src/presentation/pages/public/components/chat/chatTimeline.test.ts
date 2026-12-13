@@ -4,7 +4,7 @@ import esJson from '@infrastructure/i18n/locales/es.json';
 import ptBRJson from '@infrastructure/i18n/locales/pt-BR.json';
 import type { PrescreeningHistoryTurn, PrescreeningIntent, PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
 import { neutralView } from '../../../../../test/prescreeningFixtures';
-import { buildChatTimeline, type LocalCrisis, type LocalDeviation } from './chatTimeline';
+import { buildChatTimeline, formatTime, groupByDay, lastOfGroup, type ChatItem, type LocalCrisis, type LocalDeviation } from './chatTimeline';
 
 const mk = (lng: 'es' | 'pt-BR') => {
   const i = i18next.createInstance();
@@ -221,5 +221,60 @@ describe('buildChatTimeline', () => {
     it('recarga: sem crise local, nenhum balão de acolhimento', () => {
       expect(texts(v_({ history: [turn(1, 'ANSWER')], activeQuestion: Q2, nextQuestion: Q2 })).join('|')).not.toContain('Lamento');
     });
+  });
+});
+
+describe('linha do tempo: hora, dia, aberta, avatar (spec 117 CA-3)', () => {
+  const AT = '2026-12-10T15:30:00.000Z'; // 12:30 in -03, whatever the machine zone
+  const view = () => v_({ history: [turn(1, 'ANSWER', { at: AT })], activeQuestion: Q2, nextQuestion: Q2, answered: 1 });
+
+  it('turno com at mostra HH:mm; item sem turno reconstruído fica sem hora', () => {
+    const items = buildChatTimeline(view(), t, noLocal);
+    const ans = items.find((i) => i.kind === 'answer')!;
+    expect(ans.at).toBe(AT);
+    expect(formatTime(ans.at, 'es')).toBe('12:30');
+    expect(items[0].at).toBeNull();
+    expect(formatTime(items[0].at, 'es')).toBeNull();
+  });
+  it('appearedAt informado vai para os itens sem turno', () => {
+    const items = buildChatTimeline(view(), t, { ...noLocal, appearedAt: '2026-12-12T10:00:00.000Z' });
+    expect(items[0].at).toBe('2026-12-12T10:00:00.000Z');
+    expect(items.find((i) => i.kind === 'answer')!.at).toBe(AT);
+  });
+  it('itens em dois dias geram dois separadores (hoje e ontem/data)', () => {
+    const now = new Date('2026-12-12T15:00:00Z');
+    const y = '2026-12-11T12:00:00Z';
+    const items = [
+      { key: 'a', kind: 'luz', text: '', at: y, open: false },
+      { key: 'b', kind: 'luz', text: '', at: null, open: false },
+      { key: 'c', kind: 'answer', text: '', at: now.toISOString(), open: false },
+    ] as ChatItem[];
+    const marks = groupByDay(items, now, t, 'es');
+    expect(marks).toEqual([
+      { key: expect.any(String), label: t('prescreening.chat.day.yesterday'), beforeKey: 'a' },
+      { key: expect.any(String), label: t('prescreening.chat.day.today'), beforeKey: 'c' },
+    ]);
+    const old = groupByDay([{ ...items[0], at: '2026-12-03T12:00:00Z' }], now, t, 'es');
+    expect(old[0].label).toBe('3 de diciembre');
+  });
+  it('virada de dia em -03: 02:30Z é 23:30 do dia anterior (hora e separador no mesmo fuso)', () => {
+    const at = '2026-12-12T02:30:00Z';
+    expect(formatTime(at, 'es')).toBe('23:30');
+    const now = new Date('2026-12-12T15:00:00Z'); // 12:00 on the 12th in -03
+    const marks = groupByDay([{ key: 'a', kind: 'luz', text: '', at, open: false }], now, t, 'es');
+    expect(marks[0].label).toBe(t('prescreening.chat.day.yesterday')); // 11th in -03, not "today" (12th UTC)
+  });
+  it('nenhum item com hora: sem separador', () => {
+    expect(groupByDay(buildChatTimeline(v_(), t, noLocal), new Date(), t, 'es')).toEqual([]);
+  });
+  it('open só no último luz ativo; 0 em COMPLETED', () => {
+    const active = buildChatTimeline(view(), t, noLocal);
+    expect(active.filter((i) => i.open).map((i) => i.key)).toEqual([active.filter((i) => i.kind === 'luz').slice(-1)[0].key]);
+    const done = buildChatTimeline(v_({ history: [turn(1, 'ANSWER')], state: 'COMPLETED', activeQuestion: null, nextQuestion: null }), t, noLocal);
+    expect(done.filter((i) => i.open)).toHaveLength(0);
+  });
+  it('lastOfGroup: último luz de cada sequência', () => {
+    const items = buildChatTimeline(view(), t, noLocal); // greeting, q1, answer, q2
+    expect(lastOfGroup(items)).toEqual(['q-0', 'q-1']);
   });
 });

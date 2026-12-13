@@ -71,10 +71,12 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
       submitting={submitting}
       sendError={sendError}
       onSend={send}
+      onBack={onHome}
     />
   );
   const otherCta = { label: t('prescreening.otherCta'), onClick: onHome, testId: 'prescreening-other-cta' };
 
+  const inChat = (view.kind === 'question' && (entered || view.session.answered > 0 || view.session.history.length > 0)) || view.kind === 'completed';
   const body = (() => {
     switch (view.kind) {
       case 'loading':
@@ -128,16 +130,22 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
     }
   })();
 
+  // The chat is a full-screen shell with its own header: no page header, title or footer around it (RF-1).
+  if (inChat) return <div data-testid="prescreening-page">{body}</div>;
+
+  // Entry screen: Enlite header and footer only from `md` up, so the phone shows just the invitation.
+  const onEntry = view.kind === 'question';
+  const chrome = onEntry ? 'hidden md:flex' : 'flex';
   return (
     <div data-testid="prescreening-page" className="min-h-screen bg-background flex flex-col">
-      <header className="flex items-center justify-between px-6 lg:px-[120px] py-6 border-b border-[#eceff1]">
+      <header className={`${chrome} items-center justify-between px-6 lg:px-[120px] py-6 border-b border-[#eceff1]`}>
         <Link to="/" aria-label="Enlite"><Logo className="h-9 w-36" /></Link>
       </header>
       <main className="flex-1 px-6 lg:px-[120px] py-8 lg:py-10">
-        {view.kind !== 'question' && view.kind !== 'completed' && <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>}
+        {view.kind !== 'question' && <Heading level={1} weight="semibold" color="primary" className="mb-6">{title}</Heading>}
         {body}
       </main>
-      <footer className="border-t border-[#eceff1] px-6 lg:px-[120px] py-8 flex flex-col items-center gap-2">
+      <footer className={`${chrome} border-t border-[#eceff1] px-6 lg:px-[120px] py-8 flex-col items-center gap-2`}>
         <Logo className="h-7 w-28" />
         <Text size="xs" color="muted" className="text-center">{t('publicVacancy.footer.tagline')}</Text>
       </footer>

@@ -16,7 +16,7 @@ import type { PrescreeningView } from '@presentation/hooks/usePrescreeningSessio
 let auth: { isAuthenticated: boolean; isLoading: boolean; user?: { name: string } } = { isAuthenticated: true, isLoading: false, user: { name: 'Ana Inventada Silva' } };
 vi.mock('@presentation/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@infrastructure/http/PublicApiService', () => ({
-  PublicApiService: { getVacancy: () => Promise.resolve({ required_professions: ['CAREGIVER'], patient_zone: 'Zona Inventada' }) },
+  PublicApiService: { getVacancy: () => Promise.resolve({ required_professions: ['CAREGIVER'], patient_zone: 'Zona Inventada', case_number: 1411, vacancy_number: 7030, talentum_description: 'Descricao inventada da vaga.' }) },
 }));
 
 const start = vi.fn();
@@ -87,8 +87,8 @@ describe('PrescreeningPage', () => {
   it("mostra uma pergunta ativa e o contador 'Pregunta 2 de 3' no chat", () => {
     renderPage();
     expect(screen.getByTestId('chat-progress').textContent).toBe('Pregunta 2 de 3');
-    expect(screen.getAllByTestId('chat-bubble')[0].textContent).toContain('Ana');
-    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].textContent).toBe('Pergunta inventada dois');
+    expect(screen.getAllByTestId('chat-bubble')[0].firstElementChild?.textContent).toContain('Ana');
+    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].firstElementChild?.textContent).toBe('Pergunta inventada dois');
   });
 
   it('sem nenhuma resposta nem histórico: tela de entrada; Comenzar abre o chat', () => {
@@ -101,9 +101,19 @@ describe('PrescreeningPage', () => {
     expect(screen.getByTestId('chat-composer')).toBeTruthy();
   });
 
-  it('a faixa da vaga mostra a profissão traduzida e a zona', async () => {
+  it('na entrada: carrega a vaga (caso e descrição) e header/footer só de md para cima', async () => {
+    hook.view = fresh();
     renderPage();
-    await waitFor(() => expect(screen.getByTestId('chat-job-strip').textContent).toBe('Cuidador/a · Zona Inventada'));
+    await waitFor(() => expect(screen.getByTestId('chat-entry-invite').textContent).toContain('CASO EN1411-7030'));
+    expect(screen.getByTestId('chat-entry-description').textContent).toBe('Descricao inventada da vaga.');
+    const page = screen.getByTestId('prescreening-page');
+    expect(page.querySelector('header')?.className).toContain('hidden md:flex');
+    expect(page.querySelector('footer')?.className).toContain('hidden md:flex');
+  });
+
+  it('a faixa da vaga mostra a profissão traduzida, o caso e a zona', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('chat-job-strip').textContent).toBe('Cuidador/a · CASO EN1411-7030 · Zona Inventada'));
   });
 
   it('enviar chama submit só com o texto digitado e limpa o campo quando aceito', async () => {
@@ -118,13 +128,13 @@ describe('PrescreeningPage', () => {
 
   it('saudação com o primeiro nome do login', () => {
     renderPage();
-    expect(screen.getAllByTestId('chat-bubble')[0].textContent).toBe('¡Hola, Ana! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.');
+    expect(screen.getAllByTestId('chat-bubble')[0].firstElementChild?.textContent).toBe('¡Hola, Ana! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.');
   });
 
   it('displayName vazio: saudação sem nome', () => {
     auth = { ...auth, user: { name: '' } };
     renderPage();
-    const first = screen.getAllByTestId('chat-bubble')[0].textContent ?? '';
+    const first = screen.getAllByTestId('chat-bubble')[0].firstElementChild?.textContent ?? '';
     expect(first).toBe('¡Hola! Soy Luz. Te voy a hacer unas preguntas sobre el puesto.');
     expect(first).not.toMatch(/undefined|null/);
   });
@@ -160,7 +170,7 @@ describe('PrescreeningPage', () => {
     hook.view = completedView();
     const { container } = renderPage();
     expectNoRawEnumLeaks(container);
-    const texts = screen.getAllByTestId('chat-bubble').map((b) => b.textContent ?? '');
+    const texts = screen.getAllByTestId('chat-bubble').map((b) => b.firstElementChild?.textContent ?? '');
     expect(texts).toContain('Pergunta inventada um');
     expect(texts).toContain('resposta inventada um');
     expect(texts.slice(-1)[0]).toBe('¡Recibimos tus respuestas! Gracias por responder. Si tu perfil avanza, el equipo de Enlite se va a comunicar con vos.');
@@ -174,7 +184,7 @@ describe('PrescreeningPage', () => {
     await i18n.changeLanguage('pt-BR');
     hook.view = completedView();
     renderPage();
-    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].textContent).toContain('Recebemos suas respostas!');
+    expect(screen.getAllByTestId('chat-bubble').slice(-1)[0].firstElementChild?.textContent).toContain('Recebemos suas respostas!');
   });
 
   it("vaga indisponível: 'Esta vacante no está disponible' e nenhuma pergunta", () => {
