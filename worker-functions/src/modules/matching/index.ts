@@ -32,6 +32,7 @@ export { createPrescreeningEventsInternalRoutes } from './interfaces/routes/pres
 export { LoadJobPostingQuestionnaireUseCase } from './application/prescreening/LoadJobPostingQuestionnaireUseCase';
 export { PgPrescreeningQuestionnaireSource } from './infrastructure/PgPrescreeningQuestionnaireSource';
 export { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } from './infrastructure/HttpPrescreeningQuestionnaireClient';
+export { buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader } from './infrastructure/prescreeningQuestionnaireLoading';
 export { createPrescreeningQuestionnaireInternalRoutes } from './interfaces/routes/prescreeningQuestionnaireInternalRoutes';
 export { createPrescreeningEligibilityInternalRoutes } from './interfaces/routes/prescreeningEligibilityInternalRoutes';
 export { RecordBlockedAttemptUseCase } from './application/RecordBlockedAttemptUseCase';

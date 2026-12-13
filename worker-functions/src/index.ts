@@ -196,7 +196,7 @@ import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissio
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, LoadJobPostingQuestionnaireUseCase, PgPrescreeningQuestionnaireSource, HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -329,7 +329,7 @@ const encuadreController = new EncuadreController();
 const analyticsController = new AnalyticsController();
 const vacanciesController = new VacanciesController();
 const vacancyCrudController = new VacancyCrudController();
-const vacancyTalentumController = new VacancyTalentumController(createFastVertexAiServices);
+const vacancyTalentumController = new VacancyTalentumController(createFastVertexAiServices, buildQuestionnaireLoader(DatabaseConnection.getInstance().getPool()));
 const vacancyMatchController = new VacancyMatchController();
 const funnelController = new WJAFunnelController();
 const funnelTableController = new WJAFunnelTableController();
@@ -1042,7 +1042,7 @@ app.use(
   '/api/internal',
   systemContextMiddleware('job:prescreening-questionnaire-load'),
   internalAuthMiddleware,
-  createPrescreeningQuestionnaireInternalRoutes(new LoadJobPostingQuestionnaireUseCase(new PgPrescreeningQuestionnaireSource(dbPool), new HttpPrescreeningQuestionnaireClient(prescreeningServiceOptsFromEnv()))),
+  createPrescreeningQuestionnaireInternalRoutes(buildLoadJobPostingQuestionnaireUseCase(dbPool)),
 );
 // spec 114: elegibilidade da prestadora (uid no corpo) para o prescreening-service, com OIDC da SA na allowlist
 // PRESCREENING_ALLOWED_SAS (guarda na própria rota); mesma função do controller da rota pública /api/worker-applications/prescreening-eligibility.

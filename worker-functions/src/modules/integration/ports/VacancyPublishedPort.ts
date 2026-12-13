@@ -16,3 +16,12 @@ export interface VacancyPublishedPort {
   markPauseInTx(tx: PublishTx, vacancyId: string): Promise<string[]>;
   onPublished(vacancyId: string, pausedVacancyIds: readonly string[]): Promise<void>;
 }
+
+/**
+ * Spec 118 (DF-8): carga da cópia das perguntas da vaga no prescreening-service, DEPOIS que a vaga é publicada ou que suas perguntas
+ * mudam (e o commit fechou). Só age se a vaga está publicada. Contrato: nunca rejeita — falha é logada (`error`, com `jobPostingId`)
+ * e a operação de quem chama segue intacta.
+ */
+export interface QuestionnaireLoadPort {
+  loadIfPublished(jobPostingId: string): Promise<void>;
+}

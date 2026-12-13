@@ -17,6 +17,7 @@ import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
 import type { AuditActor, FastVertexAiServicesFactory } from '@modules/integration';
+import type { QuestionnaireLoadPort } from '@modules/integration/ports/VacancyPublishedPort';
 import { vacancyIsDeBaja, sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
 import { getVacancyTalentumStatus } from './vacancyTalentumStatusHelper';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
@@ -36,7 +37,11 @@ export class VacancyTalentumController {
   private auditRepo: JobPostingAuditRepository;
 
   /** `makeAiServices`: fábrica real vem do composition root; o teste injeta stub (0 chamada ao Vertex). */
-  constructor(private readonly makeAiServices: FastVertexAiServicesFactory) {
+  constructor(
+    private readonly makeAiServices: FastVertexAiServicesFactory,
+    /** Spec 118 (DF-8): carga do questionário no prescreening-service; fiado no index.ts (uma fábrica só). */
+    private readonly questionnaireLoader?: QuestionnaireLoadPort,
+  ) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
   }
@@ -83,7 +88,7 @@ export class VacancyTalentumController {
         return;
       }
       const actor = this.extractActor(req);
-      const useCase = new PublishVacancyToTalentumUseCase(buildVacancyPublishedPort(this.db));
+      const useCase = new PublishVacancyToTalentumUseCase(buildVacancyPublishedPort(this.db, this.questionnaireLoader));
       const result = await useCase.publish({ jobPostingId: id }, actor);
       res.status(200).json({ success: true, data: result });
     } catch (error: unknown) {
@@ -254,7 +259,7 @@ export class VacancyTalentumController {
   async syncFromTalentum(req: Request, res: Response): Promise<void> {
     try {
       const force = req.query.force === 'true';
-      const useCase = new SyncTalentumVacanciesUseCase();
+      const useCase = new SyncTalentumVacanciesUseCase(this.questionnaireLoader);
       const report = await useCase.execute({ force });
       res.status(200).json({ success: true, data: report });
     } catch (error: unknown) {
@@ -383,6 +388,9 @@ export class VacancyTalentumController {
       } finally {
         client.release();
       }
+
+      // Spec 118 (DF-8): commit fechado → carrega a cópia (só se publicada); o loader nunca rejeita, o salvar não falha.
+      await this.questionnaireLoader?.loadIfPublished(id);
 
       const [savedQuestions, savedFaq] = await Promise.all([
         this.db.query(
