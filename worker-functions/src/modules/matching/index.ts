@@ -87,6 +87,7 @@ export type { VacancyInsertParams, SourceLockedField } from './interfaces/contro
 export { VacancyAddressReviewController } from './interfaces/controllers/VacancyAddressReviewController';
 export { VacancySocialLinksController } from './interfaces/controllers/VacancySocialLinksController';
 export { WorkerApplicationsController } from './interfaces/controllers/WorkerApplicationsController';
+export { MyEnquadresController } from './interfaces/controllers/MyEnquadresController';
 export { RecruitmentBlockedController } from './interfaces/controllers/RecruitmentBlockedController';
 
 export { PublicJobsController } from './interfaces/controllers/PublicJobsController';

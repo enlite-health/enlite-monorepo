@@ -87,7 +87,7 @@ import {
 } from '@modules/identity';
 import { createClientPolicyEngine } from '@modules/identity/clientAuthorization/createClientPolicyEngine';
 import { StaffOrClientEngine, staffGroupGoverns } from '@modules/identity/clientAuthorization/StaffOrClientEngine';
-import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
+import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
 import { AdminWorkersController, AdminWorkerTestFlagController, AdminWorkerProfileController, AdminWorkerServiceAreaController, createAdminWorkerRoutes } from '@modules/worker';
 import { AdminWorkersAuxController } from './modules/worker/interfaces/controllers/AdminWorkersAuxController';
 import { AdminWorkersMapController } from './modules/worker/interfaces/controllers/AdminWorkersMapController';
@@ -335,6 +335,7 @@ const funnelController = new WJAFunnelController();
 const funnelTableController = new WJAFunnelTableController();
 const dashboardController = new EncuadreDashboardController();
 const workerApplicationsController = new WorkerApplicationsController();
+const myEnquadresController = new MyEnquadresController();
 const adminWorkersController = new AdminWorkersController();
 const adminWorkerTestFlagController = new AdminWorkerTestFlagController();
 const adminWorkerProfileController = new AdminWorkerProfileController();
@@ -558,6 +559,13 @@ app.get('/api/workers/me/availability', routeClass('client-policy'), authMiddlew
 });
 app.put('/api/workers/me/availability', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveAvailability(req, res);
+});
+// Spec 119: convocatórias de encuadre do PRÓPRIO prestador (identidade só pelo token; molde da availability).
+app.get('/api/workers/me/enquadres', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  myEnquadresController.listMine(req, res);
+});
+app.put('/api/workers/me/enquadres/:eventId/response', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
+  myEnquadresController.respond(req, res);
 });
 
 // ========== User Routes ==========
