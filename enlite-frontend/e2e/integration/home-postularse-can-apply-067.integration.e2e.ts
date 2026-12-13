@@ -3,11 +3,10 @@
  *
  * E2E DE TELA, sem mock de resposta: frontend (home com a API pública ligada) + API + Postgres reais (USE_MOCK_AUTH=true), clique de humano.
  * SQL só MONTA o cenário: 2 vagas públicas — A com link da Talentum (`can_apply=true`), B com o link VAZIO (`can_apply=false`). O prestador
- * é APTO (REGISTERED + documentos validados), para que o clique em A chegue ao 200 de track-channel. `window.open` é neutralizado
- * (nenhuma aba, nenhum WhatsApp): só registramos a URL que a tela tentaria abrir.
+ * é APTO (REGISTERED + documentos validados). `window.open` é neutralizado (nenhuma aba, nenhum WhatsApp): só registramos a URL que a tela tentaria abrir.
  *
- *  FELIZ — a vaga A (can_apply=true) mostra "Postularse"; clicar chama track-channel (200) e a tela "abre" o link que VEIO DA RESPOSTA do
- *          servidor (FR-14: o link não está na listagem, só no 200 da postulação aprovada).
+ *  FELIZ — a vaga A (can_apply=true) mostra "Postularse"; clicar NAVEGA para /vacantes/<id>/prescreening (spec 118 DF-3: o chat do app),
+ *          sem chamar track-channel e sem abrir a Talentum/WhatsApp.
  *  ALT 1 — a vaga B (can_apply=false) NÃO mostra "Postularse" — o card só tem "Ver Detalles" — e nenhum clique nele chama track-channel.
  *  ALT 2 — a listagem pública (a mesma que a home consome) traz `can_apply` true/false e NENHUM link do WhatsApp/Talentum em nenhuma vaga.
  *
@@ -75,12 +74,10 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
     for (const v of vacancies) cleanupMinimalVacancy(v);
   });
 
-  test('FELIZ — can_apply=true: o card mostra "Postularse"; o clique chama track-channel (200) e abre o link que veio da RESPOSTA', async ({ page }) => {
+  test('FELIZ — can_apply=true: o card mostra "Postularse"; o clique navega para /vacantes/<id>/prescreening, sem track-channel nem aba', async ({ page }) => {
     await neutralizarWindowOpen(page);
-    const respostas: Array<{ status: number; corpo: string }> = [];
-    page.on('response', async (r) => {
-      if (r.url().includes('/api/worker-applications/track-channel')) respostas.push({ status: r.status(), corpo: await r.text().catch(() => '') });
-    });
+    let trackChannel = 0;
+    page.on('request', (r) => { if (r.url().includes('/api/worker-applications/track-channel')) trackChannel += 1; });
     await entrarNaHome(page);
 
     const card = cardDaVagaNaHome(page, vagaA);
@@ -91,10 +88,9 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
     await expect(card).toHaveScreenshot('home-can-apply-067-feliz-com-botao.png', { maxDiffPixelRatio: 0.05, mask: [page.getByTestId('job-code-badge')] });
 
     await postularse.click();
-    await expect.poll(async () => (await urlsAbertas(page)).length, { timeout: 15_000 }).toBeGreaterThan(0);
-    expect(respostas.map((r) => r.status), 'track-channel: uma chamada, 200').toEqual([200]);
-    expect(respostas[0].corpo, 'o link vem no corpo do 200 de track-channel').toContain(LINK_A);
-    expect(await urlsAbertas(page), 'a tela "abre" o link da resposta').toContain(LINK_A);
+    await expect(page, 'spec 118 DF-3: Postularse leva ao chat de prescreening do app').toHaveURL(new RegExp(`/vacantes/${vagaA}/prescreening$`), { timeout: 15_000 });
+    expect(trackChannel, 'o botão não chama mais track-channel').toBe(0);
+    expect(await urlsAbertas(page), 'nenhuma aba: nem Talentum nem WhatsApp').toEqual([]);
   });
 
   test('ALT 1 — can_apply=false: o card NÃO mostra "Postularse" (só "Ver Detalles") e nenhum clique nele chama track-channel', async ({ page }) => {
@@ -112,7 +108,7 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
     await card.getByRole('button', { name: 'Ver Detalles' }).click();
     await page.waitForTimeout(500);
     expect(trackChannel, 'nenhum clique nesta vaga chama track-channel').toBe(0);
-    // "Ver Detalles" pode abrir a página pública da vaga; o que NUNCA abre é um link de WhatsApp/Talentum (esse só vem do 200 de track-channel)
+    // "Ver Detalles" pode abrir a página pública da vaga; o que NUNCA abre é um link de WhatsApp/Talentum (spec 118: a candidatura é o chat de prescreening do app)
     expect((await urlsAbertas(page)).filter((u) => u.includes('wa.me') || u === LINK_A)).toEqual([]);
     // Defeito de prd (05/11): `social_short_links.site` é um objeto {id,url}; o feed entregava o JSON cru e a aba abria
     // app.enlite.health/%7B"id"... O seed do helper agora usa o formato real; o clique tem de abrir UMA URL http(s) limpa.
