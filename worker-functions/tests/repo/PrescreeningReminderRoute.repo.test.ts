@@ -100,12 +100,52 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
       expect(st.rows).toEqual([{ status: 'sent' }]);
       const second = await post(w);
       expect(second.status).toBe(200);
-      expect(second.body.skipped).toBe(true);
+      // a guarda do dia (NOT EXISTS) barra antes da trava: o motivo real é not_eligible; already_sent_today só aparece em corrida
+      expect(second.body).toEqual({ skipped: true, reason: 'not_eligible' });
       expect(sends).toHaveLength(1);
     });
 
-    it('CA-9: is_test, opt-out, undelivered >= 3 e DISABLED → 200 skipped e 0 envio', async () => {
-      const out = [await seed({ isTest: true }), await seed({ optOut: true }), await seed({ undelivered: 3 }), await seed({ status: 'DISABLED' })];
+    it('DF-13: is_test → 200 skipped com reason is_test (distinto de not_eligible), 0 envio', async () => {
+      const res = await post(await seed({ isTest: true }));
+      expect(res.body).toEqual({ skipped: true, reason: 'is_test' });
+      expect(sends).toHaveLength(0);
+    });
+
+    it('DF-8: quem recebeu hoje o lembrete do T9 (talentum_incomplete_reminder) → not_eligible, 0 envio', async () => {
+      const w = await seed();
+      await pool.query(`INSERT INTO worker_reminder_state (worker_id, template_slug) VALUES ($1,'talentum_incomplete_reminder')`, [w]);
+      expect((await post(w)).body).toEqual({ skipped: true, reason: 'not_eligible' });
+      expect(sends).toHaveLength(0);
+    });
+
+    it('D1: resolveName lançando → 500, 0 linha pending; a 2ª chamada (retry) envia', async () => {
+      let boom = true;
+      const flaky = express();
+      flaky.use(express.json());
+      flaky.use('/api/internal', createPrescreeningReminderInternalRoutes(new SendPrescreeningReminderUseCase(pool, twilioStub, async () => {
+        if (boom) throw new Error('kms indisponivel');
+        return { worker_name: 'Persona Inventada' };
+      })));
+      const w = await seed();
+      const call = () => request(flaky).post(PATH).set('Authorization', 'Bearer oidc-inventado').send({ sessionId: randomUUID(), workerId: w, jobPostingId: job });
+      expect((await call()).status).toBe(500);
+      expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
+      boom = false;
+      expect((await call()).body).toEqual({ skipped: false, status: 'sent' });
+      expect(sends).toHaveLength(1);
+    });
+
+    it('D1: envio lançando depois da trava → 500, trava removida; o retry envia', async () => {
+      const w = await seed();
+      const spy = jest.spyOn(twilioStub, 'sendWhatsApp').mockRejectedValueOnce(new Error('rede'));
+      expect((await post(w)).status).toBe(500);
+      spy.mockRestore();
+      expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
+      expect((await post(w)).body).toEqual({ skipped: false, status: 'sent' });
+    });
+
+    it('CA-9: opt-out, undelivered >= 3 e DISABLED → 200 skipped e 0 envio', async () => {
+      const out = [await seed({ optOut: true }), await seed({ undelivered: 3 }), await seed({ status: 'DISABLED' })];
       for (const w of out) {
         const res = await post(w);
         expect(res.status).toBe(200);

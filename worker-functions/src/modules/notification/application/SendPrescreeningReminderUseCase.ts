@@ -12,7 +12,7 @@ const ACTOR = 'prescreening-service';
 
 export interface SendPrescreeningReminderInput { sessionId: string; workerId: string; jobPostingId: string }
 export type SendPrescreeningReminderResult =
-  | { skipped: true; reason: 'template_not_approved' | 'not_eligible' | 'already_sent_today' }
+  | { skipped: true; reason: 'template_not_approved' | 'is_test' | 'not_eligible' | 'already_sent_today' }
   | { skipped: false; status: 'sent' | 'failed' };
 
 /** Devolve as variáveis do template com o NOME já resolvido (a aplicação não conhece KMS/token). */
@@ -36,6 +36,10 @@ export class SendPrescreeningReminderUseCase {
     const { sessionId, workerId, jobPostingId } = input;
     const log = logger.child({ useCase: 'SendPrescreeningReminder', sessionId, workerId, jobPostingId });
 
+    // Motivo distinto só para is_test (a spec prova o lembrete em prd por skipped(is_test)); a guarda segue dona de is_test em reminderRecipientGuardsSql.
+    const t = await this.db.query<{ is_test: boolean }>(`SELECT COALESCE(is_test, false) AS is_test FROM workers WHERE id = $1`, [workerId]);
+    if (t.rows[0]?.is_test) return { skipped: true, reason: 'is_test' };
+
     const tpl = await this.db.query<{ content_sid: string | null }>(
       `SELECT content_sid FROM message_templates WHERE slug = $1 AND is_active = true LIMIT 1`,
       [PRESCREENING_REMINDER_SLUG],
@@ -45,11 +49,14 @@ export class SendPrescreeningReminderUseCase {
     const elig = await this.db.query<{ status: string | null; phone: string }>(
       `SELECT w.status AS status, w.phone AS phone FROM workers w
         WHERE w.id = $1 AND w.phone IS NOT NULL AND w.phone <> ''
-          AND ${reminderRecipientGuardsSql(PRESCREENING_REMINDER_SLUG)}`,
+          AND ${reminderRecipientGuardsSql()}`,
       [workerId],
     );
     const row = elig.rows[0];
     if (!row) return { skipped: true, reason: 'not_eligible' };
+
+    // Nome ANTES da trava: se KMS/token lançar, nada foi tomado e o retry do Cloud Task envia.
+    const vars = await this.resolveName(workerId);
 
     const batchId = uuidv4();
     const lock = await this.db.query(
@@ -61,13 +68,21 @@ export class SendPrescreeningReminderUseCase {
     );
     if (lock.rows.length === 0) return { skipped: true, reason: 'already_sent_today' };
 
-    const vars = await this.resolveName(workerId);
-    const sendResult = await this.messaging.sendWhatsApp({
-      to: row.phone,
-      templateSlug: PRESCREENING_REMINDER_SLUG,
-      variables: { ...vars, vacancy_link: vacancyPrescreeningUrl(jobPostingId) },
-      channel: 'twilio',
-    });
+    let sendResult;
+    try {
+      sendResult = await this.messaging.sendWhatsApp({
+        to: row.phone,
+        templateSlug: PRESCREENING_REMINDER_SLUG,
+        variables: { ...vars, vacancy_link: vacancyPrescreeningUrl(jobPostingId) },
+        channel: 'twilio',
+      });
+    } catch (err) {
+      // Lançou depois da trava: remove a linha 'pending' (a guarda barra por qualquer linha do dia) para o retry poder enviar.
+      await this.db
+        .query(`DELETE FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2 AND sent_date = CURRENT_DATE AND batch_id = $3`, [workerId, PRESCREENING_REMINDER_SLUG, batchId])
+        .catch(() => undefined);
+      throw err;
+    }
     const ok = sendResult.isSuccess;
     const status = ok ? 'sent' : 'failed';
     const externalId = ok ? sendResult.getValue()!.externalId : null;

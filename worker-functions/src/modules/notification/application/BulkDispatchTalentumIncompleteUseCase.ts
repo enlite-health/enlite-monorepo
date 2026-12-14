@@ -71,7 +71,7 @@ export const TALENTUM_INCOMPLETE_QUERY = `
       SELECT 1 FROM prescreening_event_receipt per
       WHERE per.worker_id = wja.worker_id AND per.job_posting_id = wja.job_posting_id
     )
-    AND ${reminderRecipientGuardsSql(TEMPLATE_SLUG)}
+    AND ${reminderRecipientGuardsSql()}
   ORDER BY w.id
 `;
 

@@ -13,13 +13,13 @@ const SLUG = 'talentum_incomplete_reminder';
 
 describe('guardas de destinatário do lembrete (SQL gerada)', () => {
   it('snapshot: as guardas do T9 são as de antes da extração', () => {
-    expect(reminderRecipientGuardsSql(SLUG)).toMatchInlineSnapshot(`
+    expect(reminderRecipientGuardsSql()).toMatchInlineSnapshot(`
 "w.status != 'DISABLED'
     AND COALESCE(w.is_test, false) = false
     AND NOT EXISTS (
       SELECT 1 FROM worker_reminder_state wrs
       WHERE wrs.worker_id = w.id
-        AND wrs.template_slug = 'talentum_incomplete_reminder'
+        AND wrs.template_slug IN ('talentum_incomplete_reminder', 'prescreening_incomplete_reminder')
         AND wrs.sent_date = CURRENT_DATE
     )
     -- Excluir números com 3+ undelivered (bloqueado/inativo)
@@ -37,7 +37,7 @@ describe('guardas de destinatário do lembrete (SQL gerada)', () => {
 `);
   });
   it('o T9 usa o módulo (a SQL gerada contém o fragmento inteiro)', () => {
-    expect(TALENTUM_INCOMPLETE_QUERY).toContain(reminderRecipientGuardsSql(SLUG));
+    expect(TALENTUM_INCOMPLETE_QUERY).toContain(reminderRecipientGuardsSql());
   });
 });
 
@@ -46,7 +46,7 @@ describe('T9 — elegibilidade (Postgres real)', () => {
   const workers: string[] = [];
   let job: string;
 
-  async function seed(opts: { talentum?: boolean; receipt?: boolean; isTest?: boolean; status?: string; optOut?: boolean; undelivered?: number; sentToday?: boolean } = {}): Promise<string> {
+  async function seed(opts: { talentum?: boolean; receipt?: boolean; isTest?: boolean; status?: string; optOut?: boolean; undelivered?: number; sentToday?: boolean; sentPrescreeningToday?: boolean } = {}): Promise<string> {
     const id = randomUUID();
     workers.push(id);
     const phone = `+54${Math.floor(Math.random() * 1e11).toString().padStart(11, '0')}`;
@@ -88,6 +88,7 @@ describe('T9 — elegibilidade (Postgres real)', () => {
       );
     }
     if (opts.sentToday) await pool.query(`INSERT INTO worker_reminder_state (worker_id, template_slug) VALUES ($1,$2)`, [id, SLUG]);
+    if (opts.sentPrescreeningToday) await pool.query(`INSERT INTO worker_reminder_state (worker_id, template_slug) VALUES ($1,'prescreening_incomplete_reminder')`, [id]);
     return id;
   }
   const eligible = async (): Promise<string[]> =>
@@ -126,5 +127,10 @@ describe('T9 — elegibilidade (Postgres real)', () => {
     const got = await eligible();
     expect(got).toContain(ok);
     out.forEach(id => expect(got).not.toContain(id));
+  });
+
+  it('DF-8: quem recebeu hoje o lembrete do pré-screening NÃO entra no T9 (1 por prestador por dia)', async () => {
+    const jaRecebeu = await seed({ sentPrescreeningToday: true });
+    expect(await eligible()).not.toContain(jaRecebeu);
   });
 });

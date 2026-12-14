@@ -5,6 +5,7 @@
  */
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { reportError } from '@shared/logging';
 import { routeClass } from '@modules/identity/permissions';
 import { requirePrescreeningService } from './prescreeningEligibilityInternalRoutes';
 
@@ -21,8 +22,11 @@ export function createPrescreeningReminderInternalRoutes(sender: IPrescreeningRe
     if (!body.success) return res.status(400).json({ error: 'invalid_body' });
     try {
       return res.status(200).json(await sender.execute(body.data));
-    } catch {
-      return res.status(500).json({ error: 'reminder_failed' }); // o caso já foi reportado no use case; nada do corpo vai ao log
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      const { sessionId, workerId, jobPostingId } = body.data;
+      reportError(e, { source: 'PrescreeningReminderRoute', sessionId, workerId, jobPostingId }); // só ids
+      return res.status(500).json({ error: 'reminder_failed' });
     }
   });
   return router;
