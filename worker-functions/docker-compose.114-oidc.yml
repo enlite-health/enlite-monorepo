@@ -1,0 +1,10 @@
+# Soma ao docker-compose.114-ports.yml (T704, spec 120): a API aceita o OIDC falso do prescreening-service no e2e.
+# Mesmo caminho de destino do volume base (`/app/vertexInterceptPreload.js`): o override substitui o mount e o original vira `.orig.js`.
+services:
+  api:
+    volumes:
+      - ./tests/e2e/vertexInterceptPreload.js:/app/vertexInterceptPreload.orig.js
+      - ./tests/e2e/prescreeningOidcPreload.js:/app/vertexInterceptPreload.js
+    environment:
+      PRESCREENING_ALLOWED_SAS: svc-e2e@e2e.iam
+      CLOUD_RUN_SERVICE_URL: http://localhost:8091
