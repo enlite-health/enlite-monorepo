@@ -1,66 +1,102 @@
 /**
- * prescreening-questionnaire-load.e2e.test.ts @integration — spec 114 (T022).
- *
- * `POST /api/internal/prescreening/job-postings/:id/load` pela borda (HTTP real + banco). Sem caminho feliz: o serviço
- * real ainda não expõe o PUT (o feliz é do unitário). Fixture inventada; canal real: nenhum.
+ * Migration 613 (recibo da carga do questionário), contra POSTGRES REAL, com o recibo operado como `enlite_app`.
+ * (a) PK duplicada → 23505; (b) INSERT/UPDATE/DELETE em job_posting_prescreening_questions apaga o recibo da vaga e SÓ dela;
+ * (c) GRANT SELECT/INSERT/DELETE para enlite_app. Fixtures inventadas (sem texto de candidato).
+ * O role enlite_app não existe em CI/local: o teste o cria (NOLOGIN) e reaplica a migration (idempotente) para o GRANT valer;
+ * o dono da tabela fica sendo o superuser, então só o GRANT dá acesso ao enlite_app — é isso que (c) prova.
  */
-import { randomUUID } from 'crypto';
-import { Pool } from 'pg';
-import { createApiClient, waitForBackend } from './helpers';
+import fs from 'fs';
+import path from 'path';
+import { Pool, PoolClient } from 'pg';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
-const RUN = Date.now().toString(36);
-const internalHeaders = () => ({ 'X-Internal-Secret': process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only' });
-const load = (id: string) => `/api/internal/prescreening/job-postings/${id}/load`;
+const DATABASE_URL =
+  process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
+const SQL_613 = fs.readFileSync(path.join(__dirname, '..', '..', 'migrations', '613_prescreening_questionnaire_load.sql'), 'utf8');
+const PREFIX = 'T502-';
 
-describe('prescreening-service: carga da vaga no monólito (spec 114, T022) @integration', () => {
-  const api = createApiClient();
+describe('migration 613 — prescreening_questionnaire_load (recibo + trigger + GRANT enlite_app)', () => {
   let pool: Pool;
-  let emptyJob: string;
-  let oneJob: string;
+  const jobs: string[] = [];
 
   beforeAll(async () => {
-    await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL });
-    emptyJob = (await pool.query(`INSERT INTO job_postings (title, description, status) VALUES ($1, 'test', 'SEARCHING') RETURNING id`, [`CASO PRESC114 LOAD VAZIA ${RUN}`])).rows[0].id;
-    oneJob = (await pool.query(`INSERT INTO job_postings (title, description, status) VALUES ($1, 'test', 'SEARCHING') RETURNING id`, [`CASO PRESC114 LOAD UMA ${RUN}`])).rows[0].id;
-    await pool.query(
-      `INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight) VALUES ($1, 1, 'PERGUNTA-SENTINELA-01', 'ESPERADA-SENTINELA-01', 5)`,
-      [oneJob],
-    );
+    await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'enlite_app') THEN CREATE ROLE enlite_app NOLOGIN; END IF; END $$`);
+    await pool.query(SQL_613); // reaplica: 2ª vez idempotente e agora com o role presente (GRANT)
+    await pool.query(`GRANT USAGE ON SCHEMA public TO enlite_app`);
   });
-
   afterAll(async () => {
-    await pool.query(`DELETE FROM job_postings WHERE id = ANY($1::uuid[])`, [[emptyJob, oneJob]]);
+    await pool.query(`DELETE FROM job_postings WHERE title LIKE $1`, [`${PREFIX}%`]);
     await pool.end();
   });
 
-  it('sem identidade → 403', async () => {
-    const res = await api.post(load(oneJob), {}, { headers: {} });
-    expect(res.status).toBe(403);
+  const vaga = async (): Promise<string> => {
+    const id = (await pool.query<{ id: string }>(
+      `INSERT INTO job_postings (title, country) VALUES ($1, 'AR') RETURNING id`, [`${PREFIX}vaga-${jobs.length}`])).rows[0].id;
+    jobs.push(id);
+    return id;
+  };
+  const pergunta = (job: string, ordem: number) =>
+    pool.query(
+      `INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight)
+       VALUES ($1, $2, 'pergunta sintetica', 'resposta sintetica', 5)`, [job, ordem]);
+  /** Operações do recibo como enlite_app (SET LOCAL ROLE dentro de transação). */
+  async function comoApp<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE enlite_app');
+      const r = await fn(c);
+      await c.query('COMMIT');
+      return r;
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+  const recibo = (job: string) => comoApp((c) => c.query(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ($1)`, [job]));
+  const temRecibo = async (job: string) =>
+    (await pool.query(`SELECT 1 FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [job])).rowCount === 1;
+
+  it('(a) INSERT duplicado no PK falha com 23505', async () => {
+    const j = await vaga();
+    await recibo(j);
+    await expect(recibo(j)).rejects.toMatchObject({ code: '23505' });
   });
 
-  it('id que não é uuid → 400', async () => {
-    const res = await api.post(load('nao-e-uuid'), {}, { headers: internalHeaders() });
-    expect(res.status).toBe(400);
+  it.each([
+    ['INSERT', async (j: string) => { await pergunta(j, 2); }],
+    ['UPDATE', async (j: string) => { await pool.query(`UPDATE job_posting_prescreening_questions SET weight = 7 WHERE job_posting_id = $1`, [j]); }],
+    ['DELETE', async (j: string) => { await pool.query(`DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1`, [j]); }],
+  ])('(b) %s em job_posting_prescreening_questions apaga o recibo da vaga e só dela', async (_op, escreve) => {
+    const alvo = await vaga();
+    const outra = await vaga();
+    await pergunta(alvo, 1);
+    await pergunta(outra, 1);
+    await recibo(alvo);
+    await recibo(outra);
+    expect(await temRecibo(alvo)).toBe(true);
+    await escreve(alvo);
+    expect(await temRecibo(alvo)).toBe(false);
+    expect(await temRecibo(outra)).toBe(true);
   });
 
-  it('vaga inexistente (uuid sorteado) → 404', async () => {
-    const res = await api.post(load(randomUUID()), {}, { headers: internalHeaders() });
-    expect(res.status).toBe(404);
+  it('(c) enlite_app tem SELECT/INSERT/DELETE no recibo (e roda sem superuser)', async () => {
+    const j = await vaga();
+    const quem = await comoApp(async (c) =>
+      (await c.query<{ u: string; s: boolean }>(
+        `SELECT current_user::text AS u, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS s`)).rows[0]);
+    expect(quem).toEqual({ u: 'enlite_app', s: false });
+    await comoApp(async (c) => {
+      await c.query(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ($1)`, [j]);
+      expect((await c.query(`SELECT 1 FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [j])).rowCount).toBe(1);
+      expect((await c.query(`DELETE FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [j])).rowCount).toBe(1);
+    });
   });
 
-  it('vaga sem pergunta → 409 NO_QUESTIONS', async () => {
-    const res = await api.post(load(emptyJob), {}, { headers: internalHeaders() });
-    expect(res.status).toBe(409);
-    expect(res.data.code).toBe('NO_QUESTIONS');
-  });
-
-  it('vaga com 1 pergunta e PRESCREENING_SERVICE_URL ausente na stack → 503 e a contagem em job_posting_prescreening_questions segue 1', async () => {
-    const res = await api.post(load(oneJob), {}, { headers: internalHeaders() });
-    expect(res.status).toBe(503);
-    expect(res.data.code).toBe('PRESCREENING_SERVICE_UNAVAILABLE');
-    const n = (await pool.query(`SELECT count(*)::int AS n FROM job_posting_prescreening_questions WHERE job_posting_id = $1`, [oneJob])).rows[0].n;
-    expect(n).toBe(1);
+  it('COMMENT ON TABLE existe', async () => {
+    const r = await pool.query(`SELECT obj_description('prescreening_questionnaire_load'::regclass) AS c`);
+    expect(r.rows[0].c).toMatch(/^cache: o serviço/);
   });
 });
