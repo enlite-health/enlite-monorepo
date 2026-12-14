@@ -8,3 +8,6 @@ services:
     environment:
       PRESCREENING_ALLOWED_SAS: svc-e2e@e2e.iam
       CLOUD_RUN_SERVICE_URL: http://localhost:8091
+      # T706: o monolito carrega o questionario no servico REAL (processo no host), com o OIDC falso acima.
+      PRESCREENING_SERVICE_URL: http://host.docker.internal:8092
+      PRESCREENING_AUTH: ""
