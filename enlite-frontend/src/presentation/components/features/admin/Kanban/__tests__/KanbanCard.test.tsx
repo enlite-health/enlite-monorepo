@@ -286,6 +286,8 @@ describe('KanbanCard — blocked badge', () => {
     expect(screen.getByTestId('blocked-missing-fields')).toHaveTextContent(
       'admin.blockedAttempts.missingField.phone_unverified',
     );
+    // A marca BLOQUEADO é só da tentativa barrada (D474; e2e kanban-bloqueados-067 exige 0 na coluna Bloqueados).
+    expect(screen.queryByTestId('blocked-badge')).not.toBeInTheDocument();
   });
 
   it('BLOQUEADO sem campo faltando não abre o bloco', () => {
