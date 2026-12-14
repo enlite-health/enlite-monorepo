@@ -161,6 +161,7 @@ jobs:
             GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
             EMAIL_FROM=enlite-stg@enlite.health
             CLOUD_RUN_SERVICE_URL=${{ secrets.CLOUD_RUN_SERVICE_URL }}
+            ROUTE_UPSTREAM_PATIENT_SERVICE=https://patient-service-823776126002.southamerica-west1.run.app
             CLOUD_TASKS_QUEUE_LOCATION=southamerica-east1
             GEMINI_MODEL=${{ secrets.GEMINI_MODEL }}
             GEMINI_MODEL_FAST=gemini-2.5-flash
