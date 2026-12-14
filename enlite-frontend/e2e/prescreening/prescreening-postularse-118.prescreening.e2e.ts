@@ -37,11 +37,6 @@ for (const lang of ['es', 'pt-BR'] as const) {
 }
 
 test('118 postularse com cadastro incompleto: nao ha pergunta nem sessao; a lista de pendencias leva ao perfil para completar', async ({ page }) => {
-  // DEFEITO CONHECIDO (achado do e2e, medido): PrescreeningPage passa `onClose={onHome}` ao IncompleteRegistrationModal, que faz
-  // `navigate(perfil); onClose()` -> o `navigate('/')` do onClose vence e a prestadora cai na home em vez do perfil. Provado: com
-  // `onClose={() => undefined}` este mesmo teste passa. Fica `fail` ate o conserto (decisao do Gabriel); ao consertar, o teste passa
-  // "inesperadamente" e o Playwright o reprova — e a anotacao sai.
-  test.fail(true, 'defeito: o onClose do modal manda para a home depois de navegar ao perfil (PrescreeningPage.tsx)');
   const { w, job } = await openVacancyPage(page, 'es', 'CASO E2E 118 INCOMPLETO', { cadastroIncompleto: true });
   const button = page.getByRole('button', { name: LABEL.es });
   await expect(button, 'o botao depende da vaga, nao do cadastro').toBeEnabled({ timeout: 30_000 });

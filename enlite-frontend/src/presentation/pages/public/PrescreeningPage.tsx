@@ -95,7 +95,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
         // Same position and type as the question's chat: React keeps its state, so the closing bubble comes after "Escribiendo…".
         return chat(view.session);
       case 'incomplete':
-        return <IncompleteRegistrationModal missingFields={view.missingFields} onClose={onHome} />;
+        return <IncompleteRegistrationModal missingFields={view.missingFields} onClose={onHome} closeOnNavigate={false} />;
       case 'unavailable':
         return <PrescreeningNotice testId="prescreening-unavailable" title={t('prescreening.unavailable.title')} body={t('prescreening.unavailable.body')} action={otherCta} />;
       case 'paused':

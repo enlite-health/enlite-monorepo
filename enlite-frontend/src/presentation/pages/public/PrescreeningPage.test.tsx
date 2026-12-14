@@ -78,6 +78,20 @@ describe('PrescreeningPage', () => {
     expect(screen.queryByTestId('chat-composer')).toBeNull();
   });
 
+  it('cadastro incompleto: clicar numa pendência leva ao perfil e NÃO volta para a home (onClose do modal não navega)', () => {
+    hook.view = { kind: 'incomplete', missingFields: ['first_name'] };
+    renderPage();
+    fireEvent.click(screen.getByTestId('incomplete-modal-pending-list').querySelector('button') as HTMLButtonElement);
+    expect(screen.getByTestId('where').textContent).toMatch(/^\/worker\/profile\?tab=/);
+  });
+
+  it('cadastro incompleto: fechar o modal sem completar (clique no fundo) volta para a home', () => {
+    hook.view = { kind: 'incomplete', missingFields: ['first_name'] };
+    const { container } = renderPage();
+    fireEvent.click(container.querySelector('.fixed.inset-0') as HTMLElement);
+    expect(screen.getByTestId('where').textContent).toBe('/');
+  });
+
   it('a página não tem campo de nome, telefone, e-mail nem CUIL', () => {
     const { container } = renderPage();
     expect(container.querySelectorAll('input').length).toBe(0);

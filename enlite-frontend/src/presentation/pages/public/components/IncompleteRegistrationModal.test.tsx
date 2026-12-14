@@ -175,6 +175,15 @@ describe('IncompleteRegistrationModal — botão "Completar registro"', () => {
   });
 });
 
+describe('IncompleteRegistrationModal — closeOnNavigate=false', () => {
+  it('navega ao perfil sem chamar onClose (item e botão)', () => {
+    render(<IncompleteRegistrationModal missingFields={['first_name']} onClose={mockOnClose} closeOnNavigate={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general');
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+});
+
 describe('IncompleteRegistrationModal — Clarity (LEX C3)', () => {
   it('lista de pendências vem com data-clarity-mask="True" (sessão do Clarity não pode gravar o que falta)', () => {
     renderModal(['phone', 'doc_resume_cv']);
