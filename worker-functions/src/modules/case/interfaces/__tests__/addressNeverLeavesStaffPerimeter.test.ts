@@ -4,7 +4,7 @@
  *   - nenhuma rota/controller/mapper PÚBLICO ou de PRESTADOR projeta `access_notes`,
  *     `logistics_corridor`, `address_type`/`address_type_other`, `address_formatted`, `lat`/`lng`
  *     de `patient_addresses`;
- *   - `access_notes` não passa por `patient_field_overrides_audit` (vacancyCrudAuditHelpers),
+ *   - `access_notes` não passa por `patient_field_overrides_audit` (PatientWritePg, onde a trilha mora desde T301),
  *     que copia old/new em claro para uma tabela com grant de tabela inteira.
  * É um teste de FONTE (varre o código), porque a superfície pública é um conjunto de arquivos e
  * o modo de falha é alguém acrescentar a coluna a um SELECT — o grep é o que pega isso.
@@ -59,8 +59,10 @@ const ALLOWED_FILES: Record<string, string> = {
     'trilha da REMOÇÃO de Localización (spec 044): grava address_type NA TRILHA do painel (staff-only) por lista positiva de chaves {address_id, address_type, neighborhood} — nunca texto de endereço (A10).',
   'src/modules/case/infrastructure/deletePatientAddress.ts':
     'DELETE do painel (spec 044): lê address_type da linha viva só para repassá-lo à trilha de auditoria staff-only; rota atrás de staffOnly + patient_address:delete.',
-  'src/infrastructure/repositories/PatientRepository.ts':
-    'shim deprecado (PatientAddress.addressType) — comentário explicando que a coluna deixou de ser escrita aqui (B4/B5).',
+  'src/modules/case/infrastructure/PatientRepository.ts':
+    'shim deprecado (PatientAddress.addressType) — comentário explicando que a coluna deixou de ser escrita aqui (B4/B5). Movido de src/infrastructure/repositories/ (T301), conteúdo igual.',
+  'src/modules/case/infrastructure/PatientWritePg.ts':
+    'INSERT do sync do ClickUp movido de PatientAddressRepository (T301) — só o comentário B4 (address_type nasce NULL), o mesmo que PatientAddressRepository já tinha na lista.',
   'src/modules/matching/infrastructure/PatientAddressRepository.ts':
     'sync do ClickUp — comentário explicando a remoção do literal hardcoded "service" (B4).',
   'src/modules/matching/interfaces/controllers/VacancyAddressReviewController.ts':
@@ -172,14 +174,14 @@ describe('endereço do paciente não sai do perímetro do staff (lex C2.2/C2.5; 
     expect(itineraryTextOffenders(surface)).toEqual([]);
   });
 
-  it('access_notes não entra na trilha patient_field_overrides_audit (vacancyCrudAuditHelpers)', () => {
-    const helper = fs.readFileSync(path.join(SRC, 'modules/matching/interfaces/controllers/vacancyCrudAuditHelpers.ts'), 'utf8');
+  it('access_notes não entra na trilha patient_field_overrides_audit (PatientWritePg, onde a trilha mora desde T301)', () => {
+    const helper = fs.readFileSync(path.join(SRC, 'modules/case/infrastructure/PatientWritePg.ts'), 'utf8');
     expect(helper).toContain('patient_field_overrides_audit');
     expect(helper).not.toMatch(/access_notes|accessNotes/);
   });
 
   it('address_type_other também não entra na trilha patient_field_overrides_audit (spec 019, mesma régua de access_notes)', () => {
-    const helper = fs.readFileSync(path.join(SRC, 'modules/matching/interfaces/controllers/vacancyCrudAuditHelpers.ts'), 'utf8');
+    const helper = fs.readFileSync(path.join(SRC, 'modules/case/infrastructure/PatientWritePg.ts'), 'utf8');
     expect(helper).not.toMatch(/address_type_other/);
   });
 

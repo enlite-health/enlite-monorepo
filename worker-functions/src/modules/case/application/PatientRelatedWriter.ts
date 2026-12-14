@@ -10,7 +10,7 @@
 
 import { geocodePatientAddressesBestEffort, type KnownCoords } from '../infrastructure/geocodePatientAddresses';
 import { GeocodingService } from '../../../infrastructure/services/GeocodingService';
-import { PatientAddress, PatientProfessional } from '../../../infrastructure/repositories/PatientRepository';
+import { PatientAddress, PatientProfessional } from '../infrastructure/PatientRepository';
 import { patientHasActiveDefaultAddress } from '../infrastructure/PatientAddressQueryHelper';
 
 export async function replacePatientAddresses(

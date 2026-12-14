@@ -29,6 +29,7 @@ import {
   type VacancyInsertParams,
 } from './vacancyCrudHelpers';
 import { vacancyRawColumnsSql } from '@shared/sql/vacancyEffectiveFieldsSql';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 
 const auditRepo = new JobPostingAuditRepository();
 
@@ -221,36 +222,8 @@ export async function createWithPatientUpdate(
     );
 
     if (patientRow.rows.length > 0) {
-      const pat = patientRow.rows[0];
-      const setClauses: string[] = [];
-      const auditEntries: Array<{ field: string; old: string | null; new: string }> = [];
-      const updateParams: unknown[] = [pat.id];
-
-      if (updatePatient.pathology_types !== undefined) {
-        updateParams.push(String(updatePatient.pathology_types));
-        setClauses.push(`diagnosis = $${updateParams.length}`);
-        auditEntries.push({ field: 'diagnosis', old: pat.diagnosis, new: String(updatePatient.pathology_types) });
-      }
-      if (updatePatient.dependency_level !== undefined) {
-        updateParams.push(String(updatePatient.dependency_level));
-        setClauses.push(`dependency_level = $${updateParams.length}`);
-        auditEntries.push({ field: 'dependency_level', old: pat.dependency_level, new: String(updatePatient.dependency_level) });
-      }
-
-      if (setClauses.length > 0) {
-        await client.query(
-          `UPDATE patients SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $1`,
-          updateParams,
-        );
-        for (const e of auditEntries) {
-          await client.query(
-            `INSERT INTO patient_field_overrides_audit
-               (patient_id, field_name, old_value, new_value, source)
-             VALUES ($1, $2, $3, $4, 'vacancy_create_pdf')`,
-            [pat.id, e.field, e.old, e.new],
-          );
-        }
-      }
+      // DF-9: o MESMO client — a escrita do paciente fica na transação da vaga.
+      await patientWrite.applyVacancyCreatePatientOverrides(patientRow.rows[0], updatePatient, client);
     }
 
     // case_ordinal é derivado do serviço dentro do próprio INSERT (spec 084): sem conflito a retentar.

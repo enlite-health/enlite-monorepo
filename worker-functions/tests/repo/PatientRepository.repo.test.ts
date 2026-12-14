@@ -22,7 +22,7 @@
  * `phone_encrypted`/`email_encrypted` no banco são o base64 do texto original — sem KMS real.
  */
 import { Pool } from 'pg';
-import { PatientRepository } from '../../src/infrastructure/repositories/PatientRepository';
+import { PatientRepository } from '../../src/modules/case/infrastructure/PatientRepository';
 import type { GeocodingService } from '../../src/infrastructure/services/GeocodingService';
 
 const DATABASE_URL =
