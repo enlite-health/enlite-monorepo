@@ -1,0 +1,34 @@
+# Override de portas e nomes do stack do e2e do pre-screening (spec 114, T033). Projeto docker `p114`.
+# Portas 5441/5442/8091/9391/9392/4001 (e 8092/5174 no host) evitam enlite-postgres (5432), enlite-api (8080),
+# o emulador padrao (9099) e o vite padrao (5173) de outras sessoes.
+# Uso: docker compose -p p114 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.firebase.yml -f docker-compose.114-ports.yml up -d ...
+services:
+  postgres:
+    container_name: p114-postgres
+    ports: !override
+      - "5441:5432"
+  api:
+    container_name: p114-api
+    ports: !override
+      - "8091:8080"
+    environment:
+      ALLOWED_ORIGIN: "http://localhost:5174"
+      CORS_ALLOWED_ORIGINS: "http://localhost:5174"
+  firebase-emulator:
+    container_name: p114-firebase
+    ports: !override
+      - "9391:9099"
+      - "9392:9199"
+      - "4001:4000"
+  # Banco do prescreening-service (o servico roda como processo no host e fala com este banco).
+  prescreening-postgres:
+    image: postgres:16-alpine
+    container_name: p114-prescreening-postgres
+    environment:
+      POSTGRES_USER: prescreening_admin
+      POSTGRES_PASSWORD: prescreening_password
+      POSTGRES_DB: prescreening_e2e
+    ports:
+      - "5442:5432"
+    networks:
+      - enlite-network

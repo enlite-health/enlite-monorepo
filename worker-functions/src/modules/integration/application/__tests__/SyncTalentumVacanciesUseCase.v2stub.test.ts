@@ -79,7 +79,7 @@ describe('SyncTalentumVacanciesUseCase — custo e vagas criadas, medidos no stu
   });
 
   it('468 projetos: 39 páginas + 2 GETs por projeto = 975 GETs; liga 312 por publicId, 20 por título, CRIA 0 e ignora 136 VIEWER sem par (T7.0)', async () => {
-    const report = await new SyncTalentumVacanciesUseCase().execute();
+    const report = await new SyncTalentumVacanciesUseCase({ loadIfPublished: async () => undefined }).execute();
 
     const listGets = stub.calls.filter((c) => c.method === 'GET' && c.path === '/projects').length;
     const projectGets = stub.calls.filter((c) => c.method === 'GET' && /^\/projects\/[^/]+$/.test(c.path)).length;
@@ -114,10 +114,10 @@ describe('SyncTalentumVacanciesUseCase — custo e vagas criadas, medidos no stu
   });
 
   it('2ª execução logo depois: 332 ligadas = skip sem GET; as 136 ignoradas (VIEWER sem par) custam 2 GETs cada (272), 0 criadas', async () => {
-    await new SyncTalentumVacanciesUseCase().execute();
+    await new SyncTalentumVacanciesUseCase({ loadIfPublished: async () => undefined }).execute();
     stub.calls.length = 0;
 
-    const report = await new SyncTalentumVacanciesUseCase().execute();
+    const report = await new SyncTalentumVacanciesUseCase({ loadIfPublished: async () => undefined }).execute();
 
     const detailGets = stub.calls.filter((c) => c.method === 'GET' && c.path !== '/projects').length;
     const IGNORED = TOTAL - BY_PUBLIC_ID - BY_TITLE_ONLY;

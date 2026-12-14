@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import { withSystemDbContext } from '@shared/database/requestDbSession';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { logger } from '@shared/logging';
 import { MAX_SUMMARY_ATTEMPTS } from './ports/AdmissionImportPorts';
 import {
@@ -95,7 +96,7 @@ export class AdmissionSummaryRetryService {
         { appointmentId, kind: SUMMARY_RETRY_AUTHORIZED_EVENT, outcome: 'authorized', ref: { actorUid, authorization: authorizations + 1 } },
         cli,
       );
-      await cli.query(`UPDATE admission_appointments SET import_status = 'waiting', updated_at = NOW() WHERE id = $1`, [appointmentId]);
+      await patientWrite.admissionAppointments.setImportWaiting(appointmentId, cli);
       return { mode: 'authorized' as const, authorizations: authorizations + 1 };
     });
 

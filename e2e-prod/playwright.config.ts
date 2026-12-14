@@ -54,6 +54,11 @@ const IS_CI = !!process.env.CI;
 
 export default defineConfig({
   testDir: '.',
+  // Ledger da execução: tudo que os testes criam em prod é registrado, apagado POR ID quando TODOS
+  // acabam e provado (releitura 404); sobrou algo ou algo escapou do registro = execução VERMELHA.
+  // A faxina global (`POST /cleanup` sem ids) não é chamada por ninguém aqui. Ver src/support/teardown.ts.
+  globalSetup: './src/support/globalSetup.ts',
+  globalTeardown: './src/support/globalTeardown.ts',
   // Cada teste inteiro tolera cold start + jornada curta:
   timeout: 60_000,
   expect: { timeout: 15_000 },
@@ -61,11 +66,10 @@ export default defineConfig({
   fullyParallel: true,
   // Sem retry infinito mascarando instabilidade real; 1 retry no smoke tratado por projeto.
   retries: 0,
-  // CI (job diário) = 1 worker = SERIAL global. Obrigatório: o job roda TODOS os projetos
-  // num único `playwright test`, e as jornadas de regression chamam o cleanup GLOBAL is_test
-  // (`DELETE ... WHERE is_test=true`). Dois testes is_test concorrentes → o cleanup de um
-  // apaga os dados do outro no meio (corrupção). Serial custa poucos minutos (~6min a suíte
-  // toda) e o job tem 15min de timeout — segurança > velocidade num monitor. Local = auto.
+  // CI (job diário) = 1 worker = SERIAL global: o job roda TODOS os projetos num único `playwright test`
+  // e as jornadas de escrita contra prod não paralelizam sem flakiness (ver o projeto regression).
+  // Antes isto também protegia da faxina GLOBAL is_test, que não existe mais (a limpeza é por id).
+  // Serial custa poucos minutos (~6min a suíte toda) e o job tem 15min de timeout. Local = auto.
   workers: IS_CI ? 1 : undefined,
   reporter: [
     ['list'],

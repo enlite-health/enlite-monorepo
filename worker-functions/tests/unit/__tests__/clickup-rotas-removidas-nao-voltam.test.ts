@@ -69,7 +69,7 @@ describe('anti-volta — rotas do ClickUp removidas não podem reaparecer', () =
 
   it('createInternalRoutes() nunca registra nenhuma rota /sync-clickup-*', () => {
     const controller = {} as unknown as InternalController;
-    const router = createInternalRoutes(controller);
+    const router = createInternalRoutes(controller, jest.fn());
     const paths = registeredPaths(router);
 
     const proibidas = paths.filter(p => p.startsWith('/sync-clickup-'));
@@ -90,7 +90,7 @@ describe('anti-volta — rotas do ClickUp removidas não podem reaparecer', () =
 
   it('CONTROLE POSITIVO — createInternalRoutes() continua registrando rotas vivas', () => {
     const controller = {} as unknown as InternalController;
-    const router = createInternalRoutes(controller);
+    const router = createInternalRoutes(controller, jest.fn());
     const paths = registeredPaths(router);
 
     expect(paths).toContain('/vertex-health');

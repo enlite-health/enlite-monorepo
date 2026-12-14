@@ -13,6 +13,10 @@ module "sql_enlite_ar_db" {
 
   disk_size_gb = 10
 
+  # card 57: login IAM de runtime exige a flag (não reinicia; mesma de prd/cloud_sql.tf). Vivo em stg está SEM ela
+  # (gcloud sql instances describe, 14/12/2026): sem isto o apply do google_sql_user IAM falha.
+  database_flags = [{ name = "cloudsql.iam_authentication", value = "on" }]
+
   # authorized_networks fica no default do módulo: [] — NENHUMA rede autorizada.
   #
   # Mesma armadilha que o #202 desarmou em prd, encontrada aqui em 13/08/2026 ao

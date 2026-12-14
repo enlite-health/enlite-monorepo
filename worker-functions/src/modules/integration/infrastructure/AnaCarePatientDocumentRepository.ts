@@ -13,6 +13,7 @@
  */
 import type { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import type {
   AnaCarePatientDocumentRecord,
   IAnaCarePatientDocumentRepository,
@@ -60,13 +61,6 @@ export class AnaCarePatientDocumentRepository implements IAnaCarePatientDocument
   }
 
   async insert(params: InsertAnaCarePatientDocumentParams): Promise<AnaCarePatientDocumentRecord> {
-    const res = await this.pool.query<AnaCarePatientDocumentRow>(
-      `INSERT INTO ana_care_patient_document
-         (ana_care_patient_id, document_number, document_type, registered_by)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, ana_care_patient_id, document_number, document_type, registered_by, created_at, updated_at`,
-      [params.anaCarePatientId, params.documentNumber, params.documentType, params.registeredBy],
-    );
-    return toRecord(res.rows[0]);
+    return toRecord(await patientWrite.insertAnaCarePatientDocument(params, this.pool));
   }
 }

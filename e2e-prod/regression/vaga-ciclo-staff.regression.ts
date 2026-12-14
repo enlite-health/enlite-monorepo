@@ -29,12 +29,15 @@
  *    ~10 min (WP-Cron ≤5 min + Breeze 161 s + o ciclo da deleção). Ver `tasks.md`.
  *
  * ── TEARDOWN ─────────────────────────────────────────────────────────────────
- * `POST /api/admin/test-fixtures/cleanup`, provado por releitura 404.
+ * Toda vaga nasce por `createVacancy` (ledger); o globalTeardown apaga por id e prova. O passo 3.5
+ * exercita a rota de cleanup POR ID sobre a vaga editada e prova por releitura 404.
  */
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { newAdminApiContext } from '../src/support/adminApi';
+import { createVacancy } from '../src/support/trackedCreate';
+import { getTestPatient } from '../src/support/testPatient';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_AUTH_FILE = path.join(__dirname, '..', '.auth', 'admin.json');
@@ -78,36 +81,22 @@ test.describe.serial('Spec 009 · Fase 3 — ciclo da vaga pela mão do staff', 
   });
 
   test.afterAll(async () => {
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-      } catch {
-        // best-effort
-      }
-    }
     await adminCtx?.dispose();
   });
 
   test('[@route:POST /api/admin/vacancies @depth:happy] 3.1 — a vaga nasce is_test, é editada, a edição sobrevive à releitura, e a ficha publicada mostra o valor', async ({ browser }) => {
-    // A vaga referencia um paciente REAL (não criamos paciente aqui). Nenhum dado desse paciente é lido ou comparado: só o id.
-    const patientsRes = await adminCtx!.get('/api/admin/patients');
-    const [patient] = ((await patientsRes.json()) as { data: { id: string; caseNumber: number | null }[] }).data;
-    if (!patient) {
-      test.skip(true, 'prod não tem paciente para referenciar a vaga is_test');
-      return;
-    }
+    // A vaga se ancora no paciente is_test DA EXECUÇÃO (globalSetup) — nunca num paciente real.
+    const patient = getTestPatient();
 
-    const createRes = await adminCtx!.post('/api/admin/vacancies', {
-      data: {
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        required_professions: ['CAREGIVER'],
-        worker_attributes: ATTRS_INICIAL,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const createRes = await createVacancy(adminCtx!, {
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      required_professions: ['CAREGIVER'],
+      worker_attributes: ATTRS_INICIAL,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(createRes.status(), 'POST /api/admin/vacancies cria a vaga (201)').toBe(201);
     const criada = (await createRes.json()) as VacancyBody;
@@ -142,18 +131,16 @@ test.describe.serial('Spec 009 · Fase 3 — ciclo da vaga pela mão do staff', 
     // edição (acima) continua provada por API, e a TELA é provada sobre uma segunda vaga is_test já
     // publicável (`is_draft:false` só vale com is_test, vacancyCrudHelpers.ts:383; não passa pelo Talentum)
     // criada JÁ com o valor, que é o que a ficha publicada renderiza.
-    const publicadaRes = await adminCtx!.post('/api/admin/vacancies', {
-      data: {
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        is_draft: false,
-        required_professions: ['CAREGIVER'],
-        worker_attributes: ATTRS_EDITADO,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const publicadaRes = await createVacancy(adminCtx!, {
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      is_draft: false,
+      required_professions: ['CAREGIVER'],
+      worker_attributes: ATTRS_EDITADO,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(publicadaRes.status(), 'POST da vaga is_test publicável responde 201').toBe(201);
     const publicada = (await publicadaRes.json()) as VacancyBody;
@@ -262,8 +249,12 @@ test.describe.serial('Spec 009 · Fase 3 — ciclo da vaga pela mão do staff', 
   });
 
   test('3.5 — a limpeza é PROVADA por releitura', async () => {
-    const cleanupRes = await adminCtx!.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test responde 200').toBe(200);
+    const cleanupRes = await adminCtx!.post('/api/admin/test-fixtures/cleanup', { data: { ids: { jobPostings: [vaga.id!] } } });
+    expect(cleanupRes.status(), 'cleanup por id responde 200').toBe(200);
+    expect(
+      ((await cleanupRes.json()) as { data: { remaining: { jobPostings: string[] } } }).data.remaining.jobPostings,
+      'a vaga não consta em remaining',
+    ).toEqual([]);
     expect(
       (await adminCtx!.get(`/api/admin/vacancies/${vaga.id}`)).status(),
       'PROVA — depois do cleanup a vaga is_test responde 404',

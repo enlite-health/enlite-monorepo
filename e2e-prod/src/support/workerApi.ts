@@ -98,24 +98,35 @@ export async function newWorkerApiContext(idToken: string): Promise<APIRequestCo
   });
 }
 
+/** Códigos do `accounts:lookup` que significam "essa conta não existe mais" (comparados, nunca logados). */
+const GONE_CODES = ['USER_NOT_FOUND', 'INVALID_ID_TOKEN'];
+
 /**
- * Teardown do lado Firebase: apaga a conta de auth do worker (accounts:delete).
- * Best-effort — nunca lança (afterAll não pode falhar por causa de teardown). Só o
- * status é observável; o corpo nunca é logado. Isso remove a CREDENCIAL; a linha do
- * worker no banco permanece marcada `is_test` (marcador do sweeper — ver report).
+ * Teardown do lado Firebase: apaga a conta de auth do worker (accounts:delete) e PROVA que sumiu:
+ * depois do delete, `accounts:lookup` com o mesmo idToken tem que dar 400 USER_NOT_FOUND (ou
+ * INVALID_ID_TOKEN). LANÇA se o delete falhar ou se a conta ainda responder — conta de teste que
+ * sobra em prod é falha alta, não best-effort. Só o status HTTP vai na mensagem; o corpo nunca é
+ * logado (poderia ecoar e-mail/token). Isso remove a CREDENCIAL; a linha do worker no banco sai por
+ * id no globalTeardown (ledger).
+ *
+ * O idToken NÃO entra no ledger de propósito: é credencial (vale ~1h) e não há como apagar a conta
+ * só com o `localId` sem credencial de admin do Firebase. Logo a conta é apagada no afterAll do teste.
  */
 export async function deleteWorkerAuthAccount(idToken: string): Promise<void> {
-  if (!FIREBASE_API_KEY) return;
-  try {
-    await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${FIREBASE_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      },
-    );
-  } catch {
-    // best-effort: falha de rede no teardown não deve derrubar o run.
+  if (!FIREBASE_API_KEY) throw new Error('[workerApi] FIREBASE_API_KEY ausente: não dá para apagar a conta Firebase do worker.');
+  const call = (op: 'delete' | 'lookup') =>
+    fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${FIREBASE_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+
+  const del = await call('delete');
+  if (!del.ok) throw new Error(`[workerApi] accounts:delete falhou: HTTP ${del.status} (conta Firebase do worker pode ter sobrado)`);
+
+  const look = await call('lookup');
+  const code = String(((await look.json().catch(() => null)) as { error?: { message?: unknown } } | null)?.error?.message ?? '');
+  if (look.status !== 400 || !GONE_CODES.some((c) => code.startsWith(c))) {
+    throw new Error(`[workerApi] conta Firebase do worker NÃO sumiu: accounts:lookup respondeu HTTP ${look.status} (esperado 400 USER_NOT_FOUND)`);
   }
 }

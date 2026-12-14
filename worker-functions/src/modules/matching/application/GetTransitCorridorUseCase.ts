@@ -26,7 +26,7 @@
  *     trilateração (ver `TransitCorridorController`).
  */
 import type { Pool } from 'pg';
-import { GoogleTransitDirections } from '../infrastructure/GoogleTransitDirections';
+import type { GoogleTransitDirections } from '../infrastructure/GoogleTransitDirections';
 import { buildTransitRoutes, type TransitRouteResult } from '../domain/transitRoute';
 
 export interface TransitCorridorInput {
@@ -43,10 +43,13 @@ export type TransitCorridorOutput = TransitRouteResult & {
 interface PointRow { lat: string | number; lng: string | number }
 const num = (v: string | number): number => (typeof v === 'number' ? v : parseFloat(v));
 
+/** Porta de saída para a rota de transporte público. O adapter real nasce na montagem (index.ts). */
+export type TransitDirectionsPort = Pick<GoogleTransitDirections, 'transit'>;
+
 export class GetTransitCorridorUseCase {
   constructor(
     private readonly db: Pool,
-    private readonly directions: GoogleTransitDirections = new GoogleTransitDirections(),
+    private readonly directions: TransitDirectionsPort,
   ) {}
 
   async execute(input: TransitCorridorInput): Promise<TransitCorridorOutput> {

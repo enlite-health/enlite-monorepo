@@ -38,6 +38,7 @@ jest.mock('../../src/modules/integration/infrastructure/vertex-gemini', () => ({
 }));
 
 import { PreviewAiPromptUseCase } from '../../src/modules/integration/application/PreviewAiPromptUseCase';
+import { createFastVertexAiServices } from '../../src/modules/integration/infrastructure/fastVertexAiServices';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { resolveApiContainer, apiContainerLogs } from './helpers/apiContainer';
 
@@ -244,7 +245,7 @@ describe('Preview de prompt de IA não grava nada — 6 tabelas, banco real (spe
         : stubModelResponse(PRESCREENING_JSON);
     });
 
-    const useCase = new PreviewAiPromptUseCase();
+    const useCase = new PreviewAiPromptUseCase(createFastVertexAiServices());
     const logsBefore = apiContainerLogs();
 
     const vacancy = await useCase.execute({ slug: 'VACANCY_DESCRIPTION', body: 'T031-BODY-VACANCY texto em edição', jobPostingId });

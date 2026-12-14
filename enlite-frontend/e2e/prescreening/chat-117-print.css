@@ -1,0 +1,2 @@
+/* So nos prints da spec 117: o aviso fixo do emulador do Firebase cobre o rodape da tela e nao e parte dela. */
+.firebase-emulator-warning { display: none !important; }

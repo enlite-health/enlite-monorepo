@@ -45,6 +45,7 @@ import { test, expect, type APIRequestContext, type Browser, type Page } from '@
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { newAdminApiContext } from '../src/support/adminApi';
+import { createPatientLead } from '../src/support/trackedCreate';
 import { queryLogs, waitForLog, type LogEntry } from '../src/support/cloudLogging';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -209,27 +210,19 @@ test.describe.serial('Spec 009 · Fase 4 — mapa do staff', () => {
   });
 
   test.afterAll(async () => {
-    if (adminCtx && mapa.patientId) {
-      try {
-        await adminCtx.delete(`/api/admin/patients/${mapa.patientId}`);
-      } catch {
-        // best-effort
-      }
-    }
+    // O paciente sai por id no globalTeardown (ledger), provado e com falha alta.
     await adminCtx?.dispose();
   });
 
   test('[@route:POST /api/public/v1/leads @depth:happy] 4.0 — o alvo do picker é um paciente SINTÉTICO, num endereço público, dentro do raio padrão', async () => {
-    const leadRes = await adminCtx!.post('/api/public/v1/leads', {
-      data: {
-        serviceType: 'cuidadores',
-        requesterType: 'patient',
-        email: LEAD_EMAIL,
-        phone: LEAD_PHONE,
-        name: NOME_SINTETICO,
-        country: 'AR',
-        consent: true,
-      },
+    const leadRes = await createPatientLead(adminCtx!, {
+      serviceType: 'cuidadores',
+      requesterType: 'patient',
+      email: LEAD_EMAIL,
+      phone: LEAD_PHONE,
+      name: NOME_SINTETICO,
+      country: 'AR',
+      consent: true,
     });
     expect(leadRes.status(), 'POST /api/public/v1/leads cria o paciente (201)').toBe(201);
     mapa.patientId = ((await leadRes.json()) as { data: { id: string } }).data.id;

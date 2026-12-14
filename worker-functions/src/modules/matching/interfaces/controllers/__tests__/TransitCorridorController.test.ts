@@ -13,19 +13,12 @@
 import { Request, Response } from 'express';
 
 const mockExecute = jest.fn();
-jest.mock('../../../application/GetTransitCorridorUseCase', () => ({
-  GetTransitCorridorUseCase: jest.fn().mockImplementation(() => ({ execute: mockExecute })),
-}));
 
 const mockInfo = jest.fn();
 const mockReportError = jest.fn();
 jest.mock('@shared/logging', () => ({
   logger: { info: (...a: unknown[]) => mockInfo(...a), child: () => ({ info: jest.fn() }) },
   reportError: (...a: unknown[]) => mockReportError(...a),
-}));
-
-jest.mock('@shared/database/DatabaseConnection', () => ({
-  DatabaseConnection: { getInstance: () => ({ getPool: () => ({ query: jest.fn() }) }) },
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -71,7 +64,7 @@ describe('TransitCorridorController', () => {
   it('devolve a rota porta a porta: tempo total, baldeações e o passo a passo', async () => {
     mockExecute.mockResolvedValue(OK_RESULT);
     const res = fakeRes();
-    await new TransitCorridorController().getCorridor(req(BODY), res);
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor(req(BODY), res);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, data: OK_RESULT });
@@ -79,7 +72,7 @@ describe('TransitCorridorController', () => {
 
   it('🔒 A TRILHA leva ids e o desfecho — e NADA de geografia, duração ou distância', async () => {
     mockExecute.mockResolvedValue(OK_RESULT);
-    await new TransitCorridorController().getCorridor(req(BODY), fakeRes());
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor(req(BODY), fakeRes());
 
     expect(mockInfo).toHaveBeenCalledTimes(1);
     const linha = mockInfo.mock.calls[0][0] as Record<string, unknown>;
@@ -116,13 +109,13 @@ describe('TransitCorridorController', () => {
   it('a trilha registra o desfecho de recusa também — auditoria não é só do caminho feliz', async () => {
     mockExecute.mockResolvedValue({ outcome: 'sem_cobertura', routes: [], straightLineMeters: null });
     const res = fakeRes();
-    await new TransitCorridorController().getCorridor(req(BODY), res);
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor(req(BODY), res);
     expect((mockInfo.mock.calls[0][0] as Record<string, unknown>).outcome).toBe('sem_cobertura');
     expect((res.body as { data: { routes: unknown[] } }).data.routes).toEqual([]);
   });
 
   it('UM par por chamada: corpo com lista, id inválido ou chave a mais é 400', async () => {
-    const c = new TransitCorridorController();
+    const c = new TransitCorridorController({ execute: mockExecute });
 
     const comLista = fakeRes();
     await c.getCorridor(req({ country: 'AR', pairs: [BODY] }), comLista);
@@ -147,14 +140,14 @@ describe('TransitCorridorController', () => {
 
   it('corpo ausente é 400, não um estouro', async () => {
     const res = fakeRes();
-    await new TransitCorridorController().getCorridor({ user: { uid: 'x' } } as unknown as Request, res);
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor({ user: { uid: 'x' } } as unknown as Request, res);
     expect(res.statusCode).toBe(400);
   });
 
   it('falha interna vira 500 genérico — e só a ORIGEM vai para o log de erro', async () => {
     mockExecute.mockRejectedValue(new Error('Directions request failed'));
     const res = fakeRes();
-    await new TransitCorridorController().getCorridor(req(BODY), res);
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor(req(BODY), res);
 
     expect(res.statusCode).toBe(500);
     expect(res.body).toEqual({ success: false, error: 'Failed to compute transit corridor' });
@@ -166,14 +159,14 @@ describe('TransitCorridorController', () => {
   it('erro que não é Error também é embrulhado', async () => {
     mockExecute.mockRejectedValue('boom');
     const res = fakeRes();
-    await new TransitCorridorController().getCorridor(req(BODY), res);
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor(req(BODY), res);
     expect(res.statusCode).toBe(500);
     expect(mockReportError).toHaveBeenCalledWith(expect.any(Error), expect.anything());
   });
 
   it('sem uid na request a trilha registra null — nunca inventa quem consultou', async () => {
     mockExecute.mockResolvedValue(OK_RESULT);
-    await new TransitCorridorController().getCorridor({ body: BODY } as unknown as Request, fakeRes());
+    await new TransitCorridorController({ execute: mockExecute }).getCorridor({ body: BODY } as unknown as Request, fakeRes());
     expect((mockInfo.mock.calls[0][0] as Record<string, unknown>).uid).toBeNull();
   });
 });

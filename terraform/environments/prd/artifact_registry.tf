@@ -30,3 +30,19 @@ module "ar_mobile_bff" {
   repository_id = "mobile-bff"
   location      = "southamerica-west1"
 }
+
+# Spec 112 (RF-6): imagens dos relatórios agendados (Cloud Run Job reports-enquadres). Publica: reports-enquadres.yml.
+module "ar_reports" {
+  source        = "../../modules/artifact-registry"
+  project_id    = var.project_id
+  repository_id = "reports"
+  location      = "southamerica-west1"
+}
+
+# Spec 114: imagem do prescreening-service. Publica: deploy.yml do repo prescreening-service (o job build confere que este repo existe).
+module "ar_prescreening_service" {
+  source        = "../../modules/artifact-registry"
+  project_id    = var.project_id
+  repository_id = "prescreening-service"
+  location      = "southamerica-west1"
+}

@@ -32,6 +32,7 @@
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { newAdminApiContext } from '../src/support/adminApi';
+import { createPatientLead } from '../src/support/trackedCreate';
 
 const STAMP = Date.now();
 const LEAD_EMAIL = `e2e-mergepatch-${STAMP}@enlite.import`;
@@ -53,14 +54,7 @@ test.describe('D211.1 — Merge Patch clínico: chave ausente NÃO apaga a colun
   let patientId: string | undefined;
 
   test.afterAll(async () => {
-    // Best-effort: se o teste falhou antes do passo de purga, não deixa fixture para trás.
-    if (adminCtx && patientId) {
-      try {
-        await adminCtx.delete(`/api/admin/patients/${patientId}`);
-      } catch {
-        // best-effort
-      }
-    }
+    // Se o teste falhou antes do passo de purga, o paciente sai por id no globalTeardown (ledger), com falha alta.
     await adminCtx?.dispose();
   });
 
@@ -73,18 +67,16 @@ test.describe('D211.1 — Merge Patch clínico: chave ausente NÃO apaga a colun
     adminCtx = await newAdminApiContext();
 
     // ── 1. paciente sintético pelo caminho público real ────────────────────────
-    const leadRes = await adminCtx.post('/api/public/v1/leads', {
-      data: {
-        serviceType: 'cuidadores',
-        requesterType: 'patient',
-        email: LEAD_EMAIL,
-        phone: LEAD_PHONE,
-        name: `E2E MergePatch ${STAMP}`,
-        country: 'AR',
-        // `consent` é literal(true) e o schema é .strict() — o formulário real manda isso.
-        // É também por isso que o is_test do passo seguinte não pode atrasar.
-        consent: true,
-      },
+    const leadRes = await createPatientLead(adminCtx, {
+      serviceType: 'cuidadores',
+      requesterType: 'patient',
+      email: LEAD_EMAIL,
+      phone: LEAD_PHONE,
+      name: `E2E MergePatch ${STAMP}`,
+      country: 'AR',
+      // `consent` é literal(true) e o schema é .strict() — o formulário real manda isso.
+      // É também por isso que o is_test do passo seguinte não pode atrasar.
+      consent: true,
     });
     expect(leadRes.status(), 'POST /api/public/v1/leads cria o paciente (201)').toBe(201);
     patientId = ((await leadRes.json()) as LeadBody).data.id;

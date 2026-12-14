@@ -112,7 +112,7 @@ describe('T309 lote 4 — enquadre, tactiq, internalRoutes e jobs-only declaram 
   });
   it('notification/internalRoutes', async () => {
     const { createInternalRoutes } = await import('@modules/notification/interfaces/routes/internalRoutes');
-    const rotas = varrer((a) => a.use('/api/internal', createInternalRoutes(dub())));
+    const rotas = varrer((a) => a.use('/api/internal', createInternalRoutes(dub(), jest.fn())));
     esperarClasse(
       rotas.filter((r) => r.method !== 'USE'),
       11,

@@ -141,6 +141,12 @@ services:
       # O comportamento do cache é provado por unit (TTL, forceRefresh,
       # clearCache, truncada-não-cacheia). Aqui queremos determinismo.
       PERISKOPE_CHATS_CACHE_TTL_MS: ${PERISKOPE_CHATS_CACHE_TTL_MS:-0}
+      # Webhook de ENTRADA do Periskope (POST /api/webhooks{,-test}/periskope/inbound): a rota só existe com
+      # PERISKOPE_WEBHOOK_ENABLED=true (bootstrap/startServer.ts). Ligada aqui, com segredo FALSO, para o e2e de
+      # caracterização do notification-service (card #72, T283) alcançar o handler e provar a assinatura HMAC.
+      # É só rota de entrada: não envia nada para fora. Valores de produção ficam em backend-prd.yml.
+      PERISKOPE_WEBHOOK_ENABLED: ${PERISKOPE_WEBHOOK_ENABLED:-true}
+      PERISKOPE_WEBHOOK_SECRET: ${PERISKOPE_WEBHOOK_SECRET:-whsec-e2e-only}
       # Integração Axonico (change integracao-axonico, F1) — mesmo precedente do stub do
       # Periskope acima: AXONICO_BASE_URL aponta para um STUB local, nunca para
       # api.apiws.axonico.ar/api.his.axonico.ar. Não existe sandbox do Axonico — todo PUT real
@@ -167,6 +173,11 @@ services:
       SHORT_IO_BASE_URL: ${SHORT_IO_BASE_URL:-http://host.docker.internal:9915}
       SHORT_IO_API_KEY: ${SHORT_IO_API_KEY:-stub-key-e2e-only}
       SHORT_IO_DOMAIN: ${SHORT_IO_DOMAIN:-go.stub-e2e.local}
+      # prescreening-service (spec 118 DF-8, carga do questionário ao publicar/mudar as perguntas): aponta para o STUB local (porta 9916, medida livre em
+      # 13/12: 9911-9915 já têm dono). Sem isto a carga cairia em `sem_url` e nenhum e2e provaria a chamada HTTP. `PRESCREENING_AUTH=none` dispensa o ID token
+      # (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`). Sem o stub no ar a chamada falha rápido (conexão recusada) e a carga, best-effort, só loga.
+      PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://host.docker.internal:9916}
+      PRESCREENING_AUTH: "none"
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).
       #
       # LIGADO aqui, que é arquivo só de teste, pelo mesmo motivo do bloco
@@ -212,6 +223,10 @@ services:
       - "oauth2.googleapis.com:127.0.0.1"
       - "www.googleapis.com:127.0.0.1"
       - "storage.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote L3a): hosts de terceiro SEM porta de injeção no código (scraper do portal de vagas e geocoding do Google).
+      # Sem isto, `GET /api/jobs` faria scraping real de jobs.enlite.health a cada rodada do CI.
+      - "jobs.enlite.health:127.0.0.1"
+      - "maps.googleapis.com:127.0.0.1"
       - "aiplatform.googleapis.com:127.0.0.1"
       - "meet.googleapis.com:127.0.0.1"
       - "routes.googleapis.com:127.0.0.1"
@@ -225,6 +240,11 @@ services:
       - "cloudkms.googleapis.com:127.0.0.1"
       - "cloudtasks.googleapis.com:127.0.0.1"
       - "pubsub.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote L5): FCM (push de dados do "celular perdido", `FcmPushSender`) sem porta de injeção na rota `POST /api/admin/workers/:id/device/revoke`.
+      - "fcm.googleapis.com:127.0.0.1"
+      # Card #72 (T283, lote R3): BigQuery (leitor do billing export de `GET /api/admin/costs/overview`) sem porta de injeção na stack padrão. O emulador só existe no
+      # override `docker-compose.bigquery-emulator.yml` (job do painel de custos); aqui o host real resolve para o endereço morto.
+      - "bigquery.googleapis.com:127.0.0.1"
 
 volumes:
   firebase_emulator_data:

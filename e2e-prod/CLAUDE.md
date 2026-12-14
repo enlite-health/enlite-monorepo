@@ -68,6 +68,15 @@ Pessoas: Gabriel (dono do produto, GCP-native, aprendendo E2E/monitoring junto) 
 2. **Teardown garantido.** Tudo que a suíte cria leva marca inequívoca (email `gabriel+e2e-<data>@`,
    prefixo `[E2E]`). Cleanup em 2 níveis: afterEach/afterAll (normal) + **sweeper idempotente**
    que roda ANTES da suíte e limpa órfãos por marca (rede de segurança se um teste morre no meio).
+   **Ledger por execução (obrigatório):** todo recurso criado em prod nasce por `src/support/trackedCreate.ts`
+   (ou `recordCreated` quando nasce pela tela), que grava `{tipo,id}`; o `globalTeardown` apaga POR ID
+   (`POST /test-fixtures/cleanup` com `{ids}` + `DELETE /patients/:id`), relê (404) e **falha a execução**
+   se sobrar id ou se vaga/worker/paciente is_test novo estiver fora do registro (encuadre não tem rota de
+   leitura global: morre com o pai e é provado pela releitura 404 do pai). A conta Firebase do worker é apagada
+   no afterAll e CONFERIDA (`accounts:lookup` tem que dar "não existe"), senão lança; fora do ledger de propósito
+   (exigiria idToken/senha em arquivo). Falha de setup/teardown vira bloco "LIMPEZA FALHOU"/"SETUP FALHOU" no e-mail do monitor. Proibido `catch {}` de limpeza e
+   proibido chamar a faxina global (cleanup sem `ids`). Vagas se ancoram no paciente is_test da execução
+   (`getTestPatient()`), nunca num paciente real.
 3. **Setup/teardown via API; fluxo sob teste via UI.** Cria o estado por API (rápido), dirige a
    tela como usuário real no que importa, remove por API. Nada de clicar 10 forms de setup.
 4. **Localizar como usuário**: `getByRole`/`getByText`/`getByLabel`; `getByTestId` como fallback

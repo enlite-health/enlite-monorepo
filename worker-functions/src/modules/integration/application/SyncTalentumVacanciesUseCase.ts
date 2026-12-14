@@ -25,6 +25,7 @@ import {
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
 import { parseCaseTitleReference } from '@shared/utils/parseCaseTitleReference';
 import { formatCaseTitle } from '@shared/utils/caseNumberFormat';
+import type { QuestionnaireLoadPort } from '../ports/VacancyPublishedPort';
 import { loadTalentumProjectDetail } from './loadTalentumProjectDetail';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
 
@@ -64,7 +65,7 @@ export class SyncTalentumVacanciesUseCase {
   private db: Pool;
   private auditRepo: JobPostingAuditRepository;
 
-  constructor() {
+  constructor(private readonly questionnaireLoader: QuestionnaireLoadPort) {
     this.db = DatabaseConnection.getInstance().getPool();
     this.auditRepo = new JobPostingAuditRepository();
   }
@@ -227,6 +228,8 @@ export class SyncTalentumVacanciesUseCase {
     //   banco (`job_posting_prescreening_faq`) é a única cópia.
     if (source.questions?.length) {
       await this.syncQuestions(jobPostingId, source.questions);
+      // Spec 118 (DF-8): perguntas gravadas (sem transação aberta) → carrega a cópia; o loader nunca rejeita.
+      await this.questionnaireLoader.loadIfPublished(jobPostingId);
     }
 
     console.log(

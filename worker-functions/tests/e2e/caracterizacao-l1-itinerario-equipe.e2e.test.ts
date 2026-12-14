@@ -15,6 +15,15 @@
  *   177 POST  .../contracted-services/:sid/team/revert                           (desfazer rejeição)
  *   (todas sob `/api/admin/patients/:id`)
  *
+ * Caminhos completos citados (a trava `servedBy` da T285 procura `METHOD /caminho` neste cabeçalho):
+ *   PATCH /api/admin/patients/:id/contracted-services/:sid/itinerary/slots/:slotId
+ *   POST /api/admin/patients/:id/contracted-services/:sid/itinerary/slots/:slotId/end
+ *   POST /api/admin/patients/:id/contracted-services/:sid/itinerary/allocations/:allocationId/absences
+ *   PATCH /api/admin/patients/:id/contracted-services/:sid/itinerary/absences/:absenceId/substitute
+ *   GET /api/admin/patients/:id/contracted-services/:sid/team/:workerId/contact
+ *   POST /api/admin/patients/:id/contracted-services/:sid/team/:workerId/contact
+ *   POST /api/admin/patients/:id/contracted-services/:sid/team/revert
+ *
  * HTTP real contra a API da stack de teste (token mock de staff), Postgres real, nenhum mock de dado. A massa nasce em
  * `seedB2` (paciente/serviço/faixa/vaga/prestadores sintéticos, prefixo `crl1-it-`) e a limpeza é a `limparB2`.
  *

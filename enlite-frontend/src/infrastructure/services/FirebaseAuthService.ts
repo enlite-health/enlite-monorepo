@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import { getFirebaseAuth } from '../config/firebase';
 import { User } from '@domain/entities/User';
+import { endBackofficeBffSession } from '@infrastructure/http/backofficeBffSession';
 
 // Interface para mock auth state (usado em testes E2E)
 interface MockAuthState {
@@ -148,6 +149,8 @@ export class FirebaseAuthService {
   }
 
   async logout(): Promise<void> {
+    // the BFF session cookie (8h, HttpOnly) must not outlive the app session; never throws
+    await endBackofficeBffSession();
     const auth = getFirebaseAuth();
     await signOut(auth);
     

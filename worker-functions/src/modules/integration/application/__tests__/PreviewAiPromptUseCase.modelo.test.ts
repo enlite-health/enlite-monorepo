@@ -25,6 +25,7 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
 
 import type { Pool } from 'pg';
 import { PreviewAiPromptUseCase } from '../PreviewAiPromptUseCase';
+import { createFastVertexAiServices } from '../../infrastructure/fastVertexAiServices';
 import { TalentumDescriptionService } from '../../infrastructure/TalentumDescriptionService';
 
 const JOB_ID = '22222222-2222-2222-2222-222222222222';
@@ -51,7 +52,7 @@ function vertexResponse(payload: unknown) {
 function makeUseCase() {
   const query = jest.fn().mockResolvedValue({ rows: [CASE_ROW], rowCount: 1 });
   const pool = { query, connect: jest.fn() } as unknown as Pool;
-  const useCase = new PreviewAiPromptUseCase({ db: pool });
+  const useCase = new PreviewAiPromptUseCase({ db: pool, ...createFastVertexAiServices() });
   const svc = (useCase as any).descService as TalentumDescriptionService;
   (svc as any).db = { query: jest.fn().mockResolvedValue({ rows: [CASE_ROW], rowCount: 1 }) };
   return useCase;

@@ -45,6 +45,7 @@ import { test, expect, type APIRequestContext, type Browser, type Page } from '@
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { newAdminApiContext, getAdminIdToken } from '../src/support/adminApi';
+import { createPatientLead } from '../src/support/trackedCreate';
 import { queryLogs } from '../src/support/cloudLogging';
 import { escolherNoCombobox } from '../src/support/combobox';
 
@@ -206,29 +207,20 @@ test.describe.serial('Spec 009 · Fase 2 — ficha do paciente pela tela do staf
   });
 
   test.afterAll(async () => {
-    // Rede de segurança: se um passo morreu antes da purga, não deixa fixture vivo.
-    if (adminCtx && ficha.patientId) {
-      try {
-        await adminCtx.delete(`/api/admin/patients/${ficha.patientId}`);
-      } catch {
-        // best-effort
-      }
-    }
+    // Se um passo morreu antes da purga, o paciente sai por id no globalTeardown (ledger), com falha alta.
     await adminCtx?.dispose();
   });
 
   test('[@route:POST /api/public/v1/leads @depth:happy] 2.0 — fixture sintético nasce e é marcado is_test ANTES de qualquer outro passo', async () => {
-    const leadRes = await adminCtx!.post('/api/public/v1/leads', {
-      data: {
-        serviceType: 'cuidadores',
-        requesterType: 'patient',
-        email: LEAD_EMAIL,
-        phone: LEAD_PHONE,
-        name: `E2E Ficha ${STAMP}`,
-        country: 'AR',
-        // `consent` é literal(true) e o schema é `.strict()` — é o que o form real manda.
-        consent: true,
-      },
+    const leadRes = await createPatientLead(adminCtx!, {
+      serviceType: 'cuidadores',
+      requesterType: 'patient',
+      email: LEAD_EMAIL,
+      phone: LEAD_PHONE,
+      name: `E2E Ficha ${STAMP}`,
+      country: 'AR',
+      // `consent` é literal(true) e o schema é `.strict()` — é o que o form real manda.
+      consent: true,
     });
     expect(leadRes.status(), 'POST /api/public/v1/leads cria o paciente (201)').toBe(201);
     ficha.patientId = ((await leadRes.json()) as LeadBody).data.id;

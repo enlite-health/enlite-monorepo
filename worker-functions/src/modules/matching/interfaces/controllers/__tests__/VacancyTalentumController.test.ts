@@ -78,8 +78,18 @@ jest.mock('@modules/integration', () => ({
 import { Request, Response } from 'express';
 import { VacancyTalentumController } from '../VacancyTalentumController';
 import type { SyncReport } from '@modules/integration';
+import { TalentumDescriptionService, GeminiVacancyParserService } from '@modules/integration';
 
 // ── Helpers ──────────────────────────────────────────────────────
+
+// Porta do Vertex: stub injetado no lugar da fábrica real (0 chamada ao Gemini).
+const makeAiServices = jest.fn(() => ({
+  descService: { generateDescriptionPreview: mockGenerateDescriptionPreview },
+  parserService: { generateFromVacancyData: mockGenerateFromVacancyData },
+})) as never;
+
+// Spec 118: o loader é obrigatório no controller; aqui não é o assunto, então um que não faz nada.
+const noopLoader = { loadIfPublished: async () => undefined };
 
 function makeMockReq(): Partial<Request> {
   return {
@@ -120,7 +130,7 @@ describe('VacancyTalentumController — syncFromTalentum', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController();
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -303,7 +313,7 @@ describe('VacancyTalentumController — generateAIContent', () => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
     mockQuery.mockResolvedValue({ rows: [] });
-    controller = new VacancyTalentumController();
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -332,6 +342,25 @@ describe('VacancyTalentumController — generateAIContent', () => {
     expect(getBody().error).not.toContain('RESOURCE_EXHAUSTED');
   });
 
+  it('T287 #313: usa a fabrica injetada (porta do Vertex); 0 instancia real dos servicos de IA', async () => {
+    mockQuery.mockResolvedValueOnce(vacancyRow);
+    mockGenerateDescriptionPreview.mockResolvedValue({ description: 'descricao-stub' });
+    mockGenerateFromVacancyData.mockResolvedValue({ prescreening: { questions: [], faq: [] } });
+
+    const req = { ...makeMockReq(), params: { id: 'vac-1' } };
+    const { res, getStatus, getBody } = makeMockRes();
+
+    await controller.generateAIContent(req as Request, res as Response);
+
+    expect(getStatus()).toBe(200);
+    expect(getBody().data.description).toBe('descricao-stub');
+    expect(makeAiServices).toHaveBeenCalledTimes(1);
+    expect(mockGenerateDescriptionPreview).toHaveBeenCalledWith('vac-1');
+    expect(mockGenerateFromVacancyData).toHaveBeenCalledTimes(1);
+    expect(TalentumDescriptionService).not.toHaveBeenCalled();
+    expect(GeminiVacancyParserService).not.toHaveBeenCalled();
+  });
+
   it('deve manter 500 + details para erro não-transitório (não-Gemini)', async () => {
     mockQuery.mockResolvedValueOnce(vacancyRow);
     mockGenerateDescriptionPreview.mockRejectedValue(new Error('boom interno'));
@@ -357,7 +386,7 @@ describe('VacancyTalentumController — getTalentumStatus', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController();
+    controller = new VacancyTalentumController(makeAiServices, noopLoader);
   });
 
   afterEach(() => {
@@ -448,7 +477,7 @@ describe('VacancyTalentumController — vaga DE_BAJA (spec 084 R2/P7)', () => {
       const req = makeMockReq();
       req.params = { id: 'jp-1' };
 
-      await new VacancyTalentumController()[method](req as Request, res as Response);
+      await new VacancyTalentumController(makeAiServices, noopLoader)[method](req as Request, res as Response);
 
       expect(getStatus()).toBe(409);
       expect(getBody()).toMatchObject({
@@ -465,7 +494,7 @@ describe('VacancyTalentumController — vaga DE_BAJA (spec 084 R2/P7)', () => {
     const { res, getStatus } = makeMockRes();
     const req = makeMockReq();
     req.params = { id: 'jp-1' };
-    await new VacancyTalentumController().publishToTalentum(req as Request, res as Response);
+    await new VacancyTalentumController(makeAiServices, noopLoader).publishToTalentum(req as Request, res as Response);
     expect(getStatus()).toBe(200);
     expect(publishSpy).toHaveBeenCalled();
   });

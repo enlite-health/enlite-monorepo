@@ -99,7 +99,7 @@ export class AiPromptController {
     private readonly getUseCase: GetAiPromptUseCase = new GetAiPromptUseCase(),
     private readonly updateUseCase: UpdateAiPromptUseCase = new UpdateAiPromptUseCase(),
     private readonly undoUseCase: UndoAiPromptUseCase = new UndoAiPromptUseCase(),
-    private readonly previewUseCase: PreviewAiPromptUseCase = new PreviewAiPromptUseCase(),
+    private readonly previewUseCase: PreviewAiPromptUseCase,
     private readonly simulateUseCase: SimulateVacancyAiUseCase = new SimulateVacancyAiUseCase(),
   ) {}
 

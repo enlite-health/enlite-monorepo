@@ -74,7 +74,7 @@ describe('auto-provisionamento de staff não apaga o prestador (F7) — HTTP rea
         const { createMeAreasRouter } = require('@modules/identity/interfaces/meAreasRoute');
         const { AdminController } = require('@modules/identity');
         const { DatabaseConnection } = require('@shared/database/DatabaseConnection');
-        const adminController = new AdminController();
+        const adminController = new AdminController({} as never);
         // Mesmas duas rotas, mesma ordem de middleware, de `src/index.ts`.
         expressApp.get('/api/admin/auth/profile', auth.requireAuth(), (req: any, res: any) => {
           adminController.getProfile(req, res);
