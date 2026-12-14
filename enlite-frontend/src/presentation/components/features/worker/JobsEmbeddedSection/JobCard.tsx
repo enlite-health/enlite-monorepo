@@ -32,7 +32,6 @@ export function JobCard({ job, applyLabel, onViewDetails }: JobCardProps): JSX.E
   const { state, missingFields, postularse, dismissModal } = usePostularseAction(
     job.canApply,
     job.id || null,
-    'site',
   );
 
   return (

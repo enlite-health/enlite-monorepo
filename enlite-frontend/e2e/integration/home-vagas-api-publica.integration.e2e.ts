@@ -1,8 +1,10 @@
 /**
  * home-vagas-api-publica.integration.e2e.ts
  *
- * ATUALIZAÇÃO 096 (vagas na home só com cadastro completo): o caso do prestador INCOMPLETO entra por `/vacantes/:id`
- * (App.tsx:156 → PublicVacancyPage.tsx:11, mesmo `usePostularseAction`); os demais usam prestador COMPLETO na home. O rótulo
+ * ATUALIZAÇÃO spec 118 (DF-3, T601): Postularse NAVEGA para /vacantes/:id/prescreening — sem track-channel, sem WJA/bloqueio
+ * criados pelo botão e sem abrir WhatsApp/Talentum. Os trechos abaixo sobre elegibilidade no servidor/WJA descrevem o fluxo ANTIGO.
+ *
+ * ATUALIZAÇÃO 096 (vagas na home só com cadastro completo): os demais usam prestador COMPLETO na home. O rótulo
  * dinâmico longo ("Completá N pasos…") só existia para incompleto na home e ficou inalcançável: o layout mobile/desktop agora
  * mede o card com o rótulo "Postularse".
  @integration
@@ -39,7 +41,6 @@ import {
   cleanupMinimalVacancy,
   cleanupEligibilityWorker,
   setWorkerStatus,
-  getBlockedApplicationChannel,
   type InsertEligibilityWorkerResult,
 } from '../helpers/eligibility-worker-helper';
 import { cardDaVagaNaHome } from '../helpers/bloqueados-067-helper';
@@ -102,7 +103,7 @@ async function loginAndGoHomeWithRealLabel(page: Page, w: InsertEligibilityWorke
 
 test.use({ video: 'on' });
 
-test.describe('@integration Home — vagas da API pública, Postularse pelo servidor (canal "site")', () => {
+test.describe('@integration Home — vagas da API pública, Postularse leva ao chat de prescreening (spec 118)', () => {
   test.setTimeout(90_000);
   const workers: InsertEligibilityWorkerResult[] = [];
   const vacancies: string[] = [];
@@ -112,50 +113,13 @@ test.describe('@integration Home — vagas da API pública, Postularse pelo serv
     for (const v of vacancies) cleanupMinimalVacancy(v);
   });
 
-  test('feliz — worker com cadastro incompleto clica Postularse na vaga (/vacantes/:id) → modal nomeia a pendência E linha nova em worker_blocked_applications (Postgres real) com channel=\'whatsapp\' (UTM)', async ({ page }) => {
-    const vacancyId = insertMinimalVacancy({
-      talentumWhatsappUrl: 'https://wa.me/5491100000101',
-      includeInPublicListing: true,
-    });
-    vacancies.push(vacancyId);
-    const w = insertEligibilityWorker({ occupation: 'AT', docCriminalRecord: false });
-    workers.push(w);
-
-    let trackStatus: number | null = null;
-    page.on('response', (r) => {
-      if (r.url().includes('/api/worker-applications/track-channel')) trackStatus = r.status();
-    });
-
-    // 096: prestador incompleto não tem lista na home; entra pela vaga (/vacantes/:id), onde o MESMO hook chama track-channel.
-    await loginAsWorker(page, w.authUid, `${w.authUid}@test.local`);
-    // Em /vacantes/:id o canal vem do UTM (sessionStorage), não é o 'site' fixo da home: entra com utm_source=whatsapp (como o 043).
-    await page.goto(`/vacantes/${vacancyId}?utm_source=whatsapp`, { waitUntil: 'networkidle', timeout: 30_000 });
-    const postularseBtn = page.getByRole('button', { name: /Postularse/i }).first();
-    await expect(postularseBtn).toBeVisible({ timeout: 15_000 });
-    await postularseBtn.click();
-
-    const modal = page.getByRole('heading', { name: 'Registro incompleto' });
-    await expect(modal).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole('button', { name: /Antecedentes penales/i })).toBeVisible();
-    expect(trackStatus, 'track-channel deve bloquear com 403 (worker INCOMPLETE_REGISTER)').toBe(403);
-
-    // Prova de banco: linha nova em worker_blocked_applications, canal = o UTM da entrada ('whatsapp'). O canal fixo 'site' da
-    // home segue provado no teste do prestador elegível (WJA com acquisitionChannel 'site'). Lida direto do Postgres.
-    await expect
-      .poll(() => getBlockedApplicationChannel(w.workerId, vacancyId), { timeout: 10_000 })
-      .toBe('whatsapp');
-
-    await expect(page.locator('[data-testid="incomplete-modal-pending-list"]')).toHaveScreenshot(
-      'home-vagas-api-publica-blocked-modal.png',
-      { maxDiffPixels: 200 },
-    );
-  });
-
-  test('alt — worker REGISTERED (elegível) → WJA criada no Postgres real (channel=\'site\', stage=INVITED) e o link do WhatsApp "abre" (window.open neutralizado, nunca navega pra wa.me de verdade)', async ({ page }) => {
+  // Spec 118 (DF-3, T601): o botão não chama mais track-channel nem abre o WhatsApp/Talentum; navega para o chat de prescreening.
+  // Removido o "feliz" do incompleto (403 → modal + linha em worker_blocked_applications): essa decisão saiu do botão — a tela de
+  // prescreening é quem trata o cadastro incompleto (provado nos e2e `prescreening`, spec 117/118).
+  test('alt — worker REGISTERED (elegível) clica Postularse na home → navega para /vacantes/:id/prescreening, sem track-channel, sem aba (WhatsApp/Talentum) e sem WJA criada pelo botão', async ({ page }) => {
     await trackWindowOpen(page);
-    const whatsappUrl = 'https://wa.me/5491100000102';
     const vacancyId = insertMinimalVacancy({
-      talentumWhatsappUrl: whatsappUrl,
+      talentumWhatsappUrl: 'https://wa.me/5491100000102',
       includeInPublicListing: true,
     });
     vacancies.push(vacancyId);
@@ -163,9 +127,9 @@ test.describe('@integration Home — vagas da API pública, Postularse pelo serv
     setWorkerStatus(w.workerId, 'REGISTERED');
     workers.push(w);
 
-    let trackStatus: number | null = null;
-    page.on('response', (r) => {
-      if (r.url().includes('/api/worker-applications/track-channel')) trackStatus = r.status();
+    const trackChannelRequests: Request[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes('track-channel')) trackChannelRequests.push(req);
     });
 
     await loginAndGoHome(page, w);
@@ -180,22 +144,10 @@ test.describe('@integration Home — vagas da API pública, Postularse pelo serv
 
     await postularseBtn.click();
 
-    await expect.poll(async () => (await getOpenedUrls(page)).length, { timeout: 10_000 }).toBeGreaterThan(0);
-    expect(trackStatus, 'worker elegível → 200').toBe(200);
-    const opened = await getOpenedUrls(page);
-    expect(opened, 'a tela "abre" (neutralizado) o pré-screening da vaga no app (spec 120)').toContain(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
-    expect(opened.filter((u) => u.includes('wa.me')), 'o link da Talentum não volta mais na postulação').toEqual([]);
-
-    // Prova de banco: WJA de verdade, criada pelo MESMO caminho da Luz/link
-    // público (CreateManualWjaWithEncuadreUseCase) — confirmado por leitura
-    // de código que não dispara mensagem real (sem domain event, sem
-    // messaging_outbox — ver cabeçalho do arquivo).
-    await expect
-      .poll(() => getWjaByWorkerAndJob(w.workerId, vacancyId)?.id ?? null, { timeout: 10_000 })
-      .not.toBeNull();
-    const wja = getWjaByWorkerAndJob(w.workerId, vacancyId);
-    expect(wja?.acquisitionChannel).toBe('site');
-    expect(wja?.funnelStage).toBe('INVITED');
+    await expect(page).toHaveURL(new RegExp(`/vacantes/${vacancyId}/prescreening$`), { timeout: 15_000 });
+    expect(trackChannelRequests, 'o botão não chama mais track-channel').toHaveLength(0);
+    expect(await getOpenedUrls(page), 'nenhuma aba: nem WhatsApp nem Talentum').toEqual([]);
+    expect(getWjaByWorkerAndJob(w.workerId, vacancyId)?.id ?? null, 'o botão não cria WJA (só o chat de prescreening segue o fluxo)').toBeNull();
   });
 
   test('alt — "Ver Detalles" NUNCA chama track-channel (condição C1 do lex), mesmo estando na home com a API pública ligada', async ({ page }) => {

@@ -102,6 +102,16 @@ export async function openNotice(page: Page, lang: Lang, title: string, size = {
   return { w, job };
 }
 
+/** Spec 118: prestadora nova + vaga nova, login pela tela, parada na PAGINA PUBLICA da vaga (/vacantes/:id). */
+export async function openVacancyPage(page: Page, lang: Lang, title: string) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const w = await newNamedWorker();
+  const job = newVacancy(title);
+  await loginAsEmulatorWorker(page, w, { lang });
+  await page.goto(`/vacantes/${job}`);
+  return { w, job };
+}
+
 /** Prestadora nova, vaga nova (com descricao se pedida), login pela tela, aceite do aviso, parada NA TELA DE ENTRADA. */
 export async function openEntry(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string, description?: string[]) {
   const opened = await openNotice(page, lang, title, size, zone, description);
