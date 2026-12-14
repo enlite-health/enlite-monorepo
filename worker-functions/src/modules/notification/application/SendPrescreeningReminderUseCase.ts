@@ -6,7 +6,8 @@ import { logger, reportError } from '@shared/logging';
 import { WorkerMessageAuditRepository, isWorkerStatusAtDispatch } from '@shared/messaging/WorkerMessageAuditRepository';
 import { vacancyPrescreeningUrl } from '@shared/utils/vacancyUrls';
 import { reminderRecipientGuardsSql } from './reminderRecipientGuards';
-import type { IReminderPush } from '../domain/ReminderPush';
+import { acquireDailyReminderLock } from './dailyReminderLock';
+import type { IReminderPush, ReminderPushOutcome } from '../domain/ReminderPush';
 
 export const PRESCREENING_REMINDER_SLUG = 'prescreening_incomplete_reminder';
 const ACTOR = 'prescreening-service';
@@ -66,17 +67,10 @@ export class SendPrescreeningReminderUseCase {
     const vars = waPossible ? await this.resolveName(workerId) : null;
 
     const batchId = uuidv4();
-    const lock = await this.db.query(
-      `INSERT INTO worker_reminder_state (worker_id, template_slug, sent_date, status, batch_id)
-       VALUES ($1, $2, CURRENT_DATE, 'pending', $3)
-       ON CONFLICT (worker_id, template_slug, sent_date) DO NOTHING
-       RETURNING worker_id`,
-      [workerId, PRESCREENING_REMINDER_SLUG, batchId],
-    );
-    if (lock.rows.length === 0) return { skipped: true, reason: 'already_sent_today' };
+    if (!(await acquireDailyReminderLock(this.db, workerId, PRESCREENING_REMINDER_SLUG, batchId))) return { skipped: true, reason: 'already_sent_today' };
 
     // Push no app primeiro (decisão 10 de 14/12): sem custo de template, não depende do aceite do aviso.
-    let pushOutcome: 'sent' | 'no_device' | 'failed' = 'no_device';
+    let pushOutcome: ReminderPushOutcome = 'no_device';
     if (this.push) {
       try {
         pushOutcome = await this.push.sendToActiveDevice(workerId, { title: PUSH_TITLE, body: PUSH_BODY, url: vacancyPrescreeningUrl(jobPostingId) });
@@ -93,6 +87,8 @@ export class SendPrescreeningReminderUseCase {
     if (!waPossible) {
       // Sem aparelho e sem WhatsApp permitido: nada foi enviado, a trava não pode ficar.
       await this.releaseLock(workerId, batchId);
+      // Falha transitória do push e nenhum outro canal: o lembrete do dia se perderia. Erro => 500 => o Cloud Task repete.
+      if (pushOutcome === 'transient') throw new Error('reminder_push_transient_failure');
       return { skipped: true, reason: whatsappAllowed ? 'template_not_approved' : 'no_channel' };
     }
 
@@ -142,9 +138,13 @@ export class SendPrescreeningReminderUseCase {
   }
 
   private async releaseLock(workerId: string, batchId: string): Promise<void> {
-    await this.db
-      .query(`DELETE FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2 AND sent_date = CURRENT_DATE AND batch_id = $3`, [workerId, PRESCREENING_REMINDER_SLUG, batchId])
-      .catch(() => undefined);
+    try {
+      await this.db.query(`DELETE FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2 AND sent_date = CURRENT_DATE AND batch_id = $3`, [workerId, PRESCREENING_REMINDER_SLUG, batchId]);
+    } catch (err) {
+      // Linha 'pending' órfã bloquearia o retry do dia: não engolir. Propaga (o Cloud Task repete) depois de reportar.
+      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'SendPrescreeningReminder:releaseLock', workerId, batchId });
+      throw err;
+    }
   }
 
   private async setState(workerId: string, status: 'sent' | 'failed', batchId: string): Promise<void> {

@@ -9,6 +9,7 @@ import {
 } from '@shared/messaging/WorkerMessageAuditRepository';
 import { classifyMessagingFailureReason } from '../domain/messagingFailureReason';
 import { reminderRecipientGuardsSql } from './reminderRecipientGuards';
+import { acquireDailyReminderLock } from './dailyReminderLock';
 
 const TEMPLATE_SLUG = 'talentum_incomplete_reminder';
 
@@ -116,16 +117,10 @@ export class BulkDispatchTalentumIncompleteUseCase {
       if (i > 0) await sleep(delayMs);
 
       try {
-        // 1. Tentar adquirir slot atomic — garante idempotência em execuções paralelas
-        const lockRes = await this.db.query<{ worker_id: string }>(
-          `INSERT INTO worker_reminder_state (worker_id, template_slug, sent_date, status, batch_id)
-           VALUES ($1, $2, CURRENT_DATE, 'pending', $3)
-           ON CONFLICT (worker_id, template_slug, sent_date) DO NOTHING
-           RETURNING worker_id`,
-          [row.worker_id, TEMPLATE_SLUG, batchId],
-        );
+        // 1. Tentar adquirir slot atomic — idempotência em execuções paralelas E 1 por dia entre os 2 slugs (DF-8), sob advisory lock
+        const acquired = await acquireDailyReminderLock(this.db, row.worker_id, TEMPLATE_SLUG, batchId);
 
-        if (lockRes.rows.length === 0) {
+        if (!acquired) {
           // Outro processo já adquiriu o slot neste mesmo dia — skip
           batchLogger.info({ workerId: row.worker_id }, 'Slot já adquirido por outro processo, skip');
           continue;

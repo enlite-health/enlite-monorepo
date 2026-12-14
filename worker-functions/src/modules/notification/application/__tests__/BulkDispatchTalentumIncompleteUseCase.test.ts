@@ -17,6 +17,7 @@ import { BulkDispatchTalentumIncompleteUseCase } from '../BulkDispatchTalentumIn
 import { IMessagingService } from '../../domain/IMessagingService';
 import { Result } from '@shared/utils/Result';
 import { Pool } from 'pg';
+import { acquireDailyReminderLock } from '../dailyReminderLock';
 
 // Silencia logs durante os testes
 jest.mock('@shared/logging', () => ({
@@ -47,6 +48,10 @@ jest.mock('../../infrastructure/TokenService', () => ({
     }),
   })),
 }));
+
+// A trava diária (advisory lock + 2 slugs, spec 120 T612) usa db.connect(); o comportamento real é provado em tests/repo/PrescreeningReminderRoute.repo.test.ts.
+jest.mock('../dailyReminderLock', () => ({ acquireDailyReminderLock: jest.fn() }));
+const mockAcquire = acquireDailyReminderLock as jest.Mock;
 
 function makeMessaging(
   success = true,
@@ -85,6 +90,7 @@ function makeDbSequence(responses: Array<{ rows: unknown[] } | Error>): jest.Moc
 describe('BulkDispatchTalentumIncompleteUseCase', () => {
   beforeEach(() => {
     process.env.BULK_DISPATCH_DELAY_MS = '0';
+    mockAcquire.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -115,7 +121,6 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-uuid-1', phone: '+5511999990001' };
       const db = makeDbSequence([
         { rows: [worker] },                     // SELECT eligibility
-        { rows: [{ worker_id: worker.worker_id }] }, // INSERT lock → adquirido
         { rows: [] },                            // UPDATE state
         { rows: [] },                            // INSERT log
       ]);
@@ -139,11 +144,8 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
 
       const calls = (db.query as jest.Mock).mock.calls as Array<[string, ...unknown[]]>;
 
-      // Verifica INSERT lock
-      const lockCall = calls.find(([sql]) => sql.includes('INSERT INTO worker_reminder_state'));
-      expect(lockCall).toBeDefined();
-      expect(lockCall![1]).toContain(worker.worker_id);
-      expect(lockCall![1]).toContain('talentum_incomplete_reminder');
+      // Verifica a trava (helper compartilhado): prestador + slug do T9
+      expect(mockAcquire).toHaveBeenCalledWith(db, worker.worker_id, 'talentum_incomplete_reminder', expect.any(String));
 
       // Verifica UPDATE state com 'sent'
       const updateCall = calls.find(([sql]) => sql.includes('UPDATE worker_reminder_state'));
@@ -169,7 +171,6 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-uuid-2', phone: '+5511999990002' };
       const db = makeDbSequence([
         { rows: [worker] },
-        { rows: [{ worker_id: worker.worker_id }] }, // lock adquirido
         { rows: [] },                                 // UPDATE state
         { rows: [] },                                 // INSERT log
       ]);
@@ -206,8 +207,8 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-uuid-3', phone: '+5511999990003' };
       const db = makeDbSequence([
         { rows: [worker] },  // SELECT eligibility
-        { rows: [] },        // INSERT lock → 0 rows = já adquirido por outro processo
       ]);
+      mockAcquire.mockResolvedValue(false); // já adquirido por outro processo (ou pelo outro slug)
 
       const messaging = makeMessaging(true);
 
@@ -235,7 +236,6 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-uuid-4', phone: '+5511999990004' };
       const db = makeDbSequence([
         { rows: [worker] },
-        { rows: [{ worker_id: worker.worker_id }] }, // lock adquirido
         { rows: [] },                                 // UPDATE state
         new Error('DB connection lost'),              // INSERT log falha
       ]);
@@ -266,7 +266,6 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-periskope-t1', phone: '+5511999990098', messaging_channel: 'periskope' };
       const db = makeDbSequence([
         { rows: [worker] },
-        { rows: [{ worker_id: worker.worker_id }] },
         { rows: [] },
         { rows: [] },
       ]);
@@ -287,7 +286,6 @@ describe('BulkDispatchTalentumIncompleteUseCase', () => {
       const worker = { worker_id: 'w-default-t1', phone: '+5511999990097' };
       const db = makeDbSequence([
         { rows: [worker] },
-        { rows: [{ worker_id: worker.worker_id }] },
         { rows: [] },
         { rows: [] },
       ]);

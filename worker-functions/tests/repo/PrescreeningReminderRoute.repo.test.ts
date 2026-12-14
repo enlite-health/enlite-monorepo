@@ -6,6 +6,15 @@
 const mockVerify = jest.fn();
 jest.mock('google-auth-library', () => ({ OAuth2Client: jest.fn().mockImplementation(() => ({ verifyIdToken: mockVerify })) }));
 
+jest.mock('../../src/shared/logging', () => ({ ...jest.requireActual('../../src/shared/logging'), reportError: jest.fn() }));
+// T9 no teste de corrida: o nome vem de um dublê (nada de KMS).
+jest.mock('../../src/modules/notification/infrastructure/TokenService', () => ({
+  TokenService: jest.fn().mockImplementation(() => ({
+    generate: jest.fn().mockResolvedValue('tk_t612'),
+    resolveVariables: jest.fn().mockResolvedValue({ worker_name: 'Persona Inventada' }),
+  })),
+}));
+
 import express from 'express';
 import request from 'supertest';
 import { Pool } from 'pg';
@@ -13,6 +22,9 @@ import { randomUUID } from 'crypto';
 import { Result } from '../../src/shared/utils/Result';
 import type { IMessagingService, SendWhatsAppOptions } from '../../src/modules/notification/domain/IMessagingService';
 import { SendPrescreeningReminderUseCase, PRESCREENING_REMINDER_SLUG } from '../../src/modules/notification/application/SendPrescreeningReminderUseCase';
+import { BulkDispatchTalentumIncompleteUseCase, TALENTUM_INCOMPLETE_QUERY } from '../../src/modules/notification/application/BulkDispatchTalentumIncompleteUseCase';
+import { acquireDailyReminderLock } from '../../src/modules/notification/application/dailyReminderLock';
+import { reportError } from '../../src/shared/logging';
 import { FcmReminderPushSender } from '../../src/modules/identity/infrastructure/FcmReminderPushSender';
 import { createPrescreeningReminderInternalRoutes } from '../../src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes';
 
@@ -30,9 +42,14 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
   };
   // FCM é só dublê: nada vai à rede. Cipher passthrough (token em claro no teste).
   const pushes: Array<Record<string, unknown>> = [];
-  let pushFails = false;
-  const fcmStub = { send: async (m: Record<string, unknown>) => { pushes.push(m); if (pushFails) throw Object.assign(new Error('fcm'), { code: 'messaging/internal-error' }); return 'm1'; } };
-  const pushSender = (p: Pool) => new FcmReminderPushSender(p, { decrypt: async (c: string) => c }, () => fcmStub);
+  // Código FCM que o dublê lança (null = envia). Transitório: messaging/internal-error; permanente: messaging/registration-token-not-registered.
+  let pushFailCode: string | null = null;
+  let decryptFails = false;
+  const TRANSIENT = 'messaging/internal-error';
+  const PERMANENT = 'messaging/registration-token-not-registered';
+  const fcmStub = { send: async (m: Record<string, unknown>) => { pushes.push(m); if (pushFailCode) throw Object.assign(new Error('fcm'), { code: pushFailCode }); return 'm1'; } };
+  const cipherStub = { decrypt: async (c: string) => { if (decryptFails) throw new Error('kms indisponivel'); return c; } };
+  const pushSender = (p: Pool) => new FcmReminderPushSender(p, cipherStub, () => fcmStub);
   let app: express.Express;
   let job: string;
   const env = { ...process.env };
@@ -72,13 +89,14 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     app.use(express.json());
     app.use('/api/internal', createPrescreeningReminderInternalRoutes(new SendPrescreeningReminderUseCase(pool, twilioStub, async () => ({ worker_name: 'Persona Inventada' }), pushSender(pool))));
   });
-  beforeEach(() => { sends.length = 0; pushes.length = 0; pushFails = false; });
+  beforeEach(() => { sends.length = 0; pushes.length = 0; pushFailCode = null; decryptFails = false; (reportError as jest.Mock).mockClear(); });
   afterAll(async () => {
     await setSid(null);
     await pool.query(`DELETE FROM whatsapp_bulk_dispatch_logs WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM worker_message_audit WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM worker_reminder_state WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM worker_devices WHERE worker_id = ANY($1::uuid[])`, [workers]);
+    await pool.query(`DELETE FROM talentum_prescreenings WHERE job_posting_id = $1`, [job]);
     await pool.query(`DELETE FROM job_postings WHERE id = $1`, [job]);
     await pool.query(`DELETE FROM workers WHERE id = ANY($1::uuid[])`, [workers]);
     await pool.end();
@@ -188,8 +206,8 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
         expect(sends).toHaveLength(0);
         expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
       });
-      it('push falha + allowed → WhatsApp de reserva; push falha sem allowed → failed no push e 0 WhatsApp', async () => {
-        pushFails = true;
+      it('push falha PERMANENTE + allowed → WhatsApp de reserva; push falha PERMANENTE sem allowed → failed no push e 0 WhatsApp', async () => {
+        pushFailCode = PERMANENT;
         const a = await seed(); await addDevice(a);
         expect((await post(a)).body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
         expect(pushes).toHaveLength(1);
@@ -197,6 +215,64 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
         const b = await seed(); await addDevice(b);
         expect((await noAllow(b)).body).toEqual({ skipped: false, status: 'failed', channel: 'push' });
         expect(sends).toHaveLength(1);
+      });
+      it('T612 menor 3: falha TRANSITÓRIA do FCM sem WhatsApp permitido → 500, trava removida; o retry (FCM de volta) envia o push', async () => {
+        pushFailCode = TRANSIENT;
+        const w = await seed(); await addDevice(w);
+        expect((await noAllow(w)).status).toBe(500);
+        expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
+        expect(sends).toHaveLength(0);
+        pushFailCode = null;
+        expect((await noAllow(w)).body).toEqual({ skipped: false, status: 'sent', channel: 'push' });
+      });
+      it('T612 menor 3: KMS decrypt falhando (transitório) sem WhatsApp permitido → 500 e trava removida; com WhatsApp permitido → reserva envia', async () => {
+        decryptFails = true;
+        const a = await seed(); await addDevice(a);
+        expect((await noAllow(a)).status).toBe(500);
+        expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [a])).rowCount).toBe(0);
+        const b = await seed(); await addDevice(b);
+        expect((await post(b)).body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
+        expect(pushes).toHaveLength(0);
+      });
+    });
+
+    describe('T612', () => {
+      it('menor 4: o DELETE da trava falhando NÃO é engolido: reportError e a chamada falha', async () => {
+        const failingDelete = { query: (sql: string, params?: unknown[]) => (sql.startsWith('DELETE FROM worker_reminder_state') ? Promise.reject(new Error('db caiu')) : pool.query(sql, params)), connect: () => pool.connect() } as unknown as Pool;
+        const useCase = new SendPrescreeningReminderUseCase(failingDelete, twilioStub, async () => ({ worker_name: 'Persona Inventada' }));
+        const w = await seed();
+        await expect(useCase.execute({ sessionId: randomUUID(), workerId: w, jobPostingId: job, whatsappAllowed: false })).rejects.toThrow('db caiu');
+        expect(reportError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ source: 'SendPrescreeningReminder:releaseLock', workerId: w }));
+      });
+
+      it('menor 5: a trava, chamada ao MESMO tempo pelos dois slugs, dá exatamente 1 true por prestador/dia (sem serialização os dois passam)', async () => {
+        const ids = await Promise.all(Array.from({ length: 12 }, () => seed()));
+        const res = await Promise.all(ids.map(async (w) => Promise.all([
+          acquireDailyReminderLock(pool, w, 'talentum_incomplete_reminder', randomUUID()),
+          acquireDailyReminderLock(pool, w, PRESCREENING_REMINDER_SLUG, randomUUID()),
+        ])));
+        res.forEach(([a, b]) => expect([a, b].filter(Boolean)).toHaveLength(1));
+        for (const w of ids) expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(1);
+      });
+
+      it('menor 5: T9 e lembrete do serviço CONCORRENTES para o mesmo prestador → 1 envio só (trava atômica entre os 2 slugs)', async () => {
+        const w = await seed();
+        const phone = (await pool.query<{ phone: string }>(`SELECT phone FROM workers WHERE id = $1`, [w])).rows[0].phone;
+        // card Talentum parado há 3 dias: o T9 o enxerga
+        await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, updated_at) VALUES ($1,$2,'IN_PROGRESS', NOW() - INTERVAL '3 days')`, [w, job]);
+        await pool.query(`INSERT INTO talentum_prescreenings (talentum_prescreening_id, talentum_profile_id, worker_id, job_posting_id, job_case_name, status) VALUES ($1,$1,$2,$3,'caso-t612','INITIATED')`, [`t612-${w}`, w, job]);
+        process.env.BULK_DISPATCH_DELAY_MS = '0';
+        // O serviço passa nas guardas e DEMORA no nome: é a janela em que o T9 inteiro roda. Sem trava atômica, os dois enviam.
+        const slow = new SendPrescreeningReminderUseCase(pool, twilioStub, async () => { await new Promise(r => setTimeout(r, 400)); return { worker_name: 'Persona Inventada' }; });
+        // O T9 só enxerga ESTE prestador (a query de elegibilidade é filtrada): não toca o que outras suítes semearam no mesmo banco.
+        const onlyW = { query: async (sql: string, params?: unknown[]) => { const r = await pool.query(sql, params); return sql === TALENTUM_INCOMPLETE_QUERY ? { ...r, rows: r.rows.filter(x => x.worker_id === w) } : r; }, connect: () => pool.connect() } as unknown as Pool;
+        const [svc] = await Promise.all([
+          slow.execute({ sessionId: randomUUID(), workerId: w, jobPostingId: job, whatsappAllowed: true }),
+          new Promise(r => setTimeout(r, 50)).then(() => new BulkDispatchTalentumIncompleteUseCase(onlyW, twilioStub).execute('t612')),
+        ]);
+        expect(sends.filter(s => s.to === phone)).toHaveLength(1);
+        expect(svc).toEqual({ skipped: true, reason: 'already_sent_today' });
+        expect((await pool.query(`SELECT template_slug FROM worker_reminder_state WHERE worker_id = $1`, [w])).rows).toEqual([{ template_slug: 'talentum_incomplete_reminder' }]);
       });
     });
 

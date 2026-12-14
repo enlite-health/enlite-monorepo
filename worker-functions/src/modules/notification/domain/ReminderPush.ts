@@ -6,8 +6,11 @@ export interface ReminderPushMessage {
   url: string;
 }
 
-/** `no_device` = sem aparelho ativo com token (nada tentado); `failed` = tentou e o FCM/KMS recusou. */
-export type ReminderPushOutcome = 'sent' | 'no_device' | 'failed';
+/**
+ * `no_device` = sem aparelho ativo com token (nada tentado); `failed` = tentou e a recusa é PERMANENTE (token inválido/não registrado);
+ * `transient` = tentou e falhou por motivo que passa (KMS, rede, 5xx do FCM): vale repetir.
+ */
+export type ReminderPushOutcome = 'sent' | 'no_device' | 'failed' | 'transient';
 
 export interface IReminderPush {
   sendToActiveDevice(workerId: string, message: ReminderPushMessage): Promise<ReminderPushOutcome>;

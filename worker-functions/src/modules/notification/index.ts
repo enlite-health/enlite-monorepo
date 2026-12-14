@@ -38,6 +38,7 @@ export { BulkDispatchScheduler } from './infrastructure/BulkDispatchScheduler';
 export { LegacyEncuadreReminderService } from './infrastructure/LegacyEncuadreReminderService';
 export { TokenService } from './infrastructure/TokenService';
 export { SendPrescreeningReminderUseCase } from './application/SendPrescreeningReminderUseCase';
+export type { ReminderPushOutcome } from './domain/ReminderPush';
 export { InterviewSchedulingService } from './infrastructure/InterviewSchedulingService';
 
 // ─── Application ──────────────────────────────────────────────────────────────

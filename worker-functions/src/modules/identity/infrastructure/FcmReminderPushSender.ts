@@ -2,16 +2,22 @@ import * as admin from 'firebase-admin';
 import type { Pool } from 'pg';
 import { logger } from '@shared/logging';
 import type { TokenCipher } from '../ports/WorkerDeviceRepository';
+import type { ReminderPushOutcome } from '@modules/notification';
 
 /** O recorte do `admin.messaging()` usado aqui (o teste injeta um dublê). */
 export interface ReminderMessagingLike { send(message: Record<string, unknown>): Promise<string> }
 
-/** Mesmo formato do `IReminderPush` do módulo notification (tipado por estrutura: módulos não se importam). */
-export type ReminderPushOutcome = 'sent' | 'no_device' | 'failed';
+/** Códigos do FCM que passam sozinhos (5xx/indisponibilidade). Os demais `messaging/*` (token inválido/não registrado, argumento inválido...) são permanentes. */
+const TRANSIENT_FCM_CODES = new Set(['messaging/internal-error', 'messaging/server-unavailable', 'messaging/unknown-error']);
+
+/** Permanente só quando o FCM respondeu com um código `messaging/*` fora da lista acima; rede (`app/network-*`, ECONNRESET...) e o resto repetem. */
+function isPermanentFcmFailure(code: unknown): boolean {
+  return typeof code === 'string' && code.startsWith('messaging/') && !TRANSIENT_FCM_CODES.has(code);
+}
 
 /**
  * Push VISÍVEL do lembrete do pré-screening: título/corpo fixos e curtos + `data.url` do chat. Nenhum dado clínico, nome ou telefone.
- * Lê o token do aparelho ATIVO em `worker_devices` (cifrado com KMS). Token nunca vai a log: em falha só o nome do erro e o código FCM.
+ * Lê o token do aparelho ATIVO em `worker_devices` (cifrado com KMS). Token nunca vai a log: em falha só o nome do erro e o código FCM. Falha: `failed` (permanente) × `transient` (repetir).
  */
 export class FcmReminderPushSender {
   constructor(
@@ -26,8 +32,15 @@ export class FcmReminderPushSender {
       [workerId],
     );
     if (!rows[0]) return 'no_device';
+    let token: string;
     try {
-      const token = await this.cipher.decrypt(rows[0].fcm_token_enc as string);
+      token = await this.cipher.decrypt(rows[0].fcm_token_enc as string);
+    } catch (error) {
+      // KMS indisponível não diz nada sobre o aparelho: transitório.
+      logger.warn({ errorName: error instanceof Error ? error.name : 'error', workerId }, '[prescreening-reminder] decrypt do token falhou');
+      return 'transient';
+    }
+    try {
       await this.messaging().send({
         token,
         notification: { title: message.title, body: message.body },
@@ -38,7 +51,7 @@ export class FcmReminderPushSender {
     } catch (error) {
       const code = (error as { code?: string }).code;
       logger.warn({ errorName: error instanceof Error ? error.name : 'error', fcmCode: typeof code === 'string' ? code : undefined, workerId }, '[prescreening-reminder] push recusado');
-      return 'failed';
+      return isPermanentFcmFailure(code) ? 'failed' : 'transient';
     }
   }
 }
