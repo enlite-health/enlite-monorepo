@@ -1,4 +1,4 @@
-import { aptoWhenCompletedSql, workerAptoSql } from '../workerAptoSql';
+import { aptoMissingWhenBlockedSql, aptoWhenCompletedSql, workerAptoSql } from '../workerAptoSql';
 import { COMPLETED_COLUMN_STAGES } from '../../../modules/matching/domain/kanbanColumn';
 
 describe('workerAptoSql (spec 067 FR-03) — só chama o dono, não repete regra', () => {
@@ -20,5 +20,13 @@ describe('workerAptoSql (spec 067 FR-03) — só chama o dono, não repete regra
   it('nenhuma regra copiada: o SQL emitido não cita coluna de documento nem de cadastro', () => {
     const sql = `${workerAptoSql('w.id')} ${aptoWhenCompletedSql('s', 'w.id')}`;
     expect(sql).not.toMatch(/identity_document|criminal_record|document_validations|first_name|REGISTERED/);
+  });
+
+  it('aptoMissingWhenBlockedSql pede a lista estrita ao dono só para Completado NÃO apto', () => {
+    const sql = aptoMissingWhenBlockedSql('wja.application_funnel_stage', 'wja.worker_id');
+    expect(sql).toContain('AND NOT fn_worker_is_apto(wja.worker_id)');
+    expect(sql).toContain('THEN fn_worker_missing_fields(wja.worker_id, true) END');
+    for (const stage of COMPLETED_COLUMN_STAGES) expect(sql).toContain(`'${stage}'`);
+    expect(sql).not.toMatch(/ELSE|identity_document|phone_verified/);
   });
 });

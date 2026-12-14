@@ -1923,7 +1923,8 @@
    "method": "GET",
    "path": "/api/admin/patient-chat-roles",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:113",
-   "owner": "patient"
+   "owner": "patient",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3155,7 +3156,8 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-exit-reasons",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:178",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3176,14 +3178,16 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-exit-reasons/options",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:188",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-shift-templates",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:193",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3204,7 +3208,8 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-shift-templates/options",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:202",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
