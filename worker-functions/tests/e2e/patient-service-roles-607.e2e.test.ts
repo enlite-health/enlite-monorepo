@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { RETIDAS_607, RETIDAS_615, TABELAS_PATIENT } from './helpers/retidas615';
 import { Pool, PoolClient } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -23,27 +24,10 @@ const PARES: Array<[string, string]> = [
 ];
 const ROLES = ['patient_owner', 'patient_runtime', 'patient_system'];
 
-const ownership = JSON.parse(
-  readFileSync(join(__dirname, '..', '..', '..', 'architecture', 'ownership.json'), 'utf8'),
-) as { tables: Record<string, { owner: string | null }> };
-const TABELAS_PATIENT = Object.entries(ownership.tables)
-  .filter(([, v]) => v.owner === 'patient')
-  .map(([k]) => k.replace(/^public\./, ''))
-  .sort();
-// D868 / conformidade PR-5: `patients` ainda tem colunas clínicas vivas — só ganha GRANT depois do corte da PHI.
-const RETIDAS = [
-  'daily_reports', // narrative: texto clínico livre (mig 590)
-  'patient_documents', // dado sensível-saúde (mig 497)
-  'patient_field_overrides_audit', // old/new_value TEXT recebe o diagnóstico (mig 151)
-  'patient_professionals', // specialty: dado de saúde (mig 427)
-  'patient_reconciliation_decisions', // chosen_value: valor clínico até a purga (mig 440)
-  'patient_reconciliation_items', // value_*: valor clínico até a purga (mig 440)
-  'patient_source_label_rejections', // rótulo literal de campo clínico (mig 329)
-  'patient_source_labels', // rótulo literal de campo clínico (mig 304)
-  'patient_source_snapshots', // canonical carrega diagnosis/additionalComments (mig 438)
-  'patients', // colunas clínicas vivas
-];
-const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
+// A 607 concede 49 (lista literal dela). A 615 (D943, 14/12/2026: união das retenções) revoga 5 delas — o ESTADO final
+// tem 44. O detalhe da 615 é provado em patient-service-roles-615.e2e.test.ts; aqui só se desconta a lista.
+const CONCEDIDAS_607 = TABELAS_PATIENT.filter((t) => !RETIDAS_607.includes(t));
+const CONCEDIDAS = CONCEDIDAS_607.filter((t) => !RETIDAS_615.includes(t));
 
 describe('migration 607 — roles do patient-service (banco real)', () => {
   let pool: Pool;
@@ -125,12 +109,14 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(CONCEDIDAS.length).toBe(49);
-    expect(verificadas).toBe(49 * 2 * 4);
+    expect(CONCEDIDAS.length).toBe(44);
+    expect(verificadas).toBe(44 * 2 * 4);
     expect(divergencias).toEqual([]);
     // controle positivo da matriz: o espelho não é vazio (senão "0 divergências" seria "não medi")
-    expect(await priv('patient_runtime', 'patient_addresses', 'SELECT')).toBe(true);
-    expect(await priv('patient_system', 'patient_addresses', 'SELECT')).toBe(true);
+    // service_types (catálogo, sem RLS, nenhuma das 2 classificações clínicas a marca): uma das 44 que seguem concedidas.
+    // patient_addresses saiu daqui porque a 615 a retém (D943).
+    expect(await priv('patient_runtime', 'service_types', 'SELECT')).toBe(true);
+    expect(await priv('patient_system', 'service_types', 'SELECT')).toBe(true);
     // append-only da 269 preservado: INSERT sim, UPDATE/DELETE não
     expect(await priv('patient_runtime', 'patient_status_history', 'INSERT')).toBe(true);
     expect(await priv('patient_runtime', 'patient_status_history', 'UPDATE')).toBe(false);
@@ -139,7 +125,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
 
   it('D868: as 10 tabelas com conteúdo clínico NÃO são concedidas a nenhuma role do patient antes do corte da PHI', async () => {
     let n = 0;
-    for (const t of RETIDAS) {
+    for (const t of RETIDAS_607) {
       for (const r of ROLES) {
         for (const p of PRIVS) {
           expect([t, r, p, await priv(r, t, p)]).toEqual([t, r, p, false]);
@@ -147,11 +133,11 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(RETIDAS.length).toBe(10);
+    expect(RETIDAS_607.length).toBe(10);
     expect(n).toBe(10 * 3 * 4);
   });
 
-  it('nenhuma tabela fora das 49 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
+  it('nenhuma tabela fora das 44 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
     const { rows } = await pool.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT (c.relname = ANY($1))
@@ -189,7 +175,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     });
   });
 
-  it('idempotência: re-aplicar a 607 não erra e não muda a matriz', async () => {
+  it('idempotência: re-aplicar a 607 (que re-concede as 5) seguida da 615 não erra e não muda a matriz', async () => {
     const snap = async () =>
       (await pool.query(
         `SELECT c.relname, c.relacl::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -197,11 +183,12 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         [TABELAS_PATIENT],
       )).rows;
     const antes = await snap();
-    const sql = readFileSync(join(__dirname, '..', '..', 'migrations', '607_patient_service_roles.sql'), 'utf8');
+    const migr = (f: string) => readFileSync(join(__dirname, '..', '..', 'migrations', f), 'utf8');
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
-      await c.query(sql);
+      await c.query(migr('607_patient_service_roles.sql'));
+      await c.query(migr('615_patient_service_roles_retencao_uniao.sql'));
       await c.query('COMMIT');
     } catch (e) {
       await c.query('ROLLBACK');
@@ -217,6 +204,6 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     const sql = readFileSync(join(__dirname, '..', '..', 'migrations', '607_patient_service_roles.sql'), 'utf8');
     const bloco = sql.slice(sql.indexOf('tabelas TEXT[] := ARRAY['), sql.indexOf('];', sql.indexOf('tabelas TEXT[] := ARRAY[')));
     const naMigration = [...bloco.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]).sort();
-    expect(naMigration).toEqual(CONCEDIDAS);
+    expect(naMigration).toEqual(CONCEDIDAS_607);
   });
 });

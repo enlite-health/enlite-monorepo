@@ -16,6 +16,7 @@
 
 BEGIN;
 \i migrations/607_patient_service_roles.sql
+\i migrations/615_patient_service_roles_retencao_uniao.sql
 
 DO $$
 DECLARE
@@ -38,15 +39,18 @@ BEGIN
 
   SELECT pg_has_role(current_user, c.relowner, 'MEMBER') INTO dono_ok FROM pg_class c WHERE c.oid = 'public.patients'::regclass;
   IF dono_ok THEN
-    IF NOT (has_table_privilege('patient_runtime', 'public.patient_addresses', 'SELECT')
-        AND has_table_privilege('patient_system', 'public.patient_addresses', 'SELECT')) THEN
-      RAISE EXCEPTION '[patient-roles] GRANT em public.patient_addresses não está de pé';
+    IF NOT (has_table_privilege('patient_runtime', 'public.service_types', 'SELECT')
+        AND has_table_privilege('patient_system', 'public.service_types', 'SELECT')) THEN
+      RAISE EXCEPTION '[patient-roles] GRANT em public.service_types não está de pé';
     END IF;
     -- D868 / PR-5: patients (colunas clínicas vivas) só depois do corte da PHI
+    -- D943, 14/12/2026: as 5 da 615 (união das retenções) entram na lista de retidas
     IF EXISTS (SELECT FROM unnest(ARRAY['patients','daily_reports','patient_documents','patient_professionals',
                                         'patient_source_labels','patient_source_label_rejections',
                                         'patient_field_overrides_audit','patient_source_snapshots',
-                                        'patient_reconciliation_items','patient_reconciliation_decisions']) t,
+                                        'patient_reconciliation_items','patient_reconciliation_decisions',
+                                        'admission_events','conversation_messages','patient_addresses',
+                                        'patient_contracted_services','service_team_contact_log']) t,
                           unnest(ARRAY['patient_runtime','patient_system','patient_owner']) r
                 WHERE has_table_privilege(r, 'public.' || t, 'SELECT,INSERT,UPDATE,DELETE')) THEN
       RAISE EXCEPTION '[patient-roles] role do patient lê tabela com conteúdo clínico antes do corte da PHI (D868)';
