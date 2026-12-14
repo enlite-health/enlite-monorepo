@@ -4735,6 +4735,13 @@
    "path": "/api/internal/enquadre/calendar-watch/renew",
    "declaracao": "worker-functions/src/index.ts:1125",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/reminders",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20",
+   "owner": "scheduler"
   }
  ]
 }
