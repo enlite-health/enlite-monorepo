@@ -84,97 +84,14 @@ describe('routeOwnership — no-op (servedBy ausente = monolith)', () => {
     expect([b.status, sha(b.body)]).toEqual([a.status, sha(a.body)]);
   });
 
-  it('servedBy sem URL configurada cai no monolito (fail-open: a rota ainda existe lá) e avisa 1 vez', async () => {
-    const { app, calls, log } = build(EXTRACTED, { upstreamUrl: () => undefined });
-    await request(app).get('/api/admin/patients/1');
-    await request(app).get('/api/admin/patients/2');
+  it('servedBy NÃO é repassado aqui (D948: este middleware roda antes da auth): o monólito responde, sem ID token nem fetch', async () => {
+    const { app, idTokenHeaders, calls, log } = build(EXTRACTED);
+    const res = await request(app).get('/api/admin/patients/42').set('Authorization', 'Bearer firebase-user');
+    expect(res.body).toEqual({ from: 'monolith', id: '42' });
+    expect((await request(app).post('/api/admin/patients').send({ a: 1 })).status).toBe(201);
+    expect(idTokenHeaders).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0][0]).toMatchObject({ event: 'route_ownership_sem_upstream', servedBy: 'patient-service' });
-  });
-});
-
-describe('routeOwnership — rota extraída (servedBy ≠ monolith)', () => {
-  it('chama o upstream com ID token de audience = URL do serviço e leva o token do usuário em X-Forwarded-Authorization', async () => {
-    const { app, idTokenHeaders, calls } = build(EXTRACTED);
-    const res = await request(app)
-      .get('/api/admin/patients/42?x=1')
-      .set('Authorization', 'Bearer firebase-user')
-      .set('X-Forwarded-Authorization', 'Bearer forjado-pelo-cliente');
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
-    expect(res.headers['x-upstream']).toBe('sim');
-    expect(idTokenHeaders).toHaveBeenCalledWith(BASE);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(`${BASE}/api/admin/patients/42?x=1`);
-    expect(calls[0].init.headers.authorization).toBe(`Bearer idtoken-for-${BASE}`);
-    expect(calls[0].init.headers['x-forwarded-authorization']).toBe('Bearer firebase-user');
-  });
-
-  it('sem Authorization do usuário não inventa X-Forwarded-Authorization nem repassa o forjado', async () => {
-    const { app, calls } = build(EXTRACTED);
-    await request(app).get('/api/admin/patients/42').set('X-Forwarded-Authorization', 'Bearer forjado');
-    expect(calls[0].init.headers['x-forwarded-authorization']).toBeUndefined();
-  });
-
-  it('repassa método, corpo e não repassa host', async () => {
-    const { app, calls } = build(EXTRACTED);
-    await request(app).post('/api/admin/patients').send({ a: 1 }).set('Host', 'quem-chamou.test');
-    expect(calls[0].init.method).toBe('POST');
-    expect(Buffer.from(calls[0].init.body as Buffer).toString()).toBe('{"a":1}');
-    expect(calls[0].init.headers.host).toBeUndefined();
-  });
-
-  it('a rota mais específica ganha: /patients/stats (monolito) não vai para /patients/:id (extraída)', async () => {
-    const { app, calls } = build(EXTRACTED);
-    const res = await request(app).get('/api/admin/patients/stats');
-    expect(res.body).toEqual({ from: 'monolith', stats: true });
-    expect(calls).toHaveLength(0);
-  });
-
-  it('só a rota/método extraídos desviam: outro método no mesmo path segue no monolito', async () => {
-    const { app, calls } = build([EXTRACTED[0]]);
-    const res = await request(app).post('/api/admin/patients').send({});
-    expect(res.status).toBe(201);
-    expect(calls).toHaveLength(0);
-  });
-
-  it('upstream com erro de rede → 502 SEM corpo, e o log só tem método, template, dono e serviço (sem path real nem URL)', async () => {
-    const { app, log } = build(EXTRACTED, { fetchImpl: (async () => { throw new Error('ECONNRESET https://x/api/admin/patients/42?cpf=1'); }) as unknown as typeof fetch });
-    const res = await request(app).get('/api/admin/patients/42?cpf=123');
-    expect(res.status).toBe(502);
-    expect(res.text).toBe('');
-    expect(log).toHaveBeenCalledTimes(1);
-    const entry = log.mock.calls[0][0];
-    expect(entry).toEqual({ event: 'route_ownership_proxy_falhou', method: 'GET', route: '/api/admin/patients/:id', owner: 'patient', servedBy: 'patient-service', reason: 'upstream_error' });
-    expect(JSON.stringify(entry)).not.toMatch(/42|cpf|ECONNRESET/);
-  });
-
-  it('timeout → 502 sem corpo', async () => {
-    const hang = ((_url: string, init: { signal: AbortSignal }) =>
-      new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))))) as unknown as typeof fetch;
-    const { app, log } = build(EXTRACTED, { fetchImpl: hang, timeoutMs: 20 });
-    const res = await request(app).get('/api/admin/patients/42');
-    expect(res.status).toBe(502);
-    expect(res.text).toBe('');
-    expect(log.mock.calls[0][0]).toMatchObject({ reason: 'timeout' });
-  });
-
-  it('falha ao obter o ID token → 502 sem corpo e sem chamar o upstream', async () => {
-    const { app, calls, log } = build(EXTRACTED, { idTokenHeaders: async () => { throw new Error('sem ADC'); } });
-    const res = await request(app).get('/api/admin/patients/42');
-    expect(res.status).toBe(502);
-    expect(res.text).toBe('');
-    expect(calls).toHaveLength(0);
-    expect(log.mock.calls[0][0]).toMatchObject({ reason: 'sem_id_token' });
-  });
-
-  it('status do upstream (ex. 403, 404) passa como está — só falha de transporte vira 502', async () => {
-    const calls: Call[] = [];
-    const { app } = build(EXTRACTED, { fetchImpl: upstreamOk(calls, 403, '{"e":1}') });
-    const res = await request(app).get('/api/admin/patients/42');
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ e: 1 });
+    expect(log).not.toHaveBeenCalled();
   });
 });
 

@@ -180,6 +180,8 @@ function arquivosComRouter(dir: string, out: string[] = []): string[] {
 /** Fábricas cujo argumento tem forma que o dublê universal não imita. */
 const ARGS_ESPECIAIS: Record<string, () => unknown[]> = {
   createSwaggerRouter: () => [{ guards: [] }], // dev/test: sem `requireStaff`; a marca vem do handler
+  // 5º parâmetro = ServedByOptions (D948): o dublê universal é função e quebraria o gate; `undefined` = config de produção.
+  createAdminTherapeuticProjectsRoutes: () => [universal(), universal(), universal(), universal(), undefined],
 };
 
 const FABRICA_NOME = /^create.*(Routes?|Router)$/;

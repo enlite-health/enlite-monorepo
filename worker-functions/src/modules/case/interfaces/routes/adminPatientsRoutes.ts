@@ -49,6 +49,7 @@ import { AdminPatientStatusActionsController } from '../controllers/AdminPatient
  */
 import { ADMIN_PATIENTS_FAMILY, ADMIN_VACANCIES_FAMILY } from '@modules/identity/permissions';
 import { patientDetailTrailOf } from '../../application/patientContainerAccess';
+import { withServedByGate } from '@shared/http/serveFrom';
 import { rejectLegacyKeys, LEGACY_SERVICE_KEYS, LEGACY_COVERAGE_KEYS } from '../middleware/rejectLegacyKeys';
 export { ADMIN_PATIENTS_FAMILY };
 export function createAdminPatientsRoutes(
@@ -452,5 +453,6 @@ export function createAdminPatientsRoutes(
     emergencyContactController.unmark(req, res),
   );
 
-  return router;
+  // D948: rota extraída (`servedBy`) troca só o handler final pelo proxy, DEPOIS de staffOnly/perm.require acima.
+  return withServedByGate(router);
 }
