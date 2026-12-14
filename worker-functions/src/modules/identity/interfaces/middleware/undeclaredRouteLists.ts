@@ -17,10 +17,8 @@
  * marcaria como descontinuadas as células cujas rotas ainda não declararam).
  */
 
-/** Chave estável de uma rota: `MÉTODO caminho-registrado`. */
-export function routeKey(method: string, path: string): string {
-  return `${method.toUpperCase()} ${path}`;
-}
+// Definição única em shared/ (também usada pelo Parallel Run); re-exportada aqui para os importadores de identity.
+export { routeKey } from '@shared/http/routeKey';
 
 export const EXEMPT_ROUTES: ReadonlySet<string> = new Set([
   // Bootstrap do 1º admin: roda sem autenticação por definição (guard próprio:

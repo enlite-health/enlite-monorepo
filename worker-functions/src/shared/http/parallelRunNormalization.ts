@@ -31,8 +31,6 @@ export type NormalizationTable = Readonly<Record<string, RouteNormalization>>;
 /** Vazia de propósito: a 1ª entrada nasce no PR do S3 do 1º serviço (patient), com o motivo medido na rota real. */
 export const NORMALIZATION: NormalizationTable = {};
 
-export const routeKey = (method: string, path: string): string => `${method.toUpperCase()} ${path}`;
-
 /** Lança se algum campo ignorado não tem `motivo` (ou se `version` não é inteiro ≥ 1). */
 export function validateNormalization(table: NormalizationTable): void {
   for (const [key, rule] of Object.entries(table)) {
