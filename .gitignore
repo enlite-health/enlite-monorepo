@@ -38,6 +38,8 @@ build/
 # Artefatos de execução dos scripts de backfill (one-shot, contêm dados de auditoria)
 worker-functions/backfill-worker-names-unresolved.csv
 worker-functions/scripts/*.csv
+# Cópia de architecture/ownership.json feita pelo backend-stg.yml só no CI (vai para a imagem de stage)
+worker-functions/scripts/ownership.json
 # Diretórios de saída: o padrão *.csv acima só pega a raiz de scripts/, e estes
 # snapshots carregam a linha inteira (nome, telefone, observações) — PII sob
 # Ley 25.326 a um `git add -A` de distância.
