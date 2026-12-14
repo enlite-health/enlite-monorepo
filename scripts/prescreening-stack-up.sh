@@ -3,6 +3,8 @@
 # e o prescreening-service e o backoffice-bff a partir das IMAGENS (D941: imagem do Artifact Registry, nunca o codigo do outro repo).
 # Servico e BFF rodam como processo no host com o preload do stub (Vertex/KMS/Tasks falsos; o KMS falso assina com `openssl`,
 # que a imagem alpine nao tem). Sai != 0 se qualquer peca nao responder; imprime so o fim do log da peca, nunca dado.
+# GOOGLE_CLOUD_PROJECT no BFF: o firebase-admin le GOOGLE_CLOUD_PROJECT antes de GCLOUD_PROJECT, e o google-github-actions/auth exporta
+# GOOGLE_CLOUD_PROJECT=enlite-prd no job; sem fixar aqui o BFF valida o token do emulador (aud demo-no-project) contra enlite-prd e da 401 em /session.
 # Entrada: PRESCREENING_IMAGE, BFF_IMAGE. Opcional: STACK_DIR, PRESCREENING_MIGRATIONS_DIR (so local: a imagem do servico
 # ainda nao traz migrations/ — em CI a imagem precisa trazer).
 set -euo pipefail
@@ -65,7 +67,7 @@ export E2E_KMS_KEY_FILE="$WORK/kms.pem"
   CORS_ALLOWED_ORIGINS=http://localhost:5174 ALLOWED_SERVICE_CALLERS=wf-e2e@e2e.iam INTERNAL_TOKEN_KEY_VERSION="$KEY_VERSION" INTERNAL_TOKEN_ACTORS="$ACTOR" \
   NODE_OPTIONS="--require $STUB" nohup node dist/src/main >"$WORK/svc.log" 2>&1 &)
 (cd "$WORK/bff" && PORT=8093 ALLOWED_ORIGIN=http://localhost:5174 INTERNAL_TOKEN_KEY_VERSION="$KEY_VERSION" INTERNAL_TOKEN_ACT_SUB="$ACTOR" \
-  PRESCREENING_URL=http://localhost:8092 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9391 GCLOUD_PROJECT=demo-no-project \
+  PRESCREENING_URL=http://localhost:8092 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9391 GCLOUD_PROJECT=demo-no-project GOOGLE_CLOUD_PROJECT=demo-no-project \
   NODE_OPTIONS="--require $STUB" nohup node dist/main >"$WORK/bff.log" 2>&1 &)
 
 # 4. Healthcheck: o passo falha (exit 1) se o servico ou o BFF nao subir.
