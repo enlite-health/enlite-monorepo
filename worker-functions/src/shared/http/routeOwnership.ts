@@ -1,11 +1,10 @@
 /**
  * DEC PR-2C (T207) — middleware `routeOwnership` (DF-4/DF-5): o próprio worker-functions é a façade do strangler.
  *
- * Lê `architecture/ownership.json` (fonte única das rotas × dono). Rota com `servedBy` ≠ `monolith` é repassada por HTTPS
- * ao serviço que a assumiu, com ID token OIDC (audience = URL do serviço) em `Authorization` e o token do usuário em
- * `X-Forwarded-Authorization` (o serviço revalida; nunca confia em claim repassado). Rota sem `servedBy` (hoje: as 502)
- * é NO-OP: `next()` na primeira linha, sem I/O. Este middleware NUNCA bloqueia rota do monolito: não há 403/404 aqui; o
- * único erro que ele produz é 502 sem corpo quando o upstream de uma rota JÁ extraída falha.
+ * Lê `architecture/ownership.json` (fonte única das rotas × dono). Este middleware roda ANTES da autenticação, por isso
+ * NÃO repassa rota `servedBy` (D948): o proxy de rota extraída mora em `serveFrom.ts` e entra DEPOIS de `authMiddleware`/
+ * `staffOnly`/`perm.require`, trocando só o handler final. Aqui sobra o Parallel Run (D947); sem rota `parallelRun` é um
+ * `next()` na primeira linha, sem I/O. Nunca bloqueia nem responde: não há 403/404/502 aqui.
  *
  * Parallel Run (card #42a): rota GET com `parallelRun: "<servico>"` (e sem `servedBy` novo) continua no monólito; o serviço é
  * chamado em paralelo só para comparar e uma linha estruturada sai no `finish` (parallelRun.ts; regras por rota em parallelRunNormalization.ts).
@@ -17,7 +16,7 @@ import { resolve } from 'path';
 import type { RequestHandler } from 'express';
 import { GoogleAuth } from 'google-auth-library';
 import { logger } from '../logging/Logger';
-import { defaultParallelLog, isTimeoutError, observeParallelRun, type ParallelRunLogEntry } from './parallelRun';
+import { defaultParallelLog, observeParallelRun, type ParallelRunLogEntry } from './parallelRun';
 import { routeKey } from './routeKey';
 import { NORMALIZATION, validateNormalization, type NormalizationTable } from './parallelRunNormalization';
 
@@ -55,7 +54,6 @@ export interface RouteOwnershipOptions {
   upstreamUrl: (servedBy: string) => string | undefined;
   idTokenHeaders?: IdTokenHeaders;
   fetchImpl?: typeof fetch;
-  timeoutMs?: number;
   log?: (entry: RouteOwnershipLogEntry) => void;
   /** Parallel Run: timeout da chamada ao serviço candidato (default 3 s; nunca afeta a resposta do monólito). */
   parallelTimeoutMs?: number;
@@ -63,11 +61,10 @@ export interface RouteOwnershipOptions {
   parallelNormalization?: NormalizationTable;
 }
 
-const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_PARALLEL_TIMEOUT_MS = 3_000;
-// RFC 9110 §7.6.1 + `host`/`content-length` (o fetch recalcula) + `content-encoding` (o fetch já descomprimiu).
-const SKIP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization', 'proxy-connection', 'content-length', 'authorization', 'x-forwarded-authorization']);
-const SKIP_RES = new Set(['connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'content-length', 'content-encoding']);
+// RFC 9110 §7.6.1 + `host`/`content-length` (o fetch recalcula) + `cookie` (gate #1043: a sessão do navegador não vai ao serviço)
+// + `x-actor-*` (o ator só nasce do `req.user` autenticado, nunca de header do cliente).
+const SKIP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization', 'proxy-connection', 'content-length', 'authorization', 'x-forwarded-authorization', 'cookie']);
 
 const defaultLog = (e: RouteOwnershipLogEntry): void => { logger.warn(e); };
 
@@ -126,9 +123,9 @@ interface Compiled { route: OwnershipRoute; rx: RegExp; params: number; names: s
 /** Parallel Run ativo = marcado, ainda no monólito e `GET`. */
 const isParallel = (r: OwnershipRoute): boolean => !!r.parallelRun && !isExtracted(r) && r.method.toUpperCase() === 'GET';
 /** Cabeçalhos para o upstream: os do request (sem hop-by-hop/auth) + ID token em `authorization` e o do usuário em `x-forwarded-authorization`. */
-function upstreamHeaders(req: { headers: Record<string, string | string[] | undefined> }, auth: Record<string, string>): Record<string, string> {
+export function upstreamHeaders(req: { headers: Record<string, string | string[] | undefined> }, auth: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(req.headers)) if (!SKIP_REQ.has(k) && v !== undefined) headers[k] = Array.isArray(v) ? v.join(', ') : v;
+  for (const [k, v] of Object.entries(req.headers)) if (!SKIP_REQ.has(k) && !k.startsWith('x-actor-') && v !== undefined) headers[k] = Array.isArray(v) ? v.join(', ') : v;
   headers.authorization = auth.Authorization ?? '';
   if (req.headers.authorization) headers['x-forwarded-authorization'] = req.headers.authorization as string;
   return headers;
@@ -144,18 +141,15 @@ function compile(route: OwnershipRoute): Compiled {
 export function routeOwnership(opts: RouteOwnershipOptions): RequestHandler {
   const log = opts.log ?? defaultLog;
   const doFetch = opts.fetchImpl ?? fetch;
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  // Só as extraídas entram no matcher; com tudo no monolito a lista é vazia e o middleware é um `next()`.
-  // Toda rota entra (também as do monolito) para que `/patients/stats` (monolito) vença `/patients/:id` (extraída).
+  // Toda rota entra no matcher (também as do monolito) para que a mais específica vença; sem `parallelRun` ativo é um `next()`.
   const all = opts.routes.map(compile).sort((a, b) => a.params - b.params);
-  const extracted = (c: Compiled): boolean => isExtracted(c.route);
   const normalization = opts.parallelNormalization ?? NORMALIZATION;
   validateNormalization(normalization);
   // `parallelRun` em rota que não é GET é recusado (aviso no boot) — comparar escrita executaria o efeito duas vezes.
   all.filter((c) => c.route.parallelRun && !isExtracted(c.route) && !isParallel(c.route)).forEach((c) =>
     log({ event: 'route_ownership_parallel_run_so_get', method: c.route.method, route: c.route.path, owner: c.route.owner, servedBy: c.route.parallelRun }));
-  if (!all.some((c) => extracted(c) || isParallel(c.route))) return (_req, _res, next) => next();
+  if (!all.some((c) => isParallel(c.route))) return (_req, _res, next) => next();
   const parallelTimeoutMs = opts.parallelTimeoutMs ?? DEFAULT_PARALLEL_TIMEOUT_MS;
   const parallelLog = opts.parallelLog ?? defaultParallelLog;
   const idToken = opts.idTokenHeaders ?? googleIdTokenHeaders();
@@ -186,40 +180,6 @@ export function routeOwnership(opts: RouteOwnershipOptions): RequestHandler {
       });
       return next();
     }
-    if (!hit || !extracted(hit)) return next();
-
-    const { route } = hit;
-    const base = opts.upstreamUrl(route.servedBy!);
-    const entry = { method: route.method, route: route.path, owner: route.owner, servedBy: route.servedBy };
-    if (!base) {
-      // Fail-open: a rota ainda existe no monolito durante o strangler; 502 aqui derrubaria rota que funciona.
-      if (!warned.has(route.servedBy!)) { warned.add(route.servedBy!); log({ event: 'route_ownership_sem_upstream', ...entry }); }
-      return next();
-    }
-
-    const fail = (reason: 'timeout' | 'upstream_error' | 'sem_id_token'): void => {
-      log({ event: 'route_ownership_proxy_falhou', ...entry, reason });
-      if (res.headersSent) res.destroy(); else res.status(502).end();
-    };
-
-    let auth: Record<string, string>;
-    try { auth = await idToken(base); } catch { return fail('sem_id_token'); }
-
-    const headers = upstreamHeaders(req, auth);
-
-    try {
-      // shortcut: corpo inteiro em memória (o app já aceita até 60 MB no json); upload grande/stream, quando uma rota assim for extraída.
-      const chunks: Buffer[] = [];
-      if (req.method !== 'GET' && req.method !== 'HEAD') for await (const c of req) chunks.push(Buffer.from(c));
-      const body = chunks.length ? Buffer.concat(chunks) : undefined;
-      const up = await doFetch(`${base.replace(/\/$/, '')}${req.originalUrl}`, {
-        method: req.method, headers, body, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual',
-      });
-      const payload = Buffer.from(await up.arrayBuffer());
-      up.headers.forEach((v, k) => { if (!SKIP_RES.has(k)) res.setHeader(k, v); });
-      res.status(up.status).end(payload);
-    } catch (err) {
-      fail(isTimeoutError(err) ? 'timeout' : 'upstream_error');
-    }
+    return next();
   };
 }

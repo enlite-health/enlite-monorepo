@@ -237,11 +237,11 @@ describe('Parallel Run no routeOwnership', () => {
     expect(warns).toContainEqual(expect.objectContaining({ event: 'route_ownership_parallel_run_so_get', route: '/api/things' }));
   });
 
-  it('servedBy ≠ monolith vence o parallelRun (proxy, não comparação)', async () => {
+  it('servedBy ≠ monolith vence o parallelRun: sem comparação sombra e sem proxy aqui (o proxy é o gate depois da auth, D948)', async () => {
     const { app, entries, calls } = build(async () => json({ from: 'service' }));
-    const res = await request(app).get('/api/moved/9');
-    expect(res.body.from).toBe('service');
-    expect(calls).toHaveLength(1);
+    const res = await request(app).get('/api/moved/9').set('Authorization', 'Bearer user-token');
+    expect(res.body.from).toBe('monolith');
+    expect(calls).toHaveLength(0);
     expect(entries).toHaveLength(0);
   });
 
