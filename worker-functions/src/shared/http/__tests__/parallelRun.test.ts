@@ -135,7 +135,7 @@ describe('Parallel Run no routeOwnership', () => {
 
   it('CONTROLE POSITIVO: serviço devolve 1 campo alterado → divergencias ≥ 1', async () => {
     const { app, entries } = build(async () => json({ from: 'monolith', thingId: 'abc-1', n: 2 }));
-    await request(app).get('/api/things/abc-1');
+    await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     await until(() => entries.length === 1);
     expect(entries[0].divergencias).toBeGreaterThanOrEqual(1);
     expect(entries[0].bodies_equal).toBe(false);
@@ -144,7 +144,7 @@ describe('Parallel Run no routeOwnership', () => {
   it('regra da rota (versionada) é aplicada e a versão vai no log', async () => {
     const table: NormalizationTable = { 'GET /api/things/:thingId': { version: 3, ignore: [{ path: 'n', motivo: 'contador gerado na resposta' }] } };
     const { app, entries } = build(async () => json({ from: 'monolith', thingId: 'abc-1', n: 999 }), { parallelNormalization: table });
-    await request(app).get('/api/things/abc-1');
+    await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     await until(() => entries.length === 1);
     expect(entries[0]).toMatchObject({ divergencias: 0, bodies_equal: true, normalization_version: 3 });
   });
@@ -169,7 +169,7 @@ describe('Parallel Run no routeOwnership', () => {
         }) as unknown as typeof fetch,
       }));
       app.get('/api/things/:thingId', (_req, res) => { res.setHeader('x-sentinela', sentinela); res.json({ nota: sentinela, v: 'a' }); });
-      const res = await request(app).get('/api/things/abc-1').set('x-sentinela', sentinela);
+      const res = await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token').set('x-sentinela', sentinela);
       expect(res.text).toContain(sentinela); // o monólito segue devolvendo o corpo inteiro ao cliente
       await until(() => spies[0].mock.calls.length === 1);
       const tudo = JSON.stringify(spies.map((s) => s.mock.calls));
@@ -184,7 +184,7 @@ describe('Parallel Run no routeOwnership', () => {
     const sink: string[] = [];
     const bodyB = { nota: sentinela, v: 'b' };
     const { app, entries } = build(async () => json(bodyB), { parallelLog: (e) => { entries.push(e); sink.push(JSON.stringify({ ...e, corpo: bodyB })); } });
-    await request(app).get('/api/things/abc-1');
+    await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     await until(() => sink.length === 1);
     expect(sink.join('').split(sentinela).length - 1).toBeGreaterThanOrEqual(1);
   });
@@ -195,7 +195,7 @@ describe('Parallel Run no routeOwnership', () => {
     });
     const { app, entries } = build(hang, { parallelTimeoutMs: 1500 });
     const t0 = Date.now();
-    const res = await request(app).get('/api/things/abc-1');
+    const res = await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     const elapsed = Date.now() - t0;
     expect(res.status).toBe(200);
     expect(elapsed).toBeLessThan(700);
@@ -206,7 +206,7 @@ describe('Parallel Run no routeOwnership', () => {
 
   it('serviço caído: monólito responde normal e a linha registra status_b=erro', async () => {
     const { app, entries } = build(async () => { throw new TypeError('fetch failed'); });
-    const res = await request(app).get('/api/things/abc-1');
+    const res = await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     expect(res.status).toBe(200);
     await until(() => entries.length === 1);
     expect(entries[0]).toMatchObject({ status_b: 'erro', bodies_equal: null, divergencias: null });
@@ -214,7 +214,7 @@ describe('Parallel Run no routeOwnership', () => {
 
   it('sem ID token → status_b=erro e o serviço não é chamado', async () => {
     const { app, entries, calls } = build(async () => json({}), { idTokenHeaders: async () => { throw new Error('sem adc'); } });
-    const res = await request(app).get('/api/things/abc-1');
+    const res = await request(app).get('/api/things/abc-1').set('Authorization', 'Bearer user-token');
     expect(res.status).toBe(200);
     await until(() => entries.length === 1);
     expect(entries[0].status_b).toBe('erro');
@@ -223,7 +223,7 @@ describe('Parallel Run no routeOwnership', () => {
 
   it('param que não parece id não vai ao log', async () => {
     const { app, entries } = build(async () => json({}));
-    await request(app).get('/api/things/' + encodeURIComponent('Maria Silva'));
+    await request(app).get('/api/things/' + encodeURIComponent('Maria Silva')).set('Authorization', 'Bearer user-token');
     await until(() => entries.length === 1);
     expect(entries[0].resource_ids).toEqual({});
   });
@@ -247,8 +247,8 @@ describe('Parallel Run no routeOwnership', () => {
 
   it('serviço sem URL configurada: monólito serve, nada é chamado, aviso uma vez', async () => {
     const { app, calls, warns, entries } = build(async () => json({}), { upstreamUrl: () => undefined });
-    await request(app).get('/api/things/a');
-    await request(app).get('/api/things/b');
+    await request(app).get('/api/things/a').set('Authorization', 'Bearer user-token');
+    await request(app).get('/api/things/b').set('Authorization', 'Bearer user-token');
     expect(calls).toHaveLength(0);
     expect(entries).toHaveLength(0);
     expect(warns.filter((w) => (w as { event: string }).event === 'route_ownership_sem_upstream')).toHaveLength(1);

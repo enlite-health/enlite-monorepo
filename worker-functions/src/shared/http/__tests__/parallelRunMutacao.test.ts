@@ -179,7 +179,7 @@ describe('log sem corpo: X-SENTINELA 0 com controle >= 1', () => {
       parallelLog: (e) => { sink.push(JSON.stringify({ ...e, corpo: { nota: sentinela }, query: `q=${sentinela}` })); },
     }));
     app.get('/api/things/:thingId', (_req, res) => res.json({ nota: 'a' }));
-    await request(app).get(`/api/things/abc-1?q=${sentinela}`);
+    await request(app).get(`/api/things/abc-1?q=${sentinela}`).set('Authorization', 'Bearer user-token');
     const t0 = Date.now();
     while (sink.length === 0) { if (Date.now() - t0 > 2000) throw new Error('timeout esperando o log'); await new Promise((r) => setTimeout(r, 5)); }
     expect(sink.join('').split(sentinela).length - 1).toBeGreaterThanOrEqual(1);

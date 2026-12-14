@@ -18,7 +18,8 @@ import type { RequestHandler } from 'express';
 import { GoogleAuth } from 'google-auth-library';
 import { logger } from '../logging/Logger';
 import { defaultParallelLog, isTimeoutError, observeParallelRun, type ParallelRunLogEntry } from './parallelRun';
-import { NORMALIZATION, routeKey, validateNormalization, type NormalizationTable } from './parallelRunNormalization';
+import { routeKey } from './routeKey';
+import { NORMALIZATION, validateNormalization, type NormalizationTable } from './parallelRunNormalization';
 
 export interface OwnershipRoute {
   method: string;
@@ -164,6 +165,9 @@ export function routeOwnership(opts: RouteOwnershipOptions): RequestHandler {
     const path = req.path;
     const hit = all.find((c) => c.route.method.toUpperCase() === req.method && c.rx.test(path));
     if (hit && isParallel(hit.route)) {
+      // Decisão 14/12: este middleware roda ANTES da auth; sem `Authorization` o pedido é anônimo e não vira chamada sombra
+      // (tráfego anônimo não pode amplificar carga no candidato). O monólito segue respondendo normalmente.
+      if (!req.headers.authorization) return next();
       const { route } = hit;
       const candidate = route.parallelRun!;
       const url = opts.upstreamUrl(candidate);
