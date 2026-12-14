@@ -44,10 +44,35 @@ test('120 aviso: o clique manda a versao exibida, o servico grava o aceite e a p
   await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('chat-bubble').filter({ hasText: QUESTIONS[0].text })).toBeVisible();
 
+  // Sem nenhuma resposta ainda, a volta cai na ENTRADA (e nao no aviso): o aceite ja esta gravado e nao e pedido de novo.
   await page.goto(urlOf(job));
-  await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId(NOTICE_ACCEPT)).toHaveCount(0);
+  await page.getByTestId('chat-entry-start').click();
+  await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
   expect(sessionRows(w.workerId)).toHaveLength(1);
+});
+
+test('120 aviso recusado: sair pelo logo sem aceitar nao gera pergunta (nem na tela, nem na rede) e nada fica gravado', async ({ page }) => {
+  const entregues: string[] = [];
+  page.on('response', async (r) => { if (r.url().includes('/v1/sessions')) entregues.push(await r.text().catch(() => '')); });
+  const { w, job } = await openNotice(page, 'es', 'CASO E2E 120 AVISO RECUSA');
+  // o aviso nao tem botao "recusar": a prestadora que nao aceita sai da tela (logo no cabecalho) ou fecha a aba
+  await page.getByRole('link', { name: 'Enlite' }).first().click();
+  await expect(page).not.toHaveURL(/prescreening/, { timeout: 30_000 });
+  for (const id of [NOTICE_ACCEPT, 'chat-bubble', 'chat-composer', 'chat-entry', 'chat-progress']) await expect(page.getByTestId(id)).toHaveCount(0);
+
+  expect(entregues.length, 'a medicao viu respostas do servico (zero seria "nao medi")').toBeGreaterThan(0);
+  for (const corpo of entregues) expect(corpo, 'o servico nao entregou a primeira pergunta antes do aceite').not.toContain(QUESTIONS[0].text);
+  const rows = sessionRows(w.workerId);
+  expect(rows).toHaveLength(1);
+  expect(noticeOf(rows[0].id)).toEqual({ version: '', accepted: false });
+  expect(answerCount(rows[0].id)).toBe(0);
+
+  // voltar a vaga depois: o aviso aparece de novo e continua sem pergunta
+  await page.goto(urlOf(job));
+  await expect(page.getByTestId(NOTICE_ACCEPT)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('chat-bubble')).toHaveCount(0);
 });
 
 test('120 aviso: sessao retomada SEM aceite mostra o aviso de novo e nada foi gravado', async ({ page }) => {
