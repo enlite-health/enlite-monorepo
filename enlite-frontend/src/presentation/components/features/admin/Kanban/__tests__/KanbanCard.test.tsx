@@ -281,6 +281,33 @@ describe('KanbanCard — blocked badge', () => {
     expect(screen.queryByTestId('blocked-section')).not.toBeInTheDocument();
   });
 
+  it('BLOQUEADO por não apto (não é tentativa negada) mostra o que falta no card', () => {
+    render(<KanbanCard {...defaultProps} stage="BLOQUEADO" missingFields={['phone_unverified']} />);
+    expect(screen.getByTestId('blocked-missing-fields')).toHaveTextContent(
+      'admin.blockedAttempts.missingField.phone_unverified',
+    );
+  });
+
+  it('BLOQUEADO sem campo faltando não abre o bloco', () => {
+    render(<KanbanCard {...defaultProps} stage="BLOQUEADO" missingFields={[]} />);
+    expect(screen.queryByTestId('blocked-section')).not.toBeInTheDocument();
+  });
+
+  it('toda chave que o dono do apto devolve tem rótulo em es e pt-BR', () => {
+    // Lista lida de fn_worker_missing_fields_of em produção (14/12/2026); chave nova lá entra aqui.
+    const chaves = [
+      'at_certificate', 'birth_date', 'criminal_record', 'document_number', 'experience_types', 'first_name', 'gender',
+      'identity_document', 'knowledge_level', 'languages', 'last_name', 'phone', 'phone_unverified', 'preferred_age_range',
+      'preferred_types', 'profession', 'resume_cv', 'sex', 'title_certificate', 'unvalidated_at_certificate',
+      'unvalidated_criminal_record', 'unvalidated_identity_document', 'unvalidated_resume_cv', 'worker_availability',
+      'worker_documents', 'worker_not_found', 'worker_service_areas', 'years_experience',
+    ];
+    for (const json of [esJson, ptBRJson]) {
+      const rotulos = json.admin.blockedAttempts.missingField as Record<string, string>;
+      expect(chaves.filter((k) => !rotulos[k])).toEqual([]);
+    }
+  });
+
   it('renders blockedReason via i18n key from admin.blockedAttempts.reason', () => {
     render(
       <KanbanCard

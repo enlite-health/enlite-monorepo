@@ -29,3 +29,13 @@ export function aptoWhenCompletedSql(stageExpr: string, workerIdExpr: string): s
   const stages = COMPLETED_COLUMN_STAGES.map((s) => `'${s}'`).join(', ');
   return `CASE WHEN ${stageExpr} IN (${stages}) THEN ${workerAptoSql(workerIdExpr)} END`;
 }
+
+/**
+ * Coluna `worker_apto_missing` do Kanban: O QUE falta para o apto (limiar estrito do MESMO dono, migration 546).
+ * Só é avaliada para o card que vai a Bloqueados — etapa de Completado e NÃO apto; nas outras linhas é NULL,
+ * sem chamada extra ao dono. Lista vazia com card bloqueado = o motivo não é campo (ex.: status DISABLED).
+ */
+export function aptoMissingWhenBlockedSql(stageExpr: string, workerIdExpr: string): string {
+  const stages = COMPLETED_COLUMN_STAGES.map((s) => `'${s}'`).join(', ');
+  return `CASE WHEN ${stageExpr} IN (${stages}) AND NOT ${workerAptoSql(workerIdExpr)} THEN fn_worker_missing_fields(${workerIdExpr}, true) END`;
+}

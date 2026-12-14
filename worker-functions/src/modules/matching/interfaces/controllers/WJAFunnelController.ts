@@ -6,7 +6,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
 import { excludeDisabledWorkersSql } from '@shared/database/activeWorkerFilter';
 import { sameRealmAsVacancySql } from '@shared/database/testRealmSql';
-import { aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
+import { aptoMissingWhenBlockedSql, aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { reportError } from '@shared/logging';
 import {
@@ -154,6 +154,8 @@ export class WJAFunnelController {
              -- Spec 067: o apto (fn_worker_is_apto) só é lido para etapa de Completado; as outras vêm NULL.
              -- Completado sem apto cai em BLOQUEADO (deriveKanbanColumn).
              ${aptoWhenCompletedSql('wja.application_funnel_stage', 'wja.worker_id')} AS worker_apto,
+             -- O que falta para o apto, só no card que vai a Bloqueados: a operadora vê o motivo no card.
+             ${aptoMissingWhenBlockedSql('wja.application_funnel_stage', 'wja.worker_id')} AS worker_apto_missing,
              -- D200.1: quando a janela de reenvio (MANUAL_RESEND_COOLDOWN_HOURS) abre de novo
              -- para este worker×vaga, ou NULL se o "Reenviar" está livre. MESMA expressão que
              -- o guard usa para o 422 — o card desabilita o botão antes do clique.
@@ -340,6 +342,7 @@ export class WJAFunnelController {
           encuadreId: matchRedigido ? null : (row.encuadre_id ?? null),
           workerId: matchRedigido ? null : (row.worker_id ?? null),
           workerName: visiveisWja[i].name,
+          missingFields: column === 'BLOQUEADO' ? ((row.worker_apto_missing as string[] | null) ?? []) : undefined,
           workerPhone: visiveisWja[i].phone,
           occupation: row.occupation_raw,
           interviewDate: row.interview_date,
