@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { SummaryFastState } from '../domain/admissionLive';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 
 type Ex = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
@@ -33,32 +34,21 @@ export class AdmissionFastSummaryRepository {
 
   /** Reivindica a leitura: o carimbo é `now`. A contagem de leituras só sobe depois, quando a leitura de fato aconteceu. */
   async claimRead(id: string, now: Date, ex: Ex): Promise<void> {
-    await ex.query(`UPDATE admission_appointments SET summary_fast_last_read_at = $2, updated_at = NOW() WHERE id = $1`, [id, now]);
+    await patientWrite.admissionAppointments.claimSummaryRead(id, now, ex);
   }
 
   /** Devolve a reivindicação (a leitura não aconteceu: responsável ocupada, reunião travada por outra importação, token adiado). */
   async releaseRead(id: string, previous: Date | null, ex: Ex): Promise<void> {
-    await ex.query(`UPDATE admission_appointments SET summary_fast_last_read_at = $2, updated_at = NOW() WHERE id = $1`, [id, previous]);
+    await patientWrite.admissionAppointments.releaseSummaryRead(id, previous, ex);
   }
 
   /** A leitura aconteceu e a transcrição não está pronta: +1 leitura e a contagem vista (`null` = não leu / não apareceu). */
   async recordRead(id: string, count: number | null, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET summary_fast_reads = COALESCE(summary_fast_reads, 0) + 1, summary_fast_last_count = $2, updated_at = NOW() WHERE id = $1`,
-      [id, count],
-    );
+    await patientWrite.admissionAppointments.recordSummaryRead(id, count, ex);
   }
 
   /** Fecha o gatilho (`fired` | `gave_up` | `cancelled`). `read`: a leitura que terminou o gatilho também conta (+1 e a contagem vista). */
   async finish(id: string, state: Exclude<SummaryFastState, 'armed'>, ex: Ex, read?: { count: number | null }): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments
-          SET summary_fast_state = $2,
-              summary_fast_reads = COALESCE(summary_fast_reads, 0) + $3::int,
-              summary_fast_last_count = CASE WHEN $3::int = 1 THEN $4::int ELSE summary_fast_last_count END,
-              updated_at = NOW()
-        WHERE id = $1`,
-      [id, state, read ? 1 : 0, read?.count ?? null],
-    );
+    await patientWrite.admissionAppointments.finishSummary(id, state, read, ex);
   }
 }

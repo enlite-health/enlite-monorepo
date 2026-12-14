@@ -28,7 +28,7 @@ import {
 import { cleanNullLiteral } from '@shared/utils/argentinaLocationNormalizer';
 import { buildGeocodingQuery } from './geocodePatientAddresses';
 import type { GeocodedAddress } from '../../../infrastructure/services/GeocodingService';
-import type { PatientAddress } from '../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress } from './PatientRepository';
 
 /** Row shape read from `patient_addresses` for the backfill candidate set. */
 export interface BackfillAddressRow {

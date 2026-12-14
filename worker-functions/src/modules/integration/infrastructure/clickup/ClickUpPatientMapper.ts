@@ -2,7 +2,7 @@ import type { PatientServiceUpsertInput } from '@modules/case';
 import type { PatientResponsibleInput } from '@modules/case';
 import { sourceLabelsRead, sourceLabelsUnreadable } from '@modules/case';
 import type { PatientSourceLabelsRead } from '@modules/case';
-import type { PatientAddress, PatientProfessional } from '../../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress, PatientProfessional } from '@modules/case';
 import { ClickUpFieldResolver } from './ClickUpFieldResolver';
 import type { ClickUpTask, ClickUpTaskCustomField } from './ClickUpTask';
 import {

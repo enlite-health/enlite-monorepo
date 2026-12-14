@@ -71,7 +71,7 @@ describe('PatientRepository.replaceAddresses — trecho tocado pelo diff da spec
   const geocoder = {
     geocode: jest.fn().mockResolvedValue(null),
     geocodeBatch: jest.fn().mockResolvedValue([]),
-  } as unknown as import('../../services/GeocodingService').GeocodingService;
+  } as unknown as import('../../../../infrastructure/services/GeocodingService').GeocodingService;
 
   beforeEach(() => {
     mockPoolQuery.mockReset();

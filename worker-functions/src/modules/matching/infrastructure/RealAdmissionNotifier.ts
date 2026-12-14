@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import { logger } from '@shared/logging';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { AdmissionNotifier, BookedAppointmentNotice } from '../application/AdmissionNotifier';
 import type { AdmissionLogger, AdmissionMessagingService } from '../application/AdmissionMessagingService';
 import type { AdmissionEventSink, AdmissionReminderTasksPort } from '../application/ports/AdmissionMessagingPorts';
@@ -98,12 +99,7 @@ export class RealAdmissionNotifier implements AdmissionNotifier {
       return;
     }
 
-    await this.db.query(
-      `UPDATE admission_appointments
-          SET reminder_task_name = $2, updated_at = NOW()
-        WHERE id = $1`,
-      [appt.appointmentId, res.taskName],
-    );
+    await patientWrite.admissionAppointments.setReminderTaskName(appt.appointmentId, res.taskName, this.db);
     this.log.info({ appointmentId: appt.appointmentId, taskId }, 'admission.reminder_scheduled');
     await this.append(appt.appointmentId, 'reminder_scheduled', 'scheduled', null, { taskName: res.taskName, scheduleTime: remindAt.toISOString() });
   }

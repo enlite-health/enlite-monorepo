@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { POST_CALL_WINDOW_HOURS } from '../domain/admissionPostCall';
 import { rehearsalUntilSql, standingSkippedTestSql } from './admissionRehearsalSql';
 
@@ -81,7 +82,7 @@ export class AdmissionPostCallRepository {
   }
 
   async saveSpace(id: string, spaceName: string, ex: Ex): Promise<void> {
-    await ex.query(`UPDATE admission_appointments SET meet_space_name = $2, updated_at = NOW() WHERE id = $1`, [id, spaceName]);
+    await patientWrite.admissionAppointments.saveSpace(id, spaceName, ex);
   }
 
   /**
@@ -90,19 +91,12 @@ export class AdmissionPostCallRepository {
    * o primeiro instante vale para sempre.
    */
   async markConferenceStarted(id: string, startedAt: Date, seenAt: Date, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET conference_started_at = LEAST(COALESCE(conference_started_at, $2), $2),
-              conference_start_seen_at = COALESCE(conference_start_seen_at, $3), updated_at = NOW() WHERE id = $1`,
-      [id, startedAt, seenAt],
-    );
+    await patientWrite.admissionAppointments.markConferenceStarted(id, startedAt, seenAt, ex);
   }
 
   /** `conference_end_seen_at` = quando o sistema ficou sabendo do fim (regravado a cada fim novo, R-49). */
   async markConferenceEnded(id: string, endedAt: Date, seenAt: Date, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET conference_ended_at = $2, conference_end_seen_at = $3, import_status = 'pending', updated_at = NOW() WHERE id = $1`,
-      [id, endedAt, seenAt],
-    );
+    await patientWrite.admissionAppointments.markConferenceEnded(id, endedAt, seenAt, ex);
   }
 
   /**
@@ -110,21 +104,15 @@ export class AdmissionPostCallRepository {
    * põe `pending` (a importação não vê; a rede de 15 min decide o fim depois do fim marcado).
    */
   async markConferenceEndedEarly(id: string, endedAt: Date, seenAt: Date, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET conference_ended_at = $2, conference_end_seen_at = $3, updated_at = NOW() WHERE id = $1`,
-      [id, endedAt, seenAt],
-    );
+    await patientWrite.admissionAppointments.markConferenceEndedEarly(id, endedAt, seenAt, ex);
   }
 
   async markBlocked(id: string, ex: Ex): Promise<void> {
-    await ex.query(`UPDATE admission_appointments SET import_status = 'blocked', updated_at = NOW() WHERE id = $1`, [id]);
+    await patientWrite.admissionAppointments.markBlocked(id, ex);
   }
 
   async markNoShow(id: string, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET status = 'no_show', import_status = 'no_show', updated_at = NOW() WHERE id = $1`,
-      [id],
-    );
+    await patientWrite.admissionAppointments.markNoShow(id, ex);
   }
 
   /**

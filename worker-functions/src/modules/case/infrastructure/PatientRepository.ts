@@ -11,8 +11,8 @@
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { GeocodingService } from '../services/GeocodingService';
-import { geocodePatientAddressesBestEffort, type KnownCoords } from '../../modules/case/infrastructure/geocodePatientAddresses';
+import { GeocodingService } from '../../../infrastructure/services/GeocodingService';
+import { geocodePatientAddressesBestEffort, type KnownCoords } from './geocodePatientAddresses';
 
 export interface PatientAddress {
   // Spec 019 (B4): deixou de ser obrigatório — a coluna `address_type` nasce NULL, valor só

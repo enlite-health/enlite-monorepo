@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { GeocodingService } from '../../../infrastructure/services/GeocodingService';
 
 /**
@@ -58,17 +59,10 @@ export class PatientAddressRepository {
       // Spec 019 (B4): removido o literal hardcoded `'service'` de `address_type` — a coluna
       // nasce NULL ("sin especificar"); a lista fechada por parentesco só entra via PATCH
       // (AdminPatientAddressesController, único escritor de valor autorizado).
-      const inserted = await this.pool.query<{ id: string }>(
-        `INSERT INTO patient_addresses
-           (patient_id, address_formatted, address_raw, display_order, source, lat, lng)
-         VALUES ($1, $2, $3,
-           (SELECT COALESCE(MAX(display_order), 0) + 1 FROM patient_addresses WHERE patient_id = $1 AND archived_at IS NULL),
-           'clickup_sync', $4, $5)
-         RETURNING id`,
-        [patientId, addressFormatted, addressRaw ?? null, lat, lng],
+      return patientWrite.insertPatientAddressClickupSync(
+        { patientId, addressFormatted, addressRaw: addressRaw ?? null, lat, lng },
+        this.pool,
       );
-
-      return inserted.rows[0].id;
     }
 
     // addressRaw only (no formatted address) — try matching on address_raw
