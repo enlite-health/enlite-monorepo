@@ -38,9 +38,9 @@ BEGIN
 
   SELECT pg_has_role(current_user, c.relowner, 'MEMBER') INTO dono_ok FROM pg_class c WHERE c.oid = 'public.patients'::regclass;
   IF dono_ok THEN
-    IF NOT (has_table_privilege('patient_runtime', 'public.patient_addresses', 'SELECT')
-        AND has_table_privilege('patient_system', 'public.patient_addresses', 'SELECT')) THEN
-      RAISE EXCEPTION '[patient-roles] GRANT em public.patient_addresses não está de pé';
+    IF NOT (has_table_privilege('patient_runtime', 'public.service_types', 'SELECT')
+        AND has_table_privilege('patient_system', 'public.service_types', 'SELECT')) THEN
+      RAISE EXCEPTION '[patient-roles] GRANT em public.service_types não está de pé';
     END IF;
     -- D868 / PR-5: patients (colunas clínicas vivas) só depois do corte da PHI
     IF EXISTS (SELECT FROM unnest(ARRAY['patients','daily_reports','patient_documents','patient_professionals',
