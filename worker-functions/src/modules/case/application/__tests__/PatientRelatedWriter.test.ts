@@ -23,7 +23,7 @@ jest.mock('@shared/security/KMSEncryptionService', () => ({
 }));
 
 import { replacePatientAddresses, replacePatientProfessionals } from '../PatientRelatedWriter';
-import type { PatientAddress, PatientProfessional } from '../../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress, PatientProfessional } from '../../infrastructure/PatientRepository';
 import type { GeocodingService } from '../../../../infrastructure/services/GeocodingService';
 
 const PID = 'pat-1';

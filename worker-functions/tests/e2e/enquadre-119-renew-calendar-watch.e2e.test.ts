@@ -12,7 +12,8 @@ const DATABASE_URL =
 const RUN = `t157-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const CAL = `${RUN}-cal`;
 const URL_WH = 'https://wh.e2e.test/hook';
-const NOW = new Date('2026-12-14T12:00:00Z');
+// Ancorado no relógio real: created_at vem do now() do banco e o CHECK da mig 612 exige expires_at > created_at (NOW fixo vencia).
+const NOW = new Date();
 const H = 3_600_000;
 
 describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', () => {

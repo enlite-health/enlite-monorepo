@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { logger } from '@shared/logging';
 import {
@@ -757,25 +758,7 @@ export class AdmissionSchedulingService {
     createdByUid: string | null;
   }): Promise<string> {
     const db = DatabaseConnection.getInstance().getPool();
-    const res = await db.query<{ id: string }>(
-      `INSERT INTO admission_appointments
-         (patient_id, country, host_email, host_display_name, slot_start, slot_end, status,
-          admission_code, created_via, created_by_uid)
-       VALUES ($1, $2, $3, $4, $5, $6, 'booked', $7, $8, $9)
-       RETURNING id`,
-      [
-        input.patientId,
-        input.country,
-        input.hostEmail,
-        input.hostDisplayName,
-        input.slotStartISO,
-        input.slotEndISO,
-        input.admissionCode,
-        input.createdVia,
-        input.createdByUid,
-      ],
-    );
-    return res.rows[0].id;
+    return patientWrite.admissionAppointments.create(input, db);
   }
 
   private async attachCalendarRefs(
@@ -784,12 +767,7 @@ export class AdmissionSchedulingService {
     meetLink: string,
   ): Promise<void> {
     const db = DatabaseConnection.getInstance().getPool();
-    await db.query(
-      `UPDATE admission_appointments
-          SET calendar_event_id = $2, meet_link = $3, updated_at = NOW()
-        WHERE id = $1`,
-      [appointmentId, calendarEventId, meetLink],
-    );
+    await patientWrite.admissionAppointments.attachCalendarRefs(appointmentId, calendarEventId, meetLink, db);
   }
 }
 

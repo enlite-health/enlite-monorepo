@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { IMPORT_MIN_DELAY_MS } from '../domain/admissionImport';
 import type { SkippedTestStage } from '../domain/admissionRealm';
 import { SUMMARY_RETRY_AUTHORIZED_EVENT, type SummaryRetryListFacts } from '../domain/admissionSummaryRetry';
@@ -85,12 +86,7 @@ export class AdmissionImportRepository {
   }
 
   async setState(id: string, state: ImportState, ex: Ex, opts: { countAttempt?: boolean } = {}): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments
-          SET import_status = $2, import_attempts = import_attempts + $3, updated_at = NOW()
-        WHERE id = $1`,
-      [id, state, opts.countAttempt ? 1 : 0],
-    );
+    await patientWrite.admissionAppointments.setImportState(id, state, opts.countAttempt === true, ex);
   }
 
   async hasEvent(appointmentId: string, kind: string, ex: Ex = this.db): Promise<boolean> {
