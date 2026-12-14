@@ -188,7 +188,7 @@ jobs:
             --min-instances=0
             --network=enlite-vpc
             --subnet=enlite-egress-southamerica-west1
-            --vpc-egress=all-traffic
+            --vpc-egress=private-ranges-only
 
       - name: 'Verify deploy (health check)'
         run: |
