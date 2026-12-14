@@ -1,4 +1,4 @@
--- Migration 614 (spec 120 T608): template do lembrete de pré-screening incompleto (chat novo).
+-- Migration 617 (spec 120 T608): template do lembrete de pré-screening incompleto (chat novo).
 -- content_sid NULL ATÉ a aprovação WABA (P-5): sem content_sid a rota de lembrete responde
 -- `skipped: template_not_approved` e NUNCA cai em texto livre. Ops popula content_sid por UPDATE depois da aprovação.
 -- Variáveis (ordem de aparição = posicional 1, 2): {{worker_name}} nome, {{vacancy_link}} link do chat da vaga.
