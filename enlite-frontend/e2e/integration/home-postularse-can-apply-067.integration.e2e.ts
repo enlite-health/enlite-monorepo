@@ -89,6 +89,9 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
 
     await postularse.click();
     await expect(page, 'spec 118 DF-3: Postularse leva ao chat de prescreening do app').toHaveURL(new RegExp(`/vacantes/${vagaA}/prescreening$`), { timeout: 15_000 });
+    // A rota monta a PÁGINA do chat de prescreening (T804), não uma 404 nem a Talentum. O conteúdo do chat (aviso, entrada, 1ª pergunta) exige o
+    // prescreening-service, que este job não sobe: está provado no job `prescreening` (prescreening-postularse-118).
+    await expect(page.getByTestId('prescreening-page'), 'a página do chat de prescreening montou').toBeVisible({ timeout: 15_000 });
     expect(trackChannel, 'o botão não chama mais track-channel').toBe(0);
     expect(await urlsAbertas(page), 'nenhuma aba: nem Talentum nem WhatsApp').toEqual([]);
   });
