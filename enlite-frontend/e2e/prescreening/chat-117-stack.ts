@@ -92,16 +92,6 @@ export async function openEntry(page: Page, lang: Lang, title: string, size = { 
   return { w, job };
 }
 
-/** Spec 118: prestadora nova + vaga nova, login pela tela, parada na PAGINA PUBLICA da vaga (/vacantes/:id). */
-export async function openVacancyPage(page: Page, lang: Lang, title: string) {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const w = await newNamedWorker();
-  const job = newVacancy(title);
-  await loginAsEmulatorWorker(page, w, { lang });
-  await page.goto(`/vacantes/${job}`);
-  return { w, job };
-}
-
 /** Prestadora nova, vaga nova, login pela tela, chat aberto na P1 (viewport escolhido DEPOIS do login). */
 export async function openChat(page: Page, lang: Lang, title: string, size = { width: 1280, height: 800 }, zone?: string) {
   const { w, job } = await openEntry(page, lang, title, size, zone);

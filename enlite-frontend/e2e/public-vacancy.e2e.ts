@@ -8,7 +8,8 @@
  *   2. Exibe estado "vaga não encontrada" para ID inexistente
  *   3. Worker não autenticado clica "Postularse" → modal aparece
  *   4. Worker não autenticado clica "Registrarse" no modal → navega para /register
- *   6. Worker autenticado clica "Postularse" → navega para /vacantes/:id/prescreening (spec 118 DF-3; 5 e 7 antigos removidos)
+ *   5. Worker com cadastro incompleto clica "Postularse" → navega para /worker/profile
+ *   6. Worker com cadastro completo clica "Postularse" → abre WhatsApp
  */
 
 import { test, expect, Page, Route } from '@playwright/test';
@@ -57,6 +58,19 @@ const MOCK_VACANCY = {
   created_at: '2026-04-01T00:00:00Z',
 };
 
+const MOCK_WORKER_INCOMPLETE = {
+  id: 'worker-e2e-incomplete',
+  authUid: 'uid-e2e-incomplete',
+  email: 'incomplete@test.com',
+  currentStep: 1,
+  status: 'REGISTERED',
+  registrationCompleted: false,
+  country: 'AR',
+  timezone: 'America/Argentina/Buenos_Aires',
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+};
+
 const MOCK_WORKER_COMPLETE = {
   id: 'worker-e2e-complete',
   authUid: 'uid-e2e-complete',
@@ -67,6 +81,19 @@ const MOCK_WORKER_COMPLETE = {
   country: 'AR',
   timezone: 'America/Argentina/Buenos_Aires',
   createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+};
+
+const MOCK_DOCS_INCOMPLETE = {
+  id: 'docs-incomplete',
+  workerId: 'worker-e2e-incomplete',
+  resumeCvUrl: null,
+  identityDocumentUrl: null,
+  criminalRecordUrl: null,
+  professionalRegistrationUrl: null,
+  liabilityInsuranceUrl: null,
+  documentsStatus: 'pending',
+  submittedAt: null,
   updatedAt: new Date().toISOString(),
 };
 
@@ -105,6 +132,35 @@ async function mockVacancyNotFound(page: Page): Promise<void> {
       body: JSON.stringify({ success: false, error: 'Vacancy not found' }),
     }),
   );
+}
+
+/** Spec 067 FR-16: o link da Talentum chega SÓ na resposta 200 do track-channel (nunca na rota pública). */
+const PRESCREENING_URL = 'https://wa.me/5491112345678';
+
+/**
+ * Mocks POST /api/worker-applications/track-channel.
+ * Pass status=403 + code='WORKER_NOT_ELIGIBLE' para simular worker inelegível;
+ * omita (padrão 200) para simular worker elegível.
+ */
+async function mockTrackChannel(
+  page: Page,
+  opts: { status?: number; code?: string } = {},
+): Promise<void> {
+  const { status = 200, code } = opts;
+  await page.route('**/api/worker-applications/track-channel', (route) => {
+    if (status === 200) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { prescreeningUrl: PRESCREENING_URL } }),
+      });
+    }
+    return route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: false, error: 'Worker not eligible', code }),
+    });
+  });
 }
 
 // ── Fake worker auth (no Firebase Emulator) ───────────────────────────────────
@@ -367,21 +423,67 @@ test.describe('PublicVacancyPage', () => {
     await expect(page).toHaveURL(/\/register/, { timeout: 10000 });
   });
 
-  // ── Cenário 5/7 (REMOVIDOS, spec 118 DF-3): "incompleto → modal → /worker/profile" e "track-channel 500 → fail-closed" dependiam
-  // ── do track-channel disparado pelo botão, que deixou de existir; a tela de prescreening trata o cadastro incompleto (F14).
+  // ── Cenário 5: Worker com cadastro incompleto → modal + confirmar → /worker/profile
 
-  // ── Cenário 6: Worker autenticado → Postularse leva ao chat de prescreening (sem track-channel, sem aba) ──
-
-  test('worker autenticado clica "Postularse" → navega para /vacantes/:id/prescreening, sem track-channel e sem abrir aba', async ({ page }) => {
+  test('worker com cadastro incompleto clica "Postularse" → modal incompleto → confirmar navega para /worker/profile', async ({
+    page,
+  }) => {
+    // Login como worker via UI com fake Firebase
     await createWorkerAndLogin(page);
     await mockVacancySuccess(page);
 
-    let trackChannelCalls = 0;
-    await page.route('**/api/worker-applications/track-channel', (route) => {
-      trackChannelCalls += 1;
-      return route.abort();
+    // track-channel: backend rejeita worker inelegível → hook exibe IncompleteRegistrationModal
+    await mockTrackChannel(page, { status: 403, code: 'WORKER_NOT_ELIGIBLE' });
+
+    // Mock /api/workers/me com registrationCompleted: false
+    await page.route('**/api/workers/me', (route) => {
+      if (route.request().url().includes('/documents')) return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: MOCK_WORKER_INCOMPLETE }),
+      });
     });
 
+    // Mock /api/workers/me/documents com documentos incompletos
+    await page.route('**/api/workers/me/documents', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: MOCK_DOCS_INCOMPLETE }),
+      }),
+    );
+
+    await page.goto(`/vacantes/${MOCK_VACANCY_ID}`);
+    await expect(page.getByRole('button', { name: /Postularse/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Clicar Postularse → deve abrir IncompleteRegistrationModal
+    await page.getByRole('button', { name: /Postularse/i }).click();
+
+    // Modal de cadastro incompleto deve aparecer (título "Registro incompleto")
+    await expect(
+      page.locator('text=/Registro incompleto/i').first(),
+    ).toBeVisible({ timeout: 10000 });
+
+    // Clicar o botão "Completar registro" no modal → navega para /worker/profile
+    await page.getByRole('button', { name: /Completar registro/i }).click();
+
+    await expect(page).toHaveURL(/\/worker\/profile/, { timeout: 10000 });
+  });
+
+  // ── Cenário 6: Worker com cadastro completo → abre WhatsApp ────────────────
+
+  test('worker com cadastro completo clica "Postularse" → abre WhatsApp', async ({ page }) => {
+    // Injetar auth antes da navegação
+    await createWorkerAndLogin(page);
+    await mockVacancySuccess(page);
+
+    // track-channel: backend confirma elegibilidade → hook abre WhatsApp
+    await mockTrackChannel(page);
+
+    // Mock /api/workers/me com registrationCompleted: true
     await page.route('**/api/workers/me', (route) => {
       if (route.request().url().includes('/documents')) {
         return route.continue();
@@ -392,6 +494,8 @@ test.describe('PublicVacancyPage', () => {
         body: JSON.stringify({ success: true, data: MOCK_WORKER_COMPLETE }),
       });
     });
+
+    // Mock /api/workers/me/documents com todos os 5 docs preenchidos
     await page.route('**/api/workers/me/documents', (route) =>
       route.fulfill({
         status: 200,
@@ -400,16 +504,99 @@ test.describe('PublicVacancyPage', () => {
       }),
     );
 
+    // Interceptar window.open para capturar a URL sem abrir nova aba
+    await page.evaluate(() => {
+      (window as any).__openedUrls = [];
+      window.open = (url?: string | URL, ...args: any[]) => {
+        (window as any).__openedUrls.push(String(url));
+        return null;
+      };
+    });
+
     await page.goto(`/vacantes/${MOCK_VACANCY_ID}`);
-    const postularse = page.getByRole('button', { name: /Postularse/i });
-    await expect(postularse).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Postularse/i })).toBeVisible({
+      timeout: 15000,
+    });
 
-    const popups: string[] = [];
-    page.context().on('page', (p) => popups.push(p.url()));
-    await postularse.click();
+    // Re-injetar interceptor após navegação (page.goto reseta o contexto JS)
+    await page.evaluate(() => {
+      (window as any).__openedUrls = [];
+      window.open = (url?: string | URL, ...args: any[]) => {
+        (window as any).__openedUrls.push(String(url));
+        return null;
+      };
+    });
 
-    await expect(page).toHaveURL(new RegExp(`/vacantes/${MOCK_VACANCY_ID}/prescreening$`), { timeout: 10000 });
-    expect(trackChannelCalls, 'o botão não chama track-channel').toBe(0);
-    expect(popups, 'nenhuma aba nova (Talentum/WhatsApp)').toEqual([]);
+    // Clicar Postularse
+    await page.getByRole('button', { name: /Postularse/i }).click();
+
+    // Aguardar o estado de loading finalizar
+    await page.waitForTimeout(1500);
+
+    // Verificar que window.open foi chamado com a URL do WhatsApp
+    const openedUrls = await page.evaluate<string[]>(() => (window as any).__openedUrls ?? []);
+    expect(openedUrls).toContain(PRESCREENING_URL);
+  });
+
+  // ── Cenário 7: FAIL-CLOSED — erro não-elegível NÃO abre WhatsApp ───────────
+  // Regressão ClickUp 86ajfkwf7: quando a checagem de elegibilidade falha com
+  // qualquer resposta que não seja o 200 (elegível) nem o 403 WORKER_NOT_ELIGIBLE,
+  // o sistema NUNCA pode mandar o prestador ao pré-screening do WhatsApp.
+
+  test('worker cuja checagem de elegibilidade falha (sem WORKER_NOT_ELIGIBLE) → NÃO abre WhatsApp, mostra erro', async ({
+    page,
+  }) => {
+    await createWorkerAndLogin(page);
+    await mockVacancySuccess(page);
+
+    // track-channel falha com 500 (sem o código WORKER_NOT_ELIGIBLE) → fail-closed.
+    // Reproduz também o caso do worker mínimo (404 "Worker not found").
+    await mockTrackChannel(page, { status: 500 });
+
+    await page.route('**/api/workers/me', (route) => {
+      if (route.request().url().includes('/documents')) return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: MOCK_WORKER_INCOMPLETE }),
+      });
+    });
+    await page.route('**/api/workers/me/documents', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: MOCK_DOCS_INCOMPLETE }),
+      }),
+    );
+
+    await page.goto(`/vacantes/${MOCK_VACANCY_ID}`);
+    await expect(page.getByRole('button', { name: /Postularse/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Interceptar window.open para provar que o WhatsApp NÃO abre
+    await page.evaluate(() => {
+      (window as any).__openedUrls = [];
+      window.open = (url?: string | URL) => {
+        (window as any).__openedUrls.push(String(url));
+        return null;
+      };
+    });
+
+    await page.getByRole('button', { name: /Postularse/i }).click();
+
+    // Modal de erro (fail-closed) deve aparecer
+    await expect(
+      page.locator('text=/No pudimos verificar tu registro/i').first(),
+    ).toBeVisible({ timeout: 10000 });
+
+    // Prova dura: WhatsApp NÃO foi aberto
+    await page.waitForTimeout(500);
+    const openedUrls = await page.evaluate<string[]>(() => (window as any).__openedUrls ?? []);
+    expect(openedUrls).not.toContain(PRESCREENING_URL);
+    expect(openedUrls).toHaveLength(0);
+
+    // Screenshot: modal de erro fail-closed
+    await expect(page).toHaveScreenshot('public-vacancy-postularse-error-failclosed.png');
   });
 });
