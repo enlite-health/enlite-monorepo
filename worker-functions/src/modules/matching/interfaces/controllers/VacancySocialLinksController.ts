@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { vacancyPublicUrl } from '@shared/utils/vacancyUrls';
 import { loggingAls, reportError } from '@shared/logging';
 import { JobPostingAuditRepository } from '../../infrastructure/JobPostingAuditRepository';
 import { SHORT_IO_DEFAULT_BASE_URL } from '../../infrastructure/shortlinks/ShortIoClient';
@@ -91,7 +92,7 @@ export class VacancySocialLinksController {
 
       // UTM padrão GA4 definido pelo marketing (Diego)
       const utmSource = channel === 'site' ? 'portal_jobs' : channel;
-      const baseUrl = `https://app.enlite.health/vacantes/caso${case_number}-${vacancy_number}`;
+      const baseUrl = vacancyPublicUrl(`caso${case_number}-${vacancy_number}`);
       const utmParams = new URLSearchParams({
         utm_source: utmSource,
         utm_medium: 'vacante',
