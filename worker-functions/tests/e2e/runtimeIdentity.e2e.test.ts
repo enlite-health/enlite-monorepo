@@ -43,14 +43,15 @@ describe('identidade de runtime não-dono (banco real)', () => {
     await admin?.end();
   });
 
-  it('o login conectado é o de runtime, membro de app_runtime, sem CREATEROLE e sem posse de tabela', async () => {
+  it('o login conectado é o de runtime, membro de app_runtime (não de app_system), sem CREATEROLE e sem posse de tabela', async () => {
     const r = await rt.query(
       `SELECT current_user AS u,
               pg_has_role(current_user, 'app_runtime', 'MEMBER') AS membro,
+              pg_has_role(current_user, 'app_system', 'MEMBER') AS membro_sistema,
               (SELECT rolcreaterole OR rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) AS poderoso,
               (SELECT count(*)::int FROM pg_tables WHERE schemaname = 'public' AND tableowner = current_user) AS tabelas_proprias`,
     );
-    expect(r.rows[0]).toEqual({ u: LOGIN, membro: true, poderoso: false, tabelas_proprias: 0 });
+    expect(r.rows[0]).toEqual({ u: LOGIN, membro: true, membro_sistema: false, poderoso: false, tabelas_proprias: 0 });
   });
 
   it('RESET ROLE; CREATE ROLE x → permission denied', async () => {

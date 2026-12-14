@@ -8,13 +8,12 @@ const SQL = readFileSync(join(__dirname, '..', '..', 'migrations', '614_runtime_
 /**
  * Migration 614 (card #57): usuário IAM de runtime recebe SÓ membership. Os usuários IAM reais só existem depois do
  * terraform apply; aqui são simulados por roles com o mesmo nome (cluster-wide, apagadas no fim).
+ * O login do worker-functions serve só o pool de request: membro de app_runtime e NÃO de app_system (decisão 14/12/2026).
  */
 const FUNCTIONS = 'enlite-functions-sa@enlite-stg.iam';
-const MCP = 'enlite-mcp-sa@enlite-stg.iam';
 
 describe('migration 614 — membership dos logins IAM de runtime (banco real)', () => {
   let c: Client;
-  let criouMcpRo = false;
 
   const grupos = async (role: string): Promise<string[]> =>
     (
@@ -28,40 +27,34 @@ describe('migration 614 — membership dos logins IAM de runtime (banco real)', 
   beforeAll(async () => {
     c = new Client({ connectionString: DATABASE_URL });
     await c.connect();
-    for (const r of [FUNCTIONS, MCP]) await c.query(`CREATE ROLE "${r}" LOGIN`);
-    const tem = await c.query(`SELECT 1 FROM pg_roles WHERE rolname = 'enlite_mcp_ro'`);
-    if (tem.rowCount === 0) {
-      await c.query('CREATE ROLE enlite_mcp_ro NOLOGIN');
-      criouMcpRo = true;
-    }
+    await c.query(`CREATE ROLE "${FUNCTIONS}" LOGIN`);
   });
 
   afterAll(async () => {
-    for (const r of [FUNCTIONS, MCP]) await c.query(`DROP ROLE IF EXISTS "${r}"`);
-    if (criouMcpRo) await c.query('DROP ROLE IF EXISTS enlite_mcp_ro');
+    await c.query(`DROP ROLE IF EXISTS "${FUNCTIONS}"`);
     await c.end();
   });
 
-  it('worker-functions → app_runtime + app_system; MCP → só enlite_mcp_ro; idempotente; sem poder de cluster', async () => {
+  it('worker-functions → SÓ app_runtime (não app_system); idempotente; sem poder de cluster', async () => {
     await c.query(SQL);
     await c.query(SQL); // 2ª execução: no-op, não falha
-    expect(await grupos(FUNCTIONS)).toEqual(['app_runtime', 'app_system']);
-    expect(await grupos(MCP)).toEqual(['enlite_mcp_ro']);
+    expect(await grupos(FUNCTIONS)).toEqual(['app_runtime']);
+    const sys = await c.query(`SELECT pg_has_role($1, 'app_system', 'MEMBER') AS m`, [FUNCTIONS]);
+    expect(sys.rows[0].m).toBe(false);
     const p = await c.query(
       `SELECT rolname, rolcreaterole, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = ANY($1) ORDER BY 1`,
-      [[FUNCTIONS, MCP]],
+      [[FUNCTIONS]],
     );
-    expect(p.rows).toHaveLength(2);
+    expect(p.rows).toHaveLength(1);
     for (const r of p.rows) expect([r.rolcreaterole, r.rolsuper, r.rolbypassrls]).toEqual([false, false, false]);
-    const posse = await c.query(`SELECT count(*)::int AS n FROM pg_tables WHERE tableowner = ANY($1)`, [[FUNCTIONS, MCP]]);
+    const posse = await c.query(`SELECT count(*)::int AS n FROM pg_tables WHERE tableowner = ANY($1)`, [[FUNCTIONS]]);
     expect(posse.rows[0].n).toBe(0);
   });
 
   it('sem os usuários IAM (CI/local), a migration passa sem criar nada', async () => {
     await c.query(`DROP ROLE "${FUNCTIONS}"`);
-    await c.query(`DROP ROLE "${MCP}"`);
     await expect(c.query(SQL)).resolves.toBeDefined();
-    const r = await c.query(`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = ANY($1)`, [[FUNCTIONS, MCP]]);
+    const r = await c.query(`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = ANY($1)`, [[FUNCTIONS]]);
     expect(r.rows[0].n).toBe(0);
   });
 });

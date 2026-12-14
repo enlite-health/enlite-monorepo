@@ -7,11 +7,7 @@ DO $$
 DECLARE
   pares TEXT[][] := ARRAY[
     ['enlite-functions-sa@enlite-stg.iam', 'app_runtime'],
-    ['enlite-functions-sa@enlite-stg.iam', 'app_system'],
-    ['enlite-functions-sa@enlite-prd.iam', 'app_runtime'],
-    ['enlite-functions-sa@enlite-prd.iam', 'app_system'],
-    ['enlite-mcp-sa@enlite-stg.iam',       'enlite_mcp_ro'],
-    ['enlite-mcp-sa@enlite-prd.iam',       'enlite_mcp_ro']
+    ['enlite-functions-sa@enlite-prd.iam', 'app_runtime']
   ];
   par TEXT[];
 BEGIN

@@ -3,8 +3,9 @@
 -- ADITIVA: só GRANT de membership em role de grupo. Nenhum OWNER TO, nenhum CREATEROLE, nenhum REVOKE.
 -- Nada conecta como estes usuários ainda: trocar DB_USER dos serviços é ato do Gabriel (S57.infra.4).
 --
---   enlite-functions-sa@<projeto>.iam  (worker-functions)      → app_runtime + app_system
---   enlite-mcp-sa@<projeto>.iam        (worker-functions-mcp)  → enlite_mcp_ro (SÓ ela)
+--   enlite-functions-sa@<projeto>.iam  (worker-functions, pool de request) → app_runtime (SÓ ela; NÃO app_system:
+--                                      o pool de sistema segue em enlite_system por enquanto — decisão de 14/12/2026)
+--   O MCP (worker-functions-mcp) saiu desta migration por decisão do Gabriel de 14/12/2026 (desenho será repensado).
 --
 -- Nome do usuário IAM do Postgres = e-mail da SA sem `.gserviceaccount.com`. Os usuários nascem no
 -- `terraform apply` (terraform/environments/{stg,prd}/cloud_sql_runtime_iam_users.tf), DEPOIS desta
@@ -13,7 +14,6 @@
 -- depois, esta migration já está registrada e não volta a rodar — re-executar o corpo à mão (é idempotente).
 --
 -- Mesma tolerância da 607: executor sem ADMIN OPTION sobre a role de grupo não derruba o boot (WARNING).
--- enlite_mcp_ro é criada fora de migration (create-mcp-ro-role.sql): se não existir, o GRANT é pulado.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -22,11 +22,7 @@ DECLARE
   -- (usuário IAM, role de grupo). Projetos: stg e prd (o mesmo arquivo roda nos dois).
   pares TEXT[][] := ARRAY[
     ['enlite-functions-sa@enlite-stg.iam', 'app_runtime'],
-    ['enlite-functions-sa@enlite-stg.iam', 'app_system'],
-    ['enlite-functions-sa@enlite-prd.iam', 'app_runtime'],
-    ['enlite-functions-sa@enlite-prd.iam', 'app_system'],
-    ['enlite-mcp-sa@enlite-stg.iam',       'enlite_mcp_ro'],
-    ['enlite-mcp-sa@enlite-prd.iam',       'enlite_mcp_ro']
+    ['enlite-functions-sa@enlite-prd.iam', 'app_runtime']
   ];
   par TEXT[];
 BEGIN
