@@ -9,6 +9,7 @@ import {
 } from '../domain/WorkerApplicationEligibility';
 import { RecordBlockedAttemptUseCase } from './RecordBlockedAttemptUseCase';
 import { CreateManualWjaWithEncuadreUseCase } from './CreateManualWjaWithEncuadreUseCase';
+import { vacancyPrescreeningUrl } from '@shared/utils/vacancyUrls';
 import { readVacancyApplicability, toApplyApplicability } from '../infrastructure/vacancyApplicabilityReader';
 
 export interface ApplyToVacancyParams {
@@ -34,10 +35,10 @@ export type ApplyToVacancyResult =
       ok: true;
       wjaId: string | null;
       /**
-       * Spec 067 FR-16: o link do pré-screening da Talentum, devolvido SÓ na postulação aprovada. Deixou de sair das rotas
-       * públicas (`/api/public/v1/jobs`, `/api/vacancies/:id`). `null` = a vaga não tem link (o front trata como indisponível).
+       * Spec 067 FR-16 / spec 120: a URL do pré-screening da casa, devolvida SÓ na postulação aprovada. Deixou de sair das rotas
+       * públicas (`/api/public/v1/jobs`, `/api/vacancies/:id`).
        */
-      prescreeningUrl: string | null;
+      prescreeningUrl: string;
     }
   | {
       ok: false;
@@ -139,11 +140,7 @@ export class ApplyToVacancyUseCase {
       actor,
     );
 
-    // Spec 067 FR-16: o link só é lido no ramo APROVADO (depois do gate e da criação); o ramo `ok:false` nunca o toca.
-    const link = await db.query<{ url: string | null }>(
-      `SELECT NULLIF(talentum_whatsapp_url, '') AS url FROM job_postings WHERE id = $1`,
-      [jobPostingId],
-    );
-    return { ok: true, wjaId, prescreeningUrl: link.rows[0]?.url ?? null };
+    // Spec 120: o pré-screening é da casa (URL derivada da vaga), não mais o link Talentum; só no ramo APROVADO.
+    return { ok: true, wjaId, prescreeningUrl: vacancyPrescreeningUrl(jobPostingId) };
   }
 }
