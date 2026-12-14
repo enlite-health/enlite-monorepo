@@ -7,7 +7,8 @@
  *   1. FELIZ — foguete → borrador → wizard (digitado com `keyboard.type`, nunca `fill`) → "Publicar en
  *      Talentum": o card da vaga mostra o rótulo "Link de preselección web" e a URL v2 (valor LIDO da
  *      tela, sem `wa.me`); o botão do card ("Abrir link") aponta para a MESMA URL; na página pública
- *      `/vacantes/:id`, um prestador elegível clica "Postularse" e o `window.open` recebe essa URL.
+ *      `/vacantes/:id`, um prestador elegível clica "Postularse" e o `window.open` recebe a página do pré-screening da vaga
+ *      no app (spec 120: `prescreeningUrl` do 200), não mais o link da Talentum.
  *   2. ALTERNATIVO — o stub recusa o `POST /projects` (500): a tela mostra a mensagem de erro, fica em
  *      `/talentum` e o card NÃO mostra link algum.
  *   3. ALTERNATIVO — vaga sem link: a página pública mostra "Postularse" DESABILITADO + a mensagem de
@@ -128,7 +129,8 @@ test.describe('talentum link web v2 @integration', () => {
       await postularse.click();
       await expect.poll(async () => (await openedUrls(workerPage)).length, { timeout: 15_000 }).toBe(1);
       const opened = await openedUrls(workerPage);
-      expect(opened[0], 'Postularse abre o link v2 mostrado no card').toBe(shownUrl);
+      // Spec 120: o destino da postulação é a página do pré-screening da vaga no app, não o link v2 da Talentum do card.
+      expect(opened[0], 'Postularse abre o pré-screening da vaga no app').toBe(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
       expect(opened[0]).not.toContain('wa.me');
     } finally {
       await workerCtx?.close();
@@ -169,7 +171,8 @@ test.describe('talentum link web v2 @integration', () => {
   });
 
   test('talentum-link-web-sem-link: vaga sem link → Postularse desabilitado e nada abre', async ({ page }, testInfo) => {
-    const vacancyId = insertMinimalVacancy({ talentumWhatsappUrl: '' });
+    // Spec 120: "pode postular" é o recibo da carga do questionário, não o link; "sem link" = vaga sem recibo (can_apply=false).
+    const vacancyId = insertMinimalVacancy({ talentumWhatsappUrl: '', comRecibo: false });
     try {
       await trackWindowOpen(page);
       await page.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });

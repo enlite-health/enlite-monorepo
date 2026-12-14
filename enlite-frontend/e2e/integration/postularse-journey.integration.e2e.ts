@@ -16,10 +16,11 @@
  *   5. Completes ONLY the mandatory remainder via the real screens
  *      (address + availability + required docs for the profession)
  *   6. Postularse → 200 (not 403) → window.open called with the EXACT
- *      talentum_whatsapp_url; backend worker status flips to REGISTERED
+ *      pre-screening page of the vacancy in the app (spec 120: `prescreeningUrl` of the 200, no longer the Talentum
+ *      link); backend worker status flips to REGISTERED
  *
- * Strong WhatsApp assertion (fixes the staging `status || /wa\.me/` gap):
- *   expect(openedUrls).toContain(WHATSAPP_URL) AND expect(track).not.toBe(403)
+ * Strong assertion (fixes the staging `status || /wa\.me/` gap):
+ *   expect(openedUrls).toContain(prescreeningUrl) AND expect(track).not.toBe(403)
  *
  * Pré-condições:
  *   cd worker-functions && docker compose -f docker-compose.yml -f docker-compose.test.yml up -d postgres api
@@ -153,7 +154,7 @@ test.describe('@integration Postularse journey — real screens (AT + Cuidador)'
       .poll(async () => (await openedUrls(page)).length, { timeout: 15_000 })
       .toBeGreaterThan(0);
     expect(lastTrack(), 'eligible → not 403').not.toBe(403);
-    expect(await openedUrls(page), 'opens the exact vacancy WhatsApp URL').toContain(WHATSAPP_URL);
+    expect(await openedUrls(page), 'opens the pre-screening page of the vacancy (spec 120)').toContain(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
     await expect(page.locator('text=/Registro incompleto/i')).toHaveCount(0);
     expect(getWorkerStatusByAuthUid(authUid), 'worker promoted to REGISTERED').toBe('REGISTERED');
   }

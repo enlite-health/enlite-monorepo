@@ -183,7 +183,8 @@ test.describe('@integration Home — vagas da API pública, Postularse pelo serv
     await expect.poll(async () => (await getOpenedUrls(page)).length, { timeout: 10_000 }).toBeGreaterThan(0);
     expect(trackStatus, 'worker elegível → 200').toBe(200);
     const opened = await getOpenedUrls(page);
-    expect(opened, 'WhatsApp deve "abrir" (neutralizado) com a URL real da vaga').toContain(whatsappUrl);
+    expect(opened, 'a tela "abre" (neutralizado) o pré-screening da vaga no app (spec 120)').toContain(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
+    expect(opened.filter((u) => u.includes('wa.me')), 'o link da Talentum não volta mais na postulação').toEqual([]);
 
     // Prova de banco: WJA de verdade, criada pelo MESMO caminho da Luz/link
     // público (CreateManualWjaWithEncuadreUseCase) — confirmado por leitura

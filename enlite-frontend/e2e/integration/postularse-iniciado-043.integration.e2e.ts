@@ -131,7 +131,7 @@ test.describe('043 — só o clique em Postularse cria Iniciado; bloqueado em In
 
     await postularse.click();
     await expect.poll(async () => (await openedUrls(page)).length, { timeout: 15_000 }).toBeGreaterThan(0);
-    expect(await openedUrls(page), 'elegível → abre o WhatsApp da vaga').toContain(WHATSAPP_URL);
+    expect(await openedUrls(page), 'elegível → abre o pré-screening da vaga no app (spec 120)').toContain(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
     expect(tracks(), 'o clique chamou track-channel exatamente uma vez').toBe(1);
 
     // M6: a linha do convite virou postulação (mesma linha, source='manual'). O canal fica o do
