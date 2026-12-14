@@ -19,7 +19,7 @@ export function buildVacancyPublishedPort(db: Pool, questionnaireLoader: Questio
       dispatchTalentumPause(new VacancyTalentumPauseService(db), { pause: pausedVacancyIds }, 'PublishVacancyToTalentum');
       // O link do feed nasce quando a vaga vira publicável (depois do commit); escopo de sistema, como os pós-commit da vaga.
       await withSystemDbContext('job:vacancy-publish-shortlink', () => tryEnsureShortLink(db, vacancyId));
-      // Spec 118 (DF-8): cópia das perguntas no prescreening-service; o loader nunca rejeita (loga `error` com o jobPostingId).
+      // Spec 120 (§9.2): a carga NÃO é best-effort — falha rejeita `QuestionnaireLoadFailedError` e o publish responde 502 (o projeto Talentum fica).
       await questionnaireLoader.loadIfPublished(vacancyId);
     },
   };

@@ -9,7 +9,7 @@
  * Provas:
  *  (a) POST publish-talentum de vaga com pergunta → o stub recebe o PUT com o questionário DESSA vaga;
  *  (b) POST prescreening-config em vaga publicada → o stub recebe o PUT com as perguntas novas;
- *  (c) stub respondendo 500 → as duas rotas respondem 200 e a publicação/gravação segue;
+ *  (c) stub respondendo 500 → as duas rotas respondem 502 QUESTIONNAIRE_LOAD_FAILED (spec 120: carga não é mais best-effort) e a publicação/gravação já feita fica;
  *  controle: vaga NÃO publicada não gera carga ao salvar as perguntas.
  *
  * Sabotagem: remover `questionnaireLoader.loadIfPublished` do `onPublished` (a) ou do `savePrescreeningConfig` (b) DEVE derrubar este e2e.
@@ -131,19 +131,25 @@ describe('prescreening-service: carga do questionário ao publicar e ao mudar as
     expect(prescreening.putsFor(id)[1].questions.map((q) => q.text)).toEqual(['PERGUNTA-SENTINELA-NOVA']);
   });
 
-  it('(c) stub devolvendo 500 → publish e salvar as perguntas respondem 200 e a operação segue (a carga é best-effort)', async () => {
+  it('(c) stub devolvendo 500 → publish e salvar as perguntas respondem 502 QUESTIONNAIRE_LOAD_FAILED; o que já foi gravado fica (spec 120)', async () => {
     prescreening.status = 500;
     const id = await newVacancy(78102, 'EN 78102#1', 'PERGUNTA-SENTINELA-500');
 
-    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, auth());
-    expect(pub.status).toBe(200);
-    expect(await isDraft(id)).toBe(false); // a publicação segue
+    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, { ...auth(), validateStatus: () => true });
+    expect(pub.status).toBe(502);
+    expect(pub.data.code).toBe('QUESTIONNAIRE_LOAD_FAILED');
+    expect(await isDraft(id)).toBe(false); // o publish já tinha commitado: o projeto Talentum fica
     expect(prescreening.putsFor(id)).toHaveLength(1); // a tentativa existiu: o 500 foi mesmo provocado
 
-    const cfg = await config(id, 'PERGUNTA-SENTINELA-500-NOVA');
-    expect(cfg.status).toBe(200);
+    const cfg = await api.post(
+      `/api/admin/vacancies/${id}/prescreening-config`,
+      { questions: [{ question: 'PERGUNTA-SENTINELA-500-NOVA', desiredResponse: 'ESPERADA-NOVA', weight: 7 }], faq: [] },
+      { ...auth(), validateStatus: () => true },
+    );
+    expect(cfg.status).toBe(502);
+    expect(cfg.data.code).toBe('QUESTIONNAIRE_LOAD_FAILED');
     expect(prescreening.putsFor(id)).toHaveLength(2);
-    expect(await savedQuestions(id)).toEqual(['PERGUNTA-SENTINELA-500-NOVA']); // a gravação segue
+    expect(await savedQuestions(id)).toEqual(['PERGUNTA-SENTINELA-500-NOVA']); // a gravação commitou
   });
 
   it('controle: vaga NÃO publicada (rascunho) salva as perguntas e NÃO gera carga', async () => {

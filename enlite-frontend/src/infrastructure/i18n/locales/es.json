@@ -2760,6 +2760,7 @@
         "saving": "Guardando...",
         "saveSuccess": "Configuración guardada con éxito",
         "saveError": "Error al guardar configuración",
+        "QUESTIONNAIRE_LOAD_FAILED": "Las preguntas se guardaron, pero la vacante no recibe postulaciones hasta cargarlas. Guardá las preguntas de nuevo para reintentar.",
         "loadError": "Error al cargar configuración",
         "noQuestions": "Aún no hay preguntas configuradas",
         "validation": {

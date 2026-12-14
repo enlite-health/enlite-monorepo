@@ -2430,7 +2430,8 @@
       },
       "dismissBanner": "Fechar aviso",
       "prescreening": {
-        "publishedWarning": "Já publicada no Talentum — as alterações salvas são enviadas ao Talentum automaticamente"
+        "publishedWarning": "Já publicada no Talentum — as alterações salvas são enviadas ao Talentum automaticamente",
+        "QUESTIONNAIRE_LOAD_FAILED": "As perguntas foram salvas, mas a vaga não recebe candidaturas até que sejam carregadas. Salve as perguntas de novo para tentar outra vez."
       },
       "talentumSync": {
         "otherAccount": "Salvo, mas NÃO foi possível enviar ao Talentum: a vaga foi criada lá por outra conta. Edite diretamente no Talentum.",

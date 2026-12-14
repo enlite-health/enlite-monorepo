@@ -25,7 +25,8 @@ import {
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
 import { parseCaseTitleReference } from '@shared/utils/parseCaseTitleReference';
 import { formatCaseTitle } from '@shared/utils/caseNumberFormat';
-import type { QuestionnaireLoadPort } from '../ports/VacancyPublishedPort';
+import { QuestionnaireLoadFailedError, type QuestionnaireLoadPort } from '../ports/VacancyPublishedPort';
+import { lockQuestionnaireWrite } from '@shared/lockQuestionnaireWrite';
 import { loadTalentumProjectDetail } from './loadTalentumProjectDetail';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
 
@@ -228,8 +229,13 @@ export class SyncTalentumVacanciesUseCase {
     //   banco (`job_posting_prescreening_faq`) é a única cópia.
     if (source.questions?.length) {
       await this.syncQuestions(jobPostingId, source.questions);
-      // Spec 118 (DF-8): perguntas gravadas (sem transação aberta) → carrega a cópia; o loader nunca rejeita.
-      await this.questionnaireLoader.loadIfPublished(jobPostingId);
+      // Spec 120: perguntas gravadas (sem transação aberta) → carrega a cópia. O Sync segue best-effort: a falha já foi logada pelo
+      // loader (id + nome do erro) e o recibo ficou apagado pelo trigger — a vaga não aceita postulação até a próxima carga.
+      try {
+        await this.questionnaireLoader.loadIfPublished(jobPostingId);
+      } catch (err) {
+        if (!(err instanceof QuestionnaireLoadFailedError)) throw err;
+      }
     }
 
     console.log(
@@ -370,32 +376,43 @@ export class SyncTalentumVacanciesUseCase {
     jobPostingId: string,
     questions: TalentumQuestionWithId[],
   ): Promise<void> {
-    await this.db.query(
-      'DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1',
-      [jobPostingId],
-    );
-
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      await this.db.query(
-        `INSERT INTO job_posting_prescreening_questions
-           (job_posting_id, question_order, question, response_type,
-            desired_response, weight, required, analyzed, early_stoppage)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          jobPostingId,
-          i + 1,
-          q.question,
-          // Ticket 86ajfm80t: respeita o formato da Talentum; default seguro
-          // ['text','audio'] só quando ausente/vazio/inválido.
-          normalizePrescreeningResponseType(q.responseType),
-          q.desiredResponse,
-          q.weight,
-          q.required,
-          q.analyzed,
-          q.earlyStoppage,
-        ],
+    const client = await this.db.connect();
+    try {
+      await client.query('BEGIN');
+      await lockQuestionnaireWrite(client, jobPostingId);
+      await client.query(
+        'DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1',
+        [jobPostingId],
       );
+
+      for (let i = 0; i < questions.length; i++) {
+        const q = questions[i];
+        await client.query(
+          `INSERT INTO job_posting_prescreening_questions
+             (job_posting_id, question_order, question, response_type,
+              desired_response, weight, required, analyzed, early_stoppage)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            jobPostingId,
+            i + 1,
+            q.question,
+            // Ticket 86ajfm80t: respeita o formato da Talentum; default seguro
+            // ['text','audio'] só quando ausente/vazio/inválido.
+            normalizePrescreeningResponseType(q.responseType),
+            q.desiredResponse,
+            q.weight,
+            q.required,
+            q.analyzed,
+            q.earlyStoppage,
+          ],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
   }
 }

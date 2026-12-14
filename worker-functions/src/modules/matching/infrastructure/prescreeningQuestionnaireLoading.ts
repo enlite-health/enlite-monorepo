@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { LoadJobPostingQuestionnaireUseCase } from '../application/prescreening/LoadJobPostingQuestionnaireUseCase';
-import { BestEffortQuestionnaireLoader } from '../application/prescreening/BestEffortQuestionnaireLoader';
+import { PublishedQuestionnaireLoader } from '../application/prescreening/PublishedQuestionnaireLoader';
 import { PgQuestionnaireLoadUnitOfWork } from './PgQuestionnaireLoadUnitOfWork';
 import { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } from './HttpPrescreeningQuestionnaireClient';
 
@@ -13,8 +13,8 @@ export function buildLoadJobPostingQuestionnaireUseCase(db: Pool): LoadJobPostin
 }
 
 /** Publicada = lançada (`is_draft = false`, o que o publish grava) e viva. */
-export function buildQuestionnaireLoader(db: Pool): BestEffortQuestionnaireLoader {
-  return new BestEffortQuestionnaireLoader(buildLoadJobPostingQuestionnaireUseCase(db), async (id) => {
+export function buildQuestionnaireLoader(db: Pool): PublishedQuestionnaireLoader {
+  return new PublishedQuestionnaireLoader(buildLoadJobPostingQuestionnaireUseCase(db), async (id) => {
     const r = await db.query(`SELECT 1 FROM job_postings WHERE id = $1 AND is_draft = false AND deleted_at IS NULL`, [id]);
     return (r?.rows?.length ?? 0) > 0;
   });
