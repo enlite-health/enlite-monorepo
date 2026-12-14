@@ -82,6 +82,13 @@ jobs:
             exit 1
           fi
 
+      # O Dockerfile (compartilhado com prd) só copia package*.json, tsconfig, src, migrations e scripts, e
+      # architecture/ está fora do contexto (worker-functions/). Sem o arquivo o Parallel Run nunca liga
+      # (route_ownership_arquivo_invalido;reason=ausente). Em vez de mexer no Dockerfile, a stage põe a cópia
+      # dentro de scripts/, que o COPY já leva; prd não tem este passo e segue sem o arquivo.
+      - name: 'Incluir ownership.json no contexto de build (só stage)'
+        run: cp ../architecture/ownership.json scripts/ownership.json
+
       - name: 'Build and Push Container'
         run: |
           IMAGE_TAG="${{ env.REGISTRY_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}"
@@ -161,6 +168,8 @@ jobs:
             GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
             EMAIL_FROM=enlite-stg@enlite.health
             CLOUD_RUN_SERVICE_URL=${{ secrets.CLOUD_RUN_SERVICE_URL }}
+            ROUTE_UPSTREAM_PATIENT_SERVICE=https://patient-service-vtf37eainq-tl.a.run.app
+            ROUTE_OWNERSHIP_FILE=/app/scripts/ownership.json
             CLOUD_TASKS_QUEUE_LOCATION=southamerica-east1
             GEMINI_MODEL=${{ secrets.GEMINI_MODEL }}
             GEMINI_MODEL_FAST=gemini-2.5-flash
