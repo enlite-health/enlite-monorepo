@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { RETIDAS_615 } from './helpers/retidas615';
+import { RETIDAS_607, RETIDAS_615, TABELAS_PATIENT } from './helpers/retidas615';
 import { Pool, PoolClient } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -24,29 +24,9 @@ const PARES: Array<[string, string]> = [
 ];
 const ROLES = ['patient_owner', 'patient_runtime', 'patient_system'];
 
-const ownership = JSON.parse(
-  readFileSync(join(__dirname, '..', '..', '..', 'architecture', 'ownership.json'), 'utf8'),
-) as { tables: Record<string, { owner: string | null }> };
-const TABELAS_PATIENT = Object.entries(ownership.tables)
-  .filter(([, v]) => v.owner === 'patient')
-  .map(([k]) => k.replace(/^public\./, ''))
-  .sort();
-// D868 / conformidade PR-5: `patients` ainda tem colunas clínicas vivas — só ganha GRANT depois do corte da PHI.
-const RETIDAS = [
-  'daily_reports', // narrative: texto clínico livre (mig 590)
-  'patient_documents', // dado sensível-saúde (mig 497)
-  'patient_field_overrides_audit', // old/new_value TEXT recebe o diagnóstico (mig 151)
-  'patient_professionals', // specialty: dado de saúde (mig 427)
-  'patient_reconciliation_decisions', // chosen_value: valor clínico até a purga (mig 440)
-  'patient_reconciliation_items', // value_*: valor clínico até a purga (mig 440)
-  'patient_source_label_rejections', // rótulo literal de campo clínico (mig 329)
-  'patient_source_labels', // rótulo literal de campo clínico (mig 304)
-  'patient_source_snapshots', // canonical carrega diagnosis/additionalComments (mig 438)
-  'patients', // colunas clínicas vivas
-];
 // A 607 concede 49 (lista literal dela). A 615 (D943, 14/12/2026: união das retenções) revoga 5 delas — o ESTADO final
 // tem 44. O detalhe da 615 é provado em patient-service-roles-615.e2e.test.ts; aqui só se desconta a lista.
-const CONCEDIDAS_607 = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
+const CONCEDIDAS_607 = TABELAS_PATIENT.filter((t) => !RETIDAS_607.includes(t));
 const CONCEDIDAS = CONCEDIDAS_607.filter((t) => !RETIDAS_615.includes(t));
 
 describe('migration 607 — roles do patient-service (banco real)', () => {
@@ -145,7 +125,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
 
   it('D868: as 10 tabelas com conteúdo clínico NÃO são concedidas a nenhuma role do patient antes do corte da PHI', async () => {
     let n = 0;
-    for (const t of RETIDAS) {
+    for (const t of RETIDAS_607) {
       for (const r of ROLES) {
         for (const p of PRIVS) {
           expect([t, r, p, await priv(r, t, p)]).toEqual([t, r, p, false]);
@@ -153,7 +133,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(RETIDAS.length).toBe(10);
+    expect(RETIDAS_607.length).toBe(10);
     expect(n).toBe(10 * 3 * 4);
   });
 

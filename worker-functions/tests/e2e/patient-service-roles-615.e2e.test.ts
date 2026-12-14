@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { RETIDAS_615 } from './helpers/retidas615';
+import { RETIDAS_607, RETIDAS_615, TABELAS_PATIENT } from './helpers/retidas615';
 import { Pool } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -12,29 +12,8 @@ const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enli
  *
  * ORÁCULO FORA DO CÓDIGO: as 59 vêm de `architecture/ownership.json` (dono `patient`); as 15 retidas são a união das
  * duas classificações clínicas — a da 607 (10) e a do card D910 (7 clínicas + 3 NÃO SEI; 5 delas a 607 tinha concedido).
- * As listas abaixo são literais DE PROPÓSITO: se alguém mexer na migration, o teste acusa.
+ * As listas (helpers/retidas615.ts) são literais DE PROPÓSITO: se alguém mexer na migration, o teste acusa.
  */
-const ownership = JSON.parse(
-  readFileSync(join(__dirname, '..', '..', '..', 'architecture', 'ownership.json'), 'utf8'),
-) as { tables: Record<string, { owner: string | null }> };
-const TABELAS_PATIENT = Object.entries(ownership.tables)
-  .filter(([, v]) => v.owner === 'patient')
-  .map(([k]) => k.replace(/^public\./, ''))
-  .sort();
-
-// Retidas pela 607 (607_patient_service_roles.sql:20-27) — patients + 9 clínicas, até o corte da PHI (PR-E, #41).
-const RETIDAS_607 = [
-  'daily_reports',
-  'patient_documents',
-  'patient_field_overrides_audit',
-  'patient_professionals',
-  'patient_reconciliation_decisions',
-  'patient_reconciliation_items',
-  'patient_source_label_rejections',
-  'patient_source_labels',
-  'patient_source_snapshots',
-  'patients',
-];
 const RETIDAS = [...RETIDAS_607, ...RETIDAS_615].sort();
 const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
 const ROLES = ['patient_runtime', 'patient_system'];
