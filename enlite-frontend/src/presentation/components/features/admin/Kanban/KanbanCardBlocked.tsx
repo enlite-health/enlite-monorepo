@@ -36,6 +36,8 @@ export interface KanbanCardBlockedProps {
   promoteStatus?: PromoteStatus;
   /** Motivo localizado quando o backend recusa (409) ou falha. */
   promoteMessage?: string | null;
+  /** A marca BLOQUEADO é da TENTATIVA barrada (D474). Card da coluna Bloqueados (não apto) mostra só o que falta. */
+  showBadge?: boolean;
 }
 
 export function KanbanCardBlocked({
@@ -45,20 +47,23 @@ export function KanbanCardBlocked({
   onPromote,
   promoteStatus = 'idle',
   promoteMessage,
+  showBadge = true,
 }: KanbanCardBlockedProps) {
   const { t } = useTranslation();
   const isEligible = blockedReason === 'eligible';
 
   return (
     <div className="mt-2 flex flex-col gap-1" data-testid="blocked-section">
-      <span
-        data-testid="blocked-badge"
-        className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
-          isEligible ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-        }`}
-      >
-        {isEligible ? t('admin.kanban.eligibleBadge') : t('admin.kanban.blockedBadge')}
-      </span>
+      {showBadge && (
+        <span
+          data-testid="blocked-badge"
+          className={`inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+            isEligible ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
+          }`}
+        >
+          {isEligible ? t('admin.kanban.eligibleBadge') : t('admin.kanban.blockedBadge')}
+        </span>
+      )}
 
       {blockedReason && (
         <span data-testid="blocked-reason" className="text-[10px] text-slate-500">

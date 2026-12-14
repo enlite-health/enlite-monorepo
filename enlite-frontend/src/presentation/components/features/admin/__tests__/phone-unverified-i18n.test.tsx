@@ -36,9 +36,10 @@ afterEach(async () => {
 });
 
 describe.each([
-  ['es', 'Celular verificado'],
-  ['pt-BR', 'Celular verificado'],
-] as const)('phone_unverified traduzido (%s)', (lng, rotulo) => {
+  // Admin (card e Postulaciones bloqueadas) diz o que FALTA; o modal do prestador segue com o nome do passo.
+  ['es', 'Falta verificación de celular', 'Celular verificado'],
+  ['pt-BR', 'Falta verificação de celular', 'Celular verificado'],
+] as const)('phone_unverified traduzido (%s)', (lng, rotulo, rotuloPublico) => {
   it('card do Kanban em BLOQUEADO (admin.blockedAttempts.missingField): rótulo, nunca o token cru', async () => {
     await i18n.changeLanguage(lng);
     const { container } = render(
@@ -58,7 +59,7 @@ describe.each([
       </MemoryRouter>,
     );
     expectNoRawEnumLeaks(container);
-    expect(screen.getByText(rotulo)).toBeInTheDocument();
+    expect(screen.getByText(rotuloPublico)).toBeInTheDocument();
     expect(container.textContent).not.toContain('phone_unverified');
   });
 });

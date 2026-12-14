@@ -341,8 +341,10 @@ export function KanbanCard({
         </div>
       )}
 
-      {isBlocked && (
+      {/* Bloqueados por não apto (não é tentativa negada): mesmo bloco, para a operadora ver o que falta. */}
+      {(isBlocked || (stage === 'BLOQUEADO' && !!missingFields?.length)) && (
         <KanbanCardBlocked
+          showBadge={!!isBlocked}
           blockedReason={blockedReason}
           missingFields={missingFields}
           attemptCount={attemptCount}
