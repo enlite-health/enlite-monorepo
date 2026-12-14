@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { logger, loggingAls } from '@shared/logging';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import type { AdmissionCountry } from '../domain/admissionCountries';
 import { callProgressOf, type CallProgress } from '../domain/admissionCallProgress';
 import { sealForMessage, type MessageSealView, type SealMessageRow } from '../domain/admissionSeals';
@@ -216,14 +217,7 @@ export class AdmissionPanelService {
     const { db } = this.deps;
     const { patientId, appointmentId, actorUid } = input;
 
-    const claimed = await db.query<{ country: string; calendar_event_id: string | null; reminder_task_name: string | null }>(
-      `UPDATE admission_appointments
-          SET status = 'cancelled', cancelled_at = now(), cancelled_by_uid = $3, updated_at = now()
-        WHERE id = $1 AND patient_id = $2 AND status = 'booked'
-        RETURNING country, calendar_event_id, reminder_task_name`,
-      [appointmentId, patientId, actorUid],
-    );
-    const row = claimed.rows[0];
+    const row = await patientWrite.admissionAppointments.cancelBooked({ appointmentId, patientId, actorUid }, db);
     if (!row) {
       const cur = await db.query<{ status: string }>(
         `SELECT status FROM admission_appointments WHERE id = $1 AND patient_id = $2`,
@@ -236,11 +230,7 @@ export class AdmissionPanelService {
     await this.append(appointmentId, 'cancelled', { outcome: 'cancelled', ref: { actorUid } });
     this.log.info({ appointmentId }, 'admission.cancelled');
 
-    await db.query(
-      `UPDATE admission_messages SET status = 'cancelled', updated_at = now()
-        WHERE appointment_id = $1 AND status = 'claimed'`,
-      [appointmentId],
-    );
+    await patientWrite.admissionMessages.cancelClaimed(appointmentId, db);
 
     let reminderTaskDeleted: boolean | null = null;
     if (row.reminder_task_name) {
@@ -326,16 +316,17 @@ export class AdmissionPanelService {
 
     const now = this.now();
     const expiresAt = new Date(now.getTime() + PAID_REHEARSAL_TTL_MS).toISOString();
-    const inserted = await db.query(
-      `INSERT INTO admission_events (appointment_id, kind, outcome, ref, trace_id)
-       SELECT $1, '${PAID_REHEARSAL_RELEASED_EVENT}', 'released', $2::jsonb, $3
-        WHERE NOT EXISTS (SELECT 1 FROM admission_events e
-                           WHERE e.appointment_id = $1 AND e.kind = '${PAID_REHEARSAL_RELEASED_EVENT}'
-                             AND (e.ref->>'expiresAt')::timestamptz > $4::timestamptz)
-       RETURNING id`,
-      [appointmentId, JSON.stringify({ actorUid, expiresAt }), loggingAls?.getStore?.()?.traceId ?? null, now.toISOString()],
+    const released = await patientWrite.admissionEvents.releasePaidRehearsal(
+      {
+        appointmentId,
+        kind: PAID_REHEARSAL_RELEASED_EVENT,
+        refJson: JSON.stringify({ actorUid, expiresAt }),
+        traceId: loggingAls?.getStore?.()?.traceId ?? null,
+        nowISO: now.toISOString(),
+      },
+      db,
     );
-    if (inserted.rows.length === 0) throw new PaidRehearsalAlreadyActiveError();
+    if (!released) throw new PaidRehearsalAlreadyActiveError();
     this.log.info({ appointmentId }, 'admission.paid_rehearsal_released');
     return { appointmentId, expiresAt };
   }

@@ -3,7 +3,7 @@ import type {
   NativePatientOrigin,
 } from '../infrastructure/PatientIdentityRepository';
 import type { PatientResponsibleInput } from '../domain/PatientResponsible';
-import type { PatientAddress, PatientProfessional } from '../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress, PatientProfessional } from '../infrastructure/PatientRepository';
 import type { DependencyLevel } from '../domain/enums/DependencyLevel';
 import type { PatientSourceLabelsRead } from '../infrastructure/PatientSourceLabelRepository';
 import type { ClinicalSpecialty } from '../domain/enums/ClinicalSpecialty';

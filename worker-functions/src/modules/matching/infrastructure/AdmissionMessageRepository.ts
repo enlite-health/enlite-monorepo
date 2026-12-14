@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import type {
   AdmissionMessageKind,
   AdmissionMessageRecord,
@@ -33,23 +34,11 @@ export class AdmissionMessageRepository implements AdmissionMessageStore {
     attempt: number;
     requestedByUid?: string | null;
   }): Promise<string | null> {
-    const res = await this.db.query<{ id: string }>(
-      `INSERT INTO admission_messages (appointment_id, kind, attempt, requested_by_uid)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (appointment_id, kind, attempt) DO NOTHING
-       RETURNING id`,
-      [input.appointmentId, input.kind, input.attempt, input.requestedByUid ?? null],
-    );
-    return res.rows[0]?.id ?? null;
+    return patientWrite.admissionMessages.claim({ ...input, requestedByUid: input.requestedByUid ?? null }, this.db);
   }
 
   async setStatus(id: string, status: AdmissionMessageStatus, twilioSid?: string | null): Promise<void> {
-    await this.db.query(
-      `UPDATE admission_messages
-          SET status = $2, twilio_sid = COALESCE($3, twilio_sid), updated_at = now()
-        WHERE id = $1`,
-      [id, status, twilioSid ?? null],
-    );
+    await patientWrite.admissionMessages.setStatus(id, status, twilioSid ?? null, this.db);
   }
 
   async listAttempts(appointmentId: string, kind: AdmissionMessageKind): Promise<AdmissionMessageRecord[]> {
@@ -77,19 +66,7 @@ export class AdmissionMessageRepository implements AdmissionMessageStore {
     status: 'sent' | 'delivered' | 'read' | 'failed' | 'undelivered',
   ): Promise<AdmissionMessageRecord | null> {
     // Callbacks da Twilio chegam fora de ordem: entregue/lida nunca regride para enviada/falha.
-    const res = await this.db.query<MessageRow>(
-      `UPDATE admission_messages
-          SET status = $2::text, updated_at = now()
-        WHERE twilio_sid = $1
-          AND status IS DISTINCT FROM $2::text
-          AND CASE $2::text
-                WHEN 'sent' THEN status IN ('claimed')
-                WHEN 'read' THEN TRUE
-                ELSE status NOT IN ('delivered', 'read')
-              END
-      RETURNING id, appointment_id, kind, attempt, status, twilio_sid`,
-      [twilioSid, status],
-    );
-    return res.rows[0] ? toRecord(res.rows[0]) : null;
+    const row = await patientWrite.admissionMessages.applyDeliveryStatus(twilioSid, status, this.db);
+    return row ? toRecord(row as MessageRow) : null;
   }
 }
