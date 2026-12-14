@@ -13,6 +13,7 @@ import {
   vacancyEffectiveScheduleSql,
 } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { applyEffectiveAgeRange } from '@modules/case/domain/ProviderAgeBandMapping';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 
 // ─── Helper: resolve coordinator_name → coordinator_id (findOrCreate) ──────────
 
@@ -21,14 +22,7 @@ async function resolveCoordinatorId(
   coordinatorName: string | null | undefined
 ): Promise<string | null> {
   if (!coordinatorName) return null;
-  const result = await pool.query(
-    `INSERT INTO coordinators (name)
-     VALUES ($1)
-     ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-     RETURNING id`,
-    [coordinatorName.trim()]
-  );
-  return result.rows[0].id;
+  return patientWrite.findOrCreateCoordinatorId(coordinatorName, pool);
 }
 
 // =====================================================

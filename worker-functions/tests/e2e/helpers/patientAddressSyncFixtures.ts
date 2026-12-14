@@ -11,7 +11,7 @@
  */
 import { Pool } from 'pg';
 import type { GeocodingService } from '../../../src/infrastructure/services/GeocodingService';
-import type { PatientAddress } from '../../../src/infrastructure/repositories/PatientRepository';
+import type { PatientAddress } from '../../../src/modules/case/infrastructure/PatientRepository';
 
 /** O geocoder nunca é a peça sob teste aqui: devolve "não resolvi" sem tocar rede. */
 export const noopGeocoder = {

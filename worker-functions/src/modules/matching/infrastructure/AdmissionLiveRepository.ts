@@ -4,6 +4,7 @@ import { POST_CALL_WINDOW_HOURS } from '../domain/admissionPostCall';
 import { LIVE_ENTRY_LEAD_MS, LIVE_EXIT_TAIL_MS, type SummaryFastState } from '../domain/admissionLive';
 import { rehearsalUntilSql } from './admissionRehearsalSql';
 import type { PostCallCandidate } from './AdmissionPostCallRepository';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 
 type Ex = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
@@ -76,10 +77,7 @@ export class AdmissionLiveRepository {
 
   /** R-45: ARMA o gatilho do resumo. Recomeça: zera a última contagem e a última leitura (o nº de leituras NÃO zera: o teto é por reunião). */
   async armSummaryTrigger(id: string, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments SET summary_fast_state = 'armed', summary_fast_last_count = NULL, summary_fast_last_read_at = NULL, updated_at = NOW() WHERE id = $1`,
-      [id],
-    );
+    await patientWrite.admissionAppointments.armSummaryTrigger(id, ex);
   }
 
   /**
@@ -87,14 +85,6 @@ export class AdmissionLiveRepository {
    * importar; `waiting|blocked` ficam como estão) e CANCELA o gatilho se estava armado.
    */
   async reopenConference(id: string, cancelTrigger: boolean, ex: Ex): Promise<void> {
-    await ex.query(
-      `UPDATE admission_appointments
-          SET conference_ended_at = NULL, conference_end_seen_at = NULL,
-              import_status = CASE WHEN import_status = 'pending' THEN NULL ELSE import_status END,
-              summary_fast_state = CASE WHEN $2::boolean THEN 'cancelled' ELSE summary_fast_state END,
-              updated_at = NOW()
-        WHERE id = $1`,
-      [id, cancelTrigger],
-    );
+    await patientWrite.admissionAppointments.reopenConference(id, cancelTrigger, ex);
   }
 }
