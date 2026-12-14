@@ -80,8 +80,10 @@ function mockRes(): any {
 
 describe('VacancyTalentumController', () => {
   let controller: VacancyTalentumController;
+  const mockLoadIfPublished = jest.fn().mockResolvedValue(undefined);
 
   beforeEach(() => {
+    mockLoadIfPublished.mockClear();
     mockQuery.mockReset();
     mockClientQuery.mockReset();
     mockConnect.mockReset();
@@ -94,7 +96,10 @@ describe('VacancyTalentumController', () => {
     mockGenerateFromVacancyData.mockReset();
     mockPropagate.mockReset();
     mockPropagate.mockResolvedValue({ status: 'NOT_PUBLISHED' });
-    controller = new VacancyTalentumController();
+    controller = new VacancyTalentumController((() => ({
+      descService: { generateDescriptionPreview: mockGenerateDescriptionPreview },
+      parserService: { generateFromVacancyData: mockGenerateFromVacancyData },
+    })) as never, { loadIfPublished: mockLoadIfPublished });
   });
 
   // ── savePrescreeningConfig ───────────────────────────────────────
@@ -175,6 +180,18 @@ describe('VacancyTalentumController', () => {
       // After audit SAVEPOINT queries, COMMIT must appear somewhere in the calls
       const commitIdx = calls.lastIndexOf('COMMIT');
       expect(commitIdx).toBeGreaterThan(5);
+    });
+
+    it('spec 118 DF-8: após o commit chama loadIfPublished 1× com o id; validação 400 não chama', async () => {
+      mockClientQuery.mockResolvedValue({ rows: [] });
+      mockQuery.mockResolvedValue({ rows: [] });
+      await controller.savePrescreeningConfig(mockReq({ questions: validQuestions, faq: validFaq }, { id: 'v-1' }), mockRes());
+      expect(mockLoadIfPublished).toHaveBeenCalledTimes(1);
+      expect(mockLoadIfPublished).toHaveBeenCalledWith('v-1');
+
+      mockLoadIfPublished.mockClear();
+      await controller.savePrescreeningConfig(mockReq({ questions: [{ question: '', desiredResponse: 'x', weight: 5 }] }, { id: 'v-2' }), mockRes());
+      expect(mockLoadIfPublished).not.toHaveBeenCalled();
     });
 
     it('sets correct defaults for optional question fields', async () => {

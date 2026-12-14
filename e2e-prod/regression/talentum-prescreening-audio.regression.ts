@@ -43,11 +43,9 @@
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { newAdminApiContext } from '../src/support/adminApi';
+import { createVacancy } from '../src/support/trackedCreate';
+import { getTestPatient } from '../src/support/testPatient';
 
-interface PatientsListBody {
-  success: boolean;
-  data: Array<{ id: string; caseNumber: number | null }>;
-}
 interface CreateVacancyBody {
   success: boolean;
   data: { id: string; title: string; is_test: boolean; status: string };
@@ -62,24 +60,15 @@ test.describe('Jornada Talentum — pré-screening publicado nasce com ÁUDIO (8
   let vacancyId: string | undefined;
 
   test.afterAll(async () => {
-    // Teardown best-effort (afterAll NUNCA falha por limpeza) — rede de segurança do
-    // teardown verificado no corpo do teste. Ordem OBRIGATÓRIA: unpublish (apaga o
-    // projeto na Talentum) ANTES do cleanup (que apaga a linha da vaga com o projectId).
-    // Tenta unpublish sempre que houver vacancyId — NÃO condiciona a `published`: um
-    // timeout do cliente no publish pode ter deixado a vaga publicada server-side, e é
-    // justamente esse caso que gera projeto órfão na Talentum se não despublicarmos.
+    // Rede do passo 6: se o teste morreu antes de despublicar, o projeto na Talentum ficaria órfão.
+    // Ordem OBRIGATÓRIA: unpublish (apaga o projeto na Talentum) ANTES de a linha da vaga sumir — o
+    // globalTeardown a apaga por id depois do último teste. Tenta sempre que houver vacancyId — NÃO
+    // condiciona a `published`: um timeout do cliente no publish pode ter deixado a vaga publicada
+    // server-side. 400 = "não estava publicada" (legítimo); qualquer outro status ou erro de rede FALHA o afterAll.
     if (adminCtx && vacancyId) {
-      try {
-        await adminCtx.delete(`/api/admin/vacancies/${vacancyId}/publish-talentum`, { timeout: 60_000 });
-      } catch {
-        // best-effort — 400 se não estava publicada; erro de rede idem.
-      }
-    }
-    if (adminCtx) {
-      try {
-        await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-      } catch {
-        // best-effort.
+      const res = await adminCtx.delete(`/api/admin/vacancies/${vacancyId}/publish-talentum`, { timeout: 60_000 });
+      if (res.status() !== 200 && res.status() !== 400) {
+        throw new Error(`afterAll: unpublish da vaga ${vacancyId} respondeu HTTP ${res.status()} (esperado 200 ou 400) — projeto pode estar órfão na Talentum`);
       }
     }
     await adminCtx?.dispose();
@@ -91,27 +80,19 @@ test.describe('Jornada Talentum — pré-screening publicado nasce com ÁUDIO (8
 
     adminCtx = await newAdminApiContext();
 
-    // ── PASSO 1: pegar um paciente real para referenciar a vaga is_test ──
-    const patientsRes = await adminCtx.get('/api/admin/patients');
-    expect(patientsRes.status(), 'GET /api/admin/patients deve responder 200').toBe(200);
-    const [patient] = ((await patientsRes.json()) as PatientsListBody).data;
-    if (!patient) {
-      test.skip(true, 'prod não tem paciente para referenciar a vaga is_test');
-      return;
-    }
+    // ── PASSO 1: a vaga se ancora no paciente is_test DA EXECUÇÃO (globalSetup) — nunca num paciente real ──
+    const patient = getTestPatient();
 
     // ── PASSO 2: criar a VAGA is_test (draft/PENDING_ACTIVATION) ──
-    const createRes = await adminCtx.post('/api/admin/vacancies', {
-      data: {
-        case_number: patient.caseNumber ?? 0,
-        patient_id: patient.id,
-        is_test: true,
-        required_professions: ['PSYCHOLOGIST'],
-        worker_attributes: `E2E-AUDIO-${Date.now()}`,
-        age_range_min: 25,
-        age_range_max: 60,
-        providers_needed: '1',
-      },
+    const createRes = await createVacancy(adminCtx, {
+      case_number: patient.caseNumber ?? 0,
+      patient_id: patient.id,
+      is_test: true,
+      required_professions: ['PSYCHOLOGIST'],
+      worker_attributes: `E2E-AUDIO-${Date.now()}`,
+      age_range_min: 25,
+      age_range_max: 60,
+      providers_needed: '1',
     });
     expect(createRes.status(), 'POST /api/admin/vacancies cria a vaga is_test (201)').toBe(201);
     const createBody = (await createRes.json()) as CreateVacancyBody;
@@ -181,9 +162,9 @@ test.describe('Jornada Talentum — pré-screening publicado nasce com ÁUDIO (8
     const afterData = ((await afterRes.json()) as TalentumStatusBody).data;
     expect(afterData.published, 'após unpublish, a vaga não está mais publicada na Talentum').toBe(false);
 
-    // ── PASSO 7: cleanup do is_test + prova de que a vaga foi apagada ──
-    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: {} });
-    expect(cleanupRes.status(), 'cleanup is_test deve responder 200').toBe(200);
+    // ── PASSO 7: cleanup POR ID da vaga + prova de que foi apagada ──
+    const cleanupRes = await adminCtx.post('/api/admin/test-fixtures/cleanup', { data: { ids: { jobPostings: [vacancyId!] } } });
+    expect(cleanupRes.status(), 'cleanup por id deve responder 200').toBe(200);
     const goneRes = await adminCtx.get(`/api/admin/vacancies/${vacancyId}/talentum-status`);
     expect(goneRes.status(), 'após cleanup, a vaga is_test foi apagada (404)').toBe(404);
     vacancyId = undefined;

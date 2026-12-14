@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import type { TactiqLinkState } from '../application/ports/TactiqPorts';
 import type { LastDegrade } from '../domain/tactiqRecheck';
 import { activeMasterUids } from './MasterRecipients';
@@ -161,27 +162,7 @@ export class TactiqLinkRepository {
     input: { email: string; uid: string; tokenEncrypted: string; clientId: string | null; now: Date },
     ex: Db = this.db,
   ): Promise<void> {
-    await ex.query(
-      `WITH l AS (
-         INSERT INTO tactiq_links (host_email, firebase_uid, status, client_id, linked_at, last_check_at,
-                                   last_check_outcome, status_changed_at, last_notified_status, missing_since)
-         VALUES ($1, $2, 'linked', $4, $5, $5, 'linked', $5, 'linked', NULL)
-         ON CONFLICT (lower(host_email)) DO UPDATE SET
-           firebase_uid = EXCLUDED.firebase_uid,
-           status = 'linked',
-           client_id = EXCLUDED.client_id,
-           linked_at = EXCLUDED.linked_at,
-           last_check_at = EXCLUDED.last_check_at,
-           last_check_outcome = 'linked',
-           status_changed_at = CASE WHEN tactiq_links.status <> 'linked' THEN EXCLUDED.status_changed_at ELSE tactiq_links.status_changed_at END,
-           last_notified_status = 'linked',
-           missing_since = NULL
-         RETURNING id)
-       INSERT INTO tactiq_link_secrets (link_id, refresh_token_encrypted, updated_at)
-       SELECT id, $3, $5 FROM l
-       ON CONFLICT (link_id) DO UPDATE SET refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, updated_at = EXCLUDED.updated_at`,
-      [input.email.toLowerCase(), input.uid, input.tokenEncrypted, input.clientId, input.now],
-    );
+    await patientWrite.tactiq.upsertLinked(input, ex);
   }
 
   /**
@@ -194,40 +175,12 @@ export class TactiqLinkRepository {
     input: { email: string; uid: string; tokenEncrypted: string; clientId: string | null; now: Date },
     ex: Db = this.db,
   ): Promise<boolean> {
-    const { rowCount } = await ex.query(
-      `WITH ins AS (
-         INSERT INTO tactiq_links (host_email, firebase_uid, status, client_id, linked_at, last_check_at,
-                                   last_check_outcome, status_changed_at, last_notified_status, missing_since)
-         VALUES ($1, $2, 'broken', $4, NULL, $5, 'unauthorized', $5, NULL, $5)
-         ON CONFLICT (lower(host_email)) DO NOTHING
-         RETURNING id),
-       dead AS (
-         SELECT l.id FROM tactiq_links l
-          WHERE lower(l.host_email) = lower($1) AND l.status IN ('broken', 'wrong_account')
-            AND EXISTS (SELECT 1 FROM (SELECT e.kind, e.reason FROM admission_events e
-                                        WHERE lower(e.host_email) = lower($1) AND e.kind = ANY($6::text[])
-                                        ORDER BY e.at DESC, e.id DESC LIMIT 1) d
-                         WHERE d.kind = $7 OR d.reason = 'invalid_grant')),
-       target AS (SELECT id FROM ins UNION ALL SELECT id FROM dead)
-       INSERT INTO tactiq_link_secrets (link_id, refresh_token_encrypted, updated_at)
-       SELECT id, $3, $5 FROM target
-       ON CONFLICT (link_id) DO UPDATE SET refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, updated_at = EXCLUDED.updated_at`,
-      [
-        input.email.toLowerCase(), input.uid, input.tokenEncrypted, input.clientId, input.now,
-        ['tactiq_link.broken', 'tactiq_link.wrong_account', 'tactiq_link.recheck_dead'], 'tactiq_link.recheck_dead',
-      ],
-    );
-    return (rowCount ?? 0) > 0;
+    return patientWrite.tactiq.insertBrokenFromRejection(input, ex);
   }
 
   /** Rotação: o refresh token novo SUBSTITUI o antigo (grava sempre que o Tactiq devolver um). */
   async rotateToken(email: string, tokenEncrypted: string, ex: Db = this.db): Promise<void> {
-    await ex.query(
-      `UPDATE tactiq_link_secrets s SET refresh_token_encrypted = $2, updated_at = now()
-         FROM tactiq_links l
-        WHERE l.id = s.link_id AND lower(l.host_email) = lower($1) AND l.status = 'linked'`,
-      [email, tokenEncrypted],
-    );
+    await patientWrite.tactiq.rotateToken(email, tokenEncrypted, ex);
   }
 
   /**
@@ -235,49 +188,26 @@ export class TactiqLinkRepository {
    * quem chama NÃO reativa. Não filtra por `linked`: a linha re-testada está `broken`/`wrong_account`.
    */
   async rotateTokenIfUnchanged(linkId: string, oldEncrypted: string, newEncrypted: string, ex: Db = this.db): Promise<boolean> {
-    const { rowCount } = await ex.query(
-      `UPDATE tactiq_link_secrets SET refresh_token_encrypted = $3, updated_at = now()
-        WHERE link_id = $1 AND refresh_token_encrypted = $2`,
-      [linkId, oldEncrypted, newEncrypted],
-    );
-    return (rowCount ?? 0) > 0;
+    return patientWrite.tactiq.rotateTokenIfUnchanged(linkId, oldEncrypted, newEncrypted, ex);
   }
 
   /** `broken | wrong_account → linked` (D6). `status_changed_at` anda: reabre os itens bloqueados da 083 (F14). `true` só quando MUDOU. */
   async reactivate(linkId: string, now: Date, ex: Db = this.db): Promise<boolean> {
-    const { rowCount } = await ex.query(
-      `UPDATE tactiq_links
-          SET status = 'linked', status_changed_at = $2, missing_since = NULL, last_check_at = $2,
-              last_check_outcome = 'ok', last_notified_status = 'linked'
-        WHERE id = $1 AND status IN ('broken', 'wrong_account')`,
-      [linkId, now],
-    );
-    return (rowCount ?? 0) > 0;
+    return patientWrite.tactiq.reactivate(linkId, now, ex);
   }
 
   async recordCheck(email: string, outcome: string, now: Date, ex: Db = this.db): Promise<void> {
-    await ex.query(`UPDATE tactiq_links SET last_check_at = $2, last_check_outcome = $3 WHERE lower(host_email) = lower($1)`, [email, now, outcome]);
+    await patientWrite.tactiq.recordCheck(email, outcome, now, ex);
   }
 
   /** `linked → broken`. `true` só quando MUDOU de verdade (quem perde a corrida não repete o evento). */
   async degrade(email: string, to: 'broken', outcome: string, now: Date, ex: Db = this.db): Promise<boolean> {
-    const { rowCount } = await ex.query(
-      `UPDATE tactiq_links
-          SET status = $2, status_changed_at = $3, missing_since = $3, last_check_at = $3, last_check_outcome = $4
-        WHERE lower(host_email) = lower($1) AND status = 'linked'`,
-      [email, to, now, outcome],
-    );
-    return (rowCount ?? 0) > 0;
+    return patientWrite.tactiq.degrade(email, to, outcome, now, ex);
   }
 
   /** O "já avisei" de quem TEM linha: só quem muda o valor ganha o aviso. */
   async claimNotification(email: string, reason: string, ex: Db): Promise<boolean> {
-    const { rowCount } = await ex.query(
-      `UPDATE tactiq_links SET last_notified_status = $2
-        WHERE lower(host_email) = lower($1) AND last_notified_status IS DISTINCT FROM $2`,
-      [email, reason],
-    );
-    return (rowCount ?? 0) > 0;
+    return patientWrite.tactiq.claimNotification(email, reason, ex);
   }
 
   // ── trilha `tactiq_link.*` ─────────────────────────────────────────────────────────────────────────
@@ -285,11 +215,7 @@ export class TactiqLinkRepository {
     event: { email: string; kind: string; outcome?: string | null; reason?: string | null; at: Date; ref?: Record<string, unknown> | null },
     ex: Db = this.db,
   ): Promise<void> {
-    const ref = event.ref && Object.keys(event.ref).length > 0 ? JSON.stringify(event.ref) : null;
-    await ex.query(
-      `INSERT INTO admission_events (host_email, kind, outcome, reason, at, ref) VALUES (lower($1), $2, $3, $4, $5, $6::jsonb)`,
-      [event.email, event.kind, event.outcome ?? null, event.reason ?? null, event.at, ref],
-    );
+    await patientWrite.admissionEvents.appendTactiqLink(event, ex);
   }
 
   /** A ÚLTIMA tentativa de vínculo na trilha (`linked`, `reactivated` do re-teste, `link_rejected` ou a queda `broken`); sem evento → `null`. */
@@ -434,12 +360,7 @@ export class TactiqLinkRepository {
     input: { stateHash: string; uid: string; email: string; verifierEncrypted: string; expiresAt: Date; now: Date },
     ex: Db = this.db,
   ): Promise<void> {
-    await ex.query(`DELETE FROM tactiq_oauth_states WHERE expires_at < $1::timestamptz - interval '1 day'`, [input.now]);
-    await ex.query(
-      `INSERT INTO tactiq_oauth_states (state_hash, firebase_uid, host_email, code_verifier_encrypted, expires_at, created_at)
-       VALUES ($1, $2, lower($3), $4, $5, $6)`,
-      [input.stateHash, input.uid, input.email, input.verifierEncrypted, input.expiresAt, input.now],
-    );
+    await patientWrite.tactiq.insertOAuthState(input, ex);
   }
 
   /** USO ÚNICO e validade: o UPDATE condicional é a trava (state repetido, vencido ou inventado → `null`). */
@@ -448,13 +369,7 @@ export class TactiqLinkRepository {
     now: Date,
     ex: Db = this.db,
   ): Promise<{ uid: string; email: string; verifierEncrypted: string } | null> {
-    const { rows } = await ex.query<{ firebase_uid: string; host_email: string; code_verifier_encrypted: string }>(
-      `UPDATE tactiq_oauth_states SET consumed_at = $2
-        WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > $2
-        RETURNING firebase_uid, host_email, code_verifier_encrypted`,
-      [stateHash, now],
-    );
-    const r = rows[0];
+    const r = await patientWrite.tactiq.consumeOAuthState(stateHash, now, ex);
     return r ? { uid: r.firebase_uid, email: r.host_email, verifierEncrypted: r.code_verifier_encrypted } : null;
   }
 }

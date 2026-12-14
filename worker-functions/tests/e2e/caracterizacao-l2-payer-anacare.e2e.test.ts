@@ -27,6 +27,7 @@
  */
 import net from 'net';
 import { Pool } from 'pg';
+import { espiarSockets } from './helpers/caracterizacaoL5';
 import {
   montarAppDeFamilia, tokenMock, grupoComCelulas, limparIamFixtures, garantirCelula, TENANT_E2E, type AppDeFamilia,
 } from './helpers/permissionFamilyHarness';
@@ -318,27 +319,18 @@ describe('L2 · payer · Ana Care horas — 2 rotas (caracterização pela borda
       const { FakeAnaCareShiftsSource } = await import('@modules/anacare-hours/infrastructure/FakeAnaCareShiftsSource');
       expect(createAnaCareSyncDependencies()?.source).toBeInstanceOf(FakeAnaCareShiftsSource);
 
-      const destinos: string[] = [];
-      const original = net.Socket.prototype.connect;
-      const espia = jest.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
-        const primeiro = Array.isArray(args[0]) ? args[0][0] : args[0];
-        const alvo = primeiro as { host?: string; path?: string } | number | string;
-        destinos.push(typeof alvo === 'object' && alvo !== null ? (alvo.host ?? alvo.path ?? 'localhost') : String(args[1] ?? 'localhost'));
-        return (original as (...a: unknown[]) => net.Socket).apply(this, args);
-      } as never);
+      const espiao = espiarSockets();
       try {
         const lote = await chamar('POST', '/api/admin/anacare-hours/shifts/validate-batch', admin(U.completo), { shiftIds: ['FAKE-2026-09-9-0-0'] });
         const sync = await chamar('POST', '/api/internal/anacare-hours/sync', interno, { month: '2026-09' });
         expect([lote.status, sync.status]).toEqual([200, 200]);
         // Controle do controle: um connect loopback de propósito TEM de aparecer no espião — senão "zero fora de loopback" seria cegueira.
-        const sock = net.connect({ host: '127.0.0.1', port: Number(new URL(app.url).port) });
-        await new Promise<void>((r) => sock.once('connect', () => r()));
-        sock.destroy();
+        await espiao.controleDoControle(Number(new URL(app.url).port));
       } finally {
-        espia.mockRestore();
+        espiao.restaurar();
       }
-      expect(destinos.length).toBeGreaterThan(0); // o espião enxerga o tráfego (banco/loopback): zero não seria prova
-      expect(destinos.filter((d) => !/^(127\.0\.0\.1|localhost|::1|::ffff:127\.0\.0\.1)$/.test(d) && !d.startsWith('/'))).toEqual([]);
+      expect(espiao.destinos.length).toBeGreaterThan(0); // o espião enxerga o tráfego (banco/loopback): zero não seria prova
+      expect(espiao.foraDeLoopback()).toEqual([]);
     });
   });
 });

@@ -119,7 +119,7 @@ describe('410 — anti-lockout pelos caminhos indiretos', () => {
     const { AdminController } = await import('@modules/identity/interfaces/controllers/AdminController');
     app = await montarAppDeFamilia({
       montarRotas: ({ app: express, auth, permissions }) =>
-        express.use('/api/admin', identity.createAdminUsersRoutes(new AdminController(), auth, permissions)),
+        express.use('/api/admin', identity.createAdminUsersRoutes(new AdminController({} as never), auth, permissions)),
     });
   }, 30000);
 

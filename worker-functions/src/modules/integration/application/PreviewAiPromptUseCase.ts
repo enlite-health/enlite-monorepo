@@ -55,17 +55,15 @@ export class PreviewAiPromptUseCase {
   private readonly descService: TalentumDescriptionService;
   private readonly parserService: GeminiVacancyParserService;
 
-  constructor(deps?: {
+  /** Os serviços de IA vêm de fora (composition root) — o teste injeta stub e prova 0 chamada ao Vertex. */
+  constructor(deps: {
     db?: Pool;
-    descService?: TalentumDescriptionService;
-    parserService?: GeminiVacancyParserService;
+    descService: TalentumDescriptionService;
+    parserService: GeminiVacancyParserService;
   }) {
-    this.db = deps?.db ?? DatabaseConnection.getInstance().getPool();
-    // Mesmo modelo da produção (VacancyTalentumController): o preview existe para "ver antes de
-    // confiar" e não pode testar um modelo diferente do que gera a vacante real.
-    const fastModel = process.env.GEMINI_MODEL_FAST ?? 'gemini-2.5-flash';
-    this.descService = deps?.descService ?? new TalentumDescriptionService(fastModel);
-    this.parserService = deps?.parserService ?? new GeminiVacancyParserService(fastModel);
+    this.db = deps.db ?? DatabaseConnection.getInstance().getPool();
+    this.descService = deps.descService;
+    this.parserService = deps.parserService;
   }
 
   async execute(input: PreviewAiPromptInput): Promise<PreviewAiPromptOutput> {

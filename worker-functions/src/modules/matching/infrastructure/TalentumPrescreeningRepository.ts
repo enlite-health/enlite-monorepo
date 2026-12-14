@@ -185,7 +185,7 @@ export class TalentumPrescreeningRepository {
       workerId: string;
       jobPostingId: string;
       applicationFunnelStage: string;
-      matchScore: number;
+      matchScore: number | null;
     },
     client?: { query: Pool['query'] },
   ): Promise<{ previousStage: string | null; currentStage: string }> {

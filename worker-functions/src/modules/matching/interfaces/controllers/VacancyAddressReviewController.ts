@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import { GeocodingService } from '../../../../infrastructure/services/GeocodingService';
 import { loggingAls, reportError } from '@shared/logging';
 import { JobPostingAuditRepository } from '../../infrastructure/JobPostingAuditRepository';
@@ -37,9 +38,10 @@ export class VacancyAddressReviewController {
   private readonly geocoder: GeocodingService;
   private readonly auditRepo: JobPostingAuditRepository;
 
-  constructor(geocoder?: GeocodingService) {
+  // T287: o geocoder (Google Geocoding) vem de fora — o adapter real é criado só na montagem (src/index.ts).
+  constructor(geocoder: GeocodingService) {
     this.db = DatabaseConnection.getInstance().getPool();
-    this.geocoder = geocoder ?? new GeocodingService();
+    this.geocoder = geocoder;
     this.auditRepo = new JobPostingAuditRepository();
   }
 
@@ -99,15 +101,10 @@ export class VacancyAddressReviewController {
           // best-effort
         }
 
-        const insertResult = await this.db.query<{ id: string }>(
-          `INSERT INTO patient_addresses
-             (patient_id, address_formatted, address_raw, source, lat, lng)
-           VALUES ($1, $2, $3, 'admin_review', $4, $5)
-           RETURNING id`,
-          [patientId, address_formatted, address_raw ?? null, lat, lng],
+        resolvedAddressId = await patientWrite.insertPatientAddressAdminReview(
+          { patientId, addressFormatted: address_formatted, addressRaw: address_raw ?? null, lat, lng },
+          this.db,
         );
-
-        resolvedAddressId = insertResult.rows[0].id;
       } else {
         resolvedAddressId = bodyResult.data.patient_address_id as string;
       }

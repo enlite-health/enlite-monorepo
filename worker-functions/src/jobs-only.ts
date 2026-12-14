@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import { JobsController } from '@modules/worker';
+import { JobScraperService } from '@modules/worker/infrastructure/scraper/JobScraperService';
 import { markRouteClass, routeClass } from '@modules/identity/permissions';
 
 const app = express();
@@ -14,7 +15,7 @@ app.use(cors({
 
 app.use(express.json());
 
-const jobsController = new JobsController();
+const jobsController = new JobsController(new JobScraperService());
 
 // Health check
 app.get('/health', routeClass('public'), (_req: Request, res: Response) => {

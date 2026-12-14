@@ -10,7 +10,7 @@
  *  3. NOT_QUALIFIED→REJECTED com uid humano por último: card continua REJECTED
  */
 import { Pool } from 'pg';
-import { ProcessTalentumPrescreening } from '../../src/modules/matching/application/ProcessTalentumPrescreening';
+import { PrescreeningCardSync } from '../../src/modules/matching/application/prescreening/PrescreeningCardSync';
 import { TalentumPrescreeningRepository } from '../../src/modules/matching/infrastructure/TalentumPrescreeningRepository';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -55,8 +55,9 @@ describe('reversão de rejeição automática: prova alternativa pela trilha (de
 
   beforeAll(() => {
     pool = new Pool({ connectionString: DATABASE_URL });
-    processor = new ProcessTalentumPrescreening(
-      new TalentumPrescreeningRepository(pool), {} as never, {} as never, pool,
+    // O upsert do card mora em `PrescreeningCardSync` (spec 114); o teste o exercita direto, como antes fazia pelo processador.
+    processor = new PrescreeningCardSync(
+      new TalentumPrescreeningRepository(pool), pool,
       { publish: jest.fn().mockResolvedValue(undefined) } as never, { notify: async () => undefined },
     ) as unknown as Processor;
   });

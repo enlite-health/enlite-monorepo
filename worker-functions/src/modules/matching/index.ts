@@ -27,6 +27,14 @@ export { UpdateEncuadreResultUseCase } from './application/UpdateEncuadreResultU
 export { ScheduleInterviewsUseCase } from './application/ScheduleInterviewsUseCase';
 export { ProcessTalentumPrescreening } from './application/ProcessTalentumPrescreening';
 export type { IJobPostingLookup } from './application/ProcessTalentumPrescreening';
+export { ProcessPrescreeningServiceEvent } from './application/prescreening/ProcessPrescreeningServiceEvent';
+export { createPrescreeningEventsInternalRoutes } from './interfaces/routes/prescreeningEventsInternalRoutes';
+export { LoadJobPostingQuestionnaireUseCase } from './application/prescreening/LoadJobPostingQuestionnaireUseCase';
+export { PgPrescreeningQuestionnaireSource } from './infrastructure/PgPrescreeningQuestionnaireSource';
+export { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } from './infrastructure/HttpPrescreeningQuestionnaireClient';
+export { buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader } from './infrastructure/prescreeningQuestionnaireLoading';
+export { createPrescreeningQuestionnaireInternalRoutes } from './interfaces/routes/prescreeningQuestionnaireInternalRoutes';
+export { createPrescreeningEligibilityInternalRoutes } from './interfaces/routes/prescreeningEligibilityInternalRoutes';
 export { RecordBlockedAttemptUseCase } from './application/RecordBlockedAttemptUseCase';
 export type { RecordBlockedAttemptParams } from './application/RecordBlockedAttemptUseCase';
 export { CreateManualWjaWithEncuadreUseCase } from './application/CreateManualWjaWithEncuadreUseCase';
@@ -80,6 +88,7 @@ export type { VacancyInsertParams, SourceLockedField } from './interfaces/contro
 export { VacancyAddressReviewController } from './interfaces/controllers/VacancyAddressReviewController';
 export { VacancySocialLinksController } from './interfaces/controllers/VacancySocialLinksController';
 export { WorkerApplicationsController } from './interfaces/controllers/WorkerApplicationsController';
+export { MyEnquadresController } from './interfaces/controllers/MyEnquadresController';
 export { RecruitmentBlockedController } from './interfaces/controllers/RecruitmentBlockedController';
 
 export { PublicJobsController } from './interfaces/controllers/PublicJobsController';

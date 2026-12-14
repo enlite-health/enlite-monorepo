@@ -29,6 +29,8 @@ export { TalentumApiClient } from './infrastructure/TalentumApiClient';
 export { TalentumDescriptionService } from './infrastructure/TalentumDescriptionService';
 export type { GenerateDescriptionInput, GeneratedDescription } from './infrastructure/TalentumDescriptionService';
 export { GeminiVacancyParserService } from './infrastructure/GeminiVacancyParserService';
+export { createFastVertexAiServices } from './infrastructure/fastVertexAiServices';
+export type { FastVertexAiServices, FastVertexAiServicesFactory } from './infrastructure/fastVertexAiServices';
 export type { ParsedVacancyResult, WorkerType } from './infrastructure/GeminiVacancyParserService';
 export { GeminiApiError } from './infrastructure/gemini-fetch';
 export {
@@ -95,6 +97,7 @@ export { createTalentumInboxInternalRoutes, TalentumInboxInternalController } fr
 export { ProcessTalentumInboxUseCase } from './application/ProcessTalentumInboxUseCase';
 export { TalentumInboxRepository } from './infrastructure/TalentumInboxRepository';
 export { AiPromptController } from './interfaces/controllers/AiPromptController';
+export { PreviewAiPromptUseCase } from './application/PreviewAiPromptUseCase';
 export { AnaCareBackfillController } from './interfaces/controllers/AnaCareBackfillController';
 export { TalentumPrescreeningPayloadSchema } from './interfaces/webhooks/validators/talentumPrescreeningSchema';
 export type { TalentumPrescreeningPayloadInput, TalentumPrescreeningPayloadParsed, TalentumPrescreeningCreatedParsed, TalentumPrescreeningResponseParsed } from './interfaces/webhooks/validators/talentumPrescreeningSchema';

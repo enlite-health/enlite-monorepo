@@ -781,6 +781,18 @@ describe('WJAFunnelController.getEncuadreFunnel — apto (spec 067, C1)', () => 
     expect(card.matchScore).toBe(87);
   });
 
+  it('o card em BLOQUEADO leva o que falta para o apto; fora de BLOQUEADO não leva lista', async () => {
+    const { data, sql } = await funnel([
+      makeRow({ id: 'nao', funnel_stage: 'QUALIFIED', worker_apto: false, worker_apto_missing: ['phone_unverified'] }),
+      makeRow({ id: 'semcampo', funnel_stage: 'QUALIFIED', worker_apto: false, worker_apto_missing: [] }),
+      makeRow({ id: 'ok', funnel_stage: 'QUALIFIED', worker_apto: true, worker_apto_missing: null }),
+    ]);
+    const bloqueado = Object.fromEntries((data.stages.BLOQUEADO as Array<{ id: string; missingFields?: string[] }>).map((c) => [c.id, c.missingFields]));
+    expect(bloqueado).toEqual({ nao: ['phone_unverified'], semcampo: [] });
+    expect((data.stages.COMPLETED[0] as { missingFields?: string[] }).missingFields).toBeUndefined();
+    expect(sql).toContain('THEN fn_worker_missing_fields(wja.worker_id, true) END AS worker_apto_missing');
+  });
+
   it('a query lê o apto do dono (fn_worker_is_apto) só para as etapas de Completado', async () => {
     const { sql } = await funnel([]);
     expect(sql).toContain('fn_worker_is_apto(wja.worker_id)');

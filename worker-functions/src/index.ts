@@ -22,6 +22,7 @@ import { corsMiddleware } from '@shared/http/corsConfig';
 import { routeOwnership, loadRouteOwnership, upstreamUrlFromEnv } from '@shared/http/routeOwnership';
 import rateLimit from 'express-rate-limit';
 import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, WorkerProfilePhotoMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
+import { JobScraperService } from '@modules/worker/infrastructure/scraper/JobScraperService';
 import { appChannel } from '@modules/worker/interfaces/middleware/appChannel';
 import {
   AdminPatientsController,
@@ -72,7 +73,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -86,7 +87,7 @@ import {
 } from '@modules/identity';
 import { createClientPolicyEngine } from '@modules/identity/clientAuthorization/createClientPolicyEngine';
 import { StaffOrClientEngine, staffGroupGoverns } from '@modules/identity/clientAuthorization/StaffOrClientEngine';
-import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
+import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
 import { AdminWorkersController, AdminWorkerTestFlagController, AdminWorkerProfileController, AdminWorkerServiceAreaController, createAdminWorkerRoutes } from '@modules/worker';
 import { AdminWorkersAuxController } from './modules/worker/interfaces/controllers/AdminWorkersAuxController';
 import { AdminWorkersMapController } from './modules/worker/interfaces/controllers/AdminWorkersMapController';
@@ -119,6 +120,8 @@ import { createAnalyticsRoutes, createRecruitmentRoutes, createWorkerApplication
 import { WorkerContextController } from '@modules/matching/interfaces/controllers/WorkerContextController';
 import { createWorkerContextRoutes } from '@modules/matching/interfaces/routes/workerContextRoutes';
 import { createTransitCorridorRoutes } from '@modules/matching/interfaces/routes/transitCorridorRoutes';
+import { GetTransitCorridorUseCase } from '@modules/matching/application/GetTransitCorridorUseCase';
+import { GoogleTransitDirections } from '@modules/matching/infrastructure/GoogleTransitDirections';
 import { DomainEventProcessor } from '@shared/events/DomainEventProcessor';
 import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogService';
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
@@ -132,12 +135,14 @@ import { createVacancyAutoInviteHandler } from '@shared/events/handlers/VacancyA
 import { createAnaCareMirrorHandler } from '@modules/integration/application/AnaCareMirrorEventHandler';
 import { createPromoteBlockedApplicationsHandler } from '@modules/matching';
 import { TokenService } from '@modules/notification/infrastructure/TokenService';
+import { GeocodingService } from './infrastructure/services/GeocodingService';
 import { createPresentationInviteRoutes } from '@modules/notification/interfaces/routes/presentationInviteRoutes';
 import { PresentationInviteController } from '@modules/notification/interfaces/controllers/PresentationInviteController';
 import { InvitePresentationMeetingUseCase } from '@modules/notification/application/InvitePresentationMeetingUseCase';
 import { InternalController } from '@modules/notification/interfaces/controllers/InternalController';
 import { MessagingRetentionService } from '@modules/notification/infrastructure/MessagingRetentionService';
 import { createInternalRoutes } from '@modules/notification/interfaces/routes/internalRoutes';
+import { pingVertex } from '@modules/integration/infrastructure/vertex-health';
 import { internalAuthMiddleware } from '@modules/notification';
 import { AdmissionSchedulingService } from '@modules/matching/application/AdmissionSchedulingService';
 import { AdmissionReminderService } from '@modules/matching/application/AdmissionReminderService';
@@ -168,7 +173,14 @@ import { createTactiqLinkRoutes, createTactiqLinkCallbackRoute, createTactiqChec
 import { AdmissionImportService } from '@modules/matching/application/AdmissionImportService';
 import { AdmissionSummaryRetryService } from '@modules/matching/application/AdmissionSummaryRetryService';
 import { AdmissionImportRepository } from '@modules/matching/infrastructure/AdmissionImportRepository';
-import { logger } from '@shared/logging';
+import { logger, toSafeError } from '@shared/logging';
+import { withActorContext } from '@shared/database/actorContext';
+import { GoogleCalendarWebhookController } from '@modules/matching/interfaces/controllers/GoogleCalendarWebhookController';
+import { RenewCalendarWatchChannels } from '@modules/matching/application/RenewCalendarWatchChannels';
+import { ImportCalendarRsvps } from '@modules/matching/application/ImportCalendarRsvps';
+import { GoogleCalendarWatchGateway } from '@modules/matching/infrastructure/GoogleCalendarWatchGateway';
+import { CalendarWatchChannelRepository } from '@modules/matching/infrastructure/CalendarWatchChannelRepository';
+import { enquadreCalendarIdEnvName } from '@modules/matching/domain/enquadreCalendarConfig';
 import { ImportNoticeRepository } from '@modules/matching/infrastructure/ImportNoticeRepository';
 import { ImportBlockNotifier } from '@modules/matching/application/ImportBlockNotifier';
 import type { AdmissionLogger } from '@modules/matching/application/AdmissionMessagingService';
@@ -189,9 +201,9 @@ import { createAccountLinkRoutes } from '@modules/account-link/accountLinkRoutes
 import { registerAdminMaintenanceRoutes } from './bootstrap/registerAdminMaintenanceRoutes';
 import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissionInternalJobRoutes';
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
-import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
+import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -202,6 +214,7 @@ import { createTemplateCatalogRoutes } from './modules/matching/interfaces/route
 import { TemplateCatalogController } from './modules/matching/interfaces/controllers/TemplateCatalogController';
 import { createTemplateDraftsRoutes } from './modules/matching/interfaces/routes/templateDraftsRoutes';
 import { TemplateDraftsController } from './modules/matching/interfaces/controllers/TemplateDraftsController';
+import { TwilioContentWriter } from './modules/notification/infrastructure/TwilioContentWriter';
 
 const app = express();
 
@@ -309,8 +322,8 @@ app.use('/api/admin', createAdminRecordCountryScopeRoutes(authMiddleware, () => 
 // ── Controller instances ──────────────────────────────────────────────────────
 const workerController = new WorkerControllerV2();
 const userController = new UserController();
-const adminController = new AdminController();
-const jobsController = new JobsController();
+const adminController = new AdminController(new GoogleIdentityService());
+const jobsController = new JobsController(new JobScraperService());
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerDailyReportMeController = buildWorkerDailyReportController();
@@ -323,12 +336,13 @@ const encuadreController = new EncuadreController();
 const analyticsController = new AnalyticsController();
 const vacanciesController = new VacanciesController();
 const vacancyCrudController = new VacancyCrudController();
-const vacancyTalentumController = new VacancyTalentumController();
+const vacancyTalentumController = new VacancyTalentumController(createFastVertexAiServices, buildQuestionnaireLoader(DatabaseConnection.getInstance().getPool()));
 const vacancyMatchController = new VacancyMatchController();
 const funnelController = new WJAFunnelController();
 const funnelTableController = new WJAFunnelTableController();
 const dashboardController = new EncuadreDashboardController();
 const workerApplicationsController = new WorkerApplicationsController();
+const myEnquadresController = new MyEnquadresController();
 const adminWorkersController = new AdminWorkersController();
 const adminWorkerTestFlagController = new AdminWorkerTestFlagController();
 const adminWorkerProfileController = new AdminWorkerProfileController();
@@ -341,7 +355,7 @@ const adminPatientsController = new AdminPatientsController();
 const publicVacancyController = new PublicVacancyController();
 const interviewSlotsController = new InterviewSlotsController();
 const vacancySocialLinksController = new VacancySocialLinksController();
-const vacancyAddressReviewController = new VacancyAddressReviewController();
+const vacancyAddressReviewController = new VacancyAddressReviewController(new GeocodingService());
 const publicJobsController = new PublicJobsController();
 const workerContextController = new WorkerContextController();
 
@@ -553,6 +567,13 @@ app.get('/api/workers/me/availability', routeClass('client-policy'), authMiddlew
 app.put('/api/workers/me/availability', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveAvailability(req, res);
 });
+// Spec 119: convocatórias de encuadre do PRÓPRIO prestador (identidade só pelo token; molde da availability).
+app.get('/api/workers/me/enquadres', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  myEnquadresController.listMine(req, res);
+});
+app.put('/api/workers/me/enquadres/:eventId/response', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
+  myEnquadresController.respond(req, res);
+});
 
 // ========== User Routes ==========
 app.delete('/api/users/me', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('user', 'delete'), (req: Request, res: Response) => {
@@ -616,7 +637,7 @@ app.use(
 // `POST /api/admin/workers/:workerId/device/revoke` (spec 077, D795) — "Celular perdido"; família `admin.workers`, célula NOVA
 // `worker_device:revoke` (nenhum grupo a recebe por migration; `untilEnforced: 'admin'` até a família virar). O router de serviço
 // (`/v1/workers/:workerId/device*`, guard OIDC + allowlist `WORKER_DEVICE_ALLOWED_SAS`, fail-closed) é montado junto da árvore de pessoas.
-const workerDeviceController = WorkerDeviceController.fromPool(DatabaseConnection.getInstance().getPool());
+const workerDeviceController = WorkerDeviceController.fromPool(DatabaseConnection.getInstance().getPool(), new FcmPushSender());
 app.use('/api/admin', createAdminWorkerDeviceRoutes(authMiddleware, permissionMiddleware, workerDeviceController));
 // `POST /api/admin/me/presence` (change 022-ux-mencao-e-notificacao, Rodada 2/R2-B) — heartbeat
 // de presença do painel admin aberto. Mesma família `admin.users`, célula `own_presence:update`
@@ -872,7 +893,7 @@ registerAdminMaintenanceRoutes(app, authMiddleware, permissionMiddleware);
 app.use('/api/admin', createAdminIntegrationsRoutes(authMiddleware, permissionMiddleware));
 
 // ========== Admin AI Prompts (spec 029, T013 — list/get/update; undo/restore/preview são de fases posteriores) ==========
-app.use('/api/admin', createAdminAiPromptRoutes(new AiPromptController(), authMiddleware, permissionMiddleware));
+app.use('/api/admin', createAdminAiPromptRoutes(new AiPromptController(undefined, undefined, undefined, new PreviewAiPromptUseCase(createFastVertexAiServices())), authMiddleware, permissionMiddleware));
 
 // ========== Admin Pedidos IA (spec 078, M3b-1 — página de pedidos do Sol; células pedidos_ia:read/decidir) ==========
 app.use('/api/admin', createAdminPedidosIaRoutes(createPedidoIaController(), authMiddleware, permissionMiddleware));
@@ -912,10 +933,15 @@ app.use('/api/admin', createAdminVacanciesRoutes(
 // Corredor logístico do /admin/mapa: que linha de transporte serve o prestador
 // E o paciente. Cálculo INTEIRO no nosso perímetro — nenhuma coordenada de
 // domicílio sai para terceiro (parecer lex 05/09/2026).
-app.use('/api/admin', createTransitCorridorRoutes(staffOnly, permissionMiddleware));
+app.use('/api/admin', createTransitCorridorRoutes(
+  staffOnly,
+  permissionMiddleware,
+  // Adapter real do Google Directions nasce AQUI (montagem); o teste troca por stub.
+  new GetTransitCorridorUseCase(DatabaseConnection.getInstance().getPool(), new GoogleTransitDirections()),
+));
 app.use('/api/admin', createFunnelStageMessagesRoutes(new FunnelStageMessagesController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createTemplateCatalogRoutes(new TemplateCatalogController(), authMiddleware, permissionMiddleware));
-app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(), authMiddleware, permissionMiddleware));
+app.use('/api/admin', createTemplateDraftsRoutes(new TemplateDraftsController(new TwilioContentWriter()), authMiddleware, permissionMiddleware));
 
 // ========== Analytics & BI (extracted router) ==========
 app.use('/analytics', createAnalyticsRoutes(analyticsController, authMiddleware, permissionMiddleware));
@@ -966,7 +992,7 @@ const anaCareMirrorHealthService = new AnaCareMirrorHealthService(dbPool);
 const messagingRetentionService = new MessagingRetentionService(dbPool);
 const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
 const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
-app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController));
+app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController, pingVertex));
 app.use(
   '/api/internal',
   systemContextMiddleware('job:internal'),
@@ -1019,6 +1045,23 @@ app.use(
   internalAuthMiddleware,
   createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
 );
+// spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-events'),
+  internalAuthMiddleware,
+  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier)),
+);
+// spec 114 (T022): carga da cópia das perguntas de UMA vaga no prescreening-service (rota interna; ninguém a chama sozinho).
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-questionnaire-load'),
+  internalAuthMiddleware,
+  createPrescreeningQuestionnaireInternalRoutes(buildLoadJobPostingQuestionnaireUseCase(dbPool)),
+);
+// spec 114: elegibilidade da prestadora (uid no corpo) para o prescreening-service, com OIDC da SA na allowlist
+// PRESCREENING_ALLOWED_SAS (guarda na própria rota); mesma função do controller da rota pública /api/worker-applications/prescreening-eligibility.
+app.use('/api/internal', systemContextMiddleware('job:prescreening-eligibility'), createPrescreeningEligibilityInternalRoutes(workerApplicationsController));
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).
 app.use(
@@ -1059,6 +1102,42 @@ const admissionReminderController = new AdmissionReminderController(
 app.post('/api/internal/reminders/admission-30min', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:admission-reminder'), (req: Request, res: Response) =>
   admissionReminderController.handle(req, res),
 );
+
+// spec 119 §9.6: Google Calendar -> nós (RSVP pelo Gmail). Webhook público (o token do canal é a prova de origem) e job
+// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job recusa (503) e nada é criado.
+const enquadreWatchGateway = new GoogleCalendarWatchGateway();
+const enquadreWatchChannels = new CalendarWatchChannelRepository();
+const enquadreRsvpImporter = new ImportCalendarRsvps(dbPool, enquadreWatchGateway);
+const googleCalendarWebhookRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests' },
+});
+const googleCalendarWebhookController = new GoogleCalendarWebhookController(
+  (channelId) => withActorContext(dbPool, (c) => enquadreWatchChannels.findLiveByChannelId(c, channelId)),
+  enquadreRsvpImporter,
+);
+app.post('/api/webhooks/google-calendar', systemContextMiddleware('webhook:google-calendar'), routeClass('service'), googleCalendarWebhookRateLimit, (req: Request, res: Response) =>
+  googleCalendarWebhookController.handle(req, res),
+);
+app.post('/api/internal/enquadre/calendar-watch/renew', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:enquadre-calendar-watch'), async (_req: Request, res: Response) => {
+  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim();
+  if (!webhookUrl) { res.status(503).json({ success: false, error: 'ENQUADRE_CALENDAR_WEBHOOK_URL not configured' }); return; }
+  const calendarIdByCountry: Record<string, string> = {};
+  for (const country of ['AR', 'BR'] as const) {
+    const id = process.env[enquadreCalendarIdEnvName(country)]?.trim();
+    if (id) calendarIdByCountry[country] = id;
+  }
+  try {
+    const out = await new RenewCalendarWatchChannels(dbPool, enquadreWatchGateway, enquadreRsvpImporter, { calendarIdByCountry, webhookUrl }).execute();
+    res.status(out.errors > 0 ? 500 : 200).json({ success: out.errors === 0, ...out });
+  } catch (error) {
+    reportError(toSafeError(error), { source: 'EnquadreCalendarWatchRenew' });
+    res.status(500).json({ success: false, error: 'Internal error' });
+  }
+});
 
 // ========== Permissões (painel de grupos, grupo 2) ==========
 // Neutro por padrão: registra os handlers de invalidação de cache, publica o

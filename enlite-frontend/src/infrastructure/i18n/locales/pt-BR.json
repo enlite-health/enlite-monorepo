@@ -1812,7 +1812,7 @@
         "profession": "Profissão",
         "worker_documents": "Documentos",
         "phone": "Telefone",
-        "phone_unverified": "Celular verificado",
+        "phone_unverified": "Falta verificação de celular",
         "worker_availability": "Disponibilidade",
         "worker_service_areas": "Área de atendimento",
         "worker_not_found": "Worker não encontrado",
@@ -1829,6 +1829,14 @@
         "experience_types": "Tipos de experiência",
         "preferred_types": "Tipos de serviço preferidos",
         "preferred_age_range": "Faixa etária preferida",
+        "resume_cv": "CV",
+        "identity_document": "Documento de identidade",
+        "criminal_record": "Antecedentes penais",
+        "at_certificate": "Certificado de AT",
+        "unvalidated_resume_cv": "CV sem validar",
+        "unvalidated_identity_document": "Documento de identidade sem validar",
+        "unvalidated_criminal_record": "Antecedentes penais sem validar",
+        "unvalidated_at_certificate": "Certificado de AT sem validar",
         "firstName": "Nome",
         "lastName": "Sobrenome",
         "birthDate": "Data de nascimento",
@@ -1881,6 +1889,7 @@
         "DEPENDENCY_MISMATCH": "Dependência",
         "TALENTUM_NOT_QUALIFIED": "Talentum não qualificado",
         "TALENTUM_EXPIRED": "Talentum expirado",
+        "WORKER_WITHDREW": "Desistiu da postulação",
         "OTHER": "Outro"
       },
       "noName": "Sem nome",
@@ -1975,6 +1984,47 @@
         "unique_conflict": "Outra pessoa promoveu este card ao mesmo tempo.",
         "unknown": "Não foi possível promover o card. Tente de novo.",
         "worker_opted_out": "A pessoa pediu para não receber mensagens. Fale com ela por outro canal antes de promover."
+      },
+      "grades": {
+        "button": "Notas por pergunta",
+        "loading": "Carregando...",
+        "none": "sem notas por pergunta",
+        "unavailable": "indisponível",
+        "average": "Média do pré-screening (0-10)",
+        "noScore": "sem média",
+        "cutoff": "Corte",
+        "rule": "Regra",
+        "nota": "Nota",
+        "noVerdict": "sem veredito",
+        "cumple": {
+          "si": "cumpre",
+          "no": "não cumpre",
+          "no_se": "não se sabe"
+        },
+        "motivo": {
+          "cumple": "cumpre",
+          "parcial": "parcial",
+          "contradice": "contradiz",
+          "no_responde": "não responde",
+          "fuera_de_tema": "fora do tema",
+          "ambigua": "ambígua"
+        },
+        "status": {
+          "GRADED": "avaliada",
+          "NOT_ANALYZED": "não analisada",
+          "NOT_REACHED": "não alcançada",
+          "ENGINE_FAILURE": "falha do motor"
+        },
+        "rules": {
+          "REQUIRED_NO": "obrigatória com não",
+          "REQUIRED_UNSURE": "obrigatória com dúvida",
+          "BELOW_CUTOFF": "abaixo do corte",
+          "ABOVE_CUTOFF": "acima do corte",
+          "EARLY_STOP": "corte antecipado",
+          "ENGINE_FAILURE": "falha do motor",
+          "NO_ANALYZED_QUESTION": "sem pergunta analisada",
+          "NEAR_CUTOFF": "perto do corte"
+        }
       }
     },
     "workerDetail": {
@@ -2845,6 +2895,10 @@
             "busy": "Encerrando…"
           },
           "convoked": "Convocado · {{date}}",
+          "workerResponse": {
+            "confirmed": "Confirmou",
+            "declined": "Não pode"
+          },
           "readOnly": "Evento terminado: somente leitura",
           "returned": "Devolvido",
           "closeError": "Não foi possível encerrar o evento.",
@@ -7977,6 +8031,97 @@
       "complete": "Completar cadastro",
       "cancel": "Fechar"
     }
+  },
+  "prescreening": {
+    "chat": {
+      "luzName": "Luz",
+      "luzRole": "assistente automático",
+      "typing": "Escrevendo…",
+      "greeting": "Oi, {{name}}! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
+      "greetingNoName": "Oi! Eu sou a Luz. Vou te fazer algumas perguntas sobre a vaga.",
+      "progress": "Pergunta {{current}} de {{total}}",
+      "footer": "Suas respostas são lidas por um sistema automático para dar a nota e são vistas pela equipe de seleção da Enlite Health.",
+      "entry": {
+        "label": "PRESCREENING",
+        "title": "Olá! Gostaríamos de ter uma <accent>conversa curta</accent> para te conhecer",
+        "applyChip": "Você se candidata a <strong>Enlite Health</strong>",
+        "caseLabel": "CASO {{code}}",
+        "invite": "Convidamos você para um Pré-Screening para a busca de {{caseLabel}} na Enlite Health: perguntas breves sobre sua experiência e disponibilidade, em formato de chat. Não há respostas certas; serve para vermos se a posição combina com o que você procura.",
+        "inviteNoCase": "Convidamos você para um Pré-Screening na Enlite Health: perguntas breves sobre sua experiência e disponibilidade, em formato de chat. Não há respostas certas; serve para vermos se a posição combina com o que você procura.",
+        "duration": "5 min",
+        "durationHint": "Duração aproximada",
+        "channel": "Por chat",
+        "channelHint": "Somente texto",
+        "about": "Sobre a vaga",
+        "showMore": "Ver descrição completa",
+        "showLess": "Ver menos",
+        "start": "Começar"
+      },
+      "composerPlaceholder": "Escreva sua resposta",
+      "send": "Enviar",
+      "back": "Voltar",
+      "status": { "active": "Em andamento", "done": "Finalizado" },
+      "day": { "today": "HOJE", "yesterday": "ONTEM" },
+      "delivered": "Mensagem guardada",
+      "say": {
+        "changeSaved": {
+          "v0": "Pronto, guardei a mudança. Vamos seguir: {{next}}",
+          "v1": "Perfeito, a mudança ficou salva. Seguimos com: {{next}}"
+        },
+        "safe": {
+          "offTopic": "Sobre isso não tenho informação. Você pode consultar a equipe de recrutamento.",
+          "hint": "Isso depende de você, não posso sugerir uma resposta.",
+          "changePrevious": "Claro, você pode mudar agora."
+        },
+        "follow": {
+          "offTopic": "Retomando, {{q}}",
+          "hint": "Retomando, {{q}}",
+          "notUnderstood": "Deixo ela aqui de novo: {{q}}",
+          "repeat": "Agora vou te perguntar a próxima: {{q}}",
+          "noAnswer": "Para continuar, preciso que você me responda: {{q}}"
+        }
+      },
+      "crisis": "Sinto muito pelo que você está passando. Se você está em perigo agora, ligue 190. CVV, apoio emocional gratuito, 24 horas: ligue 188. Central de Atendimento à Mulher: ligue 180. Quando quiser, continuamos com as perguntas."
+    },
+    "title": "Pré-screening",
+    "sending": "Enviando...",
+    "loading": "Carregando...",
+    "sendError": {
+      "unavailable": "Não conseguimos enviar sua resposta agora. Seu texto continua aqui: tente de novo.",
+      "generic": "Não conseguimos enviar sua resposta. Seu texto continua aqui: tente de novo."
+    },
+    "completed": {
+      "title": "Recebemos suas respostas!",
+      "body": "Obrigado por responder. Se o seu perfil avançar, a equipe da Enlite vai entrar em contato."
+    },
+    "paused": {
+      "title": "Esta vaga foi pausada",
+      "body": "Suas respostas ficaram salvas, mas você não pode mais continuar nesta vaga. Você pode se candidatar a outra."
+    },
+    "unavailable": {
+      "title": "Esta vaga não está disponível",
+      "body": "Esta vaga não recebe mais candidaturas. Você pode se candidatar a outra."
+    },
+    "otherCta": "Ver outras vagas",
+    "ended": {
+      "title": "Esta sessão terminou",
+      "body": "O tempo para responder acabou. Você pode começar de novo."
+    },
+    "restart": "Começar de novo",
+    "inProgress": {
+      "title": "Você já está respondendo outra vaga",
+      "body": "Você está respondendo {{vacancy}}. Pode continuar nessa vaga ou desistir para começar esta.",
+      "bodyNoName": "Você está respondendo outra vaga. Pode continuar nessa vaga ou desistir para começar esta.",
+      "progress": "{{answered}} de {{total}} perguntas respondidas",
+      "continue": "Continuar nessa vaga",
+      "withdraw": "Desistir e começar esta",
+      "withdrawing": "Desistindo…"
+    },
+    "error": {
+      "title": "Não conseguimos carregar as perguntas",
+      "body": "Ocorreu um problema. Tente de novo em instantes."
+    },
+    "retry": "Tentar de novo"
   },
   "countries": {
     "BR": "Brasil",

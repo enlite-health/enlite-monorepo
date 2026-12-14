@@ -1,7 +1,7 @@
 {
  "versao": 1,
  "fonte": {
-  "migrations_sql": 522,
+  "migrations_sql": 523,
   "rotas": "T101 origin/main b8709924",
   "gerador": "architecture/ownership/gerar-ownership.py"
  },
@@ -229,6 +229,11 @@
   },
   "public.blacklist": {
    "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.calendar_watch_channels": {
+   "owner": "scheduler",
    "origem": "classify",
    "extracted": false
   },
@@ -776,6 +781,11 @@
   },
   "public.patients": {
    "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.prescreening_event_receipt": {
+   "owner": "scheduler",
    "origem": "classify",
    "extracted": false
   },
@@ -1908,7 +1918,8 @@
    "method": "GET",
    "path": "/api/admin/patient-chat-roles",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPatientsRoutes.ts:113",
-   "owner": "patient"
+   "owner": "patient",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3140,7 +3151,8 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-exit-reasons",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:178",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3161,14 +3173,16 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-exit-reasons/options",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:188",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-shift-templates",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:193",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -3189,7 +3203,8 @@
    "method": "GET",
    "path": "/api/admin/therapeutic-catalogs/service-shift-templates/options",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminTherapeuticProjectsRoutes.ts:202",
-   "owner": "phi"
+   "owner": "phi",
+   "parallelRun": "patient-service"
   },
   {
    "entry": "index",
@@ -4657,6 +4672,69 @@
    "path": "/v1/workers/:workerId/device/wiped",
    "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:23",
    "owner": "auth"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/worker-applications/prescreening-eligibility",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/workerApplicationsRoutes.ts:21",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/events",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningEventsInternalRoutes.ts:37",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/job-postings/:jobPostingId/load",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/prescreening/eligibility",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes.ts:52",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/enquadres",
+   "declaracao": "worker-functions/src/index.ts:571",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/enquadres/:eventId/response",
+   "declaracao": "worker-functions/src/index.ts:574",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/webhooks/google-calendar",
+   "declaracao": "worker-functions/src/index.ts:1122",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/enquadre/calendar-watch/renew",
+   "declaracao": "worker-functions/src/index.ts:1125",
+   "owner": "scheduler"
   }
  ]
 }

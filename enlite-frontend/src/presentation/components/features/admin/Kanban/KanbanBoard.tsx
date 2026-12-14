@@ -239,6 +239,7 @@ export function KanbanBoard({ stages, vacancyId, onMove, onPromoteBlocked, onRej
         renderCard={(enc, columnId) => (
           <KanbanCard
             {...cardProps(enc, columnId)}
+            vacancyId={vacancyId}
             isDismissed={enc.isDismissed}
             onReject={
               funnelWriteGate.denied

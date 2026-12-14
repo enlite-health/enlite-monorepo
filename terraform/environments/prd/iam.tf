@@ -136,3 +136,17 @@ resource "google_project_iam_member" "github_deploy_cloudsql_client_ar_db" {
     expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_ar_db.name}\""
   }
 }
+
+# spec 114: o deploy do prescreening-service sobe o cloud-sql-proxy no runner como esta SA e conecta na prescreening-db
+# (migrations + grant-runtime). Condicao com titulo proprio = binding separado do only-enlite-ar-db (mesmo role+member).
+resource "google_project_iam_member" "github_deploy_cloudsql_client_prescreening_db" {
+  project = var.project_id
+  role    = "roles/cloudsql.client"
+  member  = module.sa_github_deploy.member
+
+  condition {
+    title       = "only-prescreening-db"
+    description = "spec 114: cloudsql.client so na prescreening-db (migrations do prescreening-service)"
+    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${google_sql_database_instance.prescreening.name}\""
+  }
+}

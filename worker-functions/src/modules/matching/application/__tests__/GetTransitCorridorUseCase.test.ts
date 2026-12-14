@@ -9,7 +9,7 @@
  */
 import type { Pool } from 'pg';
 import { GetTransitCorridorUseCase } from '../GetTransitCorridorUseCase';
-import type { GoogleTransitDirections } from '../../infrastructure/GoogleTransitDirections';
+import { GoogleTransitDirections } from '../../infrastructure/GoogleTransitDirections';
 
 // Formato da Routes API (o mesmo medido na fixture do domínio, em miniatura).
 const rotaCrua = [{ duration: '2040s', legs: [{ duration: '2040s', steps: [
@@ -102,7 +102,7 @@ describe('GetTransitCorridorUseCase', () => {
       { rows: [{ lat: '-34.60', lng: '-58.38' }] },
       { rows: [{ m: 500 }] },
     );
-    const r = await new GetTransitCorridorUseCase(pool).execute(INPUT);
+    const r = await new GetTransitCorridorUseCase(pool, new GoogleTransitDirections()).execute(INPUT);
     expect(r.outcome).toBe('sem_ruta');
   });
 

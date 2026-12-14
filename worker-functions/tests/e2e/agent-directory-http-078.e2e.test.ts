@@ -57,7 +57,7 @@ describe('GET /api/admin/users?forGroupId — diretório por classe do grupo (HT
 
     const { createAdminUsersRoutes } = await import('@modules/identity');
     const { AdminController } = await import('../../src/modules/identity/interfaces/controllers/AdminController');
-    const controller = new AdminController();
+    const controller = new AdminController({} as never);
     app = await montarAppDeFamilia({
       montarRotas: ({ app: express, auth, permissions }) => express.use('/api/admin', createAdminUsersRoutes(controller, auth, permissions)),
     });

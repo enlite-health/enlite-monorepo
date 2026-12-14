@@ -33,6 +33,13 @@ export default {
         'wait': '#FFC53B',
         'navbar-active': '#F83667',
         'cancelled': '#FE9490',
+        // Pre-screening chat (spec 117). Secondary text uses the existing `neutral-600` (#525252, 7,81:1 on #fff), not a new token.
+        chat: {
+          page: '#fcfcfc',
+          ink: '#1d0c4d',
+          'ink-soft': '#9992af',
+          'on-ink-muted': '#c3becf',
+        },
       },
       fontFamily: {
         poppins: ['Poppins', 'sans-serif'],
