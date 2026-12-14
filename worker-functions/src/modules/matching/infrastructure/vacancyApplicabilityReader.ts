@@ -8,19 +8,12 @@
  */
 import type { Pool } from 'pg';
 import { vagaPublicavelSql } from '../domain/vacancyPublication';
+import { questionnaireLoadedSql, vacancyApplicableSql } from '../domain/vacancyApplicable';
 import { DE_BAJA_STATUS } from '../domain/VacancyBajaPolicy';
 
 export type VacancyApplicability = 'APPLICABLE' | 'DE_BAJA' | 'NOT_PUBLISHABLE' | 'NO_QUESTIONNAIRE';
 
-/** Recibo de carga existe para a vaga (único dono do critério "perguntas carregadas no serviço"). */
-export function questionnaireLoadedSql(jp = 'jp'): string {
-  return `EXISTS (SELECT 1 FROM prescreening_questionnaire_load pql WHERE pql.job_posting_id = ${jp}.id)`;
-}
-
-/** Fragmento único de `can_apply` (feed, página, Luz): publicável pelo dono + recibo. Mesmos args de `vagaPublicavelSql`. */
-export function vacancyApplicableSql(jp = 'jp', p = 'p', opts: Parameters<typeof vagaPublicavelSql>[2] = { incluirTeste: true }): string {
-  return `(${vagaPublicavelSql(jp, p, opts)} AND ${questionnaireLoadedSql(jp)})`;
-}
+export { questionnaireLoadedSql, vacancyApplicableSql };
 
 /**
  * Mapeamento DF-6 por consumidor (a tabela vive aqui):

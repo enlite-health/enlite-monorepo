@@ -95,7 +95,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  // guarda: se o beforeAll falhou antes do listen, `server` é undefined e o TypeError mascararia o erro real
+  if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   await limpar();
   await pool.end();
   const { DatabaseConnection } = await import('@shared/database/DatabaseConnection');

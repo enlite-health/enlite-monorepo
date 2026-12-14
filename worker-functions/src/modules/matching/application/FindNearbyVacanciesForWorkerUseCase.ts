@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { vacancyApplicableSql } from '../infrastructure/vacancyApplicabilityReader';
+import { vacancyApplicableSql } from '../domain/vacancyApplicable';
 import {
   vacancyEffectiveJoinSql,
   vacancyEffectiveRequiredProfessionsSql,
