@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { RETIDAS_615 } from './helpers/retidas615';
 import { Pool } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -33,14 +34,6 @@ const RETIDAS_607 = [
   'patient_source_labels',
   'patient_source_snapshots',
   'patients',
-];
-// Retidas pelo card D910 e que a 607 tinha concedido — REVOKE da 615.
-const RETIDAS_615 = [
-  'admission_events',
-  'conversation_messages',
-  'patient_addresses',
-  'patient_contracted_services',
-  'service_team_contact_log',
 ];
 const RETIDAS = [...RETIDAS_607, ...RETIDAS_615].sort();
 const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));

@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { RETIDAS_615 } from './helpers/retidas615';
 import { Pool, PoolClient } from 'pg';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -45,13 +46,6 @@ const RETIDAS = [
 ];
 // A 607 concede 49 (lista literal dela). A 615 (D943, 14/12/2026: união das retenções) revoga 5 delas — o ESTADO final
 // tem 44. O detalhe da 615 é provado em patient-service-roles-615.e2e.test.ts; aqui só se desconta a lista.
-const RETIDAS_615 = [
-  'admission_events',
-  'conversation_messages',
-  'patient_addresses',
-  'patient_contracted_services',
-  'service_team_contact_log',
-];
 const CONCEDIDAS_607 = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
 const CONCEDIDAS = CONCEDIDAS_607.filter((t) => !RETIDAS_615.includes(t));
 
