@@ -1812,7 +1812,7 @@
         "profession": "Profissão",
         "worker_documents": "Documentos",
         "phone": "Telefone",
-        "phone_unverified": "Celular verificado",
+        "phone_unverified": "Falta verificação de celular",
         "worker_availability": "Disponibilidade",
         "worker_service_areas": "Área de atendimento",
         "worker_not_found": "Worker não encontrado",
