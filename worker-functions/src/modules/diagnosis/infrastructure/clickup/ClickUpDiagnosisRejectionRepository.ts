@@ -25,6 +25,7 @@
  */
 import type { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 
 const DIAGNOSIS_FIELD_NAME = 'Tipo de Patología';
 
@@ -53,14 +54,9 @@ export class ClickUpDiagnosisRejectionRepository implements ClickUpDiagnosisReje
    * `occurrences` em vez de acumular linha nova (mesmo índice único da migration 304).
    */
   async recordUnmapped(patientId: string, rawLabel: string): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO patient_source_label_rejections
-         (patient_id, field_name, raw_label, reason, source)
-       VALUES ($1, $2, $3, 'unmapped', $4)
-       ON CONFLICT (patient_id, field_name, raw_label, reason) DO UPDATE
-         SET occurrences  = patient_source_label_rejections.occurrences + 1,
-             rejected_at  = NOW()`,
-      [patientId, DIAGNOSIS_FIELD_NAME, rawLabel, this.source],
+    await patientWrite.recordSourceLabelRejection(
+      { patientId, fieldName: DIAGNOSIS_FIELD_NAME, rawLabel, reason: 'unmapped', source: this.source },
+      this.pool,
     );
   }
 
@@ -85,14 +81,9 @@ export class ClickUpDiagnosisRejectionRepository implements ClickUpDiagnosisReje
    * `WHERE raw_label IS NULL` é o que infere o índice PARCIAL certo.
    */
   async recordUnreadable(patientId: string): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO patient_source_label_rejections
-         (patient_id, field_name, raw_label, reason, source)
-       VALUES ($1, $2, NULL, 'unreadable', $3)
-       ON CONFLICT (patient_id, field_name, reason) WHERE raw_label IS NULL DO UPDATE
-         SET occurrences  = patient_source_label_rejections.occurrences + 1,
-             rejected_at  = NOW()`,
-      [patientId, DIAGNOSIS_FIELD_NAME, this.source],
+    await patientWrite.recordSourceLabelRejection(
+      { patientId, fieldName: DIAGNOSIS_FIELD_NAME, rawLabel: null, reason: 'unreadable', source: this.source },
+      this.pool,
     );
   }
 }
