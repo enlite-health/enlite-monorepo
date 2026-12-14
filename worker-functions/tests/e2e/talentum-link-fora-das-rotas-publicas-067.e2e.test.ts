@@ -15,6 +15,7 @@ import { Pool } from 'pg';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerFixture';
+import { vacancyPrescreeningUrl } from '../../src/shared/utils/vacancyUrls';
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -152,22 +153,23 @@ describe('o link da Talentum fora das rotas públicas (spec 067 FR-14..17)', () 
 });
 
 describe('o link só na postulação aprovada (spec 067 FR-16, A7, A12)', () => {
-  it('A12 — REGISTERED com documento ENVIADO e NÃO validado postula: 200 + prescreeningUrl (v2 e wa.me); sem link na vaga → null', async () => {
+  // spec 120: o destino da postulação é a página da vaga no app (`vacancyPrescreeningUrl`), não o link da Talentum: a mesma URL com ou sem link na vaga.
+  it('A12 — REGISTERED com documento ENVIADO e NÃO validado postula: 200 + prescreeningUrl = página do pré-screening da vaga no app (v2, wa.me e sem link na vaga)', async () => {
     const dono = await pool.query(`SELECT fn_worker_is_apto(id) AS apto, status FROM workers WHERE id = $1`, [ID.enviadoNaoValidado]);
     expect(dono.rows[0]).toEqual({ apto: false, status: 'REGISTERED' }); // controle: NÃO é apto e mesmo assim postula
 
     const uid = `uid-link-067-enviado-${RUN}`;
     const a = await track(uid, ID.vagaLink);
     expect(a.status).toBe(200);
-    expect(a.body).toEqual({ success: true, data: { prescreeningUrl: LINK_V2 } });
+    expect(a.body).toEqual({ success: true, data: { prescreeningUrl: vacancyPrescreeningUrl(ID.vagaLink) } });
 
     const b = await track(uid, ID.vagaWaMe);
     expect(b.status).toBe(200);
-    expect(b.body.data.prescreeningUrl).toBe(LINK_WA);
+    expect(b.body.data.prescreeningUrl).toBe(vacancyPrescreeningUrl(ID.vagaWaMe));
 
     const c = await track(uid, ID.vagaSemLink);
     expect(c.status).toBe(200);
-    expect(c.body.data.prescreeningUrl).toBeNull();
+    expect(c.body.data.prescreeningUrl).toBe(vacancyPrescreeningUrl(ID.vagaSemLink));
 
     const wja = await pool.query(`SELECT count(*)::int AS n FROM worker_job_applications WHERE worker_id = $1`, [ID.enviadoNaoValidado]);
     expect(wja.rows[0].n).toBe(3);
@@ -190,7 +192,7 @@ describe('o link só na postulação aprovada (spec 067 FR-16, A7, A12)', () => 
     );
 
     const ok = await cap.execute({ workerId: ID.enviadoNaoValidado, jobPostingId: ID.vagaLink });
-    expect(ok).toMatchObject({ ok: true, prescreeningUrl: LINK_V2 });
+    expect(ok).toMatchObject({ ok: true, prescreeningUrl: vacancyPrescreeningUrl(ID.vagaLink) });
 
     const barrado = await cap.execute({ workerId: ID.incompleto, jobPostingId: ID.vagaLink });
     expect(barrado.ok).toBe(false);
