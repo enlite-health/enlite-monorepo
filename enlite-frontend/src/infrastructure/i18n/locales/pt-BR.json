@@ -8077,6 +8077,23 @@
       "crisis": "Sinto muito pelo que você está passando. Se você está em perigo agora, ligue 190. CVV, apoio emocional gratuito, 24 horas: ligue 188. Central de Atendimento à Mulher: ligue 180. Quando quiser, continuamos com as perguntas."
     },
     "title": "Pré-screening",
+    "notice": {
+      "versions": {
+        "aviso1": {
+          "title": "Antes de começar",
+          "automatic": "Suas respostas são avaliadas por um sistema automático da Enlite. O resultado pode encerrar sua candidatura a esta vaga.",
+          "review": "Se você não concordar, pode pedir que uma pessoa da Enlite faça a revisão, pelo canal de revisão que já existe.",
+          "noHealth": "Não conte dados de saúde, seus ou de outras pessoas: responda apenas sobre sua experiência e disponibilidade.",
+          "reminder": "Se você não terminar, a Enlite pode avisar com uma notificação no app ou, se você não o tiver, por WhatsApp. No máximo um aviso por dia.",
+          "accept": "Entendi e aceito"
+        }
+      },
+      "sendError": "Não conseguimos registrar seu aceite agora. Tente de novo.",
+      "update": {
+        "title": "Atualize para continuar",
+        "body": "Há um aviso novo que esta versão não consegue mostrar. Atualize o aplicativo ou recarregue a página e entre de novo."
+      }
+    },
     "sending": "Enviando...",
     "loading": "Carregando...",
     "sendError": {

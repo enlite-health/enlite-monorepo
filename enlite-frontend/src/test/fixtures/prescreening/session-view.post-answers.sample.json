@@ -18,5 +18,7 @@
       "question": { "id": "22222222-2222-4222-8222-222222222222", "position": 2, "text": "¿Podés trabajar los fines de semana?" },
       "target": null, "answerText": null, "at": "2026-12-10T15:02:00.000Z" }
   ],
-  "speech": "Eso lo ves con el equipo de reclutamiento; yo no tengo esa información."
+  "speech": "Eso lo ves con el equipo de reclutamiento; yo no tengo esa información.",
+  "noticeRequired": false,
+  "noticeVersion": null
 }

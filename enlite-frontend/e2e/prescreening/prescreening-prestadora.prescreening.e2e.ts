@@ -19,6 +19,7 @@ import {
   cleanupService, monolithSql,
 } from '../helpers/prescreening-stack-helper';
 import { loginAsEmulatorWorker } from '../helpers/prescreening-worker-login';
+import { acceptNotice } from './chat-117-stack';
 import { flushOutbox } from '../helpers/prescreening-outbox-bridge';
 
 const QUESTIONS = [
@@ -70,6 +71,7 @@ async function startChat(page: Page): Promise<void> {
 
 async function openQuestions(page: Page, jobId: string): Promise<void> {
   await page.goto(urlOf(jobId));
+  await acceptNotice(page); // aviso com aceite (T615): sem o clique nenhuma pergunta aparece
   await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
   await startChat(page);
 }
@@ -186,6 +188,7 @@ test.describe('@prescreening prestadora responde o pre-screening pela tela', () 
     const { w, a, b } = await openBWithAOpen(page);
     await page.getByTestId('prescreening-withdraw').click();
     await expect(page).toHaveURL(new RegExp(`${urlOf(b)}$`));
+    await acceptNotice(page); // sessao nova da B = aviso novo (o aceite e por sessao)
     await startChat(page);
     await expect(progress(page)).toHaveText('Pregunta 1 de 3', { timeout: 30_000 });
 

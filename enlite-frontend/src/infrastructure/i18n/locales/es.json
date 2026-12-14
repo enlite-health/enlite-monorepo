@@ -8153,6 +8153,23 @@
       "crisis": "Lamento mucho lo que estás pasando. Si estás en peligro ahora, llamá al 911. Línea 144: atención por violencia de género, gratis, las 24 horas. Centro de Asistencia al Suicida: 135 desde CABA y Gran Buenos Aires, o (011) 5275-1135 desde todo el país. Cuando quieras, seguimos con las preguntas."
     },
     "title": "Preguntas de la vacante",
+    "notice": {
+      "versions": {
+        "aviso1": {
+          "title": "Antes de empezar",
+          "automatic": "Tus respuestas las evalúa un sistema automático de Enlite. El resultado puede cerrar tu postulación a esta vacante.",
+          "review": "Si no estás de acuerdo, podés pedir que una persona de Enlite lo revise, por el canal de revisión que ya existe.",
+          "noHealth": "No cuentes datos de salud, tuyos ni de otras personas: respondé solo sobre tu experiencia y disponibilidad.",
+          "reminder": "Si no terminás, Enlite puede avisarte con una notificación en la app o, si no la tenés, por WhatsApp. Como máximo un aviso por día.",
+          "accept": "Entendí y acepto"
+        }
+      },
+      "sendError": "No pudimos registrar tu aceptación ahora. Probá de nuevo.",
+      "update": {
+        "title": "Actualizá para continuar",
+        "body": "Hay un aviso nuevo que esta versión no puede mostrar. Actualizá la aplicación o recargá la página y volvé a entrar."
+      }
+    },
     "sending": "Enviando...",
     "loading": "Cargando...",
     "sendError": {
