@@ -18,7 +18,9 @@ jest.mock('../../src/modules/notification/infrastructure/TokenService', () => ({
 import express from 'express';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { Result } from '../../src/shared/utils/Result';
 import type { IMessagingService, SendWhatsAppOptions } from '../../src/modules/notification/domain/IMessagingService';
 import { SendPrescreeningReminderUseCase, PRESCREENING_REMINDER_SLUG } from '../../src/modules/notification/application/SendPrescreeningReminderUseCase';
@@ -26,7 +28,7 @@ import { BulkDispatchTalentumIncompleteUseCase, TALENTUM_INCOMPLETE_QUERY } from
 import { acquireDailyReminderLock } from '../../src/modules/notification/application/dailyReminderLock';
 import { reportError } from '../../src/shared/logging';
 import { FcmReminderPushSender } from '../../src/modules/identity/infrastructure/FcmReminderPushSender';
-import { createPrescreeningReminderInternalRoutes } from '../../src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes';
+import { createPrescreeningReminderInternalRoutes, type IPrescreeningReminderSender } from '../../src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e';
 const SA = 'prescreening-inventada@p-inventado.iam.gserviceaccount.com';
@@ -281,5 +283,38 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
       expect((await post('x', { workerId: 'nao-uuid' })).status).toBe(400);
       expect(sends).toHaveLength(0);
     });
+  });
+});
+
+// T615: a fixture do corpo que o serviço MANDA (cópia idêntica à de contracts/fixtures do prescreening-service). O sha literal
+// é o MESMO escrito no spec do cliente do serviço: mexer em 1 byte de uma cópia derruba o spec daquela cópia. Sem o assert de
+// chegada, divergência de nome (whatsappAllowed camelCase) seria descartada em silêncio (schema não estrito) e o WhatsApp nunca sairia.
+describe('lembrete do pré-screening: fixture compartilhada com o serviço (T615)', () => {
+  const FIXTURE = join(__dirname, '..', 'fixtures', 'reminder.request.sample.json');
+  const FIXTURE_SHA256 = 'a8e8651257f619bd7a12c7bb2b2c8ff201c8b42c6f53ff27bce149a62abbda67';
+  const env2 = { ...process.env };
+  beforeAll(() => {
+    process.env.PRESCREENING_ALLOWED_SAS = SA;
+    process.env.CLOUD_RUN_SERVICE_URL = 'https://wf-inventado.example.test';
+    mockVerify.mockResolvedValue({ getPayload: () => ({ email: SA, email_verified: true }) });
+  });
+  afterAll(() => { process.env = env2; });
+
+  it('a cópia do monólito tem o sha256 literal da cópia do serviço', () => {
+    expect(createHash('sha256').update(readFileSync(FIXTURE)).digest('hex')).toBe(FIXTURE_SHA256);
+  });
+
+  it('whatsapp_allowed:true da fixture chega como whatsappAllowed:true no sender, com os 3 ids', async () => {
+    const body = JSON.parse(readFileSync(FIXTURE, 'utf8')) as { sessionId: string; workerId: string; jobPostingId: string; whatsapp_allowed: boolean };
+    expect(body.whatsapp_allowed).toBe(true);
+    const execute = jest.fn<ReturnType<IPrescreeningReminderSender['execute']>, Parameters<IPrescreeningReminderSender['execute']>>()
+      .mockResolvedValue({ skipped: false, status: 'sent', channel: 'whatsapp' });
+    const spy = express();
+    spy.use(express.json());
+    spy.use('/api/internal', createPrescreeningReminderInternalRoutes({ execute }));
+    const res = await request(spy).post(PATH).set('Authorization', 'Bearer oidc-inventado').send(body);
+    expect(res.status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith({ sessionId: body.sessionId, workerId: body.workerId, jobPostingId: body.jobPostingId, whatsappAllowed: true });
   });
 });
