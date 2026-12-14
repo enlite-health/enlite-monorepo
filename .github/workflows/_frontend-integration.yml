@@ -1010,6 +1010,7 @@ jobs:
           E2E_FIREBASE_EMULATOR: http://127.0.0.1:9391
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
+          E2E_BACKEND_URL: http://localhost:8091
         run: npx playwright test --project=prescreening --ignore-snapshots prescreening-chat-117 talentum-paridade-120
 
       - name: Logs da pilha (só quando falha; sem dado de prestadora)
