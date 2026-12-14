@@ -38,7 +38,12 @@ export class OperadorTalentumConfigPage {
    */
   async open(): Promise<void> {
     await this.page.goto(`/admin/vacancies/${this.vacancyId}/talentum`);
-    await expect(this.addQuestion()).toBeVisible({ timeout: 30_000 });
+    await this.descartarSugestoes();
+  }
+
+  /** Ja NA tela (chegou do passo 1 do cadastro, sem recarregar): espera a IA acabar e apaga as perguntas sugeridas. */
+  async descartarSugestoes(): Promise<void> {
+    await expect(this.addQuestion()).toBeVisible({ timeout: 60_000 });
     await expect(this.page.getByText('Generando contenido con IA...')).toHaveCount(0, { timeout: 60_000 });
     const lixeira = this.page.locator('button:has(svg.lucide-trash-2)');
     for (let n = await this.page.getByPlaceholder('¿Cuál es tu experiencia con pacientes TEA?').count(); n > 0; n--) {
@@ -72,6 +77,51 @@ export class OperadorTalentumConfigPage {
   async publicar(): Promise<void> {
     await this.publish().click();
     await expect(this.page).toHaveURL(new RegExp(`/admin/vacancies/${this.vacancyId}$`), { timeout: 60_000 });
+  }
+}
+
+/**
+ * Caminho do operador que CRIA a vaga (D425: a vaga nasce do servico contratado): ficha do paciente -> aba Servicio Contratado ->
+ * foguete (cria o rascunho) -> Rascunho -> Completar (passo 1 "Datos de la vacante") -> Guardar, que chama a IA e abre o passo 2.
+ */
+export class CriaVagaPeloPasso1Page {
+  constructor(private readonly page: Page, private readonly patientId: string) {}
+
+  /** Clica o foguete do servico e devolve o id da vaga que a API criou (lido da resposta; nada e enviado no lugar da tela). */
+  async clicarFoguete(serviceId: string): Promise<string> {
+    await this.page.goto(`/admin/patients/${this.patientId}`);
+    const tabs = this.page.getByTestId('patient-profile-tabs');
+    await expect(tabs).toBeVisible({ timeout: 30_000 });
+    await tabs.getByRole('button', { name: 'Servicio Contratado' }).click();
+    const foguete = this.page.getByTestId(`contracted-service-activate-recruitment-${serviceId}`);
+    await expect(foguete).toBeVisible({ timeout: 30_000 });
+    const criada = this.page.waitForResponse((r) => r.request().method() === 'POST' && /\/activate-recruitment$/.test(r.url()), { timeout: 30_000 });
+    await foguete.click();
+    const res = await criada;
+    expect(res.status()).toBe(201);
+    const id = ((await res.json()) as { data?: { vacancyId?: string } }).data?.vacancyId;
+    expect(id, 'activate-recruitment devolveu a vaga').toBeTruthy();
+    return id!;
+  }
+
+  /** Rascunho -> Completar -> passo 1: digita o salario e Guarda; termina no passo 2 (`/talentum`), depois da IA. */
+  async completarPasso1(vacancyId: string, salario: string): Promise<void> {
+    await this.page.goto(`/admin/vacancies/${vacancyId}/borrador`);
+    const completar = this.page.getByTestId('complete-vacancy-btn');
+    await expect(completar).toBeVisible({ timeout: 30_000 });
+    await completar.click();
+    await expect(this.page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}/edit$`), { timeout: 30_000 });
+    await expect(this.page.getByTestId('profession-checkbox-AT')).toBeChecked(); // vem pre-marcada do servico
+    const campo = this.page.getByTestId('salary-text-input');
+    await campo.click();
+    await this.page.keyboard.press('ControlOrMeta+A');
+    await this.page.keyboard.press('Backspace');
+    await this.page.keyboard.type(salario);
+    await expect(campo).toHaveValue(salario);
+    const guardar = this.page.getByTestId('create-vacancy-save-btn');
+    await expect(guardar).toBeEnabled({ timeout: 15_000 });
+    await guardar.click();
+    await expect(this.page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}/talentum`), { timeout: 90_000 });
   }
 }
 

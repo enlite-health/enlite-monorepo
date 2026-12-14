@@ -8,7 +8,9 @@
  *   outbox ao monolito -> o Kanban mostra o card na coluna certa, com selo e nota.
  * Cenarios: QUALIFIED, NOT_QUALIFIED, IN_DOUBT (CA-12), retirada, e o selo do card Talentum (webhook de teste) igual ao do card do
  * servico na mesma etapa (CA-11). Zero `page.route`; gesto humano (click + keyboard.type); texto de pergunta/resposta INVENTADO.
- * A vaga nasce por SQL (o passo 1 do cadastro nao e o objeto) e ja com descricao salva.
+ * A vaga nasce por SQL (ja com descricao salva) em todos os cenarios, EXCETO o "passo 1": nele o operador clica o foguete na ficha do
+ * paciente e cria a vaga pelo passo 1 da tela (a IA do passo 2 responde pelo stub de Vertex do monolito); so o paciente e o servico
+ * contratado sao semeados por SQL.
  * Regra do motor que decide os cenarios (domain/verdict do servico): `no` em pergunta Requerida = NOT_QUALIFIED; media >= corte + faixa
  * (3,75 + 0,95) = QUALIFIED; abaixo disso, sem requerida reprovada, = IN_DOUBT. O stub de Vertex da nota 8 e `si` a toda resposta e
  * nota 1 e `no` a quem leva o marcador `[E2E-NO]`.
@@ -20,12 +22,16 @@ import {
 import { monolithSql, serviceSql, sessionRows, verdictOf, outboxTypes, encuadreOf, cleanupService } from '../helpers/prescreening-stack-helper';
 import { loginAsEmulatorWorker } from '../helpers/prescreening-worker-login';
 import { loginComoHumano } from '../helpers/login-humano';
+import { insertTestPatient } from '../helpers/db-test-helper';
+import { runSQL, cleanupPatientDeep } from '../helpers/patient-detail-a-helper';
+import { seedContractedService } from '../helpers/vincular-vaga-e2e-helper';
+import { RECRUITMENT_SQL_COLUMNS, RECRUITMENT_SQL_VALUES } from '../helpers/recruitment-fields-e2e';
 import { ensureDefaultCountries } from '../helpers/country-grant-e2e';
 import { serveTalentumStub } from '../helpers/prescreening-talentum-stub';
 import { flushOutbox } from '../helpers/prescreening-outbox-bridge';
 import { sendTalentumWebhook } from '../helpers/talentumWebhookHelper';
 import {
-  ChatPrestadoraPage, KanbanVagaPage, OperadorTalentumConfigPage, type PerguntaDoOperador,
+  ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage, type PerguntaDoOperador,
 } from './talentum-paridade-120-pages';
 
 const OPERADOR = { email: 'operador.paridade120@e2e.test', nome: 'Operador Paridade 120' };
@@ -41,6 +47,7 @@ interface Estado { vaga: string; w: { workerId: string; email: string }; wja: st
 let qualificada: Estado | undefined;
 const vagas: string[] = [];
 const prestadoras: string[] = [];
+const pacientes: string[] = [];
 
 /** O titulo fica o que o monolito gera (`CASO <n>-<m>`): o webhook da Talentum resolve a vaga por ele. */
 function novaVaga(): string {
@@ -77,6 +84,11 @@ async function operadorPublica(browser: Browser, vacancyId: string, perguntas: P
     await tela.fill(perguntas);
     await tela.publicar();
   });
+  confereCopia(vacancyId, perguntas);
+}
+
+/** A copia do questionario no banco do SERVICO tem o que o operador digitou (texto, peso, requerida). */
+function confereCopia(vacancyId: string, perguntas: PerguntaDoOperador[]): void {
   const copia = serviceSql(
     `SELECT q.weight, q.expected_response, q.required FROM prescreening.question q
        JOIN prescreening.questionnaire_version v ON v.id = q.questionnaire_version_id
@@ -118,11 +130,44 @@ const wjaOf = (workerId: string, jobId: string): string => {
 /** O que o monolito deve mostrar para cada veredito do servico (`selo: null` = o card nao leva selo). */
 interface Esperado { veredito: string; coluna: string; selo: string | null; nota: string }
 
-async function cenarioVeredito(
-  browser: Browser, page: Page, perguntas: PerguntaDoOperador[], respostas: string[], esperado: Esperado,
-): Promise<Estado> {
+/** Padrao: vaga por SQL + operador monta e Publica. O cenario do passo 1 troca isto por `operadorCriaEPublica`. */
+type PreparaVaga = (browser: Browser, perguntas: PerguntaDoOperador[]) => Promise<string>;
+const vagaPorSql: PreparaVaga = async (browser, perguntas) => {
   const vaga = novaVaga();
   await operadorPublica(browser, vaga, perguntas);
+  return vaga;
+};
+
+/**
+ * O operador CRIA a vaga pela tela: paciente com servico contratado (SQL monta o cenario) -> foguete -> Rascunho -> passo 1 -> Guardar
+ * (a IA gera descricao e perguntas) -> descarta as sugestoes, monta as dele -> Publicar. Tudo numa sessao so, sem recarregar o passo 2.
+ */
+const operadorCriaEPublica: PreparaVaga = async (browser, perguntas) => {
+  const { patientId, addressId } = insertTestPatient({
+    status: 'ADMISSION', withAddress: true, hasConsent: true, insuranceInformed: 'OSDE', firstName: 'Paciente', lastName: `Paridade ${Date.now()} QA`,
+  });
+  pacientes.push(patientId);
+  const { serviceId } = seedContractedService(patientId, { addressId: addressId ?? null, withSchedule: true });
+  runSQL(`UPDATE patient_contracted_services SET (${RECRUITMENT_SQL_COLUMNS}) = (${RECRUITMENT_SQL_VALUES}) WHERE id = '${serviceId}'`);
+  const vaga = await comoOperador(browser, async (page) => {
+    const cria = new CriaVagaPeloPasso1Page(page, patientId);
+    const id = await cria.clicarFoguete(serviceId);
+    vagas.push(id);
+    await cria.completarPasso1(id, '$5000');
+    const tela = new OperadorTalentumConfigPage(page, id);
+    await tela.descartarSugestoes();
+    await tela.fill(perguntas);
+    await tela.publicar();
+    return id;
+  });
+  confereCopia(vaga, perguntas);
+  return vaga;
+};
+
+async function cenarioVeredito(
+  browser: Browser, page: Page, perguntas: PerguntaDoOperador[], respostas: string[], esperado: Esperado, prepara: PreparaVaga = vagaPorSql,
+): Promise<Estado> {
+  const vaga = await prepara(browser, perguntas);
   const w = novaPrestadora();
   const s = await prestadoraResponde(page, w, vaga, respostas);
 
@@ -161,6 +206,7 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
     cleanupService(prestadoras, vagas);
     vagas.forEach((v) => cleanupMinimalVacancy(v));
     prestadoras.forEach((w) => cleanupEligibilityWorker(w));
+    pacientes.forEach((p) => cleanupPatientDeep(p));
   });
 
   test('CA-12 QUALIFIED: duas respostas boas (pesos 7 e 3) levam o card a Completado com o selo Calificado', async ({ browser, page }) => {
@@ -188,6 +234,23 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
       [BOA[0], `No puedo los fines de semana ${MARCA_NO}`],
       { veredito: 'IN_DOUBT', coluna: 'COMPLETED', selo: 'Talentum: En duda', nota: '4.50' },
     );
+  });
+
+  test('CA-12 passo 1: a vaga criada pelo operador na tela (foguete, passo 1, IA) recebe o questionario, a prestadora responde e o card vai a Completado', async ({ browser, page }) => {
+    const e = await cenarioVeredito(
+      browser, page,
+      [{ text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 7 }, { text: P_FINDE, expected: R_FINDE, weight: 3 }],
+      BOA,
+      { veredito: 'QUALIFIED', coluna: 'COMPLETED', selo: 'Talentum: Calificado', nota: '8.00' },
+      operadorCriaEPublica,
+    );
+    // Prova de que a vaga nasceu da TELA: pertence ao paciente semeado, ficou com a descricao que a IA gerou e o salario digitado no passo 1.
+    const [[patientId, descricao, salario]] = monolithSql(
+      `SELECT patient_id, coalesce(length(talentum_description), 0) > 0, coalesce(salary_text, '') FROM job_postings WHERE id = '${e.vaga}'`,
+    );
+    expect(pacientes).toContain(patientId);
+    expect(descricao, 'a IA do passo 2 gerou a descricao').toBe('t');
+    expect(salario).toBe('$5000');
   });
 
   test('retirada: a prestadora desiste da vaga A ao abrir a B e o card da A vai a Rechazados', async ({ browser, page }) => {
