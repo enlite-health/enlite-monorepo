@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 import { randomUUID } from 'crypto';
 import { createApiClient, createPatientFixture, getMockToken, waitForBackend } from './helpers';
 import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerFixture';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -46,6 +47,7 @@ describe('GET /api/worker-applications/prescreening-eligibility', () => {
       )).rows[0].id;
     vacancyId = await mk('SEARCHING', 99981);
     bajaVacancyId = await mk('DE_BAJA', 99982);
+    await gravarReciboDeCarga(pool, vacancyId); // spec 120: APPLICABLE exige o recibo da carga do questionário
     W.REG = await makeWorker('REGISTERED', 'reg');
     await completeWorkerProfile(pool, W.REG.id, 'validated');
     W.INC = await makeWorker('INCOMPLETE_REGISTER', 'inc');

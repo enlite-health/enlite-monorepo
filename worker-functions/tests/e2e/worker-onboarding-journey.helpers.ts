@@ -12,6 +12,7 @@
 import { Pool } from 'pg';
 import { AxiosInstance } from 'axios';
 import { getMockToken, postWorkerInit } from './helpers';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 // ── Tipos de domínio ────────────────────────────────────────────────────────
 
@@ -255,6 +256,7 @@ export async function createVacancyFixture(
      RETURNING id`,
     [`Vaga E2E Journey ${tag}`, patientId, caseNumber],
   );
+  await gravarReciboDeCarga(pool, vRows[0].id); // spec 120: postular exige o recibo da carga do questionário
 
   return { id: vRows[0].id, patientId };
 }

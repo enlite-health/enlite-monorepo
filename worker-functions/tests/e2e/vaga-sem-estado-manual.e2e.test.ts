@@ -38,6 +38,7 @@ import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__t
 import { ShortIoStub } from '../../src/modules/matching/infrastructure/shortlinks/__tests__/shortIoStub';
 import { vagaPublicavelSql } from '../../src/modules/matching/domain/vacancyPublication';
 import { FindNearbyVacanciesForWorkerUseCase } from '../../src/modules/matching/application/FindNearbyVacanciesForWorkerUseCase';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const TALENTUM_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
@@ -133,6 +134,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
               social_short_links = CASE WHEN $5 THEN NULL ELSE '{"site":"https://stub.invalid/x"}'::jsonb END WHERE id = $1`,
       [id, over.status ?? 'PENDING_ACTIVATION', projectId, over.pauseState ?? null, over.semLink ?? false],
     );
+    await gravarReciboDeCarga(pool, id); // spec 120: lançada de verdade teria o recibo da carga; (xii)/(xiii) postulam nela
     return { id, projectId };
   }
 
