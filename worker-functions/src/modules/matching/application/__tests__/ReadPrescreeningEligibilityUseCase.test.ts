@@ -12,7 +12,7 @@ const input = { workerId: 'worker-1', jobPostingId: 'job-1' };
 function build(over: Partial<{
   assert: () => Promise<void>;
   missing: string[] | null;
-  applicability: 'APPLICABLE' | 'DE_BAJA' | 'NOT_PUBLISHABLE';
+  applicability: 'APPLICABLE' | 'DE_BAJA' | 'NOT_PUBLISHABLE' | 'NO_QUESTIONNAIRE';
 }> = {}) {
   const deps = {
     assertWorkerCanApply: jest.fn(over.assert ?? (async () => undefined)),
@@ -72,6 +72,11 @@ describe('ReadPrescreeningEligibilityUseCase', () => {
   it('vaga NOT_PUBLISHABLE (inclui inexistente): accepts false', async () => {
     const { uc } = build({ applicability: 'NOT_PUBLISHABLE' });
     expect((await uc.execute(db, input)).vacancy).toEqual({ accepts: false, reason: 'NOT_PUBLISHABLE' });
+  });
+
+  it('vaga NO_QUESTIONNAIRE (sem recibo): accepts true e reason COPY_NOT_LOADED (DF-6)', async () => {
+    const { uc } = build({ applicability: 'NO_QUESTIONNAIRE' });
+    expect((await uc.execute(db, input)).vacancy).toEqual({ accepts: true, reason: 'COPY_NOT_LOADED' });
   });
 
   it('as duas respostas são independentes: cadastro incompleto e vaga APPLICABLE dão canApply false e accepts true; cada dependência é chamada 1 vez com os argumentos recebidos', async () => {

@@ -2,7 +2,7 @@ import { ApplyToVacancyUseCase } from '../ApplyToVacancyUseCase';
 import { poolMockWithConnect } from '@shared/database/poolMockSupport';
 
 /** Linha que o dono de publicável devolve (`vagaPublicavelSql ... AS publicavel`); o resto do SQL do use case cai no `rows` padrão. */
-const publicavelRow = (status: string, publicavel: boolean) => ({ rows: [{ status, publicavel }] });
+const publicavelRow = (status: string, publicavel: boolean, carregada = true) => ({ rows: [{ status, publicavel, carregada }] });
 const ehConsultaDePublicavel = (sql: unknown): boolean => String(sql).includes('AS publicavel');
 
 const LINK = 'http://talentum.invalid/public/pre-screening/00000000-0000-4000-8000-000000000067/chat';
@@ -64,6 +64,14 @@ describe('ApplyToVacancyUseCase', () => {
     expect(result).toEqual({
       ok: false, code: 'VACANCY_NOT_PUBLISHABLE', httpStatus: 409, reason: 'vacancy_not_publishable', workerStatus: null, missingFields: [],
     });
+    expect(mockCreateWja.execute).not.toHaveBeenCalled();
+  });
+
+  it('spec 120 (DF-6): publicável SEM recibo de carga (NO_QUESTIONNAIRE) recusa como VACANCY_NOT_PUBLISHABLE — sem código novo, nada é criado', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
+    mockQuery.mockImplementation(async (sql: string) => (ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true, false) : { rows: [] }));
+
+    expect(await useCase.execute(mockDb as any, PARAMS)).toMatchObject({ ok: false, code: 'VACANCY_NOT_PUBLISHABLE', reason: 'vacancy_not_publishable' });
     expect(mockCreateWja.execute).not.toHaveBeenCalled();
   });
 

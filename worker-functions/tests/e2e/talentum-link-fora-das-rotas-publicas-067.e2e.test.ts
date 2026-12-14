@@ -26,6 +26,7 @@ const ID = {
   vagaLink: 'a0670000-0000-4000-c002-000000000001', // v2 web: /public/pre-screening/
   vagaWaMe: 'a0670000-0000-4000-c002-000000000002', // legado: wa.me
   vagaSemLink: 'a0670000-0000-4000-c002-000000000003',
+  vagaSemRecibo: 'a0670000-0000-4000-c002-000000000004', // spec 120: com link, SEM recibo de carga → can_apply=false
   enviadoNaoValidado: 'a0670000-0000-4000-c003-000000000001',
   incompleto: 'a0670000-0000-4000-c003-000000000002',
 };
@@ -39,7 +40,7 @@ let server: Server;
 let baseUrl: string;
 
 async function limpar(): Promise<void> {
-  const jobs = [ID.vagaLink, ID.vagaWaMe, ID.vagaSemLink];
+  const jobs = [ID.vagaLink, ID.vagaWaMe, ID.vagaSemLink, ID.vagaSemRecibo];
   await pool.query(`DELETE FROM worker_blocked_applications WHERE job_posting_id = ANY($1::uuid[])`, [jobs]).catch(() => undefined);
   await pool.query(`DELETE FROM encuadres WHERE job_posting_id = ANY($1::uuid[])`, [jobs]);
   await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id = ANY($1::uuid[])`, [jobs]);
@@ -83,6 +84,9 @@ beforeAll(async () => {
   await semearVaga(ID.vagaLink, 99067101, LINK_V2);
   await semearVaga(ID.vagaWaMe, 99067102, LINK_WA);
   await semearVaga(ID.vagaSemLink, 99067103, null);
+  await semearVaga(ID.vagaSemRecibo, 99067104, LINK_V2);
+  // spec 120 (DF-6): can_apply segue o recibo de carga, não o link; as 3 primeiras estão carregadas
+  await pool.query(`INSERT INTO prescreening_questionnaire_load (job_posting_id) SELECT unnest($1::uuid[])`, [[ID.vagaLink, ID.vagaWaMe, ID.vagaSemLink]]);
   for (const [tag, id] of [['enviado', ID.enviadoNaoValidado], ['incompleto', ID.incompleto]] as const) {
     await pool.query(
       `INSERT INTO workers (id, auth_uid, email, status, country, timezone) VALUES ($1, $2, $3, $4, 'AR', 'America/Argentina/Buenos_Aires')`,
@@ -123,20 +127,21 @@ describe('o link da Talentum fora das rotas públicas (spec 067 FR-14..17)', () 
     expect(rows.map((r) => r.url)).toEqual([LINK_V2, LINK_WA]);
   });
 
-  it('A7/A8 iii — GET /api/public/v1/jobs: nenhum link nem campo antigo no corpo; can_apply true com link, false sem', async () => {
+  it('A7/A8 iii — GET /api/public/v1/jobs: nenhum link nem campo antigo no corpo; can_apply true com recibo (com ou sem link), false sem recibo (mesmo com link)', async () => {
     const r = await get('/api/public/v1/jobs?country=AR');
     expect(r.status).toBe(200);
     const byId = new Map<string, any>((r.body.data as any[]).map((j) => [j.id, j]));
-    for (const id of [ID.vagaLink, ID.vagaWaMe, ID.vagaSemLink]) expect(byId.has(id)).toBe(true); // controle: as 3 vagas estão no feed
+    for (const id of [ID.vagaLink, ID.vagaWaMe, ID.vagaSemLink, ID.vagaSemRecibo]) expect(byId.has(id)).toBe(true); // controle: as 4 vagas estão no feed
     expect(byId.get(ID.vagaLink).can_apply).toBe(true);
     expect(byId.get(ID.vagaWaMe).can_apply).toBe(true);
-    expect(byId.get(ID.vagaSemLink).can_apply).toBe(false);
+    expect(byId.get(ID.vagaSemLink).can_apply).toBe(true);
+    expect(byId.get(ID.vagaSemRecibo).can_apply).toBe(false);
     for (const proibido of FORBIDDEN_IN_PUBLIC) expect(r.texto).not.toContain(proibido);
     for (const item of r.body.data as any[]) expect(Object.keys(item)).not.toContain('whatsapp_url');
   });
 
-  it('A7/A8 iii — GET /api/vacancies/:id: nenhum link nem campo antigo; can_apply reflete a presença do link', async () => {
-    for (const [id, esperado] of [[ID.vagaLink, true], [ID.vagaWaMe, true], [ID.vagaSemLink, false]] as const) {
+  it('A7/A8 iii — GET /api/vacancies/:id: nenhum link nem campo antigo; can_apply reflete o recibo de carga', async () => {
+    for (const [id, esperado] of [[ID.vagaLink, true], [ID.vagaWaMe, true], [ID.vagaSemLink, true], [ID.vagaSemRecibo, false]] as const) {
       const r = await get(`/api/vacancies/${id}`);
       expect(r.status).toBe(200);
       expect(r.body.data.can_apply).toBe(esperado);

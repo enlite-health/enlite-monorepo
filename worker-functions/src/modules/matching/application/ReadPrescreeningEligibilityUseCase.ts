@@ -1,11 +1,11 @@
 import type { Pool } from 'pg';
 import { assertWorkerCanApply, WorkerNotEligibleError } from '../domain/WorkerApplicationEligibility';
-import { readVacancyApplicability, type VacancyApplicability } from '../infrastructure/vacancyApplicabilityReader';
+import { readVacancyApplicability, toEligibilityVacancy, type EligibilityVacancyReason } from '../infrastructure/vacancyApplicabilityReader';
 import { readWorkerMissingFields } from '../../worker/infrastructure/WorkerCompletenessRepository';
 
 export interface PrescreeningEligibility {
   worker: { id?: string; canApply: boolean; missingFields: string[] };
-  vacancy: { accepts: boolean; reason: VacancyApplicability };
+  vacancy: { accepts: boolean; reason: EligibilityVacancyReason };
 }
 
 /** `missingFields` não apurado: "não sei" nunca vira "completo". */
@@ -45,6 +45,6 @@ export class ReadPrescreeningEligibilityUseCase {
     }
     const applicability = await this.deps.readVacancyApplicability(db, input.jobPostingId);
     // o serviço exige o id quando canApply (UPSTREAM_UNAVAILABLE sem ele)
-    return { worker: { ...(canApply ? { id: input.workerId } : {}), canApply, missingFields }, vacancy: { accepts: applicability === 'APPLICABLE', reason: applicability } };
+    return { worker: { ...(canApply ? { id: input.workerId } : {}), canApply, missingFields }, vacancy: toEligibilityVacancy(applicability) };
   }
 }

@@ -9,7 +9,7 @@ import {
 } from '../domain/WorkerApplicationEligibility';
 import { RecordBlockedAttemptUseCase } from './RecordBlockedAttemptUseCase';
 import { CreateManualWjaWithEncuadreUseCase } from './CreateManualWjaWithEncuadreUseCase';
-import { readVacancyApplicability } from '../infrastructure/vacancyApplicabilityReader';
+import { readVacancyApplicability, toApplyApplicability } from '../infrastructure/vacancyApplicabilityReader';
 
 export interface ApplyToVacancyParams {
   workerId: string;
@@ -116,7 +116,7 @@ export class ApplyToVacancyUseCase {
 
     // Spec 084 (P4/R6/F10) + semaforo-da-vaga F4 (I4): candidata-se SÓ a vaga que o dono de publicável publica (com `incluirTeste`),
     // a mesma regra da página pública — não há regra própria aqui. Baixada mantém o código da 084; as demais, `VACANCY_NOT_PUBLISHABLE`.
-    const applicability = await readVacancyApplicability(db, jobPostingId);
+    const applicability = toApplyApplicability(await readVacancyApplicability(db, jobPostingId));
     if (applicability === 'DE_BAJA') {
       return { ok: false, code: 'VACANCY_DE_BAJA', httpStatus: 409, reason: 'vacancy_de_baja', workerStatus: null, missingFields: [] };
     }

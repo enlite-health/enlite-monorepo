@@ -3,6 +3,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import type { PublicJobRow } from '../domain/PublicJobDto';
 import type { PublicJobsFilters } from '../domain/PublicJobsFilters';
 import { buildPublicJobsWhere } from './PublicJobsQueryBuilder';
+import { vacancyApplicableSql } from './vacancyApplicabilityReader';
 import { formatCaseTitle } from '@shared/utils/caseNumberFormat';
 import {
   vacancyEffectiveAgeRangeSql,
@@ -332,7 +333,7 @@ export class JobPostingARRepository {
          ${vacancyEffectiveAgeRangeSql('jp')},
          -- Spec 067 FR-14: o LINK da Talentum NAO sai do banco nesta rota publica (so o booleano). O link vai ao front
          -- apenas na resposta da postulacao aprovada (track-channel).
-         (NULLIF(jp.talentum_whatsapp_url, '') IS NOT NULL) AS can_apply
+         ${vacancyApplicableSql('jp', 'p')} AS can_apply
        FROM job_postings jp
        ${vacancyEffectiveJoinSql('jp')}
        LEFT JOIN patients p    ON jp.patient_id = p.id

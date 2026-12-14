@@ -385,7 +385,8 @@ describe('PublicVacancyController.getById', () => {
       'jp.schedule_days_hours',
       'jp.salary_text',
       'jp.talentum_description',
-      "(NULLIF(jp.talentum_whatsapp_url, '') IS NOT NULL) AS can_apply",
+      'FROM prescreening_questionnaire_load pql WHERE pql.job_posting_id = jp.id)',
+      'AS can_apply',
       'jp.country',
       'jp.created_at',
     ];

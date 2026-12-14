@@ -2,13 +2,14 @@
  * home-postularse-can-apply-067.integration.e2e.ts @integration — spec 067 (FR-14, FR-15): o botão "Postularse" da home aparece por `can_apply`.
  *
  * E2E DE TELA, sem mock de resposta: frontend (home com a API pública ligada) + API + Postgres reais (USE_MOCK_AUTH=true), clique de humano.
- * SQL só MONTA o cenário: 2 vagas públicas — A com link da Talentum (`can_apply=true`), B com o link VAZIO (`can_apply=false`). O prestador
+ * SQL só MONTA o cenário: 2 vagas públicas, AMBAS com link da Talentum — A com recibo de carga das perguntas (`can_apply=true`), B SEM recibo
+ * (`can_apply=false`). Spec 120: o critério é o recibo (`prescreening_questionnaire_load`), não o link; o destino do botão não muda neste ramo. O prestador
  * é APTO (REGISTERED + documentos validados), para que o clique em A chegue ao 200 de track-channel. `window.open` é neutralizado
  * (nenhuma aba, nenhum WhatsApp): só registramos a URL que a tela tentaria abrir.
  *
  *  FELIZ — a vaga A (can_apply=true) mostra "Postularse"; clicar chama track-channel (200) e a tela "abre" o link que VEIO DA RESPOSTA do
  *          servidor (FR-14: o link não está na listagem, só no 200 da postulação aprovada).
- *  ALT 1 — a vaga B (can_apply=false) NÃO mostra "Postularse" — o card só tem "Ver Detalles" — e nenhum clique nele chama track-channel.
+ *  ALT 1 — a vaga B (sem recibo, can_apply=false) NÃO mostra "Postularse" — o card só tem "Ver Detalles" — e nenhum clique nele chama track-channel.
  *  ALT 2 — a listagem pública (a mesma que a home consome) traz `can_apply` true/false e NENHUM link do WhatsApp/Talentum em nenhuma vaga.
  *
  * Outbound: nenhum (o fluxo só cria a candidatura local; o link do WhatsApp nunca é aberto). Dados SINTÉTICOS (@test.local), sem PII.
@@ -59,7 +60,8 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
 
   test.beforeAll(() => {
     vagaA = insertMinimalVacancy({ talentumWhatsappUrl: LINK_A, includeInPublicListing: true });
-    vagaB = insertMinimalVacancy({ talentumWhatsappUrl: '', includeInPublicListing: true });
+    vagaB = insertMinimalVacancy({ talentumWhatsappUrl: LINK_A, includeInPublicListing: true }); // com link, SEM recibo
+    runSQL(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ('${vagaA}')`);
     vacancies.push(vagaA, vagaB);
     // occupation 'AT': a home agora lista só vagas que cabem no perfil (096) e as vagas deste spec exigem AT.
     w = insertAptoWorker({ docs: 'validated', occupation: 'AT' });
@@ -104,7 +106,7 @@ test.describe('@integration Home — "Postularse" por can_apply (spec 067 FR-14/
     await entrarNaHome(page);
 
     const card = cardDaVagaNaHome(page, vagaB);
-    await expect(card, 'a vaga sem link continua na listagem').toBeVisible({ timeout: 15_000 });
+    await expect(card, 'a vaga sem recibo continua na listagem').toBeVisible({ timeout: 15_000 });
     await expect(card.getByRole('button', { name: 'Ver Detalles' })).toBeVisible();
     await expect(card.getByRole('button', { name: /Postularse|postularte/ })).toHaveCount(0);
     await expect(card).toHaveScreenshot('home-can-apply-067-alt1-sem-botao.png', { maxDiffPixelRatio: 0.05, mask: [page.getByTestId('job-code-badge')] });
