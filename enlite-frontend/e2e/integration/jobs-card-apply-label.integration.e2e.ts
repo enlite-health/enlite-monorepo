@@ -58,6 +58,7 @@ import {
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { readTextContrastRatio } from '../helpers/contrast-helper';
 import { countJobsRouteCalls, expectHomeBlocked } from '../helpers/home-blocked-helper';
+import { cardDaVagaNaHome } from '../helpers/bloqueados-067-helper';
 
 test.use({ video: 'on' });
 
@@ -136,7 +137,8 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
 
     await expect(page.locator('[data-testid="pending-tasks-card"]')).toHaveCount(0);
     await expect(page.getByTestId('complete-profile-notice')).toHaveCount(0);
-    const applyBtn = page.getByRole('button', { name: 'Postularse' }).first();
+    // Escopo ao card da vaga SEMEADA: a home lista TODA vaga pública do banco, e `.first()` pegaria outra (URL errada).
+    const applyBtn = cardDaVagaNaHome(page, vacancyId).getByRole('button', { name: 'Postularse' });
     await expect(applyBtn).toBeVisible({ timeout: 15_000 });
 
     // O botão "Postularse" (bg-[#25d366], identidade WhatsApp) mede o PRÓPRIO botão: o fundo colorido É dele (lição do gate 11/09).
