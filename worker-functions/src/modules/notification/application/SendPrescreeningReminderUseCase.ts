@@ -6,14 +6,20 @@ import { logger, reportError } from '@shared/logging';
 import { WorkerMessageAuditRepository, isWorkerStatusAtDispatch } from '@shared/messaging/WorkerMessageAuditRepository';
 import { vacancyPrescreeningUrl } from '@shared/utils/vacancyUrls';
 import { reminderRecipientGuardsSql } from './reminderRecipientGuards';
+import type { IReminderPush } from '../domain/ReminderPush';
 
 export const PRESCREENING_REMINDER_SLUG = 'prescreening_incomplete_reminder';
 const ACTOR = 'prescreening-service';
 
-export interface SendPrescreeningReminderInput { sessionId: string; workerId: string; jobPostingId: string }
+/** `whatsappAllowed` = aceite do aviso do chat (T615); ausente = false: sem aparelho e sem aceite não há canal. */
+export interface SendPrescreeningReminderInput { sessionId: string; workerId: string; jobPostingId: string; whatsappAllowed?: boolean }
 export type SendPrescreeningReminderResult =
-  | { skipped: true; reason: 'template_not_approved' | 'is_test' | 'not_eligible' | 'already_sent_today' }
-  | { skipped: false; status: 'sent' | 'failed' };
+  | { skipped: true; reason: 'template_not_approved' | 'is_test' | 'not_eligible' | 'already_sent_today' | 'no_channel' }
+  | { skipped: false; status: 'sent' | 'failed'; channel: 'push' | 'whatsapp' };
+
+// Texto fixo, es (voseo), sem nome nem dado clínico.
+const PUSH_TITLE = 'Tu postulación te espera';
+const PUSH_BODY = 'Retomá tu chat para terminar de postularte.';
 
 /** Devolve as variáveis do template com o NOME já resolvido (a aplicação não conhece KMS/token). */
 export type ReminderNameResolver = (workerId: string) => Promise<{ worker_name: string }>;
@@ -30,10 +36,11 @@ export class SendPrescreeningReminderUseCase {
     private readonly db: Pool,
     private readonly messaging: IMessagingService,
     private readonly resolveName: ReminderNameResolver,
+    private readonly push?: IReminderPush,
   ) {}
 
   async execute(input: SendPrescreeningReminderInput): Promise<SendPrescreeningReminderResult> {
-    const { sessionId, workerId, jobPostingId } = input;
+    const { sessionId, workerId, jobPostingId, whatsappAllowed = false } = input;
     const log = logger.child({ useCase: 'SendPrescreeningReminder', sessionId, workerId, jobPostingId });
 
     // Motivo distinto só para is_test (a spec prova o lembrete em prd por skipped(is_test)); a guarda segue dona de is_test em reminderRecipientGuardsSql.
@@ -44,7 +51,7 @@ export class SendPrescreeningReminderUseCase {
       `SELECT content_sid FROM message_templates WHERE slug = $1 AND is_active = true LIMIT 1`,
       [PRESCREENING_REMINDER_SLUG],
     );
-    if (!tpl.rows[0]?.content_sid) return { skipped: true, reason: 'template_not_approved' };
+    const waPossible = whatsappAllowed && !!tpl.rows[0]?.content_sid;
 
     const elig = await this.db.query<{ status: string | null; phone: string }>(
       `SELECT w.status AS status, w.phone AS phone FROM workers w
@@ -56,7 +63,7 @@ export class SendPrescreeningReminderUseCase {
     if (!row) return { skipped: true, reason: 'not_eligible' };
 
     // Nome ANTES da trava: se KMS/token lançar, nada foi tomado e o retry do Cloud Task envia.
-    const vars = await this.resolveName(workerId);
+    const vars = waPossible ? await this.resolveName(workerId) : null;
 
     const batchId = uuidv4();
     const lock = await this.db.query(
@@ -68,19 +75,38 @@ export class SendPrescreeningReminderUseCase {
     );
     if (lock.rows.length === 0) return { skipped: true, reason: 'already_sent_today' };
 
+    // Push no app primeiro (decisão 10 de 14/12): sem custo de template, não depende do aceite do aviso.
+    let pushOutcome: 'sent' | 'no_device' | 'failed' = 'no_device';
+    if (this.push) {
+      try {
+        pushOutcome = await this.push.sendToActiveDevice(workerId, { title: PUSH_TITLE, body: PUSH_BODY, url: vacancyPrescreeningUrl(jobPostingId) });
+      } catch (err) {
+        await this.releaseLock(workerId, batchId);
+        throw err;
+      }
+    }
+    if (pushOutcome === 'sent' || (pushOutcome === 'failed' && !waPossible)) {
+      const status = pushOutcome === 'sent' ? 'sent' : 'failed';
+      await this.setState(workerId, status, batchId);
+      return { skipped: false, status, channel: 'push' };
+    }
+    if (!waPossible) {
+      // Sem aparelho e sem WhatsApp permitido: nada foi enviado, a trava não pode ficar.
+      await this.releaseLock(workerId, batchId);
+      return { skipped: true, reason: whatsappAllowed ? 'template_not_approved' : 'no_channel' };
+    }
+
     let sendResult;
     try {
       sendResult = await this.messaging.sendWhatsApp({
         to: row.phone,
         templateSlug: PRESCREENING_REMINDER_SLUG,
-        variables: { ...vars, vacancy_link: vacancyPrescreeningUrl(jobPostingId) },
+        variables: { ...vars!, vacancy_link: vacancyPrescreeningUrl(jobPostingId) },
         channel: 'twilio',
       });
     } catch (err) {
       // Lançou depois da trava: remove a linha 'pending' (a guarda barra por qualquer linha do dia) para o retry poder enviar.
-      await this.db
-        .query(`DELETE FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2 AND sent_date = CURRENT_DATE AND batch_id = $3`, [workerId, PRESCREENING_REMINDER_SLUG, batchId])
-        .catch(() => undefined);
+      await this.releaseLock(workerId, batchId);
       throw err;
     }
     const ok = sendResult.isSuccess;
@@ -93,9 +119,7 @@ export class SendPrescreeningReminderUseCase {
       const e = err instanceof Error ? err : new Error(String(err));
       reportError(e, { source: `SendPrescreeningReminder:${source}`, workerId, batchId });
     };
-    await this.db
-      .query(`UPDATE worker_reminder_state SET status = $1, updated_at = NOW() WHERE worker_id = $2 AND template_slug = $3 AND sent_date = CURRENT_DATE`, [status, workerId, PRESCREENING_REMINDER_SLUG])
-      .catch(swallow('updateState'));
+    await this.setState(workerId, status, batchId);
     // phone = NULL sempre (mesma regra do T9, migration 475).
     await this.db
       .query(
@@ -114,6 +138,18 @@ export class SendPrescreeningReminderUseCase {
       outcome: status,
       skipReason: errorMsg ? classifyMessagingFailureReason(errorMsg) : null, // código estável, nunca o texto cru (pode ter telefone)
     });
-    return { skipped: false, status };
+    return { skipped: false, status, channel: 'whatsapp' };
+  }
+
+  private async releaseLock(workerId: string, batchId: string): Promise<void> {
+    await this.db
+      .query(`DELETE FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2 AND sent_date = CURRENT_DATE AND batch_id = $3`, [workerId, PRESCREENING_REMINDER_SLUG, batchId])
+      .catch(() => undefined);
+  }
+
+  private async setState(workerId: string, status: 'sent' | 'failed', batchId: string): Promise<void> {
+    await this.db
+      .query(`UPDATE worker_reminder_state SET status = $1, updated_at = NOW() WHERE worker_id = $2 AND template_slug = $3 AND sent_date = CURRENT_DATE`, [status, workerId, PRESCREENING_REMINDER_SLUG])
+      .catch((err: unknown) => reportError(err instanceof Error ? err : new Error(String(err)), { source: 'SendPrescreeningReminder:updateState', workerId, batchId }));
   }
 }

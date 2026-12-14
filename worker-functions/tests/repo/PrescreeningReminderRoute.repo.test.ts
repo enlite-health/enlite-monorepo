@@ -13,6 +13,7 @@ import { randomUUID } from 'crypto';
 import { Result } from '../../src/shared/utils/Result';
 import type { IMessagingService, SendWhatsAppOptions } from '../../src/modules/notification/domain/IMessagingService';
 import { SendPrescreeningReminderUseCase, PRESCREENING_REMINDER_SLUG } from '../../src/modules/notification/application/SendPrescreeningReminderUseCase';
+import { FcmReminderPushSender } from '../../src/modules/identity/infrastructure/FcmReminderPushSender';
 import { createPrescreeningReminderInternalRoutes } from '../../src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e';
@@ -27,6 +28,11 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     sendWhatsApp: async (o) => { sends.push(o); return Result.ok({ externalId: 'SMstub', status: 'queued', to: o.to }); },
     sendWithContentSid: async () => { throw new Error('não usado'); },
   };
+  // FCM é só dublê: nada vai à rede. Cipher passthrough (token em claro no teste).
+  const pushes: Array<Record<string, unknown>> = [];
+  let pushFails = false;
+  const fcmStub = { send: async (m: Record<string, unknown>) => { pushes.push(m); if (pushFails) throw Object.assign(new Error('fcm'), { code: 'messaging/internal-error' }); return 'm1'; } };
+  const pushSender = (p: Pool) => new FcmReminderPushSender(p, { decrypt: async (c: string) => c }, () => fcmStub);
   let app: express.Express;
   let job: string;
   const env = { ...process.env };
@@ -51,8 +57,9 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     }
     return id;
   }
+  const addDevice = (w: string) => pool.query(`INSERT INTO worker_devices (worker_id, installation_id, public_key, fcm_token_enc) VALUES ($1,$2,'pk-inventada','tok-inventado')`, [w, randomUUID()]);
   const post = (workerId: string, body?: object) =>
-    request(app).post(PATH).set('Authorization', 'Bearer oidc-inventado').send(body ?? { sessionId: randomUUID(), workerId, jobPostingId: job });
+    request(app).post(PATH).set('Authorization', 'Bearer oidc-inventado').send(body ?? { sessionId: randomUUID(), workerId, jobPostingId: job, whatsapp_allowed: true });
   const setSid = (sid: string | null) => pool.query(`UPDATE message_templates SET content_sid = $1 WHERE slug = $2`, [sid, PRESCREENING_REMINDER_SLUG]);
 
   beforeAll(async () => {
@@ -63,14 +70,15 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     mockVerify.mockResolvedValue({ getPayload: () => ({ email: SA, email_verified: true }) });
     app = express();
     app.use(express.json());
-    app.use('/api/internal', createPrescreeningReminderInternalRoutes(new SendPrescreeningReminderUseCase(pool, twilioStub, async () => ({ worker_name: 'Persona Inventada' }))));
+    app.use('/api/internal', createPrescreeningReminderInternalRoutes(new SendPrescreeningReminderUseCase(pool, twilioStub, async () => ({ worker_name: 'Persona Inventada' }), pushSender(pool))));
   });
-  beforeEach(() => { sends.length = 0; });
+  beforeEach(() => { sends.length = 0; pushes.length = 0; pushFails = false; });
   afterAll(async () => {
     await setSid(null);
     await pool.query(`DELETE FROM whatsapp_bulk_dispatch_logs WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM worker_message_audit WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM worker_reminder_state WHERE worker_id = ANY($1::uuid[])`, [workers]);
+    await pool.query(`DELETE FROM worker_devices WHERE worker_id = ANY($1::uuid[])`, [workers]);
     await pool.query(`DELETE FROM job_postings WHERE id = $1`, [job]);
     await pool.query(`DELETE FROM workers WHERE id = ANY($1::uuid[])`, [workers]);
     await pool.end();
@@ -93,7 +101,7 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     it('CA-9: elegível recebe 1 envio (Twilio, link da vaga) e a 2ª chamada no mesmo dia → 200 skipped, 0 envio novo', async () => {
       const w = await seed({ undelivered: 2 });
       const first = await post(w);
-      expect(first.body).toEqual({ skipped: false, status: 'sent' });
+      expect(first.body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
       expect(sends).toHaveLength(1);
       expect(sends[0]).toMatchObject({ templateSlug: PRESCREENING_REMINDER_SLUG, channel: 'twilio', variables: { vacancy_link: `https://app.enlite.health/vacantes/${job}/prescreening` } });
       const st = await pool.query(`SELECT status FROM worker_reminder_state WHERE worker_id = $1 AND template_slug = $2`, [w, PRESCREENING_REMINDER_SLUG]);
@@ -127,11 +135,11 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
         return { worker_name: 'Persona Inventada' };
       })));
       const w = await seed();
-      const call = () => request(flaky).post(PATH).set('Authorization', 'Bearer oidc-inventado').send({ sessionId: randomUUID(), workerId: w, jobPostingId: job });
+      const call = () => request(flaky).post(PATH).set('Authorization', 'Bearer oidc-inventado').send({ sessionId: randomUUID(), workerId: w, jobPostingId: job, whatsapp_allowed: true });
       expect((await call()).status).toBe(500);
       expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
       boom = false;
-      expect((await call()).body).toEqual({ skipped: false, status: 'sent' });
+      expect((await call()).body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
       expect(sends).toHaveLength(1);
     });
 
@@ -141,7 +149,7 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
       expect((await post(w)).status).toBe(500);
       spy.mockRestore();
       expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
-      expect((await post(w)).body).toEqual({ skipped: false, status: 'sent' });
+      expect((await post(w)).body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
     });
 
     it('CA-9: opt-out, undelivered >= 3 e DISABLED → 200 skipped e 0 envio', async () => {
@@ -152,6 +160,44 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
         expect(res.body).toEqual({ skipped: true, reason: 'not_eligible' });
       }
       expect(sends).toHaveLength(0);
+    });
+
+    describe('T613: push no app primeiro, WhatsApp de reserva só com aceite', () => {
+      const noAllow = (w: string) => post(w, { sessionId: randomUUID(), workerId: w, jobPostingId: job });
+      it('aparelho ativo → 1 push (deep link, sem dado pessoal) e 0 WhatsApp; 2ª chamada no dia → skipped', async () => {
+        const w = await seed();
+        await addDevice(w);
+        expect((await post(w)).body).toEqual({ skipped: false, status: 'sent', channel: 'push' });
+        expect(pushes).toHaveLength(1);
+        expect(pushes[0]).toMatchObject({ token: 'tok-inventado', data: { url: `https://app.enlite.health/vacantes/${job}/prescreening` } });
+        expect(JSON.stringify(pushes[0])).not.toMatch(/Persona|\+54/);
+        expect(sends).toHaveLength(0);
+        expect((await post(w)).body).toEqual({ skipped: true, reason: 'not_eligible' });
+        expect(pushes).toHaveLength(1);
+      });
+      it('sem aparelho e whatsapp_allowed=true → 0 push, 1 WhatsApp', async () => {
+        const res = await post(await seed());
+        expect(res.body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
+        expect(pushes).toHaveLength(0);
+        expect(sends).toHaveLength(1);
+      });
+      it('sem aparelho e sem whatsapp_allowed → no_channel, 0 envio, trava não fica', async () => {
+        const w = await seed();
+        expect((await noAllow(w)).body).toEqual({ skipped: true, reason: 'no_channel' });
+        expect(pushes).toHaveLength(0);
+        expect(sends).toHaveLength(0);
+        expect((await pool.query(`SELECT 1 FROM worker_reminder_state WHERE worker_id = $1`, [w])).rowCount).toBe(0);
+      });
+      it('push falha + allowed → WhatsApp de reserva; push falha sem allowed → failed no push e 0 WhatsApp', async () => {
+        pushFails = true;
+        const a = await seed(); await addDevice(a);
+        expect((await post(a)).body).toEqual({ skipped: false, status: 'sent', channel: 'whatsapp' });
+        expect(pushes).toHaveLength(1);
+        expect(sends).toHaveLength(1);
+        const b = await seed(); await addDevice(b);
+        expect((await noAllow(b)).body).toEqual({ skipped: false, status: 'failed', channel: 'push' });
+        expect(sends).toHaveLength(1);
+      });
     });
 
     it('guarda de serviço: sem token → 403; corpo inválido → 400', async () => {
