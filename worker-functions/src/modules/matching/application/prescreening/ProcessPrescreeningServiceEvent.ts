@@ -10,7 +10,7 @@ import { PrescreeningEventReceiptRepository } from '../../infrastructure/Prescre
 import { vacancyStatusOf } from '../../interfaces/controllers/vacancyDeBajaGuard';
 import { DE_BAJA_STATUS } from '../../domain/VacancyBajaPolicy';
 import {
-  matchScoreOf, toFunnelInput,
+  matchScoreOf, overwritesScore, toFunnelInput,
   type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningServiceEvent,
 } from '../../domain/prescreeningEventContract';
 import { resolveEventOrder } from '../../domain/prescreeningEventOrder';
@@ -85,6 +85,7 @@ export class ProcessPrescreeningServiceEvent {
       { subtype: event.type, statusLabel: event.verdict ?? undefined, score: matchScoreOf(event.score) },
       manual,
       () => this.ensureEncuadreByIds(tx, workerId, event.jobPostingId),
+      overwritesScore(event.type),
     );
     // O card nunca devolve JOB_POSTING_EVENT (é desfecho de vaga, só do webhook antigo).
     return record(outcome as PrescreeningEventOutcome);
@@ -93,7 +94,8 @@ export class ProcessPrescreeningServiceEvent {
   /**
    * `WITHDRAWN` (DF-21): recusa com categoria WORKER_WITHDREW e autor prestador. O autor `worker_self:` NÃO é automático
    * (`isAutomaticActor`): é ele que impede um veredito positivo de desfazer a recusa. Só vale sobre sessão aberta (RF-34).
-   * A guarda de staff lê a trilha ANTES do upsert: depois dele a última linha seria a nossa.
+   * A guarda de staff lê a trilha ANTES do upsert: depois dele a última linha seria a nossa. Desistir não é decisão sobre a nota:
+   * `overwriteScore: false` preserva a que já existe (escala-nota.md §3).
    */
   private async withdraw(
     client: PoolClient, tx: Pick<Pool, 'query'>, event: PrescreeningServiceEvent, workerId: string,
@@ -111,7 +113,7 @@ export class ProcessPrescreeningServiceEvent {
     await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_WITHDRAWN_REASON]);
     await this.ensureEncuadreByIds(tx, workerId, event.jobPostingId);
     const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
-      { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: null }, client,
+      { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: null, overwriteScore: false }, client,
     );
     await applyWithdrawnTransition(client, workerId, event.jobPostingId, previousStage, event.sessionId);
     return record(cardOutcomeOf(previousStage, currentStage, 'REJECTED') as PrescreeningEventOutcome);
