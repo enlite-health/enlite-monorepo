@@ -21,6 +21,8 @@ describe('migration 613 — prescreening_questionnaire_load (recibo + trigger + 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL });
     await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'enlite_app') THEN CREATE ROLE enlite_app NOLOGIN; END IF; END $$`);
+    // ALTER DEFAULT PRIVILEGES (mig 269) mascara a falta de GRANT na tabela criada localmente; zera para que só o GRANT da 613 conte.
+    await pool.query(`REVOKE ALL ON prescreening_questionnaire_load FROM app_runtime, app_system`);
     await pool.query(SQL_613); // reaplica: 2ª vez idempotente e agora com o role presente (GRANT)
     await pool.query(`GRANT USAGE ON SCHEMA public TO enlite_app`);
   });
@@ -93,6 +95,45 @@ describe('migration 613 — prescreening_questionnaire_load (recibo + trigger + 
       expect((await c.query(`SELECT 1 FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [j])).rowCount).toBe(1);
       expect((await c.query(`DELETE FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [j])).rowCount).toBe(1);
     });
+  });
+
+  /** Em prd o app roda como app_runtime (mig 269): UPSERT do recibo e o trigger (invoker) têm de funcionar sem permission denied. */
+  async function comoRuntime<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('SET LOCAL ROLE app_runtime');
+      await c.query(`SELECT set_config('app.system_context', 'true', true)`);
+      const r = await fn(c);
+      await c.query('COMMIT');
+      return r;
+    } catch (e) {
+      await c.query('ROLLBACK');
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  it('(d) app_runtime faz UPSERT do recibo (INSERT ... ON CONFLICT DO UPDATE), 2x', async () => {
+    const j = await vaga();
+    const upsert = (c: PoolClient) =>
+      c.query(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ($1)
+               ON CONFLICT (job_posting_id) DO UPDATE SET loaded_at = now()`, [j]);
+    await comoRuntime(upsert);
+    await comoRuntime(upsert);
+    expect(await temRecibo(j)).toBe(true);
+  });
+
+  it('(e) app_runtime insere pergunta: o trigger apaga o recibo sem permission denied', async () => {
+    const j = await vaga();
+    await comoRuntime(async (c) => {
+      await c.query(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ($1)`, [j]);
+      await c.query(
+        `INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight)
+         VALUES ($1, 1, 'pergunta sintetica', 'resposta sintetica', 5)`, [j]);
+    });
+    expect(await temRecibo(j)).toBe(false);
   });
 
   it('COMMENT ON TABLE existe', async () => {

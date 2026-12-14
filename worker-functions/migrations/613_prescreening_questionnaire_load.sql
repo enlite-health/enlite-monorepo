@@ -35,3 +35,7 @@ BEGIN
     GRANT SELECT, INSERT, DELETE ON prescreening_questionnaire_load TO enlite_app;
   END IF;
 END $$;
+
+-- Em prd o app roda como app_runtime/app_system (mig 269), não como a dona: o UoW faz UPSERT no recibo e o trigger (invoker)
+-- faz DELETE a cada escrita de pergunta. Sem este GRANT toda escrita de pergunta quebra. Sem guarda de role (molde 608).
+GRANT SELECT, INSERT, UPDATE, DELETE ON prescreening_questionnaire_load TO app_runtime, app_system;
