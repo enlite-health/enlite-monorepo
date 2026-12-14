@@ -43,7 +43,17 @@ const RETIDAS = [
   'patient_source_snapshots', // canonical carrega diagnosis/additionalComments (mig 438)
   'patients', // colunas clínicas vivas
 ];
-const CONCEDIDAS = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
+// A 607 concede 49 (lista literal dela). A 615 (D943, 14/12/2026: união das retenções) revoga 5 delas — o ESTADO final
+// tem 44. O detalhe da 615 é provado em patient-service-roles-615.e2e.test.ts; aqui só se desconta a lista.
+const RETIDAS_615 = [
+  'admission_events',
+  'conversation_messages',
+  'patient_addresses',
+  'patient_contracted_services',
+  'service_team_contact_log',
+];
+const CONCEDIDAS_607 = TABELAS_PATIENT.filter((t) => !RETIDAS.includes(t));
+const CONCEDIDAS = CONCEDIDAS_607.filter((t) => !RETIDAS_615.includes(t));
 
 describe('migration 607 — roles do patient-service (banco real)', () => {
   let pool: Pool;
@@ -125,12 +135,14 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         }
       }
     }
-    expect(CONCEDIDAS.length).toBe(49);
-    expect(verificadas).toBe(49 * 2 * 4);
+    expect(CONCEDIDAS.length).toBe(44);
+    expect(verificadas).toBe(44 * 2 * 4);
     expect(divergencias).toEqual([]);
     // controle positivo da matriz: o espelho não é vazio (senão "0 divergências" seria "não medi")
-    expect(await priv('patient_runtime', 'patient_addresses', 'SELECT')).toBe(true);
-    expect(await priv('patient_system', 'patient_addresses', 'SELECT')).toBe(true);
+    // service_types (catálogo, sem RLS, nenhuma das 2 classificações clínicas a marca): uma das 44 que seguem concedidas.
+    // patient_addresses saiu daqui porque a 615 a retém (D943).
+    expect(await priv('patient_runtime', 'service_types', 'SELECT')).toBe(true);
+    expect(await priv('patient_system', 'service_types', 'SELECT')).toBe(true);
     // append-only da 269 preservado: INSERT sim, UPDATE/DELETE não
     expect(await priv('patient_runtime', 'patient_status_history', 'INSERT')).toBe(true);
     expect(await priv('patient_runtime', 'patient_status_history', 'UPDATE')).toBe(false);
@@ -151,7 +163,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     expect(n).toBe(10 * 3 * 4);
   });
 
-  it('nenhuma tabela fora das 49 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
+  it('nenhuma tabela fora das 44 concedidas recebe grant: nem SELECT nem INSERT nem UPDATE nem DELETE (inclui patients)', async () => {
     const { rows } = await pool.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m') AND NOT (c.relname = ANY($1))
@@ -189,7 +201,7 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     });
   });
 
-  it('idempotência: re-aplicar a 607 não erra e não muda a matriz', async () => {
+  it('idempotência: re-aplicar a 607 (que re-concede as 5) seguida da 615 não erra e não muda a matriz', async () => {
     const snap = async () =>
       (await pool.query(
         `SELECT c.relname, c.relacl::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -197,11 +209,12 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
         [TABELAS_PATIENT],
       )).rows;
     const antes = await snap();
-    const sql = readFileSync(join(__dirname, '..', '..', 'migrations', '607_patient_service_roles.sql'), 'utf8');
+    const migr = (f: string) => readFileSync(join(__dirname, '..', '..', 'migrations', f), 'utf8');
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
-      await c.query(sql);
+      await c.query(migr('607_patient_service_roles.sql'));
+      await c.query(migr('615_patient_service_roles_retencao_uniao.sql'));
       await c.query('COMMIT');
     } catch (e) {
       await c.query('ROLLBACK');
@@ -217,6 +230,6 @@ describe('migration 607 — roles do patient-service (banco real)', () => {
     const sql = readFileSync(join(__dirname, '..', '..', 'migrations', '607_patient_service_roles.sql'), 'utf8');
     const bloco = sql.slice(sql.indexOf('tabelas TEXT[] := ARRAY['), sql.indexOf('];', sql.indexOf('tabelas TEXT[] := ARRAY[')));
     const naMigration = [...bloco.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]).sort();
-    expect(naMigration).toEqual(CONCEDIDAS);
+    expect(naMigration).toEqual(CONCEDIDAS_607);
   });
 });
