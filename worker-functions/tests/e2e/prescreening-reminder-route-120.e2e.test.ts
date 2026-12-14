@@ -79,7 +79,14 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
   const addDevice = (w: string) => pool.query(`INSERT INTO worker_devices (worker_id, installation_id, public_key, fcm_token_enc) VALUES ($1,$2,'pk-inventada','tok-inventado')`, [w, randomUUID()]);
   const post = (workerId: string, body?: object) =>
     request(app).post(PATH).set('Authorization', 'Bearer oidc-inventado').send(body ?? { sessionId: randomUUID(), workerId, jobPostingId: job, whatsapp_allowed: true });
-  const setSid = (sid: string | null) => pool.query(`UPDATE message_templates SET content_sid = $1 WHERE slug = $2`, [sid, PRESCREENING_REMINDER_SLUG]);
+  // UPSERT, não UPDATE: o tests/e2e/setup.ts faz TRUNCATE message_templates antes de cada arquivo e apaga a linha semeada pela migration 617;
+  // um UPDATE em 0 linhas passa calado e a rota responde template_not_approved em todo caso "com template aprovado".
+  const setSid = (sid: string | null) => pool.query(
+    `INSERT INTO message_templates (slug, name, body, category, is_active, content_sid, language, base_name)
+     VALUES ($2::text, 'Lembrete de pré-screening incompleto', '¡Hola {{worker_name}}! Retomala desde acá: {{vacancy_link}}', 'auto_reminder', true, $1, 'es-AR', $2::text)
+     ON CONFLICT (slug) DO UPDATE SET content_sid = EXCLUDED.content_sid, is_active = true`,
+    [sid, PRESCREENING_REMINDER_SLUG],
+  );
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL });
