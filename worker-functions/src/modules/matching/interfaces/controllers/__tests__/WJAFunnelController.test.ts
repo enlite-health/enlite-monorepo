@@ -135,7 +135,7 @@ describe('WJAFunnelController', () => {
           makeRow({ id: 'e3', funnel_stage: 'PRE_SCREENING', talentum_status: 'PRE_SCREENING' }),
           makeRow({ id: 'e4', funnel_stage: 'IN_PROGRESS', talentum_status: 'IN_PROGRESS' }),
           makeRow({ id: 'e5', funnel_stage: 'COMPLETED', talentum_status: 'COMPLETED' }),
-          makeRow({ id: 'e6', funnel_stage: 'QUALIFIED', talentum_status: 'QUALIFIED' }),
+          makeRow({ id: 'e6', funnel_stage: 'QUALIFIED', source: 'talentum' }),
           makeRow({ id: 'e7', funnel_stage: 'IN_DOUBT', talentum_status: 'IN_DOUBT' }),
           makeRow({ id: 'e9', funnel_stage: 'SELECTED' }),
           makeRow({ id: 'e10', funnel_stage: 'REJECTED' }),
@@ -386,8 +386,8 @@ describe('WJAFunnelController', () => {
       // F3: NOT_QUALIFIED removido do bucket COMPLETED — apenas QUALIFIED e IN_DOUBT agrupados
       mockQuery.mockResolvedValueOnce({
         rows: [
-          makeRow({ id: 'e1', funnel_stage: 'QUALIFIED', talentum_status: 'QUALIFIED' }),
-          makeRow({ id: 'e2', funnel_stage: 'IN_DOUBT', talentum_status: 'IN_DOUBT' }),
+          makeRow({ id: 'e1', funnel_stage: 'QUALIFIED', source: 'talentum' }),
+          makeRow({ id: 'e2', funnel_stage: 'IN_DOUBT', source: 'talentum' }),
         ],
       });
 
@@ -402,6 +402,23 @@ describe('WJAFunnelController', () => {
       // Cada um tem sua talentumStatus preservada
       expect(stages.COMPLETED.find((e: any) => e.id === 'e1').talentumStatus).toBe('QUALIFIED');
       expect(stages.COMPLETED.find((e: any) => e.id === 'e2').talentumStatus).toBe('IN_DOUBT');
+    });
+
+    it('DF-9: o SQL só traz colunas do selo (sem CASE do selo) e o selo vem de prescreeningBadge', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [
+          makeRow({ id: 'p1', funnel_stage: 'PRE_SCREENING', source: 'talentum', talentum_latest_status: 'PENDING', talentum_latest_updated_at: '2026-12-01T10:00:00Z', service_receipt_at: null }),
+          makeRow({ id: 'p2', funnel_stage: 'QUALIFIED', source: 'talentum', talentum_latest_status: 'PENDING', talentum_latest_updated_at: '2026-12-01T10:00:00Z', service_receipt_at: '2026-12-02T10:00:00Z' }),
+        ],
+      });
+      const [req, res] = mockReqRes({ id: 'jp-001' });
+      await controller.getEncuadreFunnel(req, res);
+
+      const sql: string = mockQuery.mock.calls[0][0];
+      expect(sql).not.toContain("THEN 'PENDING'");
+      const { stages } = (res.json as jest.Mock).mock.calls[0][0].data;
+      expect(stages.PRE_SCREENING[0].talentumStatus).toBe('PENDING');
+      expect(stages.COMPLETED[0].talentumStatus).toBe('QUALIFIED');
     });
 
     it('expõe internalStage em cada item do payload (F7.c: funnelStage removido)', async () => {
