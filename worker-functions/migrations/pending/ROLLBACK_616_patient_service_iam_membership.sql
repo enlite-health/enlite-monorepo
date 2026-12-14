@@ -15,8 +15,9 @@ DECLARE
   par TEXT[];
 BEGIN
   FOREACH par SLICE 1 IN ARRAY pares LOOP
-    IF EXISTS (SELECT FROM pg_roles WHERE rolname = par[1]) AND EXISTS (SELECT FROM pg_roles WHERE rolname = par[2])
-       AND EXISTS (SELECT FROM pg_auth_members m WHERE m.member = quote_ident(par[1])::regrole AND m.roleid = quote_ident(par[2])::regrole) THEN
+    -- to_regrole devolve NULL (não erro) para role ausente; o cast ::regrole abortaria mesmo atrás de AND.
+    IF to_regrole(quote_ident(par[1])) IS NOT NULL AND to_regrole(quote_ident(par[2])) IS NOT NULL
+       AND EXISTS (SELECT FROM pg_auth_members m WHERE m.member = to_regrole(quote_ident(par[1])) AND m.roleid = to_regrole(quote_ident(par[2]))) THEN
       EXECUTE format('REVOKE %I FROM %I', par[2], par[1]);
     END IF;
   END LOOP;
