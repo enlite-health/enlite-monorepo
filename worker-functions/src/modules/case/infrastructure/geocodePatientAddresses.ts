@@ -1,6 +1,6 @@
 import * as functions from 'firebase-functions';
 import { GeocodingService } from '../../../infrastructure/services/GeocodingService';
-import type { PatientAddress } from '../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress } from './PatientRepository';
 import type { GeocodeLocationType } from '../domain/geocodeQuality';
 
 /** Qualidade do geocode já gravada no banco (spec 077). NULL = "não classificado". */

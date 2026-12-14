@@ -13,7 +13,7 @@ import {
   buildGeocodingQuery,
   geocodePatientAddressesBestEffort,
 } from '../geocodePatientAddresses';
-import type { PatientAddress } from '../../../../infrastructure/repositories/PatientRepository';
+import type { PatientAddress } from '../../infrastructure/PatientRepository';
 import type { GeocodingService, GeocodedAddress } from '../../../../infrastructure/services/GeocodingService';
 
 function makeAddress(overrides: Partial<PatientAddress> = {}): PatientAddress {
