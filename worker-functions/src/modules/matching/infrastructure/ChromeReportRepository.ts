@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
 import type { ConclusiveExtensionState, ExtensionState } from '../domain/chromeExtensionState';
 
 type Db = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
@@ -56,18 +57,7 @@ export class ChromeReportRepository {
     input: { email: string; state: ExtensionState; reportAt: Date | null; conclusive: ConclusiveExtensionState | null; now: Date },
     ex: Db = this.db,
   ): Promise<void> {
-    await ex.query(
-      `INSERT INTO admission_chrome_reports (host_email, state, report_at, conclusive_state, state_changed_at, checked_at)
-       VALUES (lower($1), $2, $3, $4, $5, $5)
-       ON CONFLICT (lower(host_email)) DO UPDATE SET
-         state = EXCLUDED.state,
-         report_at = EXCLUDED.report_at,
-         conclusive_state = COALESCE(EXCLUDED.conclusive_state, admission_chrome_reports.conclusive_state),
-         state_changed_at = CASE WHEN admission_chrome_reports.state IS DISTINCT FROM EXCLUDED.state
-                                 THEN EXCLUDED.state_changed_at ELSE admission_chrome_reports.state_changed_at END,
-         checked_at = EXCLUDED.checked_at`,
-      [input.email, input.state, input.reportAt, input.conclusive, input.now],
-    );
+    await patientWrite.admissionChromeReports.upsert(input, ex);
   }
 
   /** Evento de transição (`tactiq_extension.*`). A data do relatório vai em `ref` (só instante). */
@@ -75,9 +65,6 @@ export class ChromeReportRepository {
     event: { email: string; kind: string; outcome: string; reportAt: Date | null; at: Date },
     ex: Db = this.db,
   ): Promise<void> {
-    await ex.query(
-      `INSERT INTO admission_events (host_email, kind, outcome, ref, at) VALUES (lower($1), $2, $3, $4::jsonb, $5)`,
-      [event.email, event.kind, event.outcome, JSON.stringify({ reportAt: event.reportAt ? event.reportAt.toISOString() : null }), event.at],
-    );
+    await patientWrite.admissionEvents.appendChromeTransition(event, ex);
   }
 }
