@@ -49,7 +49,7 @@ jest.mock('../../infrastructure/TokenService', () => ({
   })),
 }));
 
-// A trava diária (advisory lock + 2 slugs, spec 120 T612) usa db.connect(); o comportamento real é provado em tests/repo/PrescreeningReminderRoute.repo.test.ts.
+// A trava diária (advisory lock + 2 slugs, spec 120 T612) usa db.connect(); o comportamento real é provado em tests/e2e/prescreening-reminder-route-120.e2e.test.ts.
 jest.mock('../dailyReminderLock', () => ({ acquireDailyReminderLock: jest.fn() }));
 const mockAcquire = acquireDailyReminderLock as jest.Mock;
 

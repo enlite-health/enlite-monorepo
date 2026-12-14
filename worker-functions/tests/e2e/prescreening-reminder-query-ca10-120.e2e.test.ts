@@ -1,6 +1,6 @@
 /**
  * Query do T9 (lembrete Talentum) contra POSTGRES REAL — spec 120 T606 / CA-10.
- *   DATABASE_URL=postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e npx jest --config jest.config.repo.js BulkDispatchTalentumIncompleteQuery --maxWorkers=2
+ *   DATABASE_URL=postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e npx jest --config jest.config.e2e.js prescreening-reminder- --maxWorkers=1
  * Só consulta (nada é enviado: sem Twilio/WhatsApp). Fixture inventada, sem PII real.
  */
 import { Pool } from 'pg';
@@ -8,7 +8,7 @@ import { randomUUID } from 'crypto';
 import { TALENTUM_INCOMPLETE_QUERY } from '../../src/modules/notification/application/BulkDispatchTalentumIncompleteUseCase';
 import { reminderRecipientGuardsSql } from '../../src/modules/notification/application/reminderRecipientGuards';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e';
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const SLUG = 'talentum_incomplete_reminder';
 
 describe('guardas de destinatário do lembrete (SQL gerada)', () => {

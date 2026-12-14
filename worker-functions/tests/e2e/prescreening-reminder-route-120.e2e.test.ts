@@ -1,6 +1,6 @@
 /**
  * POST /api/internal/prescreening/reminders (spec 120 T608 / CA-9) pela borda HTTP (supertest) com POSTGRES REAL e Twilio STUB.
- *   DATABASE_URL=postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e npx jest --config jest.config.repo.js PrescreeningReminderRoute --maxWorkers=2
+ *   DATABASE_URL=postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e npx jest --config jest.config.e2e.js prescreening-reminder- --maxWorkers=1
  * Canal: o único "Twilio" é o dublê abaixo (conta chamadas); nada real é enviado. Fixture inventada, sem PII real.
  */
 const mockVerify = jest.fn();
@@ -30,7 +30,7 @@ import { reportError } from '../../src/shared/logging';
 import { FcmReminderPushSender } from '../../src/modules/identity/infrastructure/FcmReminderPushSender';
 import { createPrescreeningReminderInternalRoutes, type IPrescreeningReminderSender } from '../../src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@127.0.0.1:5461/enlite_e2e';
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const SA = 'prescreening-inventada@p-inventado.iam.gserviceaccount.com';
 const PATH = '/api/internal/prescreening/reminders';
 

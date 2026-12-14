@@ -11,7 +11,7 @@ import { ProcessPrescreeningServiceEvent } from '../../src/modules/matching/appl
 import { PrescreeningCardSync } from '../../src/modules/matching/application/prescreening/PrescreeningCardSync';
 import type { PrescreeningServiceEvent } from '../../src/modules/matching/domain/prescreeningEventContract';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@127.0.0.1:5543/enlite_e2e';
+const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const RUN = Date.now().toString(36);
 const CASES = ['seq', 'expira', 'desiste', 'nova', 'legado'] as const;
 type Case = (typeof CASES)[number];
