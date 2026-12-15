@@ -1,6 +1,7 @@
 /**
- * VacancyCrudController.updateVacancy — D3 c (propagação ao Talentum; o ramo de status saiu na F4 do semaforo-da-vaga) e D4 (campo aditivo `talentumSync`).
- * Talentum, Gemini e pause service são dublês: nenhuma chamada sai para a rede.
+ * VacancyCrudController.updateVacancy — editar o horário de vaga PUBLICADA (`is_draft=false`) regera a descrição pública,
+ * com ou sem `talentum_project_id` (Talentum desligada, spec 120 L9). Falha vira `talentumSync.status=FAILED` (campo aditivo).
+ * Gemini é dublê: nenhuma chamada sai para a rede.
  */
 import type { Request, Response } from 'express';
 
@@ -31,17 +32,9 @@ jest.mock('@shared/database/actorContext', () => ({ withActorContext: jest.fn() 
 jest.mock('@shared/database/requestDbSession', () => ({ withSystemDbContext: (_l: string, fn: () => Promise<unknown>) => fn() }));
 
 const mockGenerate = jest.fn();
-const mockPropagate = jest.fn();
 jest.mock('@modules/integration', () => ({
   TalentumDescriptionService: jest.fn().mockImplementation(() => ({ generateDescription: mockGenerate })),
-  SyncVacancyContentToTalentumUseCase: jest.fn().mockImplementation(() => ({ propagate: mockPropagate })),
 }));
-const mockPause = jest.fn();
-const mockResume = jest.fn();
-jest.mock('../../../application/VacancyTalentumPauseService', () => ({
-  VacancyTalentumPauseService: jest.fn().mockImplementation(() => ({ pause: mockPause, resume: mockResume })),
-}));
-
 import { VacancyCrudController } from '../VacancyCrudController';
 
 const res = (): Response => { const r: any = {}; r.status = jest.fn().mockReturnValue(r); r.json = jest.fn().mockReturnValue(r); return r; };
@@ -65,65 +58,49 @@ describe('VacancyCrudController.updateVacancy → Talentum (D3 c/d, D4)', () => 
   beforeEach(() => {
     jest.clearAllMocks();
     mockGenerate.mockReset().mockResolvedValue({ description: 'nova' });
-    mockPropagate.mockReset().mockResolvedValue({ status: 'OK' });
-    mockPause.mockReset().mockResolvedValue([{ vacancyId: 'jp-1', state: 'PAUSED', attempted: true }]);
-    mockResume.mockReset().mockResolvedValue([{ vacancyId: 'jp-1', state: null, attempted: true }]);
     controller = new VacancyCrudController();
   });
 
-  it('(c) vaga publicada + schedule alterado: grava, regera a descrição, propaga e devolve talentumSync', async () => {
+  const PUB = { id: 'jp-1', status: 'ACTIVE', is_draft: false, talentum_project_id: null };
+  const body = (r: Response) => (r.json as jest.Mock).mock.calls[0][0];
+
+  it('vaga publicada SEM talentum_project_id + schedule alterado: regera a descrição 1x e devolve talentumSync OK', async () => {
     mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: false, currentStatus: 'ACTIVE' });
-    db({ id: 'jp-1', status: 'ACTIVE', schedule: SCHED_A }, { id: 'jp-1', status: 'ACTIVE', schedule: SCHED_B, talentum_project_id: 'proj-1' });
+    db({ ...PUB, schedule: SCHED_A }, { ...PUB, schedule: SCHED_B });
     const r = res();
-
     await controller.updateVacancy(req({ schedule: SCHED_B }), r);
-
     expect(mockGenerate).toHaveBeenCalledTimes(1);
-    expect(mockPropagate).toHaveBeenCalledTimes(1);
-    expect(mockGenerate.mock.invocationCallOrder[0]).toBeLessThan(mockPropagate.mock.invocationCallOrder[0]);
-    expect(mockPause).not.toHaveBeenCalled();
     expect(r.status).toHaveBeenCalledWith(200);
-    expect((r.json as jest.Mock).mock.calls[0][0]).toMatchObject({ success: true, talentumSync: { status: 'OK' } });
+    expect(body(r)).toMatchObject({ success: true, talentumSync: { status: 'OK' } });
   });
 
-  it('(c) schedule enviado IGUAL ao atual: não regera nem propaga (sem talentumSync)', async () => {
+  it('schedule enviado IGUAL ao atual: não regera (sem talentumSync)', async () => {
     mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: false, currentStatus: 'ACTIVE' });
-    db({ id: 'jp-1', status: 'ACTIVE', schedule: SCHED_A }, { id: 'jp-1', status: 'ACTIVE', schedule: SCHED_A, talentum_project_id: 'proj-1' });
+    db({ ...PUB, schedule: SCHED_A }, { ...PUB, schedule: SCHED_A });
     const r = res();
     await controller.updateVacancy(req({ schedule: SCHED_A }), r);
     expect(mockGenerate).not.toHaveBeenCalled();
-    expect(mockPropagate).not.toHaveBeenCalled();
-    expect((r.json as jest.Mock).mock.calls[0][0]).not.toHaveProperty('talentumSync');
+    expect(body(r)).not.toHaveProperty('talentumSync');
   });
 
-  it('rascunho / sem projeto no Talentum: grava e NÃO chama Gemini, cliente nem pause', async () => {
-    mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: false, currentStatus: 'ACTIVE' });
-    db({ id: 'jp-1', status: 'ACTIVE', schedule: SCHED_A }, { id: 'jp-1', status: 'ACTIVE', schedule: SCHED_B, talentum_project_id: null });
+  it('rascunho (is_draft=true): grava e NÃO regera, mesmo com talentum_project_id legado', async () => {
+    mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: true, currentStatus: 'ACTIVE' });
+    db({ ...PUB, is_draft: true, schedule: SCHED_A }, { ...PUB, is_draft: true, talentum_project_id: 'proj-1', schedule: SCHED_B });
     const r = res();
     await controller.updateVacancy(req({ schedule: SCHED_B }), r);
-    expect([mockGenerate, mockPropagate, mockPause, mockResume].map((f) => f.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    expect(mockGenerate).not.toHaveBeenCalled();
     expect(r.status).toHaveBeenCalledWith(200);
-    expect((r.json as jest.Mock).mock.calls[0][0]).not.toHaveProperty('talentumSync');
+    expect(body(r)).not.toHaveProperty('talentumSync');
   });
 
-  it('semaforo-da-vaga F4: pausa/retomada NÃO nascem mais do PUT — as dependências de pause nem são montadas, qualquer que seja a transição', async () => {
-    for (const [from, to] of [['ACTIVE', 'ON_HOLD'], ['SEARCHING', 'CLOSED'], ['ON_HOLD', 'ACTIVE'], ['CLOSED', 'SEARCHING']]) {
-      mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: false, currentStatus: from });
-      db({ id: 'jp-1', status: from }, { id: 'jp-1', status: to, talentum_project_id: 'proj-1' });
-      const r = res();
-      await controller.updateVacancy(req({}), r);
-      expect((r.json as jest.Mock).mock.calls[0][0]).not.toHaveProperty('talentumSync');
-    }
-    expect(mockPause.mock.calls.length + mockResume.mock.calls.length).toBe(0);
-  });
-
-  it('(D4) o Talentum recusa o conteúdo: a gravação local fica (200) e talentumSync = FAILED', async () => {
+  it('a regeração falha: a gravação local fica (200) e talentumSync = FAILED com mensagem', async () => {
     mockAuthorize.mockResolvedValue({ kind: 'ok', isDraft: false, currentStatus: 'ACTIVE' });
-    db({ id: 'jp-1', status: 'ACTIVE', schedule: SCHED_A }, { id: 'jp-1', status: 'ACTIVE', schedule: SCHED_B, talentum_project_id: 'proj-1' });
-    mockPropagate.mockResolvedValue({ status: 'FAILED', message: 'recusado' });
+    db({ ...PUB, schedule: SCHED_A }, { ...PUB, schedule: SCHED_B });
+    mockGenerate.mockRejectedValue(new Error('quota'));
+    jest.spyOn(console, 'error').mockImplementation();
     const r = res();
     await controller.updateVacancy(req({ schedule: SCHED_B }), r);
     expect(r.status).toHaveBeenCalledWith(200);
-    expect((r.json as jest.Mock).mock.calls[0][0]).toMatchObject({ success: true, talentumSync: { status: 'FAILED' } });
+    expect(body(r)).toMatchObject({ success: true, talentumSync: { status: 'FAILED', message: expect.stringContaining('quota') } });
   });
 });
