@@ -9,8 +9,8 @@
  *
  * REGRA SUPREMA: nenhum canal real. O worker do teste nasce com
  * `messaging_channel = 'periskope'` (`seedCompatibleCard(vacancyId, { periskope: true })`) —
- * o envio sai do backend para o stub Periskope da porta 9911
- * (`startPeriskopeStub`, molde `kanban-reenviar.integration.e2e.ts:40-58`), nunca para
+ * o convite de vaga IGNORA o campo e sai SEMPRE pela Twilio (spec 106): o backend (NODE_ENV=test)
+ * manda ao stub do dublê do Twilio da porta 9916 (`startTwilioStub`), nunca para
  * Twilio/WhatsApp/Meta reais. O teste prova as duas pontas: o stub recebeu exatamente
  * 1 chamada, e nenhuma request do NAVEGADOR foi a `twilio|whatsapp|facebook|graph.facebook|
  * periskope` — o controle positivo é a própria API sob teste (`E2E_BACKEND_URL`).
@@ -22,12 +22,11 @@ import {
   seedCompatibleCard,
   cleanupCompatibleCard,
   readCompatibleCountsOnScreen,
-  startPeriskopeStub,
   seedVacancyMatchTemplates,
   gotoVacancyDetail,
   readStageCount,
-  type PeriskopeStub,
 } from '../helpers/compativeis-e2e-helper';
+import { startTwilioStub, type TwilioStub } from '../helpers/twilio-stub';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import { loginAs, type MockUser } from '../helpers/abac-stack-helper';
 import { runSQL } from '../helpers/patient-detail-a-helper';
@@ -70,18 +69,18 @@ test.describe('funil da vacante — convidar um Compatível é o envio que já e
     timezoneId: 'America/Argentina/Buenos_Aires',
   });
   test.setTimeout(120_000);
-  // 'default' e não 'serial': os testes rodam em ordem no MESMO worker (o beforeAll sobe o stub da 9911 uma
+  // 'default' e não 'serial': os testes rodam em ordem no MESMO worker (o beforeAll sobe o stub da 9916 uma
   // vez só, sem EADDRINUSE mesmo com fullyParallel), mas a falha de um NÃO pula os seguintes. Cada teste
   // mede o DELTA de `stub.calls`, então não depende da ordem.
   test.describe.configure({ mode: 'default' });
 
-  let stub: PeriskopeStub;
+  let stub: TwilioStub;
   let seed: ReturnType<typeof seedVacancyWithCards>;
   let compat: ReturnType<typeof seedCompatibleCard>;
 
   test.beforeAll(() => {
     seedMockStaff(MOCK_STAFF, 'E2E Funil Compatíveis Convite');
-    stub = startPeriskopeStub();
+    stub = startTwilioStub('accept');
     seedVacancyMatchTemplates();
     seed = seedVacancyWithCards([{ stage: 'INVITED' }]);
     compat = seedCompatibleCard(seed.vacancyId, { periskope: true });
@@ -183,7 +182,7 @@ test.describe('funil da vacante — convidar um Compatível é o envio que já e
     // ── Stub recebeu exatamente 1 chamada; messaged_at carimbado ───────────────
 
     console.log('[5.2] delta stub.calls=', stub.calls.length - callsBeforeResend);
-    expect(stub.calls.length - callsBeforeResend, 'stub Periskope recebeu exatamente 1 chamada').toBe(1);
+    expect(stub.calls.length - callsBeforeResend, 'stub do Twilio recebeu exatamente 1 chamada').toBe(1);
 
     const messagedAtSet = runSQL(
       `SELECT messaged_at IS NOT NULL FROM worker_job_applications WHERE id = '${compat.wjaId}'`,
@@ -226,7 +225,7 @@ test.describe('funil da vacante — convidar um Compatível é o envio que já e
   // Mapa do side-effect outbound: a página enfileira em `inviteProgressStore` →
   // `AdminApiService.sendVacancyMatchInvite` → POST /api/admin/messaging/whatsapp/vacancy-match
   // (MESMA rota do "Reenviar" da tarjeta, guard em modo `invite`, `MessagingController.ts:90`). O worker
-  // nasce com `messaging_channel='periskope'`, então o envio sai do backend para o stub da 9911 —
+  // nasce com `messaging_channel='periskope'`, então o envio sai do backend para o stub do Twilio da 9916 —
   // nunca Twilio/Meta. O Compatível semeado é INVITED/system sem mensagem e sem localização: cai em
   // "Ya en la vacante" (⚑4), pré-selecionado; ao enviar, `messaged_at` é carimbado.
   test('funil-compativeis-pagina-invitar-envia', async ({ page }) => {
@@ -277,7 +276,7 @@ test.describe('funil da vacante — convidar um Compatível é o envio que já e
       await expect(page.getByTestId('kanban-column-INVITED-count')).toHaveText('1', { timeout: 15_000 });
 
       // Efeito colateral: 1 chamada ao stub, messaged_at carimbado, nada saiu do navegador para canal real.
-      expect(stub.calls.length - callsBefore, 'stub Periskope recebeu exatamente 1 chamada').toBe(1);
+      expect(stub.calls.length - callsBefore, 'stub do Twilio recebeu exatamente 1 chamada').toBe(1);
       expect(
         runSQL(`SELECT messaged_at IS NOT NULL FROM worker_job_applications WHERE id = '${compat2.wjaId}'`),
         'messaged_at do WJA não é nulo',

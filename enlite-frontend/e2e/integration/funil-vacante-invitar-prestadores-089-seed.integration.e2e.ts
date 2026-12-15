@@ -2,21 +2,21 @@
  * funil-vacante-invitar-prestadores-089-seed.integration.e2e.ts @integration
  *
  * Smoke da SEED da T042 (spec 089), SEM tela: prova pela API real (Postgres real) que o seed do canvas
- * (`invitar-prestadores-089-helper.ts`) produz o que a tela da T043 espera, e que o envio vai ao stub 9911.
+ * (`invitar-prestadores-089-helper.ts`) produz o que a tela da T043 espera, e que o envio vai ao stub 9916 (Twilio).
  * Base da T043 (mesmo seed, mesmo stub, mesmo usuário).
  *
  *  (a) GET match-results?limit=0 da vacante A → `service` com lat/lng e `pendingInVacancyCount`;
  *  (b) POST match (50 km, top_n 500) + GET → 35 candidatos do canvas nas bandas do canvas;
  *  (c) POST vacancy-match para 1 worker → o stub recebe 1 `POST …/message/send` e `messaged_at` grava.
  *
- * Nenhum canal real: prestadores com `messaging_channel='periskope'` → `PERISKOPE_BASE_URL` (stack de teste) = stub 9911.
+ * Nenhum canal real: prestadores com `messaging_channel='periskope'` (ignorado: o convite sai pela Twilio, spec 106) → `TWILIO_MESSAGING_DOUBLE_URL` (stack de teste) = stub 9916 (Twilio).
  */
 import { test, expect } from '@playwright/test';
 import { tokenFor, type MockUser } from '../helpers/abac-stack-helper';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import {
   seedInvitar089,
-  startPeriskopeStub,
+  startTwilioStub,
   inviteViaApi,
   countMessagedAt,
   readMessagedAt,
@@ -26,7 +26,7 @@ import {
   bandOf,
   BANDS,
   type Invitar089Seed,
-  type PeriskopeStub,
+  type TwilioStub,
 } from '../helpers/invitar-prestadores-089-helper';
 
 const BACKEND_URL = process.env.E2E_BACKEND_URL ?? 'http://localhost:8080';
@@ -53,13 +53,13 @@ test.describe('seed do canvas — Invitar prestadores (089 T042) @integration', 
   test.setTimeout(120_000);
   test.describe.configure({ mode: 'serial' });
 
-  let stub: PeriskopeStub;
+  let stub: TwilioStub;
   let seed: Invitar089Seed;
   const headers = { Authorization: `Bearer ${tokenFor(MOCK_STAFF)}` };
 
   test.beforeAll(() => {
     seedMockStaff(MOCK_STAFF, 'E2E Invitar 089');
-    stub = startPeriskopeStub();
+    stub = startTwilioStub('accept');
     seed = seedInvitar089();
   });
 
@@ -122,7 +122,7 @@ test.describe('seed do canvas — Invitar prestadores (089 T042) @integration', 
     expect(res.status).toBe(200);
 
     expect(stubSendCount(stub, callsBefore)).toBe(1);
-    expect(stub.calls[callsBefore].path).toMatch(/\/message\/send$/);
+    expect(stub.calls[callsBefore].to).toMatch(/^\+549110/);
     expect(stubRecipients(stub, callsBefore)).toEqual([chatIdOfWorker(target.workerId)]);
     expect(readMessagedAt(target.workerId, id)).not.toBeNull();
     const messagedAfter = countMessagedAt(id);

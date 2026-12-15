@@ -14,6 +14,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { logger } from '@shared/logging';
 import { optedOutExistsSql } from '@shared/database/messagingOptOutFilter';
+import { hasLinkSql, phoneArSql } from '@shared/database/verifiableLinkSql';
 import { evaluateTemplateEligibility, type EligibilityPolicy } from './StageTemplateEligibility';
 
 export const PRESENTATION_INVITE_COUNTRY = 'AR';
@@ -70,9 +71,8 @@ export class InvitePresentationMeetingUseCase {
 
     const { rows: [worker] } = await this.db.query<WorkerRow>(
       `SELECT w.id, w.status, w.country, ${optedOutExistsSql('w.id')} AS opted_out,
-              (regexp_replace(COALESCE(w.phone, ''), '[^0-9+]', '', 'g') ~ '^\\+?54') AS phone_ar,
-              ((w.lgpd_consent_at IS NOT NULL OR w.terms_accepted_at IS NOT NULL OR w.privacy_accepted_at IS NOT NULL)
-                AND COALESCE(w.email, '') NOT ILIKE '%@enlite.import' AND COALESCE(w.auth_uid, '') NOT LIKE 'base1import%') AS has_link
+              ${phoneArSql('w.phone')} AS phone_ar,
+              ${hasLinkSql('w')} AS has_link
        FROM workers w WHERE w.id = $1 LIMIT 1`,
       [input.workerId],
     );

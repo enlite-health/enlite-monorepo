@@ -263,6 +263,12 @@ export interface InsertTestWorkerOpts {
    * do WhatsApp no modal desaparece (é o caso que prova a célula `worker_contact:read` funciona).
    */
   whatsappPhone?: string | null;
+  /**
+   * Vínculo verificável (spec 106, D217 C1): `true` (padrão) grava `terms_accepted_at = NOW()` — sem isso o convite de
+   * vaga (individual, reenvio e automático) é recusado com `NO_VERIFIABLE_LINK`. Passe `false` para o caso negativo.
+   * O telefone padrão já é `+54911…` e o país `'AR'` (C2).
+   */
+  verifiableLink?: boolean;
 }
 
 /**
@@ -282,6 +288,7 @@ export function insertTestWorker(opts: InsertTestWorkerOpts = {}): string {
     lng = null,
     status = 'REGISTERED',
     whatsappPhone = null,
+    verifiableLink = true,
   } = opts;
 
   const enc = (v: string | null) =>
@@ -294,7 +301,7 @@ export function insertTestWorker(opts: InsertTestWorkerOpts = {}): string {
     INSERT INTO workers (
       auth_uid, email, phone, status, country, occupation,
       first_name_encrypted, last_name_encrypted, sex_encrypted, whatsapp_phone_encrypted,
-      created_at, updated_at
+      terms_accepted_at, created_at, updated_at
     ) VALUES (
       '${authUid}',
       '${email}',
@@ -306,6 +313,7 @@ export function insertTestWorker(opts: InsertTestWorkerOpts = {}): string {
       ${enc(lastName)},
       ${enc(sex)},
       ${enc(whatsappPhone)},
+      ${verifiableLink ? 'NOW()' : 'NULL'},
       NOW(), NOW()
     )
   `);

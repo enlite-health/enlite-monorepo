@@ -19,7 +19,7 @@ import { mkdirSync } from 'fs';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import { loginComoStaffMock } from '../helpers/login-mock-staff';
 import type { MockUser } from '../helpers/abac-stack-helper';
-import { seedInvitar089, startPeriskopeStub, type Invitar089Seed, type PeriskopeStub } from '../helpers/invitar-prestadores-089-helper';
+import { seedInvitar089, startTwilioStub, type Invitar089Seed, type TwilioStub } from '../helpers/invitar-prestadores-089-helper';
 
 const MOCK_STAFF: MockUser = {
   uid: 'e2e-int-staff-invitar-089-visual',
@@ -85,12 +85,12 @@ test.describe('funil da vacante — Invitar prestadores, visual por estado (089 
   test.setTimeout(240_000);
   test.describe.configure({ mode: 'default' });
 
-  let stub: PeriskopeStub;
+  let stub: TwilioStub;
   let seed: Invitar089Seed;
 
   test.beforeAll(() => {
     seedMockStaff(MOCK_STAFF, 'E2E Invitar 089 Visual');
-    stub = startPeriskopeStub();
+    stub = startTwilioStub('accept');
   });
   test.afterAll(() => {
     stub.server.close();

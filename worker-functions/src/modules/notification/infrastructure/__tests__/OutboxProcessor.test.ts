@@ -699,6 +699,25 @@ describe('OutboxProcessor', () => {
       );
     });
 
+    it('CA-6: convite de vaga sai SEMPRE pela Twilio, mesmo com o canal do prestador em periskope; outro template segue o canal', async () => {
+      for (const [slug, expected] of [
+        ['ar_vacancy_match_complete', 'twilio'],
+        ['ar_vacancy_match_incomplete', 'twilio'],
+        ['tpl', 'periskope'], // controle: a força vale SÓ para convite
+      ] as const) {
+        mockMessaging.sendWhatsApp.mockClear();
+        mockQuery.mockReset();
+        mockQuery
+          .mockResolvedValueOnce({ rows: [{ ...baseRow, template_slug: slug }] })
+          .mockResolvedValueOnce({ rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100005555', messaging_channel: 'periskope' }] })
+          .mockResolvedValueOnce({ rows: [{ count: '0' }] }) // teto Periskope (só consultado no canal periskope)
+          .mockResolvedValueOnce({ rows: [] })
+          .mockResolvedValueOnce({ rows: [] });
+        await processor.processById('ob-ch-1');
+        expect(mockMessaging.sendWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ channel: expected }));
+      }
+    });
+
     it('grava channel resolvido na UPDATE de sucesso', async () => {
       mockQuery
         .mockResolvedValueOnce({ rows: [baseRow] })

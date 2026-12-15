@@ -15,6 +15,8 @@ import {
   UNKNOWN_OUTCOME_CRASH,
   UNKNOWN_OUTCOME_NO_RESPONSE,
 } from '../domain/outboxOutcome';
+import { deliveryPhoneOf } from '@shared/messaging/deliveryPhone';
+import { VACANCY_INVITE_CHANNEL, VACANCY_INVITE_TEMPLATE_SLUGS } from '../application/VacancyInviteGuard';
 
 const MAX_ATTEMPTS = 3;
 /** Espaço mínimo entre dois envios do sweep (DF-3): 25 × (2 s + envio) cabe no deadline do Scheduler. */
@@ -305,17 +307,18 @@ export class OutboxProcessor {
       return;
     }
 
-    const whatsappPhone = whatsapp_phone_encrypted
-      ? await this.encryptionService.decrypt(whatsapp_phone_encrypted)
-      : null;
-    const to = whatsappPhone || phone;
+    // Um dono para "qual número recebe" (spec 106, DF-16): o mesmo que o veredito julga na C2.
+    const to = await deliveryPhoneOf({ whatsapp_phone_encrypted, phone }, this.encryptionService);
 
     if (!to) {
       await this.markFailed(row.id, row.attempts, 'Worker sem telefone cadastrado');
       return;
     }
 
-    const channel: 'twilio' | 'periskope' = messaging_channel === 'periskope' ? 'periskope' : 'twilio';
+    // Convite de vaga: SEMPRE API oficial, pelo código, sem ler o campo de canal (Constituição II.10, spec 106 DF-7).
+    const channel: 'twilio' | 'periskope' = VACANCY_INVITE_TEMPLATE_SLUGS.includes(row.template_slug)
+      ? VACANCY_INVITE_CHANNEL
+      : messaging_channel === 'periskope' ? 'periskope' : 'twilio';
 
     // Guardrail de pacing: teto diário de envios Periskope (parte b/c do parecer).
     // Só consultado quando o canal é periskope — canal twilio nunca paga esse custo extra.
