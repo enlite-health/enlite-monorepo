@@ -295,7 +295,7 @@ class WorkerApiServiceClass {
   }
 
   /**
-   * POST /api/workers/me/phone-verification/start — manda o código por WhatsApp
+   * POST /api/workers/me/phone-verification/start — manda o código por SMS
    * ao número informado. Quem decide a finalidade é o servidor.
    */
   async startPhoneVerification(phone: string): Promise<StartPhoneVerificationResponse> {
