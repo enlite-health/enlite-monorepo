@@ -98,7 +98,7 @@ export async function insertPatientAddress(
       geocodeQuality = geo.locationType ?? 'UNKNOWN';
       geocodePartialMatch = geo.partialMatch ?? false;
       geocodedAt = new Date();
-      if (!geo.partialMatch) derived = deriveLocationFromGeocode(geo);
+      derived = geo.partialMatch ? derived : deriveLocationFromGeocode(geo);
     }
   } catch {
     // best-effort

@@ -241,24 +241,6 @@ export function buildBackfillGeocodingQuery(row: BackfillAddressRow, country = '
 }
 
 /**
- * Computes the UPDATE plan for a single row given a (possibly null, when
- * geocoding failed/ZERO_RESULTS) `GeocodedAddress`. Returns null when
- * geocoding failed OR when `classifyBackfillUnresolved` flags the result as
- * unsafe (PARTIAL_MATCH / TOO_FAR) — caller logs it as unresolved and does
- * not touch the row.
- *
- * Rules (Fase 1 spec):
- *  - `address_formatted` is FILL-ONLY — never overwritten when already set.
- *  - `state`/`city`/`neighborhood` are re-derived from the geocoder's
- *    address_components via the SAME extractors used at import time, and
- *    only included in the plan when they differ from the stored value
- *    (avoids no-op writes and keeps the dry-run report meaningful).
- *  - `lat`/`lng` are set ONLY when currently null on the row.
- *  - A Google `partial_match` or a result landing more than
- *    `TOO_FAR_KM_THRESHOLD` from an existing trusted lat/lng is NEVER
- *    applied — see `classifyBackfillUnresolved`.
- */
-/**
  * Província/localidade/bairro de um geocode, pelos extratores estritos do import do ClickUp.
  * Fonte única da decomposição para quem grava `patient_addresses` a partir de um geocode:
  * o backfill (abaixo) e o POST do painel (`insertPatientAddress`). O painel não decompunha
@@ -280,6 +262,24 @@ export function deriveLocationFromGeocode(geocode: GeocodedAddress): {
   };
 }
 
+/**
+ * Computes the UPDATE plan for a single row given a (possibly null, when
+ * geocoding failed/ZERO_RESULTS) `GeocodedAddress`. Returns null when
+ * geocoding failed OR when `classifyBackfillUnresolved` flags the result as
+ * unsafe (PARTIAL_MATCH / TOO_FAR) — caller logs it as unresolved and does
+ * not touch the row.
+ *
+ * Rules (Fase 1 spec):
+ *  - `address_formatted` is FILL-ONLY — never overwritten when already set.
+ *  - `state`/`city`/`neighborhood` are re-derived from the geocoder's
+ *    address_components via the SAME extractors used at import time, and
+ *    only included in the plan when they differ from the stored value
+ *    (avoids no-op writes and keeps the dry-run report meaningful).
+ *  - `lat`/`lng` are set ONLY when currently null on the row.
+ *  - A Google `partial_match` or a result landing more than
+ *    `TOO_FAR_KM_THRESHOLD` from an existing trusted lat/lng is NEVER
+ *    applied — see `classifyBackfillUnresolved`.
+ */
 export function buildBackfillPlan(
   row: BackfillAddressRow,
   geocode: GeocodedAddress | null,
