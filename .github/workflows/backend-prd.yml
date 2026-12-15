@@ -86,6 +86,12 @@ jobs:
             exit 1
           fi
 
+      # Mesmo passo da stage (backend-stg.yml): o Dockerfile é compartilhado, só copia scripts/, e architecture/
+      # está fora do contexto de build. Sem o arquivo na imagem o roteamento nunca liga. Aqui só entra o arquivo:
+      # o roteamento continua DESLIGADO até `ROUTE_UPSTREAM_PATIENT_SERVICE` entrar (PR seguinte).
+      - name: 'Incluir ownership.json no contexto de build'
+        run: cp ../architecture/ownership.json scripts/ownership.json
+
       - name: 'Build and Push Container'
         run: |
           IMAGE_TAG="${{ env.REGISTRY_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}"
@@ -210,6 +216,7 @@ jobs:
             SOL_TWILIO_CONTENT_SID_GRAVE=HX1148e6db5ee181e5da04777e4a1122b1
             SOL_AVISO_GRAVE_REENVIO_HORAS=4
             FRONTEND_URL=https://app.enlite.health
+            ROUTE_OWNERSHIP_FILE=/app/scripts/ownership.json
           # spec 077, D758 (PR-INF-46): pepper do HMAC do OTP próprio. O secret `otp-hmac-pepper-prd` e o secretAccessor da SA do
           # runtime têm de existir ANTES do merge (merge = deploy; sem o secret a revisão não sobe). A env
           # TWILIO_AUTH_TEMPLATE_CONTENT_SID entra quando a Meta aprovar o template (H-06): é o ContentSid HX…, que ainda não existe.
@@ -248,6 +255,9 @@ jobs:
             --max-instances=6
             --min-instances=1
             --update-labels=service=worker-functions,setor=plataforma
+            --network=enlite-vpc
+            --subnet=enlite-egress-southamerica-west1
+            --vpc-egress=private-ranges-only
 
       - name: 'Verify deploy (health check)'
         run: |
