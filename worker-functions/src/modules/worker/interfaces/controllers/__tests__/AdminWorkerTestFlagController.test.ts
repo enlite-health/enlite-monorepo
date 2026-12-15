@@ -11,29 +11,31 @@
  *   5. 401 — sem uid no request
  *   6. 404 — worker inexistente (UPDATE retorna 0 linhas)
  *   7. 500 — erro de banco
+ *   8. Dispensa de celular verificado gravada junto: recalcula o status e audita o flag
+ *
+ * O SQL (is_test + phone_verification_waived_at) é provado pela borda, com Postgres real, em
+ * tests/e2e/test-flag-dispensa-otp.e2e.test.ts — aqui o repositório é dublê.
  */
 
-const mockQuery = jest.fn();
+const mockUpdateTestFlag = jest.fn();
+const mockRecalculateStatus = jest.fn();
+const mockRecordFieldChanges = jest.fn();
 
 jest.mock('@shared/logging', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
   reportError: jest.fn(),
 }));
 
-jest.mock('@shared/database/DatabaseConnection', () => ({
-  DatabaseConnection: {
-    getInstance: jest.fn().mockReturnValue({
-      getPool: jest.fn().mockReturnValue({ query: mockQuery }),
-    }),
-  },
+jest.mock('../../../infrastructure/WorkerRepository', () => ({
+  WorkerRepository: jest.fn().mockImplementation(() => ({
+    updateTestFlag: mockUpdateTestFlag,
+    recalculateStatus: mockRecalculateStatus,
+  })),
 }));
 
-jest.mock('@shared/security/KMSEncryptionService', () => ({
-  KMSEncryptionService: jest.fn().mockImplementation(() => ({})),
-}));
-
-jest.mock('@shared/security/BlindIndexService', () => ({
-  BlindIndexService: jest.fn().mockImplementation(() => ({})),
+jest.mock('../../../infrastructure/WorkerAuditRepository', () => ({
+  WorkerAuditRepository: jest.fn().mockImplementation(() => ({ recordFieldChanges: mockRecordFieldChanges })),
+  extractWorkerAuditActor: jest.fn().mockReturnValue({ userId: 'admin-uid' }),
 }));
 
 import { AdminWorkerTestFlagController } from '../AdminWorkerTestFlagController';
@@ -63,21 +65,40 @@ describe('AdminWorkerTestFlagController.updateTestFlag', () => {
   });
 
   it('marks a worker as test account (200)', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ is_test: true }] });
+    mockUpdateTestFlag.mockResolvedValueOnce({ isTest: true, waiverGranted: false });
     const [req, res] = mockReqRes({ isTest: true });
 
     await controller.updateTestFlag(req, res);
 
-    expect(mockQuery).toHaveBeenCalledWith(
-      expect.stringContaining('UPDATE workers SET is_test = $2'),
-      [WORKER_ID, true],
+    expect(mockUpdateTestFlag).toHaveBeenCalledWith(WORKER_ID, true, { source: 'admin_panel', id: 'staff:admin-uid' });
+    expect(mockRecalculateStatus).not.toHaveBeenCalled();
+    expect(mockRecordFieldChanges).toHaveBeenCalledWith(
+      expect.objectContaining({ fields: [{ field: 'isTest', before: null, after: true }] }),
     );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ success: true, data: { isTest: true } });
   });
 
+  it('dispensa de celular gravada agora: recalcula status (TEST_FIXTURE) e audita só o flag', async () => {
+    mockUpdateTestFlag.mockResolvedValueOnce({ isTest: true, waiverGranted: true });
+    const [req, res] = mockReqRes({ isTest: true });
+
+    await controller.updateTestFlag(req, res);
+
+    expect(mockRecalculateStatus).toHaveBeenCalledWith(WORKER_ID, expect.objectContaining({ flow: 'TEST_FIXTURE' }));
+    expect(mockRecordFieldChanges).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fields: [
+          { field: 'isTest', before: null, after: true },
+          { field: 'phoneVerificationWaived', before: null, after: true },
+        ],
+      }),
+    );
+    expect(res.json).toHaveBeenCalledWith({ success: true, data: { isTest: true } });
+  });
+
   it('unmarks a worker (isTest: false)', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ is_test: false }] });
+    mockUpdateTestFlag.mockResolvedValueOnce({ isTest: false, waiverGranted: false });
     const [req, res] = mockReqRes({ isTest: false });
 
     await controller.updateTestFlag(req, res);
@@ -90,25 +111,25 @@ describe('AdminWorkerTestFlagController.updateTestFlag', () => {
     const [req, res] = mockReqRes({});
     await controller.updateTestFlag(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockUpdateTestFlag).not.toHaveBeenCalled();
   });
 
   it('returns 400 when isTest is not a boolean', async () => {
     const [req, res] = mockReqRes({ isTest: 'yes' });
     await controller.updateTestFlag(req, res);
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockUpdateTestFlag).not.toHaveBeenCalled();
   });
 
   it('returns 401 when there is no authenticated uid', async () => {
     const [req, res] = mockReqRes({ isTest: true }, false);
     await controller.updateTestFlag(req, res);
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(mockUpdateTestFlag).not.toHaveBeenCalled();
   });
 
   it('returns 404 when the worker does not exist', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockUpdateTestFlag.mockResolvedValueOnce(null);
     const [req, res] = mockReqRes({ isTest: true });
 
     await controller.updateTestFlag(req, res);
@@ -118,7 +139,7 @@ describe('AdminWorkerTestFlagController.updateTestFlag', () => {
   });
 
   it('returns 500 on database error', async () => {
-    mockQuery.mockRejectedValueOnce(new Error('db down'));
+    mockUpdateTestFlag.mockRejectedValueOnce(new Error('db down'));
     const [req, res] = mockReqRes({ isTest: true });
 
     await controller.updateTestFlag(req, res);

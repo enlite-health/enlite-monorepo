@@ -1,6 +1,7 @@
 import { Worker, WorkerStatus, CreateWorkerDTO, UpdateWorkerStepDTO, SavePersonalInfoDTO } from '../domain/Worker';
 import type { WorkerStatusDeclaration } from '../domain/WorkerStatusFlow';
 import type { PoolClient } from 'pg';
+import type { ActorContext } from '@shared/audit/actorSource';
 import { Result } from '@shared/utils/Result';
 
 export interface IWorkerRepository {
@@ -35,8 +36,15 @@ export interface IWorkerRepository {
   recalculateStatus(workerId: string, declaration: WorkerStatusDeclaration): Promise<WorkerStatus | null>;
   delete(workerId: string): Promise<Result<void>>;
   deleteByAuthUid(authUid: string): Promise<Result<void>>;
-  /** Marca/desmarca worker como conta de teste. Retorna o flag resultante, ou null se não existir. */
-  updateTestFlag(workerId: string, isTest: boolean): Promise<boolean | null>;
+  /**
+   * Marca/desmarca worker como conta de teste; marcar grava também a dispensa de celular verificado.
+   * Retorna o flag resultante e se a dispensa foi gravada AGORA, ou null se não existir.
+   */
+  updateTestFlag(
+    workerId: string,
+    isTest: boolean,
+    actor?: ActorContext | null,
+  ): Promise<{ isTest: boolean; waiverGranted: boolean } | null>;
   /**
    * Ids de todos os workers ABSORVIDOS (mesmo `country`, cadeia até 10 saltos)
    * cuja corrente `merged_into_id` termina em `survivorId`. Ver
