@@ -160,6 +160,16 @@ export async function completeCaregiverRegistration(
   const png = readTinyDocumentPng();
   await uploadWorkerDocument(workerCtx, 'identity_document', 'image/png', png);
   await uploadWorkerDocument(workerCtx, 'criminal_record', 'image/png', png);
+
+  // Falha AQUI, com o motivo do banco, se o cadastro não fechou (ex.: `phone_unverified` = o test-flag não gravou a
+  // dispensa de celular verificado), em vez de estourar adiante como "não pode postular".
+  const meRes = await workerCtx.get('/api/workers/me');
+  expect(meRes.status(), 'GET /api/workers/me deve responder 200').toBe(200);
+  const me = (await meRes.json()) as { data: { status: string; missingFields: string[] | null } };
+  expect(
+    me.data.status,
+    `cadastro completo deve terminar REGISTERED; missingFields=${JSON.stringify(me.data.missingFields)}`,
+  ).toBe('REGISTERED');
 }
 
 interface UploadUrlBody {

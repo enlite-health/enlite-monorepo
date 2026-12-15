@@ -11,6 +11,8 @@ import type { PubSubClient } from '@shared/events/PubSubClient';
 import { countryToTimezone } from '@shared/locale/CountryTimezone';
 import { updatePersonalInfo as _updatePersonalInfo } from './WorkerPersonalInfoRepository';
 import { clearProfilePhoto as _clearProfilePhoto } from './WorkerProfilePhotoRepository';
+import { updateTestFlag as _updateTestFlag, type TestFlagUpdateResult } from './WorkerTestFlagRepository';
+import type { ActorContext } from '@shared/audit/actorSource';
 import {
   findByCuit as _findByCuit,
   updateFromImport as _updateFromImport,
@@ -439,17 +441,9 @@ export class WorkerRepository implements IWorkerRepository {
     return _updateImportedWorkerData(this.pool, this.encryptionService, workerId, data, afterUpdate);
   }
 
-  /**
-   * Marks/unmarks a worker as a test account. Returns the resulting flag,
-   * or null if no worker with that id exists (excluding merged-away rows).
-   */
-  async updateTestFlag(workerId: string, isTest: boolean): Promise<boolean | null> {
-    const result = await this.pool.query<{ is_test: boolean }>(
-      'UPDATE workers SET is_test = $2, updated_at = NOW() WHERE id = $1 AND merged_into_id IS NULL RETURNING is_test',
-      [workerId, isTest],
-    );
-    if (result.rows.length === 0) return null;
-    return result.rows[0].is_test;
+  /** Ver `WorkerTestFlagRepository` — marcar também grava a dispensa de celular verificado. */
+  async updateTestFlag(workerId: string, isTest: boolean, actor?: ActorContext | null): Promise<TestFlagUpdateResult | null> {
+    return _updateTestFlag(this.pool, workerId, isTest, actor);
   }
 
   /** Ver `@shared/database/findAbsorbedWorkerIds` — doc no próprio helper. */
