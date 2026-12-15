@@ -66,8 +66,8 @@ describe('confirm claim: une e verifica na mesma transação', () => {
   async function conflito() {
     const Q = novoTelefone();
     const x = await novaFicha(h.pool, { phone: null });
-    await h.pool.query(`INSERT INTO worker_documents (worker_id) VALUES ($1)`, [x.id]); // conteúdo: deixa de ser casca
     const imp = await importada(Q);
+    await h.pool.query(`INSERT INTO worker_documents (worker_id) VALUES ($1), ($2)`, [x.id, imp]); // documento nas duas: não une
     const caller = h.as(x.id);
     const s = await caller.start({ phone: Q });
     return { Q, x, imp, caller, s };
