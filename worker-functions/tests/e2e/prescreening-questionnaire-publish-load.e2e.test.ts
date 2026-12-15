@@ -7,7 +7,7 @@
  * prescreening-service nem canal de verdade. Dados inventados.
  *
  * Provas:
- *  (a) POST publish-talentum de vaga com pergunta → o stub recebe o PUT com o questionário DESSA vaga;
+ *  (a) POST publish de vaga com pergunta → o stub recebe o PUT com o questionário DESSA vaga;
  *  (b) POST prescreening-config em vaga publicada → o stub recebe o PUT com as perguntas novas;
  *  (c) stub respondendo 500 → as duas rotas respondem 502 QUESTIONNAIRE_LOAD_FAILED (spec 120: carga não é mais best-effort) e a publicação/gravação já feita fica;
  *  controle: vaga NÃO publicada não gera carga ao salvar as perguntas.
@@ -94,10 +94,12 @@ describe('prescreening-service: carga do questionário ao publicar e ao mudar as
   it('(a) publicar vaga com pergunta → o stub recebe o questionário dessa vaga; (b) mudar as perguntas da publicada → recebe a carga nova', async () => {
     const id = await newVacancy(78101, 'EN 78101#1', 'PERGUNTA-SENTINELA-PUBLICA');
 
-    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, auth());
+    const pub = await api.post(`/api/admin/vacancies/${id}/publish`, {}, auth());
     expect(pub.status).toBe(200);
     expect(await isDraft(id)).toBe(false);
     expect(await prescreening.putsFor(id)).toHaveLength(1);
+    const recibo = await pool.query(`SELECT 1 FROM prescreening_questionnaire_load WHERE job_posting_id = $1`, [id]);
+    expect(recibo.rows).toHaveLength(1); // recibo gravado pela carga
     expect((await prescreening.putsFor(id))[0].questions.map((q) => q.text)).toEqual(['PERGUNTA-SENTINELA-PUBLICA']);
 
     const cfg = await config(id, 'PERGUNTA-SENTINELA-NOVA');
@@ -110,10 +112,10 @@ describe('prescreening-service: carga do questionário ao publicar e ao mudar as
     await prescreening.setStatus(500);
     const id = await newVacancy(78102, 'EN 78102#1', 'PERGUNTA-SENTINELA-500');
 
-    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, { ...auth(), validateStatus: () => true });
+    const pub = await api.post(`/api/admin/vacancies/${id}/publish`, {}, { ...auth(), validateStatus: () => true });
     expect(pub.status).toBe(502);
     expect(pub.data.code).toBe('QUESTIONNAIRE_LOAD_FAILED');
-    expect(await isDraft(id)).toBe(false); // o publish já tinha commitado: o projeto Talentum fica
+    expect(await isDraft(id)).toBe(false); // o publish já tinha commitado: a vaga fica publicada
     expect(await prescreening.putsFor(id)).toHaveLength(1); // a tentativa existiu: o 500 foi mesmo provocado
 
     const cfg = await api.post(

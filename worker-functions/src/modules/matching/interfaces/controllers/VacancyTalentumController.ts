@@ -12,6 +12,7 @@ import {
   GeminiApiError,
 } from '@modules/integration';
 import { loggingAls, reportError } from '@shared/logging';
+import { PublishVacancyUseCase } from '@modules/integration/application/PublishVacancyUseCase';
 import { buildVacancyPublishedPort } from './vacancyPublishedPortAdapter';
 import {
   JobPostingAuditRepository,
@@ -79,6 +80,32 @@ export class VacancyTalentumController {
       error: fallbackError,
       details: error instanceof Error ? error.message : String(error),
     });
+  }
+
+  /** POST /vacancies/:id/publish — publica a vaga sem a Talentum (spec 120, T904a). */
+  async publish(req: Request, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (await vacancyIsDeBaja(this.db, id)) {
+        sendVacancyDeBajaRefusal(res, 'VACANCY_DE_BAJA_TALENTUM_REFUSED');
+        return;
+      }
+      const useCase = new PublishVacancyUseCase(buildVacancyPublishedPort(this.db, this.questionnaireLoader));
+      const result = await useCase.publish({ jobPostingId: id }, this.extractActor(req));
+      res.status(200).json({ success: true, data: result });
+    } catch (error: unknown) {
+      if (error instanceof QuestionnaireLoadFailedError) {
+        sendQuestionnaireLoadFailed(res);
+        return;
+      }
+      if (error instanceof PublishError) {
+        res.status(error.statusCode).json({ success: false, error: error.message });
+        return;
+      }
+      const msg = error instanceof Error ? error.message : String(error);
+      reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:publish' });
+      res.status(500).json({ success: false, error: 'Failed to publish vacancy', details: msg });
+    }
   }
 
   async publishToTalentum(req: Request, res: Response): Promise<void> {

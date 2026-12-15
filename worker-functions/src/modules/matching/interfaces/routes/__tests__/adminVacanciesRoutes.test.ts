@@ -95,6 +95,7 @@ const ESPERADO: Record<string, string> = {
   'POST /vacancies/:id/match': 'match:execute',
   'POST /vacancies/:id/notes': 'vacancy:update',
   'POST /vacancies/:id/prescreening-config': 'prescreening:update',
+  'POST /vacancies/:id/publish': 'talentum:update',
   'POST /vacancies/:id/publish-talentum': 'talentum:update',
   'POST /vacancies/:id/resolve-address-review': 'vacancy:update',
   'POST /vacancies/:id/social-links': 'vacancy:create',
@@ -127,7 +128,7 @@ function build(): express.Router {
     dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
       'getVacancyById']) as never,
     dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-    dubleDe('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
+    dubleDe('talentum', ['publish', 'publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
       'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
       'getTalentumStatus', 'savePrescreeningConfig']) as never,
     dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
@@ -152,7 +153,7 @@ function declaradas(): Record<string, string | null> {
   );
 }
 
-describe('família admin.vacancies — 49 rotas declaram célula', () => {
+describe('família admin.vacancies — 50 rotas declaram célula', () => {
   it('a família é `admin.vacancies` — o nome que PERMISSION_ENFORCED_ROUTES liga', () => {
     expect(ADMIN_VACANCIES_FAMILY).toBe('admin.vacancies');
   });
@@ -165,9 +166,9 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 49 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116)', () => {
-    expect(Object.keys(ESPERADO)).toHaveLength(49);
-    expect(scanExpressRouter(build())).toHaveLength(49);
+  it('a família soma exatamente 50 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120)', () => {
+    expect(Object.keys(ESPERADO)).toHaveLength(50);
+    expect(scanExpressRouter(build())).toHaveLength(50);
   });
 
   it('as 2 rotas de controller OPCIONAL estão presentes — montadas como em produção', () => {
@@ -176,12 +177,12 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
     expect(rotas['GET /vacancies/:id/funnel-table']).toBe('funnel:read');
   });
 
-  it('sem os controllers opcionais, o router encolhe para 47 — o motivo de o teste montar com eles', () => {
+  it('sem os controllers opcionais, o router encolhe para 48 — o motivo de o teste montar com eles', () => {
     const semOpcionais = createAdminVacanciesRoutes(
       dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
         'getVacancyById']) as never,
       dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-      dubleDe('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
+      dubleDe('talentum', ['publish', 'publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
         'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
         'getTalentumStatus', 'savePrescreeningConfig']) as never,
       dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
@@ -193,7 +194,7 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       authDouble(),
       permissionsDouble(),
     );
-    expect(scanExpressRouter(semOpcionais)).toHaveLength(47);
+    expect(scanExpressRouter(semOpcionais)).toHaveLength(48);
   });
 
   describe('as células que separam ações de peso diferente', () => {
@@ -219,6 +220,7 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
 
     it('publicar/despublicar no Talentum é talentum:update — sai da nossa base para um portal externo', () => {
       for (const rota of [
+        'POST /vacancies/:id/publish',
         'POST /vacancies/:id/publish-talentum',
         'DELETE /vacancies/:id/publish-talentum',
       ]) {
@@ -319,6 +321,7 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       ['get', '/api/admin/vacancies/v1/match-results', 'match.getMatchResults'],
       ['post', '/api/admin/vacancies/v1/match', 'match.triggerMatch'],
       ['put', '/api/admin/encuadres/v1/result', 'match.updateEncuadreResult'],
+      ['post', '/api/admin/vacancies/v1/publish', 'talentum.publish'],
       ['post', '/api/admin/vacancies/v1/publish-talentum', 'talentum.publishToTalentum'],
       ['delete', '/api/admin/vacancies/v1/publish-talentum', 'talentum.unpublishFromTalentum'],
       ['post', '/api/admin/vacancies/v1/generate-talentum-description', 'talentum.generateTalentumDescription'],

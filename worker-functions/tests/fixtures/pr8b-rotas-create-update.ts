@@ -89,6 +89,7 @@ export const PR8B_ROTAS_CREATE_UPDATE: readonly RotaCreateUpdate[] = [
   { method: 'PUT', path: '/api/admin/vacancies/:id', actions: ['update'], source: 'adminVacanciesRoutes.ts:111' },
   { method: 'POST', path: '/api/admin/vacancies/:id/resolve-address-review', actions: ['update'], source: 'adminVacanciesRoutes.ts:118' },
   { method: 'PUT', path: '/api/admin/encuadres/:id/result', actions: ['update'], source: 'adminVacanciesRoutes.ts:130' },
+  { method: 'POST', path: '/api/admin/vacancies/:id/publish', actions: ['update'], source: 'adminVacanciesRoutes.ts:135' },
   { method: 'POST', path: '/api/admin/vacancies/:id/publish-talentum', actions: ['update'], source: 'adminVacanciesRoutes.ts:135' },
   { method: 'DELETE', path: '/api/admin/vacancies/:id/publish-talentum', actions: ['update'], source: 'adminVacanciesRoutes.ts:138' },
   { method: 'POST', path: '/api/admin/vacancies/:id/generate-talentum-description', actions: ['update'], source: 'adminVacanciesRoutes.ts:141' },

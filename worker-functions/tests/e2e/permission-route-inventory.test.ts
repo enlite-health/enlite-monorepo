@@ -269,6 +269,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/vacancies/:id/match → match:execute',
         'POST /api/admin/vacancies/:id/notes → vacancy:update',
         'POST /api/admin/vacancies/:id/prescreening-config → prescreening:update',
+        'POST /api/admin/vacancies/:id/publish → talentum:update',
         'POST /api/admin/vacancies/:id/publish-talentum → talentum:update',
         'POST /api/admin/vacancies/:id/resolve-address-review → vacancy:update',
         'POST /api/admin/vacancies/:id/social-links → vacancy:create',

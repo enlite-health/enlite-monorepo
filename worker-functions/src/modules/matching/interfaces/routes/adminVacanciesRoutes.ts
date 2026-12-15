@@ -160,6 +160,9 @@ export function createAdminVacanciesRoutes(
   );
 
   // ── Talentum (VacancyTalentumController) ─────────────────────────────────────
+  router.post('/vacancies/:id/publish', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
+    vacancyTalentumController.publish(req, res),
+  );
   router.post('/vacancies/:id/publish-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.publishToTalentum(req, res),
   );

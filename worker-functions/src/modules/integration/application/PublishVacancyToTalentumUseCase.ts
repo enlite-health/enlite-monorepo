@@ -24,11 +24,14 @@ import type { TalentumQuestion } from '../domain/ITalentumApiClient';
 import { rowToTalentumQuestion } from './prescreeningQuestionRows';
 import {
   JobPostingAuditRepository,
-  type AuditActorType,
 } from '../../matching/infrastructure/JobPostingAuditRepository';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
 import { QuestionnaireLoadFailedError, type VacancyPublishedPort } from '../ports/VacancyPublishedPort';
 import { reportError } from '@shared/logging';
+import { PublishError, type AuditActor } from './PublishVacancyUseCase';
+
+export { PublishError };
+export type { AuditActor };
 
 // ─────────────────────────────────────────────────────────────────
 // Input / Output types
@@ -46,13 +49,6 @@ interface PublishOutput {
 
 interface UnpublishInput {
   jobPostingId: string;
-}
-
-export interface AuditActor {
-  actorUserId: string | null;
-  actorType: AuditActorType;
-  actorLabel: string;
-  traceId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -327,19 +323,5 @@ export class PublishVacancyToTalentumUseCase {
     console.log(
       `[PublishVacancy] Unpublished vacancy ${jobPostingId} (Talentum project ${talentumProjectId})`,
     );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────
-// Custom error with HTTP status
-// ─────────────────────────────────────────────────────────────────
-
-export class PublishError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'PublishError';
   }
 }
