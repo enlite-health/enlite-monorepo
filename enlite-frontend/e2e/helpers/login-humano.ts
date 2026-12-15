@@ -6,10 +6,19 @@
  */
 import { expect, type Page } from '@playwright/test';
 import { runSQL } from './patient-detail-c-helper';
+import { monolithSql } from './prescreening-stack-helper';
+import { ensureDefaultCountries } from './country-grant-e2e';
 
 const EMULATOR = process.env.E2E_FIREBASE_EMULATOR || 'http://127.0.0.1:9099';
 const EMULATOR_PROJECT = 'demo-no-project';
 const STAFF_PASSWORD = 'TestAdmin123!';
+
+function signInWithPassword(staffEmail: string): Promise<Response> {
+  return fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=any`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
+  });
+}
 
 /** `country`: claim exigida onde o ABAC está ligado (sem ela, staff recebe 403/zero linhas); omitido = comportamento de sempre. */
 export async function loginComoHumano(page: Page, staffEmail: string, displayName: string, country?: string): Promise<void> {
@@ -17,10 +26,7 @@ export async function loginComoHumano(page: Page, staffEmail: string, displayNam
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
   });
-  const auth = signUp.ok ? signUp : await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=any`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
-  });
+  const auth = signUp.ok ? signUp : await signInWithPassword(staffEmail);
   expect(auth.ok).toBe(true);
   const { localId } = (await auth.json()) as { localId: string };
   const claims = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/projects/${EMULATOR_PROJECT}/accounts:update`, {
@@ -41,10 +47,14 @@ export async function loginComoHumano(page: Page, staffEmail: string, displayNam
 
 /** ID token do emulador para a conta criada por `loginComoHumano` (chamada direta à API com a mesma identidade da tela). */
 export async function idTokenHumano(staffEmail: string): Promise<string> {
-  const res = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=any`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
-  });
+  const res = await signInWithPassword(staffEmail);
   expect(res.ok).toBe(true);
   return ((await res.json()) as { idToken: string }).idToken;
+}
+
+/** Operador entra pela tela de login. O ABAC do monolito exige pais por GRUPO (claim sozinha da 403 COUNTRY_SCOPE_REQUIRED). */
+export async function loginOperadorAbac(page: Page, operador: { email: string; nome: string }): Promise<void> {
+  await loginComoHumano(page, operador.email, operador.nome, 'AR');
+  const [[uid]] = monolithSql(`SELECT firebase_uid FROM users WHERE email = '${operador.email}'`);
+  ensureDefaultCountries(uid, 'admin', []);
 }

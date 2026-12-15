@@ -2,7 +2,7 @@
  * prescreening-grades-card.prescreening.e2e.ts — bloco "Notas por pregunta" do card do Kanban (spec 116, T311; CA-8, D-17).
  *
  * Pilha REAL de `scripts/prescreening-stack-up.sh` (job `prescreening` do CI): monolito + 2 Postgres + emulador de auth +
- * prescreening-service (processo no host, :8092). Login REAL do operador pelo emulador (`loginComoHumano`), zero `page.route`, zero
+ * prescreening-service (processo no host, :8092). Login REAL do operador pelo emulador (`loginOperadorAbac`), zero `page.route`, zero
  * mock de dado: o card chama a rota do monolito, que le o recibo e repassa a leitura do servico (OIDC falso por preload da pilha).
  * Texto de pergunta e de resposta INVENTADO; a resposta semeada e um marcador que NUNCA pode aparecer na tela.
  * Tags: @up (servico no ar: 3 casos) e @down (servico parado: 502 UNAVAILABLE e a tela diz "no disponible").
@@ -13,8 +13,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { insertAptoWorker, insertMinimalVacancy, cleanupEligibilityWorker, cleanupMinimalVacancy } from '../helpers/eligibility-worker-helper';
 import { serviceSql, monolithSql, seedQuestionnaire, cleanupService } from '../helpers/prescreening-stack-helper';
 import { openKanban, BACKEND_URL } from '../helpers/talentumWebhookHelper';
-import { loginComoHumano, idTokenHumano } from '../helpers/login-humano';
-import { ensureDefaultCountries } from '../helpers/country-grant-e2e';
+import { loginOperadorAbac, idTokenHumano } from '../helpers/login-humano';
 
 const OPERADOR = { email: 'operador.grades116@e2e.test', nome: 'Operador Grades 116' };
 
@@ -92,14 +91,7 @@ function cardDe(page: Page, workerId: string) {
   return page.locator('[data-testid^="kanban-card-"][data-stage]').filter({ has: page.locator(`a[href="/admin/workers/${workerId}"]`) });
 }
 
-/** Operador entra pela tela de login. O ABAC do monolito exige pais por GRUPO (claim sozinha da 403 COUNTRY_SCOPE_REQUIRED). */
-async function loginOperador(page: Page): Promise<void> {
-  await loginComoHumano(page, OPERADOR.email, OPERADOR.nome, 'AR');
-  const [[uid]] = monolithSql(`SELECT firebase_uid FROM users WHERE email = '${OPERADOR.email}'`);
-  ensureDefaultCountries(uid, 'admin', []);
-}
-
-/** Pede o operador ja logado (`loginOperador` no inicio do caso). */
+/** Pede o operador ja logado (`loginOperadorAbac` no inicio do caso). */
 async function abrirBloco(page: Page, c: { vacancyId: string; workerId: string }) {
   await openKanban(page, c.vacancyId);
   const card = cardDe(page, c.workerId);
@@ -111,7 +103,7 @@ async function abrirBloco(page: Page, c: { vacancyId: string; workerId: string }
   return { card, bloco };
 }
 
-/** Chamada direta a rota com o token REAL do operador (a conta nasce em `loginOperador`, chamado antes). */
+/** Chamada direta a rota com o token REAL do operador (a conta nasce em `loginOperadorAbac`, chamado antes). */
 async function api(workerId: string, vacancyId: string) {
   const token = await idTokenHumano(OPERADOR.email);
   return fetch(`${BACKEND_URL}/api/admin/vacancies/${vacancyId}/workers/${workerId}/prescreening-grades`, {
@@ -131,7 +123,7 @@ test.afterAll(() => {
 
 test.describe('notas por pergunta no card (CA-8)', () => {
   test('@up feliz: nota, cumple, motivo, media e corte; nenhum texto de resposta', async ({ page }) => {
-    await loginOperador(page);
+    await loginOperadorAbac(page, OPERADOR);
     const base = novaCandidatura('self');
     const c = { ...base, sessionId: semearSessao(base.vacancyId, base.workerId, true) };
     semearRecibo(c, 'ANALYZED');
@@ -155,7 +147,7 @@ test.describe('notas por pergunta no card (CA-8)', () => {
   });
 
   test('@up sessao sem veredito (em curso, sem recibo ANALYZED): NONE "sin notas por pregunta"', async ({ page }) => {
-    await loginOperador(page);
+    await loginOperadorAbac(page, OPERADOR);
     const base = novaCandidatura('self');
     const c = { ...base, sessionId: semearSessao(base.vacancyId, base.workerId, false) };
     semearRecibo(c, 'IN_PROGRESS');
@@ -168,7 +160,7 @@ test.describe('notas por pergunta no card (CA-8)', () => {
   });
 
   test('@up candidatura da Talentum (sem sessao do servico): NONE', async ({ page }) => {
-    await loginOperador(page);
+    await loginOperadorAbac(page, OPERADOR);
     const c = novaCandidatura('talentum');
     expect((await (await api(c.workerId, c.vacancyId)).json()).source).toBe('NONE');
     const { bloco } = await abrirBloco(page, c);
@@ -178,7 +170,7 @@ test.describe('notas por pergunta no card (CA-8)', () => {
 
   // Roda DEPOIS de parar o servico (no CI: passo proprio, apos `pkill` do servico): recibo ANALYZED existe e o servico nao responde.
   test('@down servico parado: API 502 UNAVAILABLE e a tela diz "no disponible", nunca "sin notas"', async ({ page }) => {
-    await loginOperador(page);
+    await loginOperadorAbac(page, OPERADOR);
     const base = novaCandidatura('self');
     const sessionId = process.env.E2E116_SESSION_ID ?? '00000000-0000-4000-8000-000000000116';
     const c = { ...base, sessionId };
