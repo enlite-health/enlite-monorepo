@@ -38,3 +38,13 @@ export async function loginComoHumano(page: Page, staffEmail: string, displayNam
   await page.getByRole('button', { name: /Iniciar sesi/i }).click();
   await expect(page).not.toHaveURL(/login/, { timeout: 30_000 });
 }
+
+/** ID token do emulador para a conta criada por `loginComoHumano` (chamada direta à API com a mesma identidade da tela). */
+export async function idTokenHumano(staffEmail: string): Promise<string> {
+  const res = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=any`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
+  });
+  expect(res.ok).toBe(true);
+  return ((await res.json()) as { idToken: string }).idToken;
+}
