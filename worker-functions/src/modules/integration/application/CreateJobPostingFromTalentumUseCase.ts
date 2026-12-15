@@ -26,7 +26,6 @@ import {
 import { parseCaseTitleReference } from '@shared/utils/parseCaseTitleReference';
 import { formatCaseTitle } from '@shared/utils/caseNumberFormat';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
-import { TalentumApiClient } from '../infrastructure/TalentumApiClient';
 
 // ─────────────────────────────────────────────────────────────────
 // Input / Output types
@@ -54,21 +53,6 @@ export interface CreateJobPostingFromTalentumResult {
 /** `GET /projects/{projectId}/prescreening` → `_id` (o `data.prescreening.id` dos webhooks de resposta). */
 export type PrescreeningIdResolver = (talentumProjectId: string) => Promise<string | null>;
 
-/**
- * Resolver de produção: reaproveita `TalentumApiClient.getPrescreening` (mesmo caminho do publish/sync/backfill).
- * Best-effort: qualquer falha → null (a vaga nasce sem o `_id` e o backfill preenche) — nunca derruba o webhook.
- */
-export const talentumPrescreeningIdResolver: PrescreeningIdResolver = async (projectId) => {
-  try {
-    const client = await TalentumApiClient.create();
-    const detail = await client.getPrescreening(projectId);
-    return detail.prescreeningId ?? null;
-  } catch (err) {
-    console.warn(`[CreateJobPostingFromTalentum] não obteve o _id do prescreening (projeto ${projectId}): ${(err as Error).message}`);
-    return null;
-  }
-};
-
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 // ─────────────────────────────────────────────────────────────────
@@ -78,7 +62,7 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 export class CreateJobPostingFromTalentumUseCase {
   private readonly auditRepo: JobPostingAuditRepository;
 
-  /** `resolvePrescreeningId` default = não resolve (null): handlers de produção injetam `talentumPrescreeningIdResolver`. */
+  /** `resolvePrescreeningId` default = não resolve (null); a Talentum não é mais consultada. */
   constructor(
     private readonly pool: Pool,
     private readonly resolvePrescreeningId: PrescreeningIdResolver = async () => null,
