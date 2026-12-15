@@ -123,10 +123,12 @@ describe('loadRouteOwnership', () => {
     },
   );
 
-  it('o ownership.json REAL do repo carrega com > 0 rotas e todas no monolito (nada extraído ainda)', () => {
+  it('o ownership.json REAL do repo carrega com > 0 rotas; só as 11 do piloto (parallelRunPiloto.test) estão extraídas, para patient-service', () => {
     const rotas = loadRouteOwnership(undefined, jest.fn());
     expect(rotas.length).toBeGreaterThan(400);
-    expect(rotas.filter((r) => r.servedBy && r.servedBy !== 'monolith')).toEqual([]);
+    const extraidas = rotas.filter((r) => r.servedBy && r.servedBy !== 'monolith');
+    expect(extraidas).toHaveLength(11);
+    expect(extraidas.every((r) => r.servedBy === 'patient-service')).toBe(true);
   });
 });
 
