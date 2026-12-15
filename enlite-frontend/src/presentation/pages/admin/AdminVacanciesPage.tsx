@@ -42,7 +42,6 @@ export function AdminVacanciesPage(): JSX.Element {
   const [selectedPatientStatus, setSelectedPatientStatus] = useState('');
   // Spec 084 F2/F4: "Mostrar dadas de baja" (só consulta) e a lista manual do Talentum.
   const [showBaja, setShowBaja] = useState(false);
-  const [talentumManual, setTalentumManual] = useState(false);
   const [itemsPerPage, setItemsPerPage] = useState('20');
   const [currentPage, setCurrentPage] = useState(1);
   const [advancedFilters, setAdvancedFilters] = useState<VacancyAdvancedFilters>(INITIAL_ADVANCED);
@@ -79,7 +78,6 @@ export function AdminVacanciesPage(): JSX.Element {
       offset: String((currentPage - 1) * parseInt(itemsPerPage)),
     };
     if (showBaja) base.include_baja = 'true';
-    if (talentumManual) base.talentum_manual = 'true';
     if (advancedFilters.workerType) base.worker_type = advancedFilters.workerType;
     if (advancedFilters.state) base.state = advancedFilters.state;
     if (advancedFilters.city) base.city = advancedFilters.city;
@@ -95,7 +93,7 @@ export function AdminVacanciesPage(): JSX.Element {
       base.order = sort.direction;
     }
     return base;
-  }, [searchQuery, selectedPatientStatus, itemsPerPage, currentPage, advancedFilters, sort, showBaja, talentumManual]);
+  }, [searchQuery, selectedPatientStatus, itemsPerPage, currentPage, advancedFilters, sort, showBaja]);
 
   const { vacancies: rawVacancies, stats: rawStats, total, isLoading, error, refetch } = useVacanciesData(filters);
   // Esqueleto só na 1ª carga. Nas buscas seguintes (ordenar/filtrar/paginar) a tabela fica montada
@@ -146,7 +144,6 @@ export function AdminVacanciesPage(): JSX.Element {
         lastActionAt: (vac.lastActionAt as string | null | undefined) ?? null,
         statusRaw: (vac.statusRaw as string | null | undefined) ?? null,
         hasService: vac.hasService === true,
-        talentumPauseState: (vac.talentumPauseState as string | null | undefined) ?? null,
       };
     }),
     [rawVacancies],
@@ -245,8 +242,6 @@ export function AdminVacanciesPage(): JSX.Element {
         <VacancyBajaToolbar
           showBaja={showBaja}
           onShowBajaChange={(v) => { setShowBaja(v); setCurrentPage(1); }}
-          talentumManual={talentumManual}
-          onTalentumManualChange={(v) => { setTalentumManual(v); setCurrentPage(1); }}
           selectedCount={selectedIds.size}
           onBulkBaja={() => { setBajaError(null); setBajaDialogOpen(true); }}
           onClearSelection={() => setSelectedIds(new Set())}
