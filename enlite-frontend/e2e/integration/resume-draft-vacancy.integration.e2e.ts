@@ -954,7 +954,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
       await page.goto(`/admin/vacancies/${flowDraftId}/talentum`);
 
       // Aguarda carregamento — VacancySummaryCard ou heading da página
-      await expect(page.getByRole('button', { name: /publicar en talentum/i }))
+      await expect(page.getByRole('button', { name: /^Publicar$/i }))
         .toBeVisible({ timeout: 20_000 });
 
       // Screenshot do estado pré-publicação
@@ -964,7 +964,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
       });
 
       // ── Passo 3: Clica no botão "Publicar en Talentum" ────────────────────
-      await page.getByRole('button', { name: /publicar en talentum/i }).click();
+      await page.getByRole('button', { name: /^Publicar$/i }).click();
 
       // Aguarda redirecionamento pós-publish (TalentumConfigPage navega para /admin/vacancies/:id)
       await expect(page).toHaveURL(

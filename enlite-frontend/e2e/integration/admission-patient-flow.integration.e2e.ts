@@ -333,7 +333,7 @@ test.describe('ADMISSION patient + inline address creation @integration', () => 
 
     // ── Step 13: Publish (mocked) ─────────────────────────────────────────
 
-    await page.getByRole('button', { name: /Publicar en Talentum/i }).click();
+    await page.getByRole('button', { name: /^Publicar$/i }).click();
 
     await expect(page).toHaveURL(
       new RegExp(`/admin/vacancies/${vacancyId}$`),

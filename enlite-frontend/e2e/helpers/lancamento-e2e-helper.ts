@@ -465,7 +465,7 @@ export async function completeDraftViaWizard(page: Page, vacancyId: string): Pro
  */
 export async function publishOnTalentumPage(page: Page, vacancyId: string): Promise<number> {
   await page.goto(`/admin/vacancies/${vacancyId}/talentum`);
-  const publishBtn = page.getByRole('button', { name: /Publicar en Talentum/i });
+  const publishBtn = page.getByRole('button', { name: /^Publicar$/i });
   await expect(publishBtn).toBeVisible({ timeout: 15_000 });
 
   const publishResp = page.waitForResponse(

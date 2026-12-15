@@ -246,7 +246,7 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     }
   });
 
-  test('feliz: o ciclo real de events/health publica o aviso e o sino mostra "Webhook de Talentum: N eventos con error" de "Enlite"', async ({ page, request }) => {
+  test('feliz: o ciclo real de events/health publica o aviso e o sino mostra "Webhook de Preselección: N eventos con error" de "Enlite"', async ({ page, request }) => {
     limpaAvisos();
     const inboxId = sqlOne(
       `INSERT INTO talentum_webhook_inbox (body_hash, action, subtype, environment, state, error_code, talentum_prescreening_id, talentum_profile_id, received_at) ` +
@@ -269,10 +269,10 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const item = painel.getByTestId(`notification-item-${ids[0]}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item.getByText('Enlite', { exact: true })).toBeVisible();
-    await expect(item.getByTestId(`notification-patient-${ids[0]}`)).toHaveText('Webhook de Talentum');
+    await expect(item.getByTestId(`notification-patient-${ids[0]}`)).toHaveText('Webhook de Preselección');
     await expect(item.getByTestId(`notification-excerpt-${ids[0]}`)).toHaveText('eventos con error');
     // A frase inteira (com a quantidade) é o que o leitor de tela ouve: `aria-label` do cartão.
-    await expect(item).toHaveAttribute('aria-label', `Webhook de Talentum: ${falhas} eventos con error`);
+    await expect(item).toHaveAttribute('aria-label', `Webhook de Preselección: ${falhas} eventos con error`);
 
     // Dedup: um 2º ciclo logo depois NÃO publica de novo (alarme já aberto, lembrete só em 24 h).
     expect((await request.get(`${BACKEND_URL}/api/internal/events/health`, { headers: { 'X-Internal-Secret': SECRET() } })).status()).toBe(200);
@@ -286,9 +286,9 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const item = painel.getByTestId(`notification-item-${id}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item.getByText('Enlite', { exact: true })).toBeVisible();
-    await expect(item.getByTestId(`notification-patient-${id}`)).toHaveText('Webhook do Talentum');
+    await expect(item.getByTestId(`notification-patient-${id}`)).toHaveText('Webhook da Pré-seleção');
     await expect(item.getByTestId(`notification-excerpt-${id}`)).toHaveText('sem eventos em 6 h');
-    await expect(item).toHaveAttribute('aria-label', 'Webhook do Talentum: sem eventos em 6 h'); // sem "1" nem "N"
+    await expect(item).toHaveAttribute('aria-label', 'Webhook da Pré-seleção: sem eventos em 6 h'); // sem "1" nem "N"
   });
 
   test('alt 2: alarme desconhecido cai no rótulo genérico, a tela não quebra e o clique só marca como lido (sem deep link)', async ({ page }) => {
@@ -298,7 +298,7 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const urlAntes = page.url();
     const item = painel.getByTestId(`notification-item-${id}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
-    await expect(item).toHaveAttribute('aria-label', 'Webhook de Talentum: 1 avisos de alarma');
+    await expect(item).toHaveAttribute('aria-label', 'Webhook de Preselección: 1 avisos de alarma');
     await expect(item.getByTestId(`notification-excerpt-${id}`)).toHaveText('avisos de alarma');
     await expect(item.getByTestId(`notification-unread-dot-${id}`)).toBeVisible();
     expect(sqlOne(`SELECT count(*) FROM notifications WHERE id = '${id}' AND read_at IS NULL`)).toBe('1');

@@ -290,7 +290,7 @@ test.describe('Botões da família vagas — desabilitar em vez de sumir (D269) 
     // fecha o modal de horário antes de seguir (não deixar aberto atrapalhando a próxima navegação)
     await page.getByTestId('vacancy-schedule-modal-backdrop').click({ force: true });
 
-    await page.getByRole('button', { name: 'Talentum', exact: true }).click();
+    await page.getByRole('button', { name: 'Preselección', exact: true }).click();
     await expect(page.getByRole('switch')).toHaveCount(0);
 
     // Gate rodada 6: as telas de criar vaga e configurar Talentum são
@@ -342,7 +342,7 @@ test.describe('Botões da família vagas — desabilitar em vez de sumir (D269) 
     await expect(page.getByTestId('vacancy-schedule-save')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('vacancy-schedule-modal-backdrop').click({ force: true });
 
-    await page.getByRole('button', { name: 'Talentum', exact: true }).click();
+    await page.getByRole('button', { name: 'Preselección', exact: true }).click();
     await expect(page.getByRole('switch')).toBeVisible({ timeout: 15_000 });
   });
 

@@ -137,7 +137,7 @@ test.describe('funil-vacante lancamento recusa @integration', () => {
       // ── Alternativo: a recusa não deixa estado que impeça o lançamento seguinte ─────
       stub.mode = 'accept';
 
-      const publishBtn = page.getByRole('button', { name: /Publicar en Talentum/i });
+      const publishBtn = page.getByRole('button', { name: /^Publicar$/i });
       await expect(publishBtn).toBeVisible({ timeout: 10_000 });
       const secondPublish = page.waitForResponse(
         (r) => r.request().method() === 'POST' && /\/publish$/.test(r.url()),

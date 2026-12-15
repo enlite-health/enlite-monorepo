@@ -331,7 +331,7 @@ test.describe('Caminho feliz: criar vaga ponta-a-ponta @integration', () => {
     expect(descValue).toContain('Acompañante Terapéutico');
 
     // ── 11. Publicar Talentum (mockado) ─────────────────────────────────────
-    const publishBtn = page.getByRole('button', { name: /Publicar en Talentum/i });
+    const publishBtn = page.getByRole('button', { name: /^Publicar$/i });
     await publishBtn.scrollIntoViewIfNeeded();
     await publishBtn.click();
 
