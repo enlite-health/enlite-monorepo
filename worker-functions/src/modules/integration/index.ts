@@ -72,8 +72,6 @@ export { AxonicoLancamentoRepository } from './infrastructure/AxonicoLancamentoR
 export { PublishError } from './application/PublishVacancyUseCase';
 export type { AuditActor } from './application/PublishVacancyUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
-export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
-export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
 export { CreateJobPostingFromTalentumUseCase } from './application/CreateJobPostingFromTalentumUseCase';
 export type { CreateJobPostingFromTalentumInput, CreateJobPostingFromTalentumResult } from './application/CreateJobPostingFromTalentumUseCase';
 export { BackfillWorkerMirrorUseCase } from './application/BackfillWorkerMirrorUseCase';
