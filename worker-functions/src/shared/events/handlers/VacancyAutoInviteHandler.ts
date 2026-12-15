@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { CloudTasksClient } from '../CloudTasksClient';
 import { MatchmakingService } from '../../../modules/matching/infrastructure/MatchmakingService';
 import { TokenService } from '../../../modules/notification/infrastructure/TokenService';
+import { vacancyPublicUrl } from '../../utils/vacancyUrls';
 import { logger, reportError, loggingAls } from '../../logging';
 import { getRequiredColumns, getRequiredSlugs } from '../../../modules/worker/application/workerDocumentPolicy';
 import { assertVacancyInviteAllowed } from '../../../modules/notification/application/VacancyInviteGuard';
@@ -126,7 +127,7 @@ export function createVacancyAutoInviteHandler(
     const tokenService = new TokenService(db);
     const auditRepo = new WorkerMessageAuditRepository();
 
-    const vacancyUrl = `https://app.enlite.health/vacantes/${jobPostingId}`;
+    const vacancyUrl = vacancyPublicUrl(jobPostingId);
 
     let enqueued = 0;
     let skipped = 0;

@@ -201,6 +201,6 @@ test.describe('@integration Postularse WhatsApp gate — fail-closed (backend re
 
     expect(trackStatus, 'worker elegível → 200').toBe(200);
     const opened = await getOpenedUrls(page);
-    expect(opened, 'worker REGISTERED deve conseguir abrir o WhatsApp').toContain(WHATSAPP_URL);
+    expect(opened, 'worker REGISTERED deve conseguir abrir o pré-screening da vaga (spec 120)').toContain(`https://app.enlite.health/vacantes/${vacancyId}/prescreening`);
   });
 });

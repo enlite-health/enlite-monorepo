@@ -170,8 +170,9 @@ export class TalentumPrescreeningRepository {
   //   ON CONFLICT (worker_id, job_posting_id) DO UPDATE SET:
   //     application_funnel_stage → sempre sobrescreve com o statusLabel do Talentum
   //                                (Talentum é a fonte de verdade para a etapa do funil)
-  //     match_score              → sempre sobrescreve com o score do Talentum
-  //                                (score pode mudar a cada POST ANALYZED)
+  //     match_score              → sobrescreve com o score recebido, EXCETO com `overwriteScore: false`
+  //                                (default true = webhook legado; o serviço novo passa false nos tipos
+  //                                que não falam da nota: o `null` deles preserva a nota existente)
   //     updated_at               → sempre NOW()
   //     acquisition_channel      → NUNCA modificado aqui (first-touch wins via track-channel
   //                                endpoint; Talentum não conhece canal social)
@@ -186,6 +187,7 @@ export class TalentumPrescreeningRepository {
       jobPostingId: string;
       applicationFunnelStage: string;
       matchScore: number | null;
+      overwriteScore?: boolean;
     },
     client?: { query: Pool['query'] },
   ): Promise<{ previousStage: string | null; currentStage: string }> {
@@ -214,11 +216,11 @@ export class TalentumPrescreeningRepository {
            THEN EXCLUDED.application_funnel_stage
            ELSE worker_job_applications.application_funnel_stage
          END,
-         match_score              = EXCLUDED.match_score,
+         match_score              = CASE WHEN $5::boolean THEN EXCLUDED.match_score ELSE worker_job_applications.match_score END,
          source                   = COALESCE(NULLIF(worker_job_applications.source, 'manual'), EXCLUDED.source),
          updated_at               = NOW()
        RETURNING (SELECT application_funnel_stage FROM previous) AS previous_stage, application_funnel_stage AS current_stage`,
-      [dto.workerId, dto.jobPostingId, dto.applicationFunnelStage, dto.matchScore],
+      [dto.workerId, dto.jobPostingId, dto.applicationFunnelStage, dto.matchScore, dto.overwriteScore ?? true],
     );
 
     return { previousStage: result.rows[0]?.previous_stage ?? null, currentStage: result.rows[0].current_stage };

@@ -106,6 +106,7 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
     await pool.query(`DELETE FROM whatsapp_bulk_dispatch_logs WHERE worker_id = ANY($1)`, [workers]);
     await pool.query(`DELETE FROM worker_reminder_state WHERE worker_id = ANY($1)`, [workers]);
     await pool.query(`DELETE FROM messaging_variable_tokens WHERE worker_id = ANY($1)`, [workers]).catch(() => undefined);
+    await pool.query(`DELETE FROM talentum_prescreenings WHERE worker_id = ANY($1)`, [workers]);
     await pool.query(`DELETE FROM worker_job_applications WHERE worker_id = ANY($1)`, [workers]);
     await pool.query(`DELETE FROM encuadres WHERE worker_id = ANY($1)`, [workers]);
     await pool.query(`DELETE FROM workers WHERE id = ANY($1)`, [workers]);
@@ -461,6 +462,12 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
       await pool.query(
         `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source, updated_at) VALUES ($1, $2, $3, 'talentum', NOW() - make_interval(days => $4::int))`,
         [workerId, vagaId, estagio, diasParada],
+      );
+      // spec 120 CA-10: o T9 só avisa card de ORIGEM Talentum (talentum_prescreenings) e sem recibo do serviço novo (prescreening_event_receipt)
+      await pool.query(
+        `INSERT INTO talentum_prescreenings (talentum_prescreening_id, talentum_profile_id, worker_id, job_posting_id, job_case_name, status, environment)
+         VALUES ($1, $2, $3, $4, 'caso', 'IN_PROGRESS', 'test')`,
+        [`${TAG}-tp-${workerId}`, `${TAG}-prof-${workerId}`, workerId, vagaId],
       );
     }
 

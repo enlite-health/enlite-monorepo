@@ -23,6 +23,7 @@ import { Pool } from 'pg';
 import { createApiClient, createPatientFixture, getMockToken, waitForBackend } from './helpers';
 import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerFixture';
 import { setWorkerStatusForTest } from './helpers/setWorkerStatusForTest';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ||
@@ -68,6 +69,7 @@ describe('Worker application eligibility — bloqueio de postulação incompleta
       [patientId],
     );
     vacancyId = vacancy.rows[0].id;
+    await gravarReciboDeCarga(pool, vacancyId); // spec 120: postular exige o recibo da carga do questionário
 
     W.REG = await makeWorker('REGISTERED', 'reg');
     // spec 067 FR-24: o arrasto para Completado exige APTO; a intenção do teste é "worker REGISTERED que pode ser movido"

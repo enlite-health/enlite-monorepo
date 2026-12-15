@@ -13,6 +13,7 @@ import { ProcessTalentumPrescreening, IWorkerLookup, IJobPostingLookup } from '.
 import { TalentumPrescreeningResponseParsed } from '@modules/integration';
 import { TalentumPrescreeningStatus } from '../../domain/TalentumPrescreening';
 import { reportError, logger } from '@shared/logging';
+import { matchScoreOf } from '../../domain/prescreeningEventContract';
 
 jest.mock('@shared/logging', () => ({
   ...jest.requireActual('@shared/logging'),
@@ -47,7 +48,7 @@ function buildPayload(overrides: {
       response: {
         id: 'resp-1',
         state: [],
-        score: overrides.score ?? 85,
+        score: overrides.score ?? 8.5,
         statusLabel: overrides.statusLabel ?? 'QUALIFIED',
       },
     },
@@ -466,6 +467,18 @@ describe('ProcessTalentumPrescreening', () => {
       expect.objectContaining({ matchScore: 0 }),
       mockPoolClient,
     );
+  });
+
+  // ─── 5d. paridade de escala entre escritores (spec 120, escala-nota.md §6 item 3) ───────────
+  // O serviço novo (E1) grava `matchScoreOf(nota)`; o webhook legado (E2) grava a nota crua. Mesma nota → mesmo `match_score`.
+  // Morre se um dos dois voltar a multiplicar (o outro lado é o unitário de `matchScoreOf` e o e2e do serviço).
+
+  it('paridade: nota 7,5 no webhook (E2) chega ao upsert igual ao matchScoreOf do serviço (E1)', async () => {
+    await useCase.execute(buildPayload({ statusLabel: 'QUALIFIED', score: 7.5 }));
+
+    const [dto] = mockPrescreeningRepo.upsertWorkerJobApplicationFromTalentum.mock.calls[0];
+    expect(dto.matchScore).toBe(7.5);
+    expect(dto.matchScore).toBe(matchScoreOf(7.5));
   });
 
   // ─── 6. Rollback se INSERT domain_events falhar ────────────────────

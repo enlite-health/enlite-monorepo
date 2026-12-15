@@ -73,7 +73,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, FcmReminderPushSender, KmsTokenCipher, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -143,7 +143,7 @@ import { InternalController } from '@modules/notification/interfaces/controllers
 import { MessagingRetentionService } from '@modules/notification/infrastructure/MessagingRetentionService';
 import { createInternalRoutes } from '@modules/notification/interfaces/routes/internalRoutes';
 import { pingVertex } from '@modules/integration/infrastructure/vertex-health';
-import { internalAuthMiddleware } from '@modules/notification';
+import { internalAuthMiddleware, SendPrescreeningReminderUseCase } from '@modules/notification';
 import { AdmissionSchedulingService } from '@modules/matching/application/AdmissionSchedulingService';
 import { AdmissionReminderService } from '@modules/matching/application/AdmissionReminderService';
 import { AdmissionReminderController } from '@modules/matching/interfaces/controllers/AdmissionReminderController';
@@ -203,7 +203,7 @@ import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissio
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
-import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes } from '@modules/matching';
+import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes, createPrescreeningReminderInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
@@ -1062,6 +1062,17 @@ app.use(
 // spec 114: elegibilidade da prestadora (uid no corpo) para o prescreening-service, com OIDC da SA na allowlist
 // PRESCREENING_ALLOWED_SAS (guarda na própria rota); mesma função do controller da rota pública /api/worker-applications/prescreening-eligibility.
 app.use('/api/internal', systemContextMiddleware('job:prescreening-eligibility'), createPrescreeningEligibilityInternalRoutes(workerApplicationsController));
+// spec 120 T608: lembrete do pré-screening do chat novo (mesma guarda PRESCREENING_ALLOWED_SAS); envio só Twilio/template oficial.
+app.use(
+  '/api/internal',
+  systemContextMiddleware('job:prescreening-reminder'),
+  createPrescreeningReminderInternalRoutes(
+    new SendPrescreeningReminderUseCase(dbPool, messagingService, async (workerId) => {
+      const resolved = await tokenService.resolveVariables({ worker_name: await tokenService.generate(workerId, 'worker_name') });
+      return { worker_name: resolved.worker_name };
+    }, new FcmReminderPushSender(dbPool, new KmsTokenCipher())),
+  ),
+);
 
 // spec 049 F4: teste diário do vínculo do Tactiq + aviso no sino por transição + alarme 48 h (Cloud Scheduler, 1×/dia).
 app.use(

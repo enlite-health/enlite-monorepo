@@ -25,7 +25,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { JobsEmbeddedSection } from './JobsEmbeddedSection';
 import type { PublicJobListing } from '@domain/entities/PublicJobListing';
 import type { JobsResponse } from './jobsConstants';
-import { ApiError } from '@infrastructure/http/ApiError';
 import { chooseCombo } from '@presentation/components/atoms/Combobox/testUtils';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
@@ -493,8 +492,8 @@ describe('JobsEmbeddedSection — Ver Detalles (comportamento inalterado)', () =
 
 // ── Postularse (job com id) — vai pro servidor via usePostularseAction ───────
 
-describe('JobsEmbeddedSection — Postularse com id (usePostularseAction, canal fixo "site")', () => {
-  it('elegível: chama trackAcquisitionChannel(jobId, "site") e abre o WhatsApp só depois do servidor confirmar', async () => {
+describe('JobsEmbeddedSection — Postularse com id (usePostularseAction → chat do app)', () => {
+  it('spec 118: Postularse navega para /vacantes/<id>/prescreening, sem track-channel e sem abrir a Talentum', async () => {
     (window as { __USE_PUBLIC_JOBS_API?: boolean }).__USE_PUBLIC_JOBS_API = true;
     mockGetPublicJobs.mockResolvedValue([publicListing({ id: 'job-42', can_apply: true })]);
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -503,76 +502,10 @@ describe('JobsEmbeddedSection — Postularse com id (usePostularseAction, canal 
 
     fireEvent.click(screen.getByRole('button', { name: 'jobs.apply' }));
 
-    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('https://talentum.invalid/public/pre-screening/00000000-0000-4000-8000-000000000067/chat', '_blank'));
-    expect(mockTrackAcquisitionChannel).toHaveBeenCalledWith('job-42', 'site');
-    openSpy.mockRestore();
-  });
-
-  it('inelegível (403 WORKER_NOT_ELIGIBLE): mostra IncompleteRegistrationModal com os missingFields do SERVIDOR (não a prop), NÃO abre WhatsApp', async () => {
-    (window as { __USE_PUBLIC_JOBS_API?: boolean }).__USE_PUBLIC_JOBS_API = true;
-    mockGetPublicJobs.mockResolvedValue([publicListing({ id: 'job-42' })]);
-    mockTrackAcquisitionChannel.mockRejectedValueOnce(
-      new ApiError(
-        {
-          success: false,
-          error: 'registration_incomplete',
-          code: 'WORKER_NOT_ELIGIBLE',
-          missingFields: ['doc_criminal_record'],
-        },
-        403,
-      ),
-    );
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    // A prop `missingFields` (GET /api/workers/me) fica desatualizada de
-    // propósito neste teste — prova que o modal usa o retorno FRESCO do
-    // servidor (403 do click), não a prop. Ela também dirige o RÓTULO do
-    // botão (Fase 4/DD5, inalterado) — 'phone' vira "jobs.applyLabel.registration".
-    render(<JobsEmbeddedSection isRegistrationComplete={false} missingFields={['phone']} />);
-    await waitFor(() => expect(screen.getByText('900-1')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: 'jobs.applyLabel.registration' }));
-
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'publicVacancy.incompleteModal.title' })).toBeInTheDocument(),
-    );
-    expect(screen.getByRole('button', { name: /doc_criminal_record/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Ir a phone$/i })).not.toBeInTheDocument();
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/vacantes/job-42/prescreening'));
+    expect(mockTrackAcquisitionChannel).not.toHaveBeenCalled();
     expect(openSpy).not.toHaveBeenCalled();
     openSpy.mockRestore();
-  });
-
-  it('erro do servidor (rede/500): mostra "No pudimos verificar" (bodyHome), NÃO abre WhatsApp', async () => {
-    (window as { __USE_PUBLIC_JOBS_API?: boolean }).__USE_PUBLIC_JOBS_API = true;
-    mockGetPublicJobs.mockResolvedValue([publicListing({ id: 'job-42' })]);
-    mockTrackAcquisitionChannel.mockRejectedValueOnce(new Error('Network down'));
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    render(<JobsEmbeddedSection isRegistrationComplete />);
-    await waitFor(() => expect(screen.getByText('900-1')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: 'jobs.apply' }));
-
-    await waitFor(() => expect(screen.getByText('publicVacancy.errorModal.bodyHome')).toBeInTheDocument());
-    expect(screen.queryByRole('heading', { name: 'publicVacancy.incompleteModal.title' })).not.toBeInTheDocument();
-    expect(openSpy).not.toHaveBeenCalled();
-    openSpy.mockRestore();
-  });
-
-  it('fechar o modal de inelegibilidade (dismissModal) esconde-o e permite reintentar', async () => {
-    (window as { __USE_PUBLIC_JOBS_API?: boolean }).__USE_PUBLIC_JOBS_API = true;
-    mockGetPublicJobs.mockResolvedValue([publicListing({ id: 'job-42' })]);
-    mockTrackAcquisitionChannel.mockRejectedValueOnce(
-      new ApiError({ success: false, error: 'registration_incomplete', code: 'WORKER_NOT_ELIGIBLE', missingFields: ['phone'] }, 403),
-    );
-    render(<JobsEmbeddedSection isRegistrationComplete />);
-    await waitFor(() => expect(screen.getByText('900-1')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: 'jobs.apply' }));
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'publicVacancy.incompleteModal.title' })).toBeInTheDocument(),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'publicVacancy.incompleteModal.cancel' }));
-    expect(screen.queryByRole('heading', { name: 'publicVacancy.incompleteModal.title' })).not.toBeInTheDocument();
   });
 
   it('"Ver Detalles" NUNCA chama track-channel, mesmo num card cujo Postularse (id presente) usa o servidor', async () => {

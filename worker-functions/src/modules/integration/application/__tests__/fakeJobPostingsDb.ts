@@ -146,6 +146,8 @@ export class FakeJobPostingsDb {
         v.talentum_prescreening_id = (colide ? null : psc) ?? v.talentum_prescreening_id;
         return { rows: [{ talentum_prescreening_id: v.talentum_prescreening_id }] };
       }
+      // Spec 120: o Sync grava as perguntas pelo client transacional (lock + DELETE + INSERT); mesma contagem do caminho do pool.
+      if (sql.includes('job_posting_prescreening_questions')) return this.query(sql, params);
       if (sql.includes('FROM job_postings WHERE talentum_prescreening_id')) {
         const [psc, self] = params as string[];
         const other = this.vacancies.find((x) => x.id !== self && x.deleted_at == null && x.talentum_prescreening_id === psc);

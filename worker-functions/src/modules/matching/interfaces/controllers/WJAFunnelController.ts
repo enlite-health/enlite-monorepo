@@ -22,6 +22,7 @@ import {
   INTERVIEW_DATE_RESOLVED_SQL,
   INTERVIEW_TIME_RESOLVED_SQL,
 } from '../../domain/interviewSchedule';
+import { prescreeningBadge } from '../../domain/prescreeningBadge';
 import { REJECTION_REASON_CATEGORIES } from '../../domain/Encuadre';
 import { cellsOfRequest, projectWorkerFields, NOME_REDIGIDO, podeVerCandidatoDoMatch } from '@modules/identity/permissions';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
@@ -160,9 +161,11 @@ export class WJAFunnelController {
              -- para este worker×vaga, ou NULL se o "Reenviar" está livre. MESMA expressão que
              -- o guard usa para o 422 — o card desabilita o botão antes do clique.
              ${resendCooldownUntilSql('wja.worker_id', 'wja.job_posting_id', '$2')} AS resend_blocked_until,
-             CASE WHEN wja.source != 'talentum' OR wja.source IS NULL THEN NULL
-               WHEN (SELECT tp.status FROM talentum_prescreenings tp WHERE tp.worker_id = wja.worker_id AND tp.job_posting_id = wja.job_posting_id ORDER BY tp.updated_at DESC LIMIT 1) = 'PENDING' THEN 'PENDING'
-               ELSE wja.application_funnel_stage END AS talentum_status,
+             -- DF-9: o selo é derivado em prescreeningBadge() (domain); aqui só as colunas que ele lê.
+             tpl.status AS talentum_latest_status,
+             tpl.updated_at AS talentum_latest_updated_at,
+             (SELECT MAX(r.received_at) FROM prescreening_event_receipt r
+               WHERE r.worker_id = wja.worker_id AND r.job_posting_id = wja.job_posting_id) AS service_receipt_at,
              (SELECT COUNT(*)::int FROM wja_contact_notes cn
               WHERE cn.worker_id = wja.worker_id AND cn.job_posting_id = wja.job_posting_id) AS contact_notes_count,
              -- "Levantou a mão": o PRÓPRIO prestador entrou nesta vaga pelo link
@@ -196,6 +199,11 @@ export class WJAFunnelController {
            FROM worker_job_applications wja
            LEFT JOIN workers w ON w.id = wja.worker_id
            -- Spec 119 §9.2: startsAt e workerResponse da MESMA linha (convocação ativa mais recente), não dois subselects.
+           LEFT JOIN LATERAL (
+             SELECT tp.status, tp.updated_at FROM talentum_prescreenings tp
+              WHERE tp.worker_id = wja.worker_id AND tp.job_posting_id = wja.job_posting_id
+              ORDER BY tp.updated_at DESC LIMIT 1
+           ) tpl ON TRUE
            LEFT JOIN LATERAL (
              SELECT ev.starts_at, ep.worker_response FROM enquadre_event_participants ep
                JOIN enquadre_events ev ON ev.id = ep.event_id
@@ -355,7 +363,13 @@ export class WJAFunnelController {
           matchScore: row.match_score,
           interviewResponse: row.interview_response ?? null,
           acquisitionChannel: row.acquisition_channel ?? null,
-          talentumStatus: row.talentum_status ?? null,
+          talentumStatus: prescreeningBadge({
+            source: row.source,
+            stage,
+            latestTalentumStatus: row.talentum_latest_status,
+            latestTalentumUpdatedAt: row.talentum_latest_updated_at,
+            serviceReceiptAt: row.service_receipt_at,
+          }),
           workZone: row.work_zone,
           distanceKm: row.distance_km == null ? null : Number(row.distance_km),
           redireccionamiento: row.redireccionamiento,

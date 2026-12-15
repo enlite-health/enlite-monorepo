@@ -34,6 +34,13 @@ try {
   lib.GoogleAuth.prototype.getIdTokenClient = async () => ({
     getRequestHeaders: async () => new Headers({ authorization: 'Bearer e2e-oidc-token' }),
   });
+  // T706: o monolito chama o servico (carga do questionario, notas) com o MESMO token fixo; a guarda servico-a-servico o aceita
+  // como `wf-e2e@e2e.iam` (a pilha liga ALLOWED_SERVICE_CALLERS a esse e-mail). Qualquer outro token cai no verificador real.
+  const realVerify = lib.OAuth2Client.prototype.verifyIdToken;
+  lib.OAuth2Client.prototype.verifyIdToken = async function (opts) {
+    if (opts && opts.idToken === 'e2e-oidc-token') return { getPayload: () => ({ email: 'wf-e2e@e2e.iam', email_verified: true }) };
+    return realVerify.call(this, opts);
+  };
 } catch {
   // sem google-auth-library alcancavel: o servico roda com GCP_AUTH=none e nao precisa do patch
 }

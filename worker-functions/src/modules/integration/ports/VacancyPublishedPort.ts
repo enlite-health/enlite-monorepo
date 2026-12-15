@@ -19,9 +19,17 @@ export interface VacancyPublishedPort {
 
 /**
  * Spec 118 (DF-8): carga da cópia das perguntas da vaga no prescreening-service, DEPOIS que a vaga é publicada ou que suas perguntas
- * mudam (e o commit fechou). Só age se a vaga está publicada. Contrato: nunca rejeita — falha é logada (`error`, com `jobPostingId`)
- * e a operação de quem chama segue intacta.
+ * mudam (e o commit fechou). Só age se a vaga está publicada. Spec 120 (§9.2): a carga NÃO é mais best-effort — falha rejeita com
+ * `QuestionnaireLoadFailedError` (sem texto de pergunta), e quem chama decide (edição/publicar → 502; Sync → só loga).
  */
+export class QuestionnaireLoadFailedError extends Error {
+  readonly code = 'QUESTIONNAIRE_LOAD_FAILED';
+  constructor(readonly jobPostingId: string, readonly causeName: string) {
+    super('QUESTIONNAIRE_LOAD_FAILED');
+    this.name = 'QuestionnaireLoadFailedError';
+  }
+}
+
 export interface QuestionnaireLoadPort {
   loadIfPublished(jobPostingId: string): Promise<void>;
 }

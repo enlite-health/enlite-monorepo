@@ -107,6 +107,10 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     uses: ./.github/workflows/_frontend-integration.yml
     secrets: inherit
+    # T704 (spec 120): o job `prescreening` autentica no Google Cloud por OIDC (WIF `github-ci`); o chamador precisa conceder `id-token`.
+    permissions:
+      contents: read
+      id-token: write
     with:
       # ⚠️ COBERTURA DECLARADAMENTE PARCIAL, e o job imprime o que ficou de fora.
       #

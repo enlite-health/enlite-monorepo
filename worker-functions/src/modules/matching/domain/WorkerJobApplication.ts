@@ -9,7 +9,7 @@ export interface WorkerJobApplication {
   coverLetter?: string;
 
   // Match score (for future matching system)
-  matchScore?: number;  // 0-100
+  matchScore?: number;  // nota do pré-screening 0-10; a coluna é compartilhada com o matchmaking (escala própria)
 
   // Process tracking
   appliedAt: Date;

@@ -21,7 +21,9 @@ function setup(over: { exists?: boolean; questions?: QuestionnaireCopyQuestion[]
     questionsOf: jest.fn().mockResolvedValue(over.questions ?? qs()),
   };
   const gateway = { putQuestionnaire: over.put ?? jest.fn().mockResolvedValue(stored()) };
-  return { source, gateway, useCase: new LoadJobPostingQuestionnaireUseCase(source, gateway) };
+  const markLoaded = jest.fn().mockResolvedValue(undefined);
+  const uow = { run: jest.fn(async (_id: string, work: (tx: any) => Promise<unknown>) => work({ source, markLoaded })) };
+  return { source, gateway, markLoaded, uow, useCase: new LoadJobPostingQuestionnaireUseCase(uow as any, gateway) };
 }
 
 describe('LoadJobPostingQuestionnaireUseCase', () => {
@@ -60,6 +62,16 @@ describe('LoadJobPostingQuestionnaireUseCase', () => {
     const err = await useCase.execute(JOB).catch((e) => e);
     expect(err).toBeInstanceOf(PrescreeningServiceUnavailableError);
     expect(err.reason).toBe('http_503');
+  });
+
+  it('recibo: grava 1x só no sucesso, dentro da unidade de trabalho; em qualquer falha, 0', async () => {
+    const ok = setup();
+    await ok.useCase.execute(JOB);
+    expect(ok.uow.run).toHaveBeenCalledWith(JOB, expect.any(Function));
+    expect(ok.markLoaded).toHaveBeenCalledTimes(1);
+    const bad = setup({ put: jest.fn().mockRejectedValue(new PrescreeningServiceUnavailableError('http_500')) });
+    await bad.useCase.execute(JOB).catch(() => undefined);
+    expect(bad.markLoaded).not.toHaveBeenCalled();
   });
 
   it('lê as perguntas 1 vez e chama o PUT 1 vez', async () => {

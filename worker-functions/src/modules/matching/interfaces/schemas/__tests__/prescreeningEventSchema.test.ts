@@ -17,6 +17,10 @@ describe('prescreeningEventSchema', () => {
   it('type fora da lista', () => expect(ok({ ...valid, type: 'OTHER' })).toBe(false));
   it('eventId não uuid', () => expect(ok({ ...valid, eventId: 'abc' })).toBe(false));
   it('score 11', () => expect(ok({ ...valid, score: 11 })).toBe(false));
+  it('score 10 aceito e 10,01 recusado (a faixa é a defesa que substitui o teste cross-repo)', () => {
+    expect(ok({ ...valid, score: 10 })).toBe(true);
+    expect(ok({ ...valid, score: 10.01 })).toBe(false);
+  });
   it('occurredAt sem fuso', () => expect(ok({ ...valid, occurredAt: '2026-01-01T10:00:00' })).toBe(false));
   it('type STATUS_CHANGED rejeitado', () => expect(ok({ ...valid, type: 'STATUS_CHANGED' })).toBe(false));
   it('source human rejeitado', () => expect(ok({ ...valid, source: 'human' })).toBe(false));

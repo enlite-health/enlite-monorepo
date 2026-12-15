@@ -58,13 +58,13 @@ describe('prescreening-service: eventos no monólito (spec 114) @integration', (
     await pool.end();
   });
 
-  it('cadeia feliz INITIATED→IN_PROGRESS→COMPLETED→ANALYZED/QUALIFIED: WJA QUALIFIED, match_score 75, 4 recibos, 1 domain_event qualified, enquadre com worker_raw_name NULL', async () => {
+  it('cadeia feliz INITIATED→IN_PROGRESS→COMPLETED→ANALYZED/QUALIFIED: WJA QUALIFIED, match_score 7.5, 4 recibos, 1 domain_event qualified, enquadre com worker_raw_name NULL', async () => {
     for (const e of [event('feliz', 'INITIATED'), event('feliz', 'IN_PROGRESS'), event('feliz', 'COMPLETED'), event('feliz', 'ANALYZED', 'QUALIFIED', 7.5)]) {
       expect((await post(e)).status).toBe(200);
     }
     const row = await wja('feliz');
     expect(row.stage).toBe('QUALIFIED');
-    expect(Number(row.match_score)).toBe(75);
+    expect(Number(row.match_score)).toBe(7.5);
     expect(await receipts('feliz')).toHaveLength(4);
     expect(await qualifiedEvents('feliz')).toBe(1);
     const enc = await pool.query(`SELECT worker_raw_name FROM encuadres WHERE worker_id = $1 AND job_posting_id = $2`, [wid.feliz, jid.feliz]);
@@ -103,11 +103,11 @@ describe('prescreening-service: eventos no monólito (spec 114) @integration', (
     expect(await receipts('conc')).toHaveLength(1);
   });
 
-  it('CA-12: com média 75; falha do motor (média nula) e desistência ficam NULL, nunca 0', async () => {
+  it('CA-12: com média 7.5; falha do motor (média nula) e desistência ficam NULL, nunca 0', async () => {
     expect((await post(event('feliz', 'ANALYZED', 'QUALIFIED', 7.5))).status).toBe(200);
     expect((await post(event('falha', 'ANALYZED', 'IN_DOUBT', null))).status).toBe(200);
     expect((await post(event('desiste', 'WITHDRAWN', null, null, randomUUID(), 'worker'))).status).toBe(200);
-    expect(Number((await wja('feliz')).match_score)).toBe(75);
+    expect(Number((await wja('feliz')).match_score)).toBe(7.5);
     expect((await wja('falha')).match_score).toBeNull();
     expect((await wja('desiste')).match_score).toBeNull();
   });

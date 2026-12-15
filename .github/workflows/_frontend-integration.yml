@@ -26,6 +26,16 @@ on:
         required: false
         type: string
         default: ''
+      prescreening_image_tag:
+        description: Tag da imagem do prescreening-service em ci-images (D941). `main` = imagem estável; SHA = imagem do commit do serviço.
+        required: false
+        type: string
+        default: main
+      bff_image_tag:
+        description: Tag da imagem do backoffice-bff em ci-images (D941).
+        required: false
+        type: string
+        default: main
 
 jobs:
   integration-e2e:
@@ -862,6 +872,161 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-integration-report-group-simulation
+          path: |
+            enlite-frontend/playwright-report/
+            enlite-frontend/test-results/
+          retention-days: 7
+
+  # Spec 120 (T704, CA-12): e2e do pre-screening em chat. Pilha: monólito + Postgres dos dois + emulador de auth (compose p114), e o
+  # prescreening-service + backoffice-bff a partir das IMAGENS do Artifact Registry (D941: nunca checkout do outro repo, nenhum segredo
+  # novo — provider WIF `github-ci` e SA `ci-images` não são segredo). Stubs de Vertex/KMS/Tasks por `--require` no processo.
+  # Pub/Sub: sem emulador de propósito — o stub devolve 503 em pubsub.googleapis.com, a linha da outbox fica sem `published_at` e a
+  # ponte `prescreening-outbox-bridge.ts` entrega ao monólito (T706 usa a ponte). Sem Talentum, sem Twilio, sem rede de terceiro.
+  # ⚠️ Pré-requisitos fora deste repo (D941): apply do terraform `ci-images` (infra/941-ci-images) e o CI do prescreening-service e do
+  # backoffice-bff publicarem `ci-images/<serviço>:<tag>` COM `migrations/` (serviço). Sem isso o passo de auth/pull falha — vermelho de verdade.
+  #
+  # Condicionado ao que o PR toca: as imagens `ci-images` ainda não existem, e sem o filtro o job deixaria vermelho todo PR de
+  # frontend. Mesmo mecanismo do `pr-gate.yml` (`git diff --name-only` contra a base, sem action de terceiro). Sem `base_ref`
+  # (chamada fora de PR) roda sempre: pular em silêncio lê como "está coberto".
+  prescreening-filtro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rodar: ${{ steps.filtro.outputs.rodar }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filtro
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_REF" ]; then echo "rodar=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --quiet origin "$BASE_REF"
+          ALTERADOS=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          echo "Arquivos alterados:"; echo "$ALTERADOS"
+          if grep -qE '^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)' <<< "$ALTERADOS"; then
+            echo "rodar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rodar=false" >> "$GITHUB_OUTPUT"
+            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh nem este workflow"
+          fi
+
+  prescreening:
+    needs: prescreening-filtro
+    if: needs.prescreening-filtro.outputs.rodar == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PRESCREENING_IMAGE: southamerica-west1-docker.pkg.dev/enlite-prd/ci-images/prescreening-service:${{ inputs.prescreening_image_tag }}
+      BFF_IMAGE: southamerica-west1-docker.pkg.dev/enlite-prd/ci-images/backoffice-bff:${{ inputs.bff_image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        name: Autentica no Google Cloud (identidade de CI, só leitura de imagem)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/121472682203/locations/global/workloadIdentityPools/github-pool/providers/github-ci
+          service_account: ci-images@enlite-prd.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Docker auth no Artifact Registry
+        run: gcloud auth configure-docker southamerica-west1-docker.pkg.dev --quiet
+
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 8
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+          cache-dependency-path: enlite-frontend/pnpm-lock.yaml
+
+      - name: Instala dependências
+        working-directory: enlite-frontend
+        run: pnpm install
+
+      - name: Lê a versão resolvida do Playwright
+        id: playwright-version
+        working-directory: enlite-frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache do Chromium do Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.version }}
+
+      - name: Instala o Chromium do Playwright (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: enlite-frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Instala só as libs de sistema do Chromium (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: enlite-frontend
+        run: npx playwright install-deps chromium
+
+      # Healthcheck dentro do script: sai != 0 se monólito, emulador, serviço ou BFF não responderem em 120s.
+      - name: Sobe a pilha do pre-screening (monólito, 2 Postgres, emulador, serviço e BFF por imagem)
+        run: scripts/prescreening-stack-up.sh
+
+      - name: Sobe o dev server (porta 5174, BFF do pre-screening)
+        working-directory: enlite-frontend
+        env:
+          VITE_FIREBASE_API_KEY: e2e-key
+          VITE_FIREBASE_PROJECT_ID: demo-no-project
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_AUTH_EMULATOR: http://localhost:9391
+          VITE_API_WORKER_FUNCTIONS_URL: http://localhost:8091
+          VITE_PRESCREENING_BFF_URL: http://localhost:8093
+        run: |
+          # `npx vite`, não `pnpm dev`: o `predev` empacota coisa que este job não precisa.
+          npx vite --port 5174 --strictPort > /tmp/vite-prescreening.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:5174/ >/dev/null && echo "vite pronto" && exit 0
+            sleep 2
+          done
+          echo "::error::Vite não respondeu em 120s"
+          tail -50 /tmp/vite-prescreening.log
+          exit 1
+
+      # `--ignore-snapshots`: os prints de referência do chat-117 só existem para darwin (`*-darwin.png`); no Linux a asserção visual
+      # não tem baseline e o render difere. As asserções funcionais (oráculos no banco, medidas) rodam. DÉBITO: gerar os baselines
+      # linux e tirar a flag (lista de achados). O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
+      # o aviso com aceite (T615) e o Postularse da web (118/T804), que ganharam as alternativas (recusa do aviso, cadastro incompleto, vaga sem questionario).
+      - name: E2E do pre-screening (project prescreening)
+        working-directory: enlite-frontend
+        env:
+          PW_BASE_URL: http://localhost:5174
+          E2E_PG_CONTAINER: p114-postgres
+          E2E_FIREBASE_EMULATOR: http://127.0.0.1:9391
+          PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
+          MONOLITH_URL: http://localhost:8091
+          E2E_BACKEND_URL: http://localhost:8091
+        run: npx playwright test --project=prescreening --ignore-snapshots prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118
+
+      - name: Logs da pilha (só quando falha; sem dado de prestadora)
+        if: failure()
+        run: |
+          for f in "${RUNNER_TEMP}/prescreening-stack/svc.log" "${RUNNER_TEMP}/prescreening-stack/bff.log"; do
+            echo "== $f"; tail -60 "$f" 2>/dev/null | cut -c1-200 || true
+          done
+          docker logs --tail 60 p114-api 2>&1 | cut -c1-200 || true
+
+      - name: Relatório (só quando falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-prescreening-report
           path: |
             enlite-frontend/playwright-report/
             enlite-frontend/test-results/

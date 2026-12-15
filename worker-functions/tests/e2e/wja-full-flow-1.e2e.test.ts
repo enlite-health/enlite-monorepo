@@ -19,6 +19,7 @@ import { createApiClient, getMockToken, waitForBackend } from './helpers';
 import { envelope } from '../fixtures/talentumPayload';
 import { postTalentumAndDrain } from './helpers/talentumWebhook';
 import type { AnalyzedBlock } from './wja-full-flow-types';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ||
@@ -119,6 +120,7 @@ describe('WJA Full Flow Part 1 — T1→T5 @integration', () => {
       [CASE_NUMBER, `CASO ${CASE_NUMBER} WFF E2E`],
     );
     jobPostingId = jpRes.rows[0].id;
+    await gravarReciboDeCarga(pool, jobPostingId); // spec 120: postular (Worker B, Step 2) exige o recibo da carga do questionário
 
     // Templates necessários para o fluxo completo
     await pool.query(`
