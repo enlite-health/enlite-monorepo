@@ -3,6 +3,10 @@
 
 locals {
   automatic_secrets = [
+    # chatwoot-api-token e enlite-api-keys: estavam em texto puro no env do
+    # worker-functions de prd (aplicados por gcloud, fora do YAML). Viraram secret em 15/12/2026.
+    "chatwoot-api-token",
+    "enlite-api-keys",
     "groq-api-key",
     "internal-token-secret",
     "sendgrid-api-key",

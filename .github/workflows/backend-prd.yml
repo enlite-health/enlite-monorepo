@@ -235,6 +235,8 @@ jobs:
             E2E_OTP_CODE=e2e-otp-code-prd:latest
             OTP_HMAC_PEPPER=otp-hmac-pepper-prd:latest
             OTP_PHONE_PEPPER=otp-phone-pepper-prd:latest
+            CHATWOOT_API_TOKEN=chatwoot-api-token:latest
+            ENLITE_API_KEYS=enlite-api-keys:latest
           flags: >-
             --allow-unauthenticated
             --service-account=enlite-functions-sa@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com
