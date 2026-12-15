@@ -23,7 +23,7 @@
  */
 import { Pool } from 'pg';
 import { staffAuth } from './helpers/staffAuth';
-import { clienteApi, novoPool, UUID_INEXISTENTE } from './helpers/caracterizacaoL1';
+import { clienteApi, lerPapel as lerPapelDb, novoPool, semearPapel as semearPapelDb, UUID_INEXISTENTE } from './helpers/caracterizacaoL1';
 
 const PAPEIS = '/api/admin/patient-chat-roles';
 const MOTIVOS = '/api/admin/therapeutic-catalogs/service-exit-reasons';
@@ -36,20 +36,14 @@ describe('L1 · patient · catálogos (papéis de chat, motivos de saída, guard
   let admin: Awaited<ReturnType<typeof staffAuth>>;
   let recruiter: Awaited<ReturnType<typeof staffAuth>>;
 
-  const lerPapel = async (code: string) =>
-    (await pool.query(`SELECT code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords FROM patient_chat_roles WHERE code = $1`, [code])).rows[0] ?? null;
+  const lerPapel = (code: string) => lerPapelDb(pool, code);
   const contar = async (tabela: 'service_exit_reasons' | 'service_shift_templates', label: string): Promise<number> =>
     (await pool.query(`SELECT 1 FROM ${tabela} WHERE label = $1`, [label])).rowCount ?? 0;
   const itensDaGuardia = async (id: string) =>
     (await pool.query<{ s: string; d: number }>(
       `SELECT to_char(start_time, 'HH24:MI') AS s, duration_minutes AS d FROM service_shift_template_items WHERE template_id = $1 ORDER BY start_time`, [id],
     )).rows;
-  const semearPapel = (code: string, ativo: boolean) =>
-    pool.query(
-      `INSERT INTO patient_chat_roles (code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords)
-       VALUES ($1, 'Rol sintetico', 'Papel sintetico', true, 9000, $2, ARRAY['crlcat']::text[])`,
-      [code, ativo],
-    );
+  const semearPapel = (code: string, ativo: boolean) => semearPapelDb(pool, code, 'crlcat', ativo);
 
   async function limpar(): Promise<void> {
     await pool.query(`DELETE FROM patient_chat_roles WHERE code LIKE 'CRC\\_%'`);
