@@ -13,7 +13,7 @@
  *      `saveMatchResults` não sobrescreve `application_funnel_stage`, mesmo molde do P19,
  *      `funil-vacante-compativeis-rematch.integration.e2e.ts`).
  *
- * Único mock de navegador: `/generate-ai-content` (Gemini custaria). `publish-talentum`
+ * Único mock de navegador: `/generate-ai-content` (Gemini custaria). `publish`
  * (POST) e o despublicar (DELETE no mesmo caminho) NUNCA são mockados: vão ao backend, que vai
  * ao stub da Talentum (porta 9914, `startTalentumStub`) — por isso `stub.calls` prova os 2
  * `POST /projects` (1º lançamento + republicação) e o 1 `DELETE` (despublicar).
@@ -87,7 +87,7 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
       await completeDraftViaWizard(page, vacancyId);
 
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum (1º lançamento)').toBe(200);
+      expect(publishStatus, 'POST /publish (1º lançamento)').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       const statusAfterLaunch = await readPatientStatusApi(request, backendUrl(), token, patient.patientId);
@@ -164,10 +164,10 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
 
       page.once('dialog', (d) => d.accept());
       const [unpublishResp] = await Promise.all([
-        page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/publish-talentum$/.test(r.url())),
+        page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/publish$/.test(r.url())),
         talentumSwitch.click(),
       ]);
-      expect(unpublishResp.status(), 'DELETE /publish-talentum (despublicar)').toBe(200);
+      expect(unpublishResp.status(), 'DELETE /publish (despublicar)').toBe(200);
 
       // DESVIO DO PASSO: o unpublish (pré-existente, `PublishVacancyToTalentumUseCase.ts:290`)
       // seta `is_draft = true`, e `VacancyDetailPage.tsx:102-104` (Fase 2, pré-existente)
@@ -206,7 +206,7 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
       // ── Publicar de novo — mesma tela de publish do 1º lançamento (DESVIO acima: o switch
       // da VacancyDetailPage não sobrevive ao despublicar) ─────────────────────────────
       const republishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(republishStatus, 'POST /publish-talentum (republicação)').toBe(200);
+      expect(republishStatus, 'POST /publish (republicação)').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       // Bônus: com is_draft=false de novo, a VacancyDetailPage não redireciona — o switch da

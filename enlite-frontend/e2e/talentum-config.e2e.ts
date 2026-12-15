@@ -147,7 +147,7 @@ function mockSavePrescreening(page: Page) {
 }
 
 function mockPublishToTalentum(page: Page, shouldFail = false) {
-  page.route(`**/api/admin/vacancies/${MOCK_VACANCY_ID}/publish-talentum`, route => {
+  page.route(`**/api/admin/vacancies/${MOCK_VACANCY_ID}/publish`, route => {
     if (shouldFail) {
       route.fulfill({
         status: 500,

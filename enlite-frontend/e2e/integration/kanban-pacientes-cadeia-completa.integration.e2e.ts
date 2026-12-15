@@ -20,7 +20,7 @@
  *   10 encerrar — via API (a Fase 12 não encerra pela tela); efeito lido na TELA
  *   11 desmonte — SQL por id, no `finally`
  *
- * Único mock do navegador: `/generate-ai-content` (`loginAndMockAi`). `publish-talentum` nunca é mockado — vai ao
+ * Único mock do navegador: `/generate-ai-content` (`loginAndMockAi`). `publish` nunca é mockado — vai ao
  * backend, que vai ao stub da Talentum (`startTalentumStub`, fechado no `finally`). O `t0` do `countOutboundSince`
  * é a única leitura do relógio do runner (exceção declarada no plano, molde do lançamento); o resto das datas vem
  * do banco. Nada é importado do que a Fase 15 criou (DX-16.9).

@@ -13,7 +13,7 @@
  *
  * Mocks (TODAS as APIs externas):
  *   - `/generate-ai-content` → fixture (NÃO chama Gemini real, evita custo)
- *   - `/publish-talentum` → success (NÃO publica vaga real no Talentum)
+ *   - `/publish` → success (NÃO publica vaga real no Talentum)
  *   - `/prescreening-config` POST/GET → success
  *   - `/vacancies` POST/GET → fixture (NÃO escreve no banco)
  *
@@ -258,9 +258,9 @@ function installApiMocks(page: Page, c: FlowCounters): void {
     },
   );
 
-  // POST /vacancies/:id/publish-talentum — MOCKED (no real Talentum publish)
+  // POST /vacancies/:id/publish — MOCKED (no real Talentum publish)
   page.route(
-    `**/api/admin/vacancies/${CREATED_VACANCY_ID}/publish-talentum`,
+    `**/api/admin/vacancies/${CREATED_VACANCY_ID}/publish`,
     (route) => {
       c.publishCalled.calls++;
       route.fulfill({

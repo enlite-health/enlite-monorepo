@@ -22,7 +22,7 @@
  *
  * Único mock de navegador: `/generate-ai-content` (Gemini custaria) — instalado DEPOIS do login
  * (mesma ordem do P12/P13: `swapToken` do `loginAs` vence rotas registradas antes dele).
- * `publish-talentum` NUNCA é mockado por `page.route`: a recusa vem do backend, que vai ao stub
+ * `publish` NUNCA é mockado por `page.route`: a recusa vem do backend, que vai ao stub
  * da Talentum (porta 9914, `startTalentumStub`, `stub.mode = 'reject'`).
  *
  * Helpers: `lancamento-e2e-helper.ts` (P4), `funnel-move-e2e-helper.ts` (P12),
@@ -96,7 +96,7 @@ test.describe('funil-vacante lancamento recusa @integration', () => {
 
       // ── Critério 7: a Talentum recusa (502) — a tela mostra o erro, sem sair de /talentum ──
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum com stub.mode=reject').toBe(502);
+      expect(publishStatus, 'POST /publish com stub.mode=reject').toBe(502);
 
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}/talentum$`), { timeout: 10_000 });
 
@@ -140,12 +140,12 @@ test.describe('funil-vacante lancamento recusa @integration', () => {
       const publishBtn = page.getByRole('button', { name: /Publicar en Talentum/i });
       await expect(publishBtn).toBeVisible({ timeout: 10_000 });
       const secondPublish = page.waitForResponse(
-        (r) => r.request().method() === 'POST' && /\/publish-talentum$/.test(r.url()),
+        (r) => r.request().method() === 'POST' && /\/publish$/.test(r.url()),
         { timeout: 30_000 },
       );
       await publishBtn.click();
       const secondRes = await secondPublish;
-      expect(secondRes.status(), 'POST /publish-talentum com stub.mode=accept (2º clique, mesma tela)').toBe(200);
+      expect(secondRes.status(), 'POST /publish com stub.mode=accept (2º clique, mesma tela)').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       const statusAfterAccept = await readPatientStatusApi(request, backendUrl(), token, patient.patientId);

@@ -24,7 +24,7 @@
  *   - Firebase Identity Toolkit (auth fake JWT)
  *   - /api/admin/auth/profile (evita lookup de usuário)
  *   - /generate-ai-content (Gemini — custo; no cenário 6 retorna 500 p/ simular falha)
- *   - /publish-talentum (não polui prod do Talentum)
+ *   - /publish (não polui prod do Talentum)
  *
  * Tudo o mais bate no backend Docker real (USE_MOCK_AUTH=true).
  */
@@ -216,7 +216,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -839,7 +839,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
   // Estratégia:
   //   1. Cria draft via DB (is_draft = true, simula sessão interrompida)
   //   2. Navega diretamente à página do Talentum (/admin/vacancies/:id/talentum)
-  //   3. Mock de publish-talentum captura o ID e flipa is_draft no DB
+  //   3. Mock de publish captura o ID e flipa is_draft no DB
   //   4. Clica em "Publicar en Talentum" — mock dispara, DB atualiza
   //   5. Volta a /admin/vacancies/new, seleciona o mesmo paciente
   //   6. Confirma que o modal NÃO aparece (nenhuma vaga is_draft = true restante)
@@ -899,9 +899,9 @@ test.describe('Retomar rascunho de vaga @integration', () => {
         });
       });
 
-      // Mock publish-talentum — sucesso + atualiza status e is_draft no banco.
+      // Mock publish — sucesso + atualiza status e is_draft no banco.
       // Registrado APÓS installInterceptors para ter prioridade (LIFO).
-      await page.route(`**/api/admin/vacancies/${flowDraftId}/publish-talentum`, async (route) => {
+      await page.route(`**/api/admin/vacancies/${flowDraftId}/publish`, async (route) => {
         // Atualiza o DB ANTES de responder para que o re-fetch de vacancy
         // subsequente (feito pelo hook useTalentumConfig) veja o estado final.
         // is_draft = false espelha o que PublishVacancyToTalentumUseCase faz

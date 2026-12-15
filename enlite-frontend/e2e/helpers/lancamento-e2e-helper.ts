@@ -11,7 +11,7 @@
  *
  * Reusa sem copiar: `insertTestPatient`/`insertTestWorker`/`cleanupTestWorker` (db-test-helper.ts),
  * `runSQL`/`cleanupPatientDeep` (patient-detail-a-helper.ts), `tokenFor`/`MockUser`
- * (abac-stack-helper.ts). Nunca mocka `publish-talentum` — vai ao backend, que vai ao stub.
+ * (abac-stack-helper.ts). Nunca mocka `publish` — vai ao backend, que vai ao stub.
  */
 import * as http from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -198,7 +198,7 @@ export function startTalentumStub(): Promise<TalentumStub> {
  * Instala `page.route('**\/generate-ai-content', …)` com 1 pergunta e descrição não vazia —
  * molde `admission-patient-flow.integration.e2e.ts:38-54` e
  * `vacancy-draft-wizard-locked.integration.e2e.ts:132-146`. É a única rota mockada no navegador
- * (`publish-talentum` NUNCA é mockado aqui).
+ * (`publish` NUNCA é mockado aqui).
  */
 export async function mockGenerateAiContent(page: Page): Promise<void> {
   await page.route('**/generate-ai-content', async (route) => {
@@ -460,7 +460,7 @@ export async function completeDraftViaWizard(page: Page, vacancyId: string): Pro
 /**
  * `/admin/vacancies/<v>/talentum` → botão "Publicar en Talentum" (`TalentumConfigPage.tsx:150-160`,
  * mesmo `getByRole` usado em `admission-patient-flow.integration.e2e.ts:335` — a página não tem
- * testid próprio no botão). Devolve o status HTTP do `POST .../publish-talentum` (por
+ * testid próprio no botão). Devolve o status HTTP do `POST .../publish` (por
  * `waitForResponse`) — a rota nunca é mockada.
  */
 export async function publishOnTalentumPage(page: Page, vacancyId: string): Promise<number> {
@@ -469,7 +469,7 @@ export async function publishOnTalentumPage(page: Page, vacancyId: string): Prom
   await expect(publishBtn).toBeVisible({ timeout: 15_000 });
 
   const publishResp = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/publish-talentum$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && /\/publish$/.test(r.url()),
     { timeout: 30_000 },
   );
   await publishBtn.click();
@@ -530,7 +530,7 @@ export function countLaunchTrail(patientId: string): number {
  * Monta o cenário de publish SEM tela: grava as perguntas de prescreening + a descrição
  * (a mesma ordem de `useTalentumConfig.ts:214-222` — sem isso o publish regeneraria via IA ou
  * devolveria 400 "No prescreening questions") e então publica. Devolve o status HTTP do publish
- * (200 aceito; 502 quando `stub.mode = 'reject'`). Nunca mocka `publish-talentum`.
+ * (200 aceito; 502 quando `stub.mode = 'reject'`). Nunca mocka `publish`.
  */
 export async function launchViaApi(
   request: APIRequestContext,
@@ -576,7 +576,7 @@ export async function launchViaApi(
     );
   }
 
-  const publishRes = await request.post(`${url}/api/admin/vacancies/${vacancyId}/publish-talentum`, {
+  const publishRes = await request.post(`${url}/api/admin/vacancies/${vacancyId}/publish`, {
     headers,
   });
   return publishRes.status();

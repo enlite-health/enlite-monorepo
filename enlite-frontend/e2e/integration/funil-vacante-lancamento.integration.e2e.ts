@@ -16,7 +16,7 @@
  *
  * Único mock de navegador: `/generate-ai-content` (Gemini custaria) — instalado ANTES do
  * login (`mockGenerateAiContent`), senão a página `/talentum` fica esperando a IA de verdade
- * numa navegação que já passou pelo interceptor de auth. `publish-talentum` NUNCA é mockado:
+ * numa navegação que já passou pelo interceptor de auth. `publish` NUNCA é mockado:
  * vai ao backend, que vai ao stub da Talentum (porta 9914, `startTalentumStub`).
  *
  * Helpers: `lancamento-e2e-helper.ts` (P4 — stub, seed do paciente lançável, caminho pela
@@ -108,7 +108,7 @@ test.describe('funil-vacante lancamento @integration', () => {
 
       // (4) Publicar en Talentum — nunca mockado, vai ao backend → stub (porta 9914).
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum').toBe(200);
+      expect(publishStatus, 'POST /publish').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       // ── Critério 4: o envio à Talentum NÃO move o paciente (D1) ──────────────────

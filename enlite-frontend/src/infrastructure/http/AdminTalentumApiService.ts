@@ -88,17 +88,14 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: {
 export const AdminTalentumApiService = {
   // ========== Publish / Unpublish ==========
 
-  async publishToTalentum(
+  async publishVacancy(
     vacancyId: string,
   ): Promise<{ projectId: string; publicId: string; whatsappUrl: string }> {
     return request<{ projectId: string; publicId: string; whatsappUrl: string }>(
-      'POST', `/api/admin/vacancies/${vacancyId}/publish-talentum`,
+      'POST', `/api/admin/vacancies/${vacancyId}/publish`,
     );
   },
 
-  async unpublishFromTalentum(vacancyId: string): Promise<void> {
-    await request<unknown>('DELETE', `/api/admin/vacancies/${vacancyId}/publish-talentum`);
-  },
 
   // ========== Description (manual edit) ==========
 

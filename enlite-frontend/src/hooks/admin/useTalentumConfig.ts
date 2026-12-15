@@ -66,7 +66,7 @@ function mapVacancyToSummary(raw: any): VacancySummaryData {
     patientFirstName: raw.patient_first_name ?? null,
     patientLastName: raw.patient_last_name ?? null,
     lifecycle: raw.lifecycle ?? null,
-    publishedAt: raw.talentum_published_at ?? null,
+    publishedAt: raw.published_at ?? raw.talentum_published_at ?? null,
     closedAt: raw.closed_at ?? null,
   };
 }
@@ -229,7 +229,7 @@ export function useTalentumConfig(
         await AdminApiService.updateTalentumDescription(vacancyId, description);
         setDescriptionSaved(true);
       }
-      await AdminApiService.publishToTalentum(vacancyId);
+      await AdminApiService.publishVacancy(vacancyId);
       // Re-fetch vacancy to get updated publishedAt
       const raw = await AdminApiService.getVacancyById(vacancyId);
       setVacancyData(mapVacancyToSummary(raw));

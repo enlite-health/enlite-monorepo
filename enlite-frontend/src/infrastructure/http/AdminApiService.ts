@@ -500,8 +500,7 @@ class AdminApiServiceClass {
   }
 
   // ========== Talentum + AI — delegated to AdminTalentumApiService ==========
-  publishToTalentum(vacancyId: string) { return AdminTalentumApiService.publishToTalentum(vacancyId); }
-  unpublishFromTalentum(vacancyId: string) { return AdminTalentumApiService.unpublishFromTalentum(vacancyId); }
+  publishVacancy(vacancyId: string) { return AdminTalentumApiService.publishVacancy(vacancyId); }
   generateAIContent(vacancyId: string) { return AdminTalentumApiService.generateAIContent(vacancyId); }
   updateTalentumDescription(vacancyId: string, description: string) {
     return AdminTalentumApiService.updateTalentumDescription(vacancyId, description);

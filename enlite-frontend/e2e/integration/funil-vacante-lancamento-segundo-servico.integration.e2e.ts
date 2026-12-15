@@ -22,7 +22,7 @@
  *
  * Único mock de navegador: `/generate-ai-content` (Gemini custaria) — instalado DEPOIS do login
  * (mesma ordem do P12: `swapToken` do `loginAs` vence rotas registradas antes dele).
- * `publish-talentum` NUNCA é mockado: vai ao backend, que vai ao stub da Talentum (porta 9914).
+ * `publish` NUNCA é mockado: vai ao backend, que vai ao stub da Talentum (porta 9914).
  *
  * Helpers: `lancamento-e2e-helper.ts` (P4), `funnel-move-e2e-helper.ts` (P12),
  * `lancamento-leituras-helper.ts`, `abac-stack-helper.ts`/
@@ -90,7 +90,7 @@ test.describe('funil-vacante lancamento segundo servico @integration', () => {
 
       // (4) Publicar en Talentum — nunca mockado, vai ao backend → stub (porta 9914).
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum').toBe(200);
+      expect(publishStatus, 'POST /publish').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       // ── Critério 6: o paciente ACTIVE NÃO regride ────────────────────────────────
