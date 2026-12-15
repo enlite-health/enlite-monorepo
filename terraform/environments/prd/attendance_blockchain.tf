@@ -93,3 +93,107 @@ resource "google_cloud_run_v2_service_iam_member" "blockchain_sweep_invokes_atte
   role     = "roles/run.invoker"
   member   = module.sa_blockchain_sweep.member
 }
+
+# ---------------------------------------------------------------------------
+# Tarefa de conferencia (T502/T403): node dist/scripts/blockchain-verify.js <id>... ; sem agenda, so disparada a mao
+# ---------------------------------------------------------------------------
+# Imagem: a do attendance-service NO MOMENTO da criacao (data source em attendance_retention.tf); depois o HCL a ignora e quem a
+# renova e o passo "Atualiza a imagem do job blockchain-verify" do deploy.yml do attendance (T403, F29). Sem args proprios: os IDs
+# entram em `gcloud run jobs execute blockchain-verify --args=dist/scripts/blockchain-verify.js,<id>`.
+resource "google_cloud_run_v2_job" "blockchain_verify" {
+  project  = var.project_id
+  name     = "blockchain-verify"
+  location = "southamerica-west1"
+
+  template {
+    task_count  = 1
+    parallelism = 1
+
+    template {
+      service_account = module.sa_blockchain_opener.email
+      max_retries     = 0
+      timeout         = "300s"
+
+      containers {
+        image   = data.google_cloud_run_v2_service.attendance.template[0].containers[0].image
+        command = ["node"]
+        args    = ["dist/scripts/blockchain-verify.js"]
+
+        env {
+          name  = "NODE_ENV"
+          value = "production"
+        }
+        env {
+          name  = "INSTANCE_CONNECTION_NAME"
+          value = module.sql_enlite_ar_db.connection_name
+        }
+        env {
+          name  = "DB_NAME"
+          value = "enlite_ar"
+        }
+        env {
+          name  = "DB_USER"
+          value = google_sql_user.blockchain_opener_iam.name
+        }
+        # Recurso da chave SEM a versao: a versao vem de key_version do registro.
+        env {
+          name  = "RECORD_OPEN_KEY"
+          value = google_kms_crypto_key.attendance_blockchain.id
+        }
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+      client,
+      client_version,
+    ]
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Rotina horaria: POST /internal/v1/blockchain/sweep no attendance, com OIDC da blockchain-sweep-sa
+# ---------------------------------------------------------------------------
+# NASCE PAUSADA: ligar e ato do Gabriel, em PR proprio depois do deploy da rota (T806). Para ligar, trocar para `paused = false`
+# e aplicar (nunca `gcloud scheduler jobs resume`: o HCL e a autoridade) e ligar o alerta "3 h sem rodar" NO MESMO apply.
+# audience = SERVICE_AUDIENCE do attendance (deploy.yml); o servico confere audience e e-mail em ALLOWED_SERVICE_CALLERS.
+resource "google_cloud_scheduler_job" "blockchain_sweep" {
+  project          = var.project_id
+  region           = var.scheduler_region
+  name             = "blockchain-sweep"
+  description      = "Spec 122: envia ao carimbo o que nao tem recibo, confirma o que tem e reenvia o de mais de 48 h (so contagens no log). Idempotente."
+  schedule         = "0 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "300s"
+  paused           = true
+
+  # Pior caso da rotina: 200 s (spec 7.6), dentro dos 300 s. Sem retry: a proxima hora refaz, e a rotina e idempotente.
+  retry_config {
+    retry_count          = 0
+    max_backoff_duration = "3600s"
+    max_doublings        = 5
+    max_retry_duration   = "0s"
+    min_backoff_duration = "5s"
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${data.google_cloud_run_v2_service.attendance.uri}/internal/v1/blockchain/sweep"
+
+    oidc_token {
+      service_account_email = module.sa_blockchain_sweep.email
+      audience              = data.google_cloud_run_v2_service.attendance.uri
+    }
+  }
+
+  depends_on = [google_cloud_run_v2_service_iam_member.blockchain_sweep_invokes_attendance]
+}
