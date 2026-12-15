@@ -123,10 +123,21 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(await audits(x, imp)).toEqual([]);
   });
 
-  it('T-D764 (b) ficha própria com documento: 409 CLAIM_CONFLICT e nada mudou', async () => {
+  it('ficha própria com documento: 200, une e X mantém o documento dela', async () => {
+    const x = await propria('adoc');
+    const doc = (await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1) RETURNING id', [x])).rows[0].id;
+    const imp = await importada('adoc', phone(7));
+    const r = await confirm('adoc', imp, phone(7));
+    expect(r.status).toBe(200);
+    expect(await row(imp)).toMatchObject({ merged_into_id: x });
+    expect(await row(x)).toMatchObject({ auth_uid: uid('adoc'), phone: phone(7), merged_into_id: null });
+    expect((await pool.query('SELECT id FROM worker_documents WHERE worker_id = $1', [x])).rows).toEqual([{ id: doc }]);
+  });
+
+  it('T-D764 (b) as DUAS fichas com documento: 409 CLAIM_CONFLICT e nada mudou', async () => {
     const x = await propria('bdoc');
-    await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1)', [x]);
     const imp = await importada('bdoc', phone(4));
+    await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1), ($2)', [x, imp]);
     const r = await confirm('bdoc', imp, phone(4));
     expect(r.status).toBe(409);
     expect(await row(imp)).toMatchObject({ merged_into_id: null });
