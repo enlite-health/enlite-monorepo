@@ -9,7 +9,6 @@ import { ItineraryDailyRunHealthService } from '@shared/events/ItineraryDailyRun
 import { TalentumWebhookHealthService, TalentumWebhookHealth } from '@shared/events/TalentumWebhookHealthService';
 import { OutboxProcessor } from '../../infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '../../infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '../../infrastructure/BulkDispatchTalentumScheduler';
 import { MessagingRetentionService } from '../../infrastructure/MessagingRetentionService';
 import { logger, reportError } from '@shared/logging';
 
@@ -66,7 +65,6 @@ export class InternalController {
     private readonly eventProcessor: DomainEventProcessor,
     private readonly outboxProcessor: OutboxProcessor,
     private readonly bulkDispatchScheduler: BulkDispatchScheduler,
-    private readonly bulkDispatchTalentumScheduler: BulkDispatchTalentumScheduler,
     private readonly domainEventBacklogService: DomainEventBacklogService,
     private readonly anaCareMirrorHealthService: AnaCareMirrorHealthService,
     private readonly messagingRetentionService: MessagingRetentionService,
@@ -414,23 +412,6 @@ export class InternalController {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error({ error: error.message }, 'processBulkDispatch error');
       reportError(error, { source: 'InternalController:processBulkDispatch' });
-      res.status(500).json({ success: false, error: 'Internal server error' });
-    }
-  }
-
-  /**
-   * POST /api/internal/bulk-dispatch/talentum-incomplete
-   * Trigger: Cloud Scheduler (daily) — lembrete para workers com prescreening Talentum
-   * em INITIATED/IN_PROGRESS há >5 dias.
-   */
-  async processBulkDispatchTalentum(req: Request, res: Response): Promise<void> {
-    try {
-      const result = await this.bulkDispatchTalentumScheduler.run();
-      res.status(200).json({ success: true, ...result });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      logger.error({ error: error.message }, 'processBulkDispatchTalentum error');
-      reportError(error, { source: 'InternalController:bulkDispatchTalentum' });
       res.status(500).json({ success: false, error: 'Internal server error' });
     }
   }

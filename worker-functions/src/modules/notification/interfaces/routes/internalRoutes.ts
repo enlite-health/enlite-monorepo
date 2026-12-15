@@ -75,10 +75,5 @@ export function createInternalRoutes(controller: InternalController, pingVertex:
     controller.processBulkDispatch(req, res);
   });
 
-  // Cloud Scheduler: daily Talentum incomplete reminder
-  router.post('/bulk-dispatch/talentum-incomplete', routeClass('service'), (req: Request, res: Response) => {
-    controller.processBulkDispatchTalentum(req, res);
-  });
-
   return router;
 }

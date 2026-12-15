@@ -5,7 +5,6 @@ import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogServ
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { OutboxProcessor } from '../../../infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '../../../infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '../../../infrastructure/BulkDispatchTalentumScheduler';
 import { MessagingRetentionService } from '../../../infrastructure/MessagingRetentionService';
 
 jest.mock('@shared/logging', () => ({
@@ -44,7 +43,6 @@ describe('InternalController', () => {
   let eventProcessor: jest.Mocked<DomainEventProcessor>;
   let outboxProcessor: jest.Mocked<OutboxProcessor>;
   let bulkDispatchScheduler: jest.Mocked<BulkDispatchScheduler>;
-  let bulkDispatchTalentumScheduler: jest.Mocked<BulkDispatchTalentumScheduler>;
   let domainEventBacklogService: jest.Mocked<DomainEventBacklogService>;
   let anaCareMirrorHealthService: jest.Mocked<AnaCareMirrorHealthService>;
   let messagingRetentionService: jest.Mocked<MessagingRetentionService>;
@@ -68,10 +66,6 @@ describe('InternalController', () => {
       run: jest.fn().mockResolvedValue({ total: 10, sent: 8, errors: 2 }),
     } as unknown as jest.Mocked<BulkDispatchScheduler>;
 
-    bulkDispatchTalentumScheduler = {
-      run: jest.fn().mockResolvedValue({ batchId: 'batch-t-1', total: 5, sent: 4, errors: 1 }),
-    } as unknown as jest.Mocked<BulkDispatchTalentumScheduler>;
-
     domainEventBacklogService = {
       getBacklogSummary: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<DomainEventBacklogService>;
@@ -93,7 +87,6 @@ describe('InternalController', () => {
       eventProcessor,
       outboxProcessor,
       bulkDispatchScheduler,
-      bulkDispatchTalentumScheduler,
       domainEventBacklogService,
       anaCareMirrorHealthService,
       messagingRetentionService,
@@ -470,7 +463,7 @@ describe('InternalController', () => {
       });
       const comPt = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, { getHealth } as never,
         );
 
@@ -507,7 +500,7 @@ describe('InternalController', () => {
       beforeEach(() => logger.warn.mockClear());
       const comItinerario = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, { getHealth } as never,
         );
 
@@ -548,7 +541,7 @@ describe('InternalController', () => {
       beforeEach(() => logger.warn.mockClear());
       const comTalentum = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, undefined, { getHealth } as never,
         );
       const alarmes = () => logger.warn.mock.calls.filter((x: [{ msg: string }]) => x[0].msg === 'talentum_webhook_alarm');
@@ -567,7 +560,7 @@ describe('InternalController', () => {
         const notifyCycle = jest.fn().mockResolvedValue(undefined);
         const getHealth = jest.fn().mockResolvedValue(h);
         const c = new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, undefined, { getHealth } as never, { notifyCycle },
         );
         await c.getEventsHealth(mockReq({}, {}), mockRes());
@@ -658,34 +651,6 @@ describe('InternalController', () => {
       await controller.processBulkDispatch(mockReq(), res);
 
       expect(res.status).toHaveBeenCalledWith(500);
-    });
-  });
-
-  // ─── processBulkDispatchTalentum ───────────────────────────────────
-
-  describe('processBulkDispatchTalentum', () => {
-    it('delegates to bulkDispatchTalentumScheduler.run() and returns result', async () => {
-      const res = mockRes();
-      await controller.processBulkDispatchTalentum(mockReq(), res);
-
-      expect(bulkDispatchTalentumScheduler.run).toHaveBeenCalled();
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({
-        success: true,
-        batchId: 'batch-t-1',
-        total: 5,
-        sent: 4,
-        errors: 1,
-      });
-    });
-
-    it('returns 500 on error', async () => {
-      bulkDispatchTalentumScheduler.run.mockRejectedValue(new Error('talentum dispatch failed'));
-      const res = mockRes();
-      await controller.processBulkDispatchTalentum(mockReq(), res);
-
-      expect(res.status).toHaveBeenCalledWith(500);
-      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'Internal server error' });
     });
   });
 });
