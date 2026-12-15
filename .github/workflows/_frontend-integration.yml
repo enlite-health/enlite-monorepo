@@ -1012,7 +1012,24 @@ jobs:
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
           E2E_BACKEND_URL: http://localhost:8091
-        run: npx playwright test --project=prescreening --ignore-snapshots prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118
+        run: npx playwright test --project=prescreening --ignore-snapshots --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-grades-card
+
+      # Caso @down do card "Notas por pregunta" (spec 116, CA-8): o serviço PARADO tem de virar 502 UNAVAILABLE e "no disponible" na tela.
+      # Passo próprio e por último: matar o serviço no meio do passo anterior derrubaria os outros arquivos da mesma pilha.
+      - name: E2E do pre-screening com o serviço parado (grades @down)
+        working-directory: enlite-frontend
+        env:
+          PW_BASE_URL: http://localhost:5174
+          E2E_PG_CONTAINER: p114-postgres
+          E2E_FIREBASE_EMULATOR: http://127.0.0.1:9391
+          PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
+          MONOLITH_URL: http://localhost:8091
+          E2E_BACKEND_URL: http://localhost:8091
+        run: |
+          pkill -f 'node dist/src/main'
+          for _ in $(seq 1 20); do curl -sf -o /dev/null http://localhost:8092/health || break; sleep 1; done
+          if curl -sf -o /dev/null http://localhost:8092/health; then echo "prescreening-service ainda responde em :8092"; exit 1; fi
+          npx playwright test --project=prescreening --ignore-snapshots --grep @down prescreening-grades-card
 
       - name: Logs da pilha (só quando falha; sem dado de prestadora)
         if: failure()

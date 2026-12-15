@@ -22,12 +22,11 @@ import {
 } from '../helpers/eligibility-worker-helper';
 import { monolithSql, serviceSql, sessionRows, verdictOf, outboxTypes, encuadreOf, cleanupService } from '../helpers/prescreening-stack-helper';
 import { loginAsEmulatorWorker } from '../helpers/prescreening-worker-login';
-import { loginComoHumano } from '../helpers/login-humano';
+import { loginOperadorAbac } from '../helpers/login-humano';
 import { insertTestPatient } from '../helpers/db-test-helper';
 import { runSQL, cleanupPatientDeep } from '../helpers/patient-detail-a-helper';
 import { seedContractedService } from '../helpers/vincular-vaga-e2e-helper';
 import { RECRUITMENT_SQL_COLUMNS, RECRUITMENT_SQL_VALUES } from '../helpers/recruitment-fields-e2e';
-import { ensureDefaultCountries } from '../helpers/country-grant-e2e';
 import { serveTalentumStub } from '../helpers/prescreening-talentum-stub';
 import { flushOutbox } from '../helpers/prescreening-outbox-bridge';
 import { sendTalentumWebhook, type TalentumWebhookOpts } from '../helpers/talentumWebhookHelper';
@@ -60,19 +59,12 @@ function novaVaga(): string {
   return id;
 }
 
-/** Operador entra pela tela de login. O ABAC do monolito exige pais por GRUPO (claim sozinha da 403 COUNTRY_SCOPE_REQUIRED). */
-async function loginOperador(page: Page): Promise<void> {
-  await loginComoHumano(page, OPERADOR.email, OPERADOR.nome, 'AR');
-  const [[uid]] = monolithSql(`SELECT firebase_uid FROM users WHERE email = '${OPERADOR.email}'`);
-  ensureDefaultCountries(uid, 'admin', []);
-}
-
 /** Contexto novo (operador e prestadora nao dividem sessao do Firebase). */
 async function comoOperador<T>(browser: Browser, fn: (page: Page) => Promise<T>): Promise<T> {
   const ctx = await browser.newContext({ baseURL: process.env.PW_BASE_URL });
   try {
     const page = await ctx.newPage();
-    await loginOperador(page);
+    await loginOperadorAbac(page, OPERADOR);
     return await fn(page);
   } finally {
     await ctx.close();
