@@ -8,14 +8,14 @@
  * mais `pending_documents` para o _incomplete.
  *
  * URL base é a mesma usada pelo handler automático
- * (https://app.enlite.health/vacantes/<jobPostingId>) — manter sincronizado.
+ * (vacancyPublicUrl em @shared/utils/vacancyUrls) — fonte única.
  * Rota pública é /vacantes (ES); /vacancies (EN) caía em tela branca.
  */
 import { Pool } from 'pg';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
+import { vacancyPublicUrl } from '@shared/utils/vacancyUrls';
 import { formatPendingDocuments } from '@shared/events/handlers/VacancyAutoInviteHandler';
 
-const VACANCY_URL_BASE = 'https://app.enlite.health/vacantes';
 
 export interface VacancyMatchVariables {
   worker_name: string;
@@ -43,7 +43,7 @@ export class BuildVacancyMatchVariablesUseCase {
     const baseVars: VacancyMatchVariables = {
       worker_name: workerName,
       patient_zone: patientZone,
-      vacancy_url: `${VACANCY_URL_BASE}/${jobPostingId}`,
+      vacancy_url: vacancyPublicUrl(jobPostingId),
     };
 
     if (templateSlug === 'ar_vacancy_match_incomplete') {

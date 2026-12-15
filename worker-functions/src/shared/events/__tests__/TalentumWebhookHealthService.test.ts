@@ -4,13 +4,14 @@ const MIN = 60_000;
 const H = 3_600_000;
 
 interface InboxRow { state: string; received_at: Date }
+interface ReceiptRow { received_at: Date }
 interface MirrorRow { status: string; updated_at: Date; has_inbox?: boolean }
 
 /**
  * Pool falso que EXECUTA o predicado: filtra as linhas em memória pelos PARÂMETROS que o serviço manda
  * (estados/status e corte de tempo); a regra EXISTS-na-inbox é lida da coluna `has_inbox` (default true). Se o serviço passar IN_PROGRESS na lista de status, a linha entra na contagem.
  */
-function fakePool(inbox: InboxRow[], mirror: MirrorRow[]) {
+function fakePool(inbox: InboxRow[], mirror: MirrorRow[], receipts: ReceiptRow[] = []) {
   const query = jest.fn(async (sql: string, params: unknown[]) => {
     let n: number;
     if (sql.includes('worker_job_applications')) {
@@ -24,6 +25,10 @@ function fakePool(inbox: InboxRow[], mirror: MirrorRow[]) {
     } else if (sql.includes('state = $1')) {
       const [state, cutoff] = params as [string, Date];
       n = inbox.filter((r) => r.state === state && r.received_at < cutoff).length;
+    } else if (sql.includes('prescreening_event_receipt')) {
+      // silêncio: entrada de pré-triagem = inbox da Talentum + recibos do prescreening-service (mesmo corte `$1`)
+      const [since] = params as [Date];
+      n = inbox.filter((r) => r.received_at >= since).length + receipts.filter((r) => r.received_at >= since).length;
     } else {
       const [since] = params as [Date];
       n = inbox.filter((r) => r.received_at >= since).length;
@@ -37,8 +42,8 @@ function fakePool(inbox: InboxRow[], mirror: MirrorRow[]) {
 const AR_15H = new Date('2026-11-25T18:00:00Z');
 const AR_08H = new Date('2026-11-25T11:00:00Z');
 
-const health = (now: Date, inbox: InboxRow[] = [], mirror: MirrorRow[] = []) =>
-  new TalentumWebhookHealthService(fakePool(inbox, mirror) as never).getHealth(now);
+const health = (now: Date, inbox: InboxRow[] = [], mirror: MirrorRow[] = [], receipts: ReceiptRow[] = []) =>
+  new TalentumWebhookHealthService(fakePool(inbox, mirror, receipts) as never).getHealth(now);
 
 describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
   it('COMPLETED há 2 h 1 min → veredito_ausente; há 1 h 59 min → nada', async () => {
@@ -93,5 +98,13 @@ describe('TalentumWebhookHealthService (spec 095 T-095-40)', () => {
     expect((await health(new Date('2026-11-25T18:00:00Z'))).silencio).toBe(1); // 15:00 AR
     expect((await health(new Date('2026-11-25T23:59:00Z'))).silencio).toBe(1); // 20:59 AR
     expect((await health(new Date('2026-11-26T00:00:00Z'))).silencio).toBe(0); // 21:00 AR
+  });
+
+  it('silêncio mede as DUAS fontes: inbox Talentum 0 e recibo do serviço recente às 15:00 AR → 0; ambas 0 → 1; recibo velho (> 6 h) não vale', async () => {
+    const recibo = [{ received_at: new Date(AR_15H.getTime() - 2 * H) }];
+    const reciboVelho = [{ received_at: new Date(AR_15H.getTime() - 7 * H) }];
+    expect((await health(AR_15H, [], [], recibo)).silencio).toBe(0);
+    expect((await health(AR_15H, [], [], reciboVelho)).silencio).toBe(1);
+    expect((await health(AR_15H, [], [], [])).silencio).toBe(1);
   });
 });

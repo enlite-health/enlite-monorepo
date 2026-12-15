@@ -95,6 +95,14 @@ export function sessionRows(workerId: string): SessionRow[] {
   ).map(([id, jobPostingId, state, cancelReason, cancelledAt]) => ({ id, jobPostingId, state, cancelReason, cancelledAt }));
 }
 
+/** Aceite do aviso gravado na sessao (T615): versao e se ha instante. Sem texto, so metadado. */
+export function noticeOf(sessionId: string): { version: string; accepted: boolean } {
+  const [version, accepted] = serviceSql(
+    `SELECT coalesce(notice_version, ''), (notice_accepted_at IS NOT NULL)::text FROM prescreening.session WHERE id = '${assertUuid(sessionId)}'`,
+  )[0];
+  return { version, accepted: accepted === 'true' };
+}
+
 export function answerCount(sessionId: string): number {
   return Number(serviceSql(`SELECT count(*) FROM prescreening.answer WHERE session_id = '${assertUuid(sessionId)}'`)[0][0]);
 }

@@ -5,8 +5,8 @@
  * INCOMPLETO não tem mais lista, então o rótulo "Subí {documento}" / "Completá {N} pasos" (`buildApplyLabel`, só existe em
  * `JobsEmbeddedSection`, que só a `WorkerHome` renderiza) ficou INALCANÇÁVEL para incompleto. Os cenários de incompleto abaixo
  * provam o BLOQUEIO; o rótulo original "Postularse", o contraste do botão e o Passo 0 seguem com prestador COMPLETO. O fluxo
- * "clique → 403 → modal que nomeia a pendência" continua alcançável em `/vacantes/:id` (PublicVacancyPage.tsx) e é provado em
- * `postularse-incomplete-modal` e `home-postularse-incomplete`.
+ * "clique → 403 → modal que nomeia a pendência" DEIXOU de existir no botão (spec 118 DF-3, T601): Postularse agora navega para o
+ * chat de prescreening (`/vacantes/:id/prescreening`), que trata o cadastro incompleto na própria tela.
  *
  *
  * Fase 4 de postulacao-documento-pendente (DD5 · consome F1/F2/F3): o botão
@@ -21,15 +21,10 @@
  * chamava track-channel porque os cards vinham do scraper legado (sem
  * job_posting_id real). Agora a home usa a API pública (job com `id` real)
  * e Postularse passa pelo MESMO `usePostularseAction` de /vacantes/:id
- * (JobCard.tsx, canal fixo 'site') — o clique CHAMA track-channel de
- * verdade, e o modal que aparece vem do 403 do servidor (missingFields
- * fresco), não mais só da prop. Só "Ver Detalles" continua nunca chamando
- * track-channel (condição C1 do lex, inalterada — ver
- * home-postularse-incomplete.integration.e2e.ts). Prova de banco completa
- * (worker_blocked_applications/worker_job_applications, channel='site') vive
- * em home-vagas-api-publica.integration.e2e.ts; aqui o teste "feliz" só
- * confirma que a request AO SERVIDOR acontece (1, não 0) — o foco deste
- * arquivo continua sendo o rótulo dinâmico e o contraste.
+ * (JobCard.tsx). ATUALIZAÇÃO spec 118 (DF-3, T601): o clique NÃO chama mais
+ * track-channel nem abre a Talentum — navega para /vacantes/:id/prescreening.
+ * O teste "feliz" aqui só confirma essa navegação; o foco deste arquivo
+ * continua sendo o rótulo dinâmico e o contraste.
  *
  * Correção b do orquestrador: o Nº de pendências vem de `buildPendingRows`
  * — a MESMA função que `PendingTasksCard` usa — nunca uma segunda contagem.
@@ -63,6 +58,7 @@ import {
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { readTextContrastRatio } from '../helpers/contrast-helper';
 import { countJobsRouteCalls, expectHomeBlocked } from '../helpers/home-blocked-helper';
+import { cardDaVagaNaHome } from '../helpers/bloqueados-067-helper';
 
 test.use({ video: 'on' });
 
@@ -128,7 +124,7 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
     await expect(card).toHaveScreenshot('fase4-lista-de-tarefas-3-pendencias.png', { maxDiffPixels: 200 });
   });
 
-  test('cadastro completo: botão diz "Postularse" (rótulo original), com contraste AA (normal e hover) e o clique chama track-channel 1x', async ({ page }) => {
+  test('cadastro completo: botão diz "Postularse" (rótulo original), com contraste AA (normal e hover) e o clique navega para o chat de prescreening (sem track-channel)', async ({ page }) => {
     const vacancyId = insertMinimalVacancy({ includeInPublicListing: true });
     vacancies.push(vacancyId);
     const w = insertEligibilityWorker({ occupation: 'AT' }); // todos os campos/docs default=true; AT porque a vaga semeada exige AT (home por perfil, 096)
@@ -141,7 +137,8 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
 
     await expect(page.locator('[data-testid="pending-tasks-card"]')).toHaveCount(0);
     await expect(page.getByTestId('complete-profile-notice')).toHaveCount(0);
-    const applyBtn = page.getByRole('button', { name: 'Postularse' }).first();
+    // Escopo ao card da vaga SEMEADA: a home lista TODA vaga pública do banco, e `.first()` pegaria outra (URL errada).
+    const applyBtn = cardDaVagaNaHome(page, vacancyId).getByRole('button', { name: 'Postularse' });
     await expect(applyBtn).toBeVisible({ timeout: 15_000 });
 
     // O botão "Postularse" (bg-[#25d366], identidade WhatsApp) mede o PRÓPRIO botão: o fundo colorido É dele (lição do gate 11/09).
@@ -152,7 +149,8 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
     expect(await readTextContrastRatio(applyBtn)).toBeGreaterThanOrEqual(WCAG_AA_MIN_CONTRAST);
 
     await applyBtn.click();
-    await expect.poll(() => trackChannelRequests.length, { timeout: 10_000 }).toBe(1);
+    await expect(page).toHaveURL(new RegExp(`/vacantes/${vacancyId}/prescreening$`), { timeout: 15_000 });
+    expect(trackChannelRequests, 'spec 118 DF-3: o botão não chama track-channel').toHaveLength(0);
   });
 
   test('Passo 0 — missingFields chega por PROP: o Nº de requests a /api/workers/me NÃO escala com o Nº de cards (prestador completo)', async ({ page }) => {

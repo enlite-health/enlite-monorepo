@@ -211,4 +211,20 @@ describe('PrescreeningApiService', () => {
     expect([v.intent, v.turnSeq]).toEqual([null, null]);
     expect(v.history).toEqual(postSample.history);
   });
+
+  it('acceptNotice: POST .../notice com { version } e o id codificado; devolve a vista', async () => {
+    const f = afterSession({ payload: VIEW });
+    expect(await svc.acceptNotice('a/b', 'aviso-1')).toEqual(VIEW);
+    const [url, init] = f.mock.calls[1];
+    expect(url).toBe(`${BASE}/v1/sessions/a%2Fb/notice`);
+    expect(init.method).toBe('POST');
+    expect(init.headers['x-enlite-bff']).toBe('1');
+    expect(JSON.parse(init.body)).toEqual({ version: 'aviso-1' });
+  });
+
+  it.each(['NOTICE_REQUIRED', 'NOTICE_VERSION_STALE'] as const)('409 %s vira o código próprio, nunca UNKNOWN', async (code) => {
+    afterSession({ status: 409, payload: { code, message: 'x' } });
+    const e = await errorOf(svc.acceptNotice('s1', 'aviso-1'));
+    expect([e.code, e.status]).toEqual([code, 409]);
+  });
 });

@@ -118,10 +118,10 @@ describe('ProcessPrescreeningServiceEvent', () => {
     expect(w.receipts.map((r) => r.card_outcome)).toEqual(['CARD_MOVED']);
   });
 
-  it('ANALYZED/QUALIFIED score 7,5: WJA QUALIFIED, match_score 75, domain_event qualified, publicação só depois do COMMIT', async () => {
+  it('ANALYZED/QUALIFIED score 7,5: WJA QUALIFIED, match_score 7,5, domain_event qualified, publicação só depois do COMMIT', async () => {
     const { w, uc, pubsub, ev } = setup();
     await uc.execute(ev({ type: 'ANALYZED', verdict: 'QUALIFIED', score: 7.5 }));
-    expect(w.wja).toEqual({ stage: 'QUALIFIED', score: 75 });
+    expect(w.wja).toEqual({ stage: 'QUALIFIED', score: 7.5 });
     expect(w.domainEvents).toContain('funnel_stage.qualified');
     expect(pubsub.publish).toHaveBeenCalledWith('talentum-prescreening-qualified', { eventId: 'de-1' });
     expect(w.log.indexOf('COMMIT')).toBeGreaterThan(-1);

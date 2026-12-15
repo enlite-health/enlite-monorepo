@@ -8,12 +8,12 @@ import {
   isWorkerStatusAtDispatch,
 } from '@shared/messaging/WorkerMessageAuditRepository';
 import { classifyMessagingFailureReason } from '../domain/messagingFailureReason';
+import { reminderRecipientGuardsSql } from './reminderRecipientGuards';
+import { acquireDailyReminderLock } from './dailyReminderLock';
 
 const TEMPLATE_SLUG = 'talentum_incomplete_reminder';
 
 const DEFAULT_DELAY_MS = 1500;
-
-const UNDELIVERED_THRESHOLD = 3;
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -33,7 +33,7 @@ function sleep(ms: number): Promise<void> {
  *
  * Exclui workers desabilitados, sem telefone e contas de import.
  */
-const TALENTUM_INCOMPLETE_QUERY = `
+export const TALENTUM_INCOMPLETE_QUERY = `
   WITH talentum_send_stats AS (
     SELECT
       worker_id,
@@ -41,14 +41,6 @@ const TALENTUM_INCOMPLETE_QUERY = `
       MAX(dispatched_at) FILTER (WHERE status = 'sent') AS last_sent_at
     FROM whatsapp_bulk_dispatch_logs
     WHERE template_slug = 'talentum_incomplete_reminder'
-    GROUP BY worker_id
-  ),
-  undelivered_stats AS (
-    SELECT worker_id,
-           COUNT(*) AS undelivered_count
-    FROM whatsapp_bulk_dispatch_logs
-    WHERE delivery_status = 'undelivered'
-      AND dispatched_at > NOW() - INTERVAL '30 days'
     GROUP BY worker_id
   )
   SELECT DISTINCT
@@ -62,31 +54,25 @@ const TALENTUM_INCOMPLETE_QUERY = `
     ON wja.worker_id = w.id
     AND wja.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS')
   LEFT JOIN talentum_send_stats tss ON tss.worker_id = w.id
-  LEFT JOIN undelivered_stats us ON us.worker_id = w.id
   WHERE
-    w.status != 'DISABLED'
-    AND w.phone IS NOT NULL
+    w.phone IS NOT NULL
     AND w.phone <> ''
     AND w.email NOT LIKE '%@enlite.import'
-    AND COALESCE(w.is_test, false) = false
     AND (
       (tss.send_count IS NULL AND wja.updated_at < NOW() - INTERVAL '1 day')
       OR
       (tss.send_count = 1 AND tss.last_sent_at < NOW() - INTERVAL '3 days')
     )
-    AND NOT EXISTS (
-      SELECT 1 FROM worker_reminder_state wrs
-      WHERE wrs.worker_id = w.id
-        AND wrs.template_slug = 'talentum_incomplete_reminder'
-        AND wrs.sent_date = CURRENT_DATE
+    -- CA-10 (spec 120): só card de origem Talentum; card com recibo do pré-screening novo é do lembrete do serviço
+    AND EXISTS (
+      SELECT 1 FROM talentum_prescreenings tp
+      WHERE tp.worker_id = wja.worker_id AND tp.job_posting_id = wja.job_posting_id
     )
-    -- Excluir números com 3+ undelivered (bloqueado/inativo)
-    AND COALESCE(us.undelivered_count, 0) < ${UNDELIVERED_THRESHOLD}
-    -- Excluir opt-out
     AND NOT EXISTS (
-      SELECT 1 FROM messaging_opt_out moo
-      WHERE moo.worker_id = w.id AND moo.opted_in_at IS NULL
+      SELECT 1 FROM prescreening_event_receipt per
+      WHERE per.worker_id = wja.worker_id AND per.job_posting_id = wja.job_posting_id
     )
+    AND ${reminderRecipientGuardsSql()}
   ORDER BY w.id
 `;
 
@@ -131,16 +117,10 @@ export class BulkDispatchTalentumIncompleteUseCase {
       if (i > 0) await sleep(delayMs);
 
       try {
-        // 1. Tentar adquirir slot atomic — garante idempotência em execuções paralelas
-        const lockRes = await this.db.query<{ worker_id: string }>(
-          `INSERT INTO worker_reminder_state (worker_id, template_slug, sent_date, status, batch_id)
-           VALUES ($1, $2, CURRENT_DATE, 'pending', $3)
-           ON CONFLICT (worker_id, template_slug, sent_date) DO NOTHING
-           RETURNING worker_id`,
-          [row.worker_id, TEMPLATE_SLUG, batchId],
-        );
+        // 1. Tentar adquirir slot atomic — idempotência em execuções paralelas E 1 por dia entre os 2 slugs (DF-8), sob advisory lock
+        const acquired = await acquireDailyReminderLock(this.db, row.worker_id, TEMPLATE_SLUG, batchId);
 
-        if (lockRes.rows.length === 0) {
+        if (!acquired) {
           // Outro processo já adquiriu o slot neste mesmo dia — skip
           batchLogger.info({ workerId: row.worker_id }, 'Slot já adquirido por outro processo, skip');
           continue;

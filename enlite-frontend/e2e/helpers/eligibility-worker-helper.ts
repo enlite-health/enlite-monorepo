@@ -340,12 +340,16 @@ export function cleanupEligibilityWorkerChildren(workerId: string): void {
  * a bare insertMinimalVacancy() does NOT satisfy (the vacancy is still
  * fetchable by id via GET /api/vacancies/:id, just invisible in the list).
  *
+ * `comRecibo` (default true): grava o recibo da carga do questionário (`prescreening_questionnaire_load`, spec 120). Sem ele a vaga
+ * semeada por SQL é "não publicada" para o dono de "pode postular": `can_apply=false` na listagem pública e 409 no apply. É o ÚNICO
+ * lugar onde as specs de postulação do front ganham o recibo; passe `false` só para o cenário "vaga sem carga".
+ *
  * Returns the job posting UUID.
  */
 export function insertMinimalVacancy(
-  opts: { talentumWhatsappUrl?: string; includeInPublicListing?: boolean } = {},
+  opts: { talentumWhatsappUrl?: string; includeInPublicListing?: boolean; comRecibo?: boolean } = {},
 ): string {
-  const { talentumWhatsappUrl = 'https://wa.me/5491100000001', includeInPublicListing = false } = opts;
+  const { talentumWhatsappUrl = 'https://wa.me/5491100000001', includeInPublicListing = false, comRecibo = true } = opts;
 
   const clickupTaskId = `E2E-POS-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   runSQL(`
@@ -403,6 +407,10 @@ export function insertMinimalVacancy(
     ),
   );
   if (!vacancyId) throw new Error('Could not find inserted vacancy');
+  // A vaga apagada leva o recibo junto (ON DELETE CASCADE): `cleanupMinimalVacancy` não precisa de passo novo.
+  if (comRecibo) {
+    runSQL(`INSERT INTO prescreening_questionnaire_load (job_posting_id) VALUES ('${vacancyId}') ON CONFLICT (job_posting_id) DO NOTHING`);
+  }
   return vacancyId;
 }
 

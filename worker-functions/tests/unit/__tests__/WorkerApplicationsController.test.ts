@@ -228,11 +228,9 @@ describe('WorkerApplicationsController.trackChannel — branches adicionais', ()
       getValue: () => ({ id: WORKER_ID }),
     });
     mockAssertWorkerCanApply.mockResolvedValueOnce(undefined);
-    mockDbQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true }] }); // spec 084 + I4: vaga publicável
+    mockDbQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true, carregada: true }] }); // spec 084 + I4 + DF-6: vaga publicável e com questionário carregado
     mockDbQuery.mockResolvedValueOnce({ rows: [] });
     mockDbQuery.mockResolvedValueOnce({ rows: [] });
-    // FR-16 (spec 067): 3ª query = SELECT do talentum_whatsapp_url (prescreeningUrl) no ramo aprovado.
-    mockDbQuery.mockResolvedValueOnce({ rows: [{ url: 'https://wa.me/talentum' }] });
 
     const res = mockRes();
     await controller.trackChannel(mockReq() as never, res as never);
@@ -247,11 +245,9 @@ describe('WorkerApplicationsController.trackChannel — branches adicionais', ()
       getValue: () => ({ id: WORKER_ID, firstName: 'Ana', lastName: 'Lima' }),
     });
     mockAssertWorkerCanApply.mockResolvedValueOnce(undefined);
-    mockDbQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true }] }); // spec 084 + I4: vaga publicável
+    mockDbQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true, carregada: true }] }); // spec 084 + I4 + DF-6: vaga publicável e com questionário carregado
     mockDbQuery.mockResolvedValueOnce({ rows: [] });
     mockDbQuery.mockResolvedValueOnce({ rows: [] });
-    // FR-16 (spec 067): 3ª query = SELECT do talentum_whatsapp_url (prescreeningUrl) no ramo aprovado.
-    mockDbQuery.mockResolvedValueOnce({ rows: [{ url: 'https://wa.me/talentum' }] });
 
     const res = mockRes();
     await controller.trackChannel(mockReq() as never, res as never);

@@ -35,6 +35,7 @@ export { HttpPrescreeningQuestionnaireClient, prescreeningServiceOptsFromEnv } f
 export { buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader } from './infrastructure/prescreeningQuestionnaireLoading';
 export { createPrescreeningQuestionnaireInternalRoutes } from './interfaces/routes/prescreeningQuestionnaireInternalRoutes';
 export { createPrescreeningEligibilityInternalRoutes } from './interfaces/routes/prescreeningEligibilityInternalRoutes';
+export { createPrescreeningReminderInternalRoutes } from './interfaces/routes/prescreeningReminderInternalRoutes';
 export { RecordBlockedAttemptUseCase } from './application/RecordBlockedAttemptUseCase';
 export type { RecordBlockedAttemptParams } from './application/RecordBlockedAttemptUseCase';
 export { CreateManualWjaWithEncuadreUseCase } from './application/CreateManualWjaWithEncuadreUseCase';

@@ -17,7 +17,9 @@ import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
 import type { AuditActor, FastVertexAiServicesFactory } from '@modules/integration';
-import type { QuestionnaireLoadPort } from '@modules/integration/ports/VacancyPublishedPort';
+import { QuestionnaireLoadFailedError, type QuestionnaireLoadPort } from '@modules/integration/ports/VacancyPublishedPort';
+import { lockQuestionnaireWrite } from '@shared/lockQuestionnaireWrite';
+import { sendQuestionnaireLoadFailed } from './questionnaireLoadFailedResponse';
 import { vacancyIsDeBaja, sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
 import { getVacancyTalentumStatus } from './vacancyTalentumStatusHelper';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
@@ -92,6 +94,10 @@ export class VacancyTalentumController {
       const result = await useCase.publish({ jobPostingId: id }, actor);
       res.status(200).json({ success: true, data: result });
     } catch (error: unknown) {
+      if (error instanceof QuestionnaireLoadFailedError) {
+        sendQuestionnaireLoadFailed(res);
+        return;
+      }
       if (error instanceof PublishError) {
         res.status(error.statusCode).json({ success: false, error: error.message });
         return;
@@ -316,7 +322,14 @@ export class VacancyTalentumController {
   async savePrescreeningConfig(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const { questions = [], faq = [] } = req.body as { questions: unknown[]; faq: unknown[] };
+      const body = req.body as { questions?: unknown[]; faq?: unknown[] };
+      // Spec 120 (§9.2): `questions` ausente = 400 (antes virava [] e apagava o questionário em silêncio).
+      if (!Array.isArray(body.questions)) {
+        res.status(400).json({ success: false, error: 'questions is required and must be an array' });
+        return;
+      }
+      const questions = body.questions;
+      const faq = body.faq ?? [];
       const actor = this.extractActor(req);
 
       for (let i = 0; i < questions.length; i++) {
@@ -339,6 +352,7 @@ export class VacancyTalentumController {
       const client = await this.db.connect();
       try {
         await client.query('BEGIN');
+        await lockQuestionnaireWrite(client, id);
         await client.query(`DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = $1`, [id]);
         await client.query(`DELETE FROM job_posting_prescreening_faq WHERE job_posting_id = $1`, [id]);
 
@@ -389,8 +403,17 @@ export class VacancyTalentumController {
         client.release();
       }
 
-      // Spec 118 (DF-8): commit fechado → carrega a cópia (só se publicada); o loader nunca rejeita, o salvar não falha.
-      await this.questionnaireLoader.loadIfPublished(id);
+      // Spec 120 (§9.2): commit fechado → carga síncrona (só se publicada). `[]` não carrega (vaga sem pergunta nunca vira "tudo
+      // aprovado"; o trigger já apagou o recibo). Falha → 502: o banco gravou, a vaga não recebe postulação até recarregar.
+      if (questions.length > 0) {
+        try {
+          await this.questionnaireLoader.loadIfPublished(id);
+        } catch (err) {
+          if (!(err instanceof QuestionnaireLoadFailedError)) throw err;
+          sendQuestionnaireLoadFailed(res);
+          return;
+        }
+      }
 
       const [savedQuestions, savedFaq] = await Promise.all([
         this.db.query(

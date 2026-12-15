@@ -17,6 +17,7 @@ import {
 const CODES: readonly PrescreeningErrorCode[] = [
   'TOKEN_MISSING', 'TOKEN_INVALID', 'TOKEN_EXPIRED', 'REVOKED', 'ACCOUNT_INACTIVE', 'WORKER_NOT_ELIGIBLE',
   'SESSION_NOT_FOUND', 'VACANCY_CLOSED', 'SESSION_IN_PROGRESS', 'UPSTREAM_UNAVAILABLE', 'INVALID_ENVELOPE', 'INTERNAL',
+  'NOTICE_REQUIRED', 'NOTICE_VERSION_STALE',
 ];
 
 const CODE_BY_STATUS: Record<number, PrescreeningErrorCode> = {
@@ -74,6 +75,11 @@ export class PrescreeningApiServiceClass {
   /** `locale` = language of the interface: the service writes the deviation speech in it (absent = es). */
   submitAnswer(sessionId: string, questionId: string, text: string, locale: PrescreeningLocale) {
     return this.request('POST', `/v1/sessions/${encodeURIComponent(sessionId)}/answers`, { questionId, text, inputMode: 'text', locale });
+  }
+
+  /** The candidate accepted the notice shown for `version` (the one the view sent); the service stamps the time. */
+  acceptNotice(sessionId: string, version: string) {
+    return this.request('POST', `/v1/sessions/${encodeURIComponent(sessionId)}/notice`, { version });
   }
 }
 

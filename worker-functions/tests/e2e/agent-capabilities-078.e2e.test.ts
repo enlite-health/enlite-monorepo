@@ -15,6 +15,7 @@ import { Pool } from 'pg';
 import { AGENT_AUDIENCE, AGENT_CAPABILITY_CELLS, AGENT_CAPABILITY_NAMES, AGENT_IDENTITY_HEADER } from '../../src/modules/mcp/domain/AgentCapabilityCells';
 import { ensureLoginRole, dropLoginRoles, urlFor } from './helpers/loginRoles';
 import { garantirCelulas, removerCelulasCriadas } from './helpers/permissionFamilyHarness';
+import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const ADMIN_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const EVID = process.env.AGC078_EVID; // opcional: arquivo para as linhas-resumo
@@ -162,6 +163,7 @@ describe('as 14 capabilities da classe (a) com app_runtime, grupo AGENT AR sint�
     for (const [id, tit, pat, pa] of [[JP_AR, `${P} vaga AR`, PAC_AR, PA_AR], [JP_BR, `${P} vaga BR`, PAC_BR, PA_BR], [JP_NEW, `${P} vaga nova`, PAC_AR, PA_AR]]) {
       await admin.query(`INSERT INTO job_postings (id, title, is_draft, status, patient_id, patient_address_id, case_number) VALUES ($1, $2, false, 'SEARCHING', $3, $4, $5)`, [id, tit, pat, pa, id === JP_AR ? 78001 : id === JP_BR ? 78002 : 78003]);
     }
+    await gravarReciboDeCarga(admin, JP_NEW); // spec 120: `worker.application.register` (a que se candidata à vaga nova) exige o recibo da carga do questionário
     await admin.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage) VALUES ($1, $2, 'INVITED'), ($1, $3, 'INVITED')`, [ids.wa, JP_AR, JP_BR]);
     await admin.query(`INSERT INTO interview_slots (id, job_posting_id, slot_date, slot_time, slot_end_time) VALUES ($1, $2, (now() + interval '3 day')::date, '10:00', '10:30')`, [SLOT, JP_AR]);
     // o INSERT da candidatura já cria o encuadre (trigger): só liga o slot

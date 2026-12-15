@@ -20,6 +20,7 @@ import {
   seedQuestionnaire, sessionRows, answerRows, turnRows, countText, verdictOf, cleanupService, monolithSql,
 } from '../helpers/prescreening-stack-helper';
 import { loginAsEmulatorWorker } from '../helpers/prescreening-worker-login';
+import { acceptNotice } from './chat-117-stack';
 
 const QUESTIONS = [
   { text: '¿Tenés experiencia acompañando a adultos mayores?', expected: 'Tiene experiencia previa acompañando a adultos mayores' },
@@ -147,6 +148,7 @@ async function say(page: Page, text: string): Promise<void> {
 
 async function openEntry(page: Page, jobId: string): Promise<void> {
   await page.goto(urlOf(jobId));
+  await acceptNotice(page); // aviso com aceite (T615): sem o clique nenhuma pergunta aparece
   await expect(page.getByTestId('chat-entry-start')).toBeVisible({ timeout: 30_000 });
 }
 

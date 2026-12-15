@@ -2,10 +2,10 @@ import { ApplyToVacancyUseCase } from '../ApplyToVacancyUseCase';
 import { poolMockWithConnect } from '@shared/database/poolMockSupport';
 
 /** Linha que o dono de publicável devolve (`vagaPublicavelSql ... AS publicavel`); o resto do SQL do use case cai no `rows` padrão. */
-const publicavelRow = (status: string, publicavel: boolean) => ({ rows: [{ status, publicavel }] });
+const publicavelRow = (status: string, publicavel: boolean, carregada = true) => ({ rows: [{ status, publicavel, carregada }] });
 const ehConsultaDePublicavel = (sql: unknown): boolean => String(sql).includes('AS publicavel');
 
-const LINK = 'http://talentum.invalid/public/pre-screening/00000000-0000-4000-8000-000000000067/chat';
+const PRESCREENING_URL = 'https://app.enlite.health/vacantes/jp-1/prescreening';
 
 describe('ApplyToVacancyUseCase', () => {
   let mockQuery: jest.Mock;
@@ -32,17 +32,6 @@ describe('ApplyToVacancyUseCase', () => {
 
   afterEach(() => jest.clearAllMocks());
 
-  it('spec 067 FR-16: vaga SEM link → ok:true com prescreeningUrl null', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
-    mockQuery.mockImplementation(async (sql: string) =>
-      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true)
-        : String(sql).includes('talentum_whatsapp_url') ? { rows: [{ url: null }] } : { rows: [] });
-
-    const result = await useCase.execute(mockDb as any, PARAMS);
-
-    expect(result).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: null });
-  });
-
   it('spec 084 (P4/R6/F10): vaga DE_BAJA recusa a candidatura (app e Luz) — 409, nada é criado', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] }); // assertWorkerCanApply
     mockQuery.mockImplementation(async (sql: string) => (ehConsultaDePublicavel(sql) ? publicavelRow('DE_BAJA', false) : { rows: [] }));
@@ -64,6 +53,14 @@ describe('ApplyToVacancyUseCase', () => {
     expect(result).toEqual({
       ok: false, code: 'VACANCY_NOT_PUBLISHABLE', httpStatus: 409, reason: 'vacancy_not_publishable', workerStatus: null, missingFields: [],
     });
+    expect(mockCreateWja.execute).not.toHaveBeenCalled();
+  });
+
+  it('spec 120 (DF-6): publicável SEM recibo de carga (NO_QUESTIONNAIRE) recusa como VACANCY_NOT_PUBLISHABLE — sem código novo, nada é criado', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] });
+    mockQuery.mockImplementation(async (sql: string) => (ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true, false) : { rows: [] }));
+
+    expect(await useCase.execute(mockDb as any, PARAMS)).toMatchObject({ ok: false, code: 'VACANCY_NOT_PUBLISHABLE', reason: 'vacancy_not_publishable' });
     expect(mockCreateWja.execute).not.toHaveBeenCalled();
   });
 
@@ -90,12 +87,11 @@ describe('ApplyToVacancyUseCase', () => {
   it('worker REGISTERED → cria WJA+encuadre com os MESMOS params do app e retorna wjaId', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] }); // assertWorkerCanApply
     mockQuery.mockImplementation(async (sql: string) =>
-      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true)
-        : String(sql).includes('talentum_whatsapp_url') ? { rows: [{ url: LINK }] } : { rows: [] }); // link da vaga (spec 067 FR-16)
+      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true) : { rows: [] });
 
     const result = await useCase.execute(mockDb as any, PARAMS);
 
-    expect(result).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: LINK });
+    expect(result).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: PRESCREENING_URL });
     // Recebe o CLIENT da transação (não o pool): a criação da candidatura passou
     // a rodar sob `withActorContext` para carimbar quem postulou.
     expect(mockCreateWja.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -155,14 +151,13 @@ describe('ApplyToVacancyUseCase', () => {
 
   it('idempotência delega ao ON CONFLICT do CreateManualWjaWithEncuadre (repete → mesma chamada, sem erro)', async () => {
     mockQuery.mockImplementation(async (sql: string) =>
-      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true)
-        : String(sql).includes('talentum_whatsapp_url') ? { rows: [{ url: LINK }] } : { rows: [{ status: 'REGISTERED' }] });
+      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true) : { rows: [{ status: 'REGISTERED' }] });
 
     const first = await useCase.execute(mockDb as any, PARAMS);
     const second = await useCase.execute(mockDb as any, PARAMS);
 
-    expect(first).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: LINK });
-    expect(second).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: LINK });
+    expect(first).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: PRESCREENING_URL });
+    expect(second).toEqual({ ok: true, wjaId: 'wja-1', prescreeningUrl: PRESCREENING_URL });
     expect(mockCreateWja.execute).toHaveBeenCalledTimes(2);
   });
 

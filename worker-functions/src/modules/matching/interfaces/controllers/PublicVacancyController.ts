@@ -3,6 +3,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { normalizeSchedule } from '../../infrastructure/scheduleNormalizer';
 import { cicloDeVidaSql } from '../../domain/vacancyLifecycle';
 import { vagaPublicavelSql } from '../../domain/vacancyPublication';
+import { vacancyApplicableSql } from '../../infrastructure/vacancyApplicabilityReader';
 import { logger } from '@shared/logging';
 import { PatientDiagnosisService } from '@modules/diagnosis/application/PatientDiagnosisService';
 import { PostgresPatientDiagnosisRepository } from '@modules/diagnosis/infrastructure/PostgresPatientDiagnosisRepository';
@@ -168,7 +169,7 @@ export class PublicVacancyController {
           jp.salary_text,
           jp.talentum_description,
           -- Spec 067 FR-14: so o booleano; o link da Talentum NAO sai nesta rota publica.
-          (NULLIF(jp.talentum_whatsapp_url, '') IS NOT NULL) AS can_apply,
+          ${vacancyApplicableSql('jp', 'p')} AS can_apply,
           jp.country,
           jp.created_at,
           COALESCE(
