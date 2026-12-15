@@ -4,7 +4,7 @@
  * Auth: header X-Agency-Key com a chave completa (ana_care.<public>.<secret>).
  * Base URL: ANACARE_BASE_URL (default https://admin.ana.care).
  *
- * Fábricas (mesmo padrão de TalentumApiClient):
+ * Fábricas (padrão create/fromEnv):
  *   fromEnv()         — usa ANACARE_API_KEY (local/dev)
  *   fromSecretManager() — busca secret 'anacare-api-key' no GCP Secret Manager (prod)
  *   create()          — preferencial: env quando presente, SM caso contrário
