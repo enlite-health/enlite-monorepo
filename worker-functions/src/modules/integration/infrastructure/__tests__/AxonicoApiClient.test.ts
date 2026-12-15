@@ -6,7 +6,7 @@
  * toda URL requisitada e o `afterAll` prova zero chamadas a hosts do domínio `axonico.ar`.
  */
 
-// ── Mock do fetch global (padrão do repo — TalentumApiClient.test.ts) ──────
+// ── Mock do fetch global (padrão do repo) ──────
 //
 // `allRequestedUrls` é um array PLANO, fora do controle do jest — `mockResolvedValueOnce`/
 // `mockImplementationOnce` (usados pela maioria dos testes abaixo) consultam a fila de

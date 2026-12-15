@@ -5,7 +5,6 @@
 
 // Domain
 export type { WebhookPartner, PartnerContext } from './domain/WebhookPartner';
-export type { ITalentumApiClient, TalentumQuestion, TalentumFaq, TalentumProject, TalentumQuestionWithId, CreatePrescreeningInput, CreatePrescreeningResult, ListPrescreeningsOpts } from './domain/ITalentumApiClient';
 export type { WorkerMirrorRecord, WorkerMirrorAddress } from './domain/WorkerMirrorRecord';
 export type { WorkerMirrorProvider, WorkerMirrorUpsertResult } from './domain/WorkerMirrorProvider';
 export type { IAnaCareApiClient, AnaCareNursePayload, AnaCareNurse, AnaCareNurseType, AnaCareHiringType, AnaCarePagedResponse, AnaCareNurseBulkItem, AnaCareNurseBulkPayload } from './domain/IAnaCareApiClient';
@@ -25,7 +24,6 @@ export type { IWebhookPartnerRepository } from './ports/IWebhookPartnerRepositor
 
 // Infrastructure
 export { WebhookPartnerRepository } from './infrastructure/WebhookPartnerRepository';
-export { TalentumApiClient } from './infrastructure/TalentumApiClient';
 export { TalentumDescriptionService } from './infrastructure/TalentumDescriptionService';
 export type { GenerateDescriptionInput, GeneratedDescription } from './infrastructure/TalentumDescriptionService';
 export { GeminiVacancyParserService } from './infrastructure/GeminiVacancyParserService';
