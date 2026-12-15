@@ -85,17 +85,8 @@ vi.mock(
 vi.mock(
   '@presentation/components/features/admin/VacancyDetail/VacancyPrescreeningConfig',
   () => ({
-    VacancyPrescreeningConfig: () => (
-      <div data-testid="vacancy-prescreening-config">PrescreeningConfig</div>
-    ),
-  }),
-);
-
-vi.mock(
-  '@presentation/components/features/admin/VacancyDetail/VacancyTalentumCard',
-  () => ({
-    VacancyTalentumCard: () => (
-      <div data-testid="vacancy-talentum-card">TalentumCard</div>
+    VacancyPrescreeningConfig: ({ isPublished }: { isPublished: boolean }) => (
+      <div data-testid="vacancy-prescreening-config" data-published={String(isPublished)}>PrescreeningConfig</div>
     ),
   }),
 );
@@ -242,13 +233,6 @@ describe('VacancyDetailPage — tab content encuadres (default)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('talentum card is NOT visible on encuadres tab', () => {
-    renderPage();
-    expect(
-      screen.queryByTestId('vacancy-talentum-card'),
-    ).not.toBeInTheDocument();
-  });
-
   it('prescreening config is NOT visible on encuadres tab', () => {
     renderPage();
     expect(
@@ -268,14 +252,6 @@ describe('VacancyDetailPage — tab content talentum', () => {
     expect(
       screen.getByTestId('vacancy-prescreening-config'),
     ).toBeInTheDocument();
-  });
-
-  it('CRITICAL: talentum card is visible after clicking talentum tab', async () => {
-    renderPage();
-    await userEvent.click(
-      screen.getByText('admin.vacancyDetail.tabs.talentum'),
-    );
-    expect(screen.getByTestId('vacancy-talentum-card')).toBeInTheDocument();
   });
 
   it('CRITICAL: publications section is visible after clicking talentum tab', async () => {
@@ -331,14 +307,6 @@ describe('VacancyDetailPage — tab content links', () => {
     await userEvent.click(screen.getByText('admin.vacancyDetail.tabs.links'));
     expect(
       screen.queryByTestId('vacancy-encuadres-card'),
-    ).not.toBeInTheDocument();
-  });
-
-  it('talentum card is NOT visible on links tab', async () => {
-    renderPage();
-    await userEvent.click(screen.getByText('admin.vacancyDetail.tabs.links'));
-    expect(
-      screen.queryByTestId('vacancy-talentum-card'),
     ).not.toBeInTheDocument();
   });
 });

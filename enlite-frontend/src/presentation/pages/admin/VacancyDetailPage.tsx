@@ -29,7 +29,6 @@ import { useActionGate, useContainerAccess } from '@presentation/hooks/useCellAc
 import { VacancyBajaConfirmDialog } from '@presentation/components/features/admin/VacancyBajaConfirmDialog';
 import { bajaErrorMessage } from '@presentation/components/features/admin/vacancyBajaMessages';
 import { VacancyPrescreeningConfig } from '@presentation/components/features/admin/VacancyDetail/VacancyPrescreeningConfig';
-import { VacancyTalentumCard } from '@presentation/components/features/admin/VacancyDetail/VacancyTalentumCard';
 import { EnquadreTab } from '@presentation/components/features/admin/VacancyDetail/Enquadre/EnquadreTab';
 import { VacancyDetailTabs } from '@presentation/components/features/admin/VacancyDetail/VacancyDetailTabs';
 import { VacancyNotesPanel } from '@presentation/components/features/admin/VacancyDetail/VacancyNotesPanel';
@@ -342,22 +341,9 @@ export default function VacancyDetailPage() {
             <div className="mb-6">
               <VacancyPrescreeningConfig
                 vacancyId={id!}
-                isPublished={!!vacancy.talentum_project_id}
+                isPublished={vacancy.applicability === 'APPLICABLE'}
               />
             </div>
-          </ContainerGate>
-          <ContainerGate resource="talentum">
-          <div className="mb-6">
-            <VacancyTalentumCard
-              vacancyId={id!}
-              talentumProjectId={vacancy.talentum_project_id ?? null}
-              talentumWhatsappUrl={vacancy.talentum_whatsapp_url ?? null}
-              talentumSlug={vacancy.talentum_slug ?? null}
-              talentumPublishedAt={vacancy.talentum_published_at ?? null}
-              talentumDescription={vacancy.talentum_description ?? null}
-              onRefresh={refetch}
-            />
-          </div>
           </ContainerGate>
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col gap-4">
             <Heading level={3} weight="semibold" color="secondary">
