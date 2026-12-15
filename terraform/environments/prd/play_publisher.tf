@@ -76,7 +76,8 @@ resource "google_firebase_android_app" "enlite_mobile" {
   # "Continuar con Google" falha no app baixado da Play (03/12).
   sha1_hashes = [
     "3fc99837d56abbd9a06df7c572528abe00d467e0", # upload
-    "b004378f656a33eca6cfd721cfe8b8b6569978f4", # app signing (Play) — lido no Play Console, Firma de apps
+    "839aebd6fe81afd4d9cab38c30da58bc0fe31254", # app signing (Play) — medido com apksigner no APK universal que a Play gerou (vc 20, 15/12)
+    "b004378f656a33eca6cfd721cfe8b8b6569978f4", # lido no Play Console em 03/12 como app signing, mas NÃO é o que assina o APK; origem não identificada
     "0e1bb4a9ecf46ffe0a14cdd2633a055f756861ba", # debug.keystore do Mac do Gabriel (login Google no emulador)
   ]
   sha256_hashes = [
