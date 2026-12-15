@@ -128,7 +128,7 @@ describe('LancarPrestacaoAxonicoUseCase', () => {
       // chamada se ela tivesse ocorrido.
       expect(axonicoApiClient.getCantidadMaxPrestaciones).toHaveBeenCalledTimes(1);
       expect(axonicoApiClient.findPatientByDni).toHaveBeenCalledTimes(1);
-      expect(axonicoApiClient.findPatientByDni).toHaveBeenCalledWith(DNI);
+      expect(axonicoApiClient.findPatientByDni).toHaveBeenCalledWith(DNI, expect.any(Function));
       expect(axonicoApiClient.checkExistingComprobante).toHaveBeenCalledTimes(1);
       expect(axonicoApiClient.submitComprobante).toHaveBeenCalledTimes(1);
       expect(axonicoApiClient.submitComprobante).toHaveBeenCalledWith(
@@ -457,6 +457,31 @@ describe('LancarPrestacaoAxonicoUseCase', () => {
       expect(lancamentoRepository.insert).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'erro', patientId: null, errorMessage: expect.stringContaining('não encontrou paciente') }),
       );
+    });
+
+    it('paciente não encontrado: mensagem (tela) e log trazem DNI MASCARADO + diagnóstico, nunca o DNI inteiro', async () => {
+      mockLogger.warn.mockClear();
+      const DNI_7 = '4300518';
+      const axonicoApiClient = makeAxonicoApiClient({
+        findPatientByDni: jest.fn().mockImplementation(async (_dni: string, onMiss?: (m: unknown) => void) => {
+          onMiss?.({ docTipo: '0', httpStatus: 200, resultCount: 0 });
+          return null;
+        }),
+      });
+      const lancamentoRepository = makeLancamentoRepository();
+      const useCase = new LancarPrestacaoAxonicoUseCase(axonicoApiClient, lancamentoRepository);
+
+      const err = await useCase.execute(makeInput({ documentNumber: DNI_7 })).catch((e: Error) => e);
+
+      expect((err as Error).message).toContain('(DNI ***518, 7 dígitos, doc_tipo 0, HTTP 200, 0 resultados)');
+      expect((err as Error).message).not.toContain(DNI_7);
+      expect(lancamentoRepository.insert).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'erro', errorMessage: expect.stringContaining('***518') }),
+      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ dniMasked: '***518', dniDigits: 7, docTipo: '0', httpStatus: 200, resultCount: 0 }),
+      );
+      expect(JSON.stringify(mockLogger.warn.mock.calls)).not.toContain(DNI_7);
     });
 
     it('checkExistingComprobante lança valor não-Error: gravaErro cobre o ramo String(err)', async () => {
