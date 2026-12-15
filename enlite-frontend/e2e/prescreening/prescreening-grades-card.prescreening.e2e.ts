@@ -46,7 +46,9 @@ function novaCandidatura(source: 'talentum' | 'self'): { vacancyId: string; work
 /** Sessao do servico com respostas; `graded` liga notas + veredito. Devolve o id da sessao. */
 function semearSessao(vacancyId: string, workerId: string, graded: boolean): string {
   const versionId = seedQuestionnaire(vacancyId, QUESTIONS);
-  const [[engineId]] = serviceSql(`SELECT id FROM prescreening.engine_version ORDER BY active_from DESC LIMIT 1`);
+  // O motor grava k amostras por resposta (engine_version.samples; R1c = 3) e a leitura exige as k: com 1 so, a pergunta sai
+  // ENGINE_FAILURE ("falla del motor"). Semeia as k amostras iguais, como o motor gravaria uma nota unanime.
+  const [[engineId, samples]] = serviceSql(`SELECT id, samples FROM prescreening.engine_version ORDER BY active_from DESC LIMIT 1`);
   const state = graded ? 'COMPLETED' : 'IN_PROGRESS';
   const done = graded ? `now()` : 'NULL';
   const [[sessionId]] = serviceSql(
@@ -61,10 +63,12 @@ function semearSessao(vacancyId: string, workerId: string, graded: boolean): str
     );
     if (graded) {
       const [cumple, nota, motivo] = GRADES[i];
-      serviceSql(
-        `INSERT INTO prescreening.grade (answer_id, cumple, nota, motivo, engine_version_id, graded_at)
-         VALUES ('${answerId}', '${cumple}', ${nota}, '${motivo}', '${engineId}', now())`,
-      );
+      for (let sample = 1; sample <= Number(samples); sample++) {
+        serviceSql(
+          `INSERT INTO prescreening.grade (answer_id, sample, cumple, nota, motivo, engine_version_id, graded_at)
+           VALUES ('${answerId}', ${sample}, '${cumple}', ${nota}, '${motivo}', '${engineId}', now())`,
+        );
+      }
     }
   });
   if (graded) {
