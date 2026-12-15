@@ -17,15 +17,13 @@
  *   (a) caso nativo → título grava "CASO EN{n}-{m}"
  *   (b) caso legado → título grava "CASO {n}-{m}", sem prefixo
  *   (c) parseCaseTitleReference(title) do (a) devolve caseNumber e ordinal(=vacancy_number)
- *   (d) pré-triagem (webhook Talentum) resolve job_posting_id com o título novo
+ *   (d) removido na spec 120 (webhook da Talentum desligado: 410)
  *   (e) migration 472 reescreve título existente (backup em title_before_en) e é idempotente
  */
 import { Pool } from 'pg';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createApiClient, createPatientFixture, getMockToken, waitForBackend } from './helpers';
-import { envelope } from '../fixtures/talentumPayload';
-import { postTalentumDrainAndRead } from './helpers/talentumWebhook';
 import { parseCaseTitleReference } from '../../src/shared/utils/parseCaseTitleReference';
 
 const DATABASE_URL =
@@ -129,46 +127,6 @@ describe('CASO EN em todo lugar — título de vacante, parser e pré-triagem (s
       const parsed = parseCaseTitleReference(title);
       expect(parsed.caseNumber).toBe(caseNumber);
       expect(parsed.ordinal).toBe(vacancy_number);
-    });
-  });
-
-  // ── (d) — pré-triagem resolve job_posting_id com o título novo ────────────
-
-  describe('POST /api/webhooks/talentum/prescreening — pré-triagem resolve o job_posting com título "CASO EN…" (achado #6 fechado)', () => {
-    it('nome do caso Talentum "CASO EN94041-{m}, AT, Zona Norte" encontra o job_posting nativo criado em (a)', async () => {
-      const caseNumber = 94042; // dedicado a este teste — evita depender de ordem entre `it`s
-      const createRes = await api.post(
-        '/api/admin/vacancies',
-        {
-          patient_id: patientId,
-          case_number: caseNumber,
-          worker_profile_sought: 'AT',
-          providers_needed: 1,
-        },
-        authHeaders(adminToken),
-      );
-      expect(createRes.status).toBe(201);
-      const vacancyId = createRes.data.data.id as string;
-      createdVacancyIds.push(vacancyId);
-
-      const { rows } = await pool.query<{ title: string }>(
-        'SELECT title FROM job_postings WHERE id = $1',
-        [vacancyId],
-      );
-      const realTitle = rows[0].title; // "CASO EN94042-{m}"
-      expect(realTitle).toContain('EN94042');
-
-      const webhookRes = await postTalentumDrainAndRead(
-        api,
-        pool,
-        envelope({
-          prescreening: { id: 'e2e-028-psc-caso-en', name: `${realTitle}, AT, para pacientes con Depresión (F32) - Zona Norte` },
-        }),
-      );
-
-      expect(webhookRes.status).toBe(200);
-      expect(webhookRes.data.resolved.jobPosting).toBe(true);
-      expect(webhookRes.data.jobPostingId).toBe(vacancyId);
     });
   });
 

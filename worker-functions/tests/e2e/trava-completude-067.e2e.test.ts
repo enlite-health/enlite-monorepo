@@ -8,8 +8,7 @@
  *               após a resposta; o `status` só cai no DELETE
  *   A3          validar o último documento pendente → volta a Completado com etapa, nota e linha da candidatura IDÊNTICAS
  *               (0 escrita em worker_job_applications) e 0 `worker.mirror_requested` novo
- *   A4 / FR-13  o webhook da Talentum com prestador incompleto responde 200 ao ack e, depois do drain da inbox (spec 095), grava
- *               prescreening, encuadre e candidatura
+ *   A4 / FR-13  (removido na spec 120: o webhook da Talentum responde 410; não há mais ingestão por essa via)
  *   A6          a soma das 9 colunas = total de candidaturas da vaga, antes e depois
  *   A11         o admin esvazia um campo obrigatório de um REGISTERED → INCOMPLETE_REGISTER → o card vai a Bloqueados
  *
@@ -27,7 +26,6 @@ process.env.DATABASE_URL = DATABASE_URL;
 import { createApiClient, getMockToken, waitForBackend } from './helpers';
 import { completeWorkerProfile, cleanWorkerProfile, type AptoDocs } from './helpers/aptoWorkerFixture';
 import { setWorkerStatusForTest } from './helpers/setWorkerStatusForTest';
-import { postTalentumAndDrain } from './helpers/talentumWebhook';
 
 /** As 9 colunas do quadro da vaga (VACANCY_BOARD_COLUMNS). IN_PROGRESS é dobrada em PRE_SCREENING e não conta. */
 const NOVE_COLUNAS = ['COMPATIBLE', 'INVITED', 'INICIADO', 'PRE_SCREENING', 'BLOQUEADO', 'COMPLETED', 'SELECTED', 'QUICK_RESPONSE_TEAM', 'REJECTED'];
@@ -332,52 +330,5 @@ describe('A11 — o admin esvazia um campo obrigatório de um REGISTERED → INC
     );
     expect(await statusDe(p.id)).toBe('REGISTERED');
     expect(await colunaDe(ID.vagaFunil, p.id)).toEqual(['COMPLETED']);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-describe('A4 + FR-13 — o webhook da Talentum com prestador incompleto responde como antes e grava tudo', () => {
-  it('prestador REGISTERED sem documento validado: INITIATED e ANALYZED+QUALIFIED respondem 200 ao ack e, depois do drain; prescreening, encuadre e candidatura gravados; card em Bloqueados', async () => {
-    const p = await novoPrestador('a4', 'unvalidated');
-    const phone = (await pool.query<{ phone: string }>(`SELECT phone FROM workers WHERE id = $1`, [p.id])).rows[0].phone;
-    const prescreeningId = `p067-psc-${RUN}`;
-    const envio = async (subtype: string, extra: Record<string, unknown> = {}) =>
-      postTalentumAndDrain(api, {
-        action: 'PRESCREENING_RESPONSE',
-        subtype,
-        data: {
-          prescreening: { id: prescreeningId, name: `CASO ${CASE_A4}-base` },
-          profile: { id: `p067-prof-${RUN}`, firstName: 'Ficticia', lastName: 'Teste', email: p.email, phoneNumber: phone, registerQuestions: [] },
-          response: { id: `resp-${prescreeningId}-${subtype}`, state: [], ...extra },
-        },
-      });
-
-    const iniciado = await envio('INITIATED');
-    const qualificado = await envio('ANALYZED', { statusLabel: 'QUALIFIED', score: 85 });
-    // Ack assíncrono (spec 095): o corpo de resposta é só `{ received: true }` (contrato do ack em talentum-inbox-ack T3); a comparação
-    // byte a byte com o corpo antigo de origin/main (fixtures/trava-completude-067-webhook-referencia.json, removido) deixou de existir.
-    // O que A4 prova continua provado pelo BANCO, depois do drain: o prescreening, o encuadre e a candidatura gravados com prestador incompleto.
-    for (const r of [iniciado, qualificado]) {
-      expect(r.ack).toEqual({ status: 200, data: { received: true } });
-      expect(r.drain).toMatchObject({ processed: 1, failed: 0 });
-    }
-    const espelho = (await pool.query<{ id: string; talentum_prescreening_id: string; worker_id: string; job_posting_id: string }>(
-      `SELECT id, talentum_prescreening_id, worker_id, job_posting_id FROM talentum_prescreenings WHERE job_posting_id = $1 AND worker_id = $2`, [ID.vagaA4, p.id])).rows;
-    expect(espelho).toHaveLength(1);
-    expect(espelho[0].talentum_prescreening_id).toBe(prescreeningId);
-
-    // FR-13: prescreening, encuadre e candidatura gravados mesmo com o prestador incompleto
-    const wja = (await pool.query(`SELECT application_funnel_stage AS s, match_score FROM worker_job_applications WHERE worker_id = $1 AND job_posting_id = $2`, [p.id, ID.vagaA4])).rows;
-    expect(wja).toHaveLength(1);
-    expect(wja[0].s).toBe('QUALIFIED');
-    expect((await pool.query(`SELECT count(*)::int AS n FROM encuadres WHERE worker_id = $1 AND job_posting_id = $2`, [p.id, ID.vagaA4])).rows[0].n).toBe(1);
-    expect((await pool.query(`SELECT count(*)::int AS n FROM talentum_prescreenings WHERE job_posting_id = $1 AND worker_id = $2`, [ID.vagaA4, p.id])).rows[0].n).toBe(1);
-
-    // A4: e a candidatura aparece em Bloqueados; ao validar, volta (o resultado da Talentum foi preservado)
-    expect(await colunaDe(ID.vagaA4, p.id)).toEqual(['BLOQUEADO']);
-    for (const doc of ['identity_document', 'criminal_record']) {
-      expect((await api.post(`/api/admin/workers/${p.id}/documents/${doc}/validate`, {}, adminAuth)).status).toBe(200);
-    }
-    expect(await colunaDe(ID.vagaA4, p.id)).toEqual(['COMPLETED']);
   });
 });

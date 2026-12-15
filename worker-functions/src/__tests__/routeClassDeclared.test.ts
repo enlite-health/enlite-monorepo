@@ -8,7 +8,6 @@ import express from 'express';
 import { scanExpressRouter } from '@modules/identity/permissions';
 
 // Os controllers de webhook abrem conexão com o banco no construtor; aqui só a montagem importa.
-jest.mock('@modules/integration/interfaces/webhooks/controllers/TalentumWebhookController', () => ({ TalentumWebhookController: class {} }));
 jest.mock('@modules/notification/interfaces/controllers/TwilioWebhookController', () => ({ TwilioWebhookController: class {} }));
 
 const dub = <T>(): T => ({}) as T;

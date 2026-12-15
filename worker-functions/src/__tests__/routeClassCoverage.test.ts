@@ -23,7 +23,6 @@ import { PermissionMiddleware } from '@modules/identity/interfaces/middleware/Pe
 import { unclassifiedRoutes } from '@modules/identity/interfaces/middleware/sealUnclassifiedRoutes';
 
 // Os controllers de webhook abrem conexão com o banco no construtor; aqui só a montagem importa.
-jest.mock('@modules/integration/interfaces/webhooks/controllers/TalentumWebhookController', () => ({ TalentumWebhookController: class {} }));
 jest.mock('@modules/notification/interfaces/controllers/TwilioWebhookController', () => ({ TwilioWebhookController: class {} }));
 // Controllers/repositórios abrem `DatabaseConnection.getInstance()` no construtor; nada aqui toca banco.
 jest.mock('@shared/database/DatabaseConnection', () => {

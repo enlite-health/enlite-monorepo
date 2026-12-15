@@ -88,7 +88,6 @@ export { createAnaCareMirrorHandler } from './application/AnaCareMirrorEventHand
 export type { AnaCareMirrorHandlerDeps } from './application/AnaCareMirrorEventHandler';
 
 // Interfaces / Webhooks
-export { TalentumWebhookController } from './interfaces/webhooks/controllers/TalentumWebhookController';
 export { PartnerAuthMiddleware } from './interfaces/webhooks/middleware/PartnerAuthMiddleware';
 export { createWebhookRoutes } from './interfaces/webhooks/routes/webhookRoutes';
 export { createAdminIntegrationsRoutes } from './interfaces/routes/adminIntegrationsRoutes';

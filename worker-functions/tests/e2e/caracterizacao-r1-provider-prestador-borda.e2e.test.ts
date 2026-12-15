@@ -3,7 +3,7 @@
  *
  *   481 GET  /api/workers/me/itinerary                    (prestador autenticado; identidade só do token)
  *   427 POST /api/internal/workers/webhook                (serviço a serviço, `x-api-key`)
- *   447 POST /api/webhooks/talentum/prescreening          (parceiro Talentum; ack que guarda na inbox)
+ *   447 POST /api/webhooks/talentum/prescreening          (Talentum desligada: 410 TALENTUM_DISABLED)
  *
  * Congela o que as rotas FAZEM HOJE no monólito, para o provider-service passar no mesmo teste: status, corpo, efeito no banco.
  * HTTP real contra a API da stack de teste (token mock), Postgres real, nenhum mock de dado. Massa sintética: prestadores `crr1-w-*`
@@ -35,8 +35,6 @@ import { headersPrestador, limparWorkersSinteticos, semearWorkerSintetico } from
 import { alocar, criarCandidato, criarCenario, hojeOp, limparB, mais } from './helpers/itinerario058bDb';
 import { setWorkerStatusForTest } from './helpers/setWorkerStatusForTest';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
-import { envelope } from '../fixtures/talentumPayload';
-import { computeBodyHash } from '../../src/modules/integration/domain/TalentumInbox';
 import { windowStart } from '../../src/modules/case/infrastructure/WorkerItineraryReader';
 
 const api = clienteApi();
@@ -142,73 +140,12 @@ describe('R1 · provider · borda do prestador — rotas 481, 427, 447 (caracter
     });
   });
 
-  describe('447 POST /api/webhooks/talentum/prescreening', () => {
-    const PSC = (n: string): string => `crr1-${RUN}-psc-${n}`;
-    const PROF = (n: string): string => `crr1-${RUN}-prof-${n}`;
-    const corpo = (n: string, subtype: 'INITIATED' | 'COMPLETED' = 'INITIATED') =>
-      envelope({
-        subtype,
-        prescreening: { id: PSC(n), name: `Caso crr1 ${n}` },
-        profile: { id: PROF(n), firstName: 'Prestador', lastName: 'Sintetico', email: `crr1-${RUN}-${n}@e2e.local`, phoneNumber: '+5491100009920' },
-      });
-    const inbox = async (n: string) =>
-      (await pool.query(
-        `SELECT state, attempts, action, subtype, status_label, talentum_profile_id, environment, ingress_host, payload_enc, body_hash
-           FROM talentum_webhook_inbox WHERE talentum_prescreening_id = $1 ORDER BY received_at, id`, [PSC(n)])).rows;
-    const espelho = async (n: string): Promise<number> =>
-      (await pool.query(`SELECT 1 FROM talentum_prescreenings WHERE talentum_prescreening_id = $1`, [PSC(n)])).rowCount ?? 0;
-
-    it('200 `{ received: true }` guarda UMA linha RECEIVED (environment `production`, ids e enums, corpo cifrado), 0 tentativas e NENHUM espelho; `x-forwarded-host` (1º valor) vira ingress_host', async () => {
-      const payload = corpo('ack');
-      const res = await apiTalentum.post(WEBHOOK, payload, { headers: { 'x-forwarded-host': 'crr1-hook.e2e.local, segundo.e2e.local' } });
-      expect([res.status, res.data]).toEqual([200, { received: true }]);
-      const linhas = await inbox('ack');
-      expect(linhas).toHaveLength(1);
-      expect(linhas[0]).toMatchObject({
-        state: 'RECEIVED', attempts: 0, action: 'PRESCREENING_RESPONSE', subtype: 'INITIATED', talentum_profile_id: PROF('ack'),
-        environment: 'production', ingress_host: 'crr1-hook.e2e.local',
-      });
-      expect(linhas[0].body_hash).toBe(computeBodyHash(payload));
-      expect(String(linhas[0].payload_enc)).not.toContain('Sintetico');
-      expect(await espelho('ack')).toBe(0);
-    });
-
-    it('sem `x-forwarded-host` o ingress_host é o `host` da chamada; o MESMO corpo 2x responde 200 nas duas e guarda 1 linha (LISTA: dedupe silencioso); corpo novo da mesma chave guarda outra', async () => {
-      const payload = corpo('dup');
-      const a = await apiTalentum.post(WEBHOOK, payload);
-      const b = await apiTalentum.post(WEBHOOK, payload);
-      expect([a.status, a.data, b.status, b.data]).toEqual([200, { received: true }, 200, { received: true }]);
-      const linhas = await inbox('dup');
-      expect(linhas).toHaveLength(1);
-      expect(linhas[0].ingress_host).toBe(new URL(apiTalentum.defaults.baseURL as string).host);
-      expect((await apiTalentum.post(WEBHOOK, corpo('dup', 'COMPLETED'))).status).toBe(200);
-      expect((await inbox('dup')).map((l) => l.subtype)).toEqual(['INITIATED', 'COMPLETED']);
-    });
-
-    it('LISTA: `action` desconhecida é aceita (200, linha com ids nulos); `PRESCREENING` guarda por `data._id`; sem `X-Partner-Key` nada é recusado', async () => {
-      const desconhecida = await apiTalentum.post(WEBHOOK, { action: `CRR1_${RUN}_DESCONHECIDA`, data: { qualquer: 'coisa' } });
-      expect([desconhecida.status, desconhecida.data]).toEqual([200, { received: true }]);
-      const linhas = await pool.query(`SELECT state, talentum_prescreening_id, talentum_profile_id FROM talentum_webhook_inbox WHERE action = $1`, [`CRR1_${RUN}_DESCONHECIDA`]);
-      expect(linhas.rows).toEqual([{ state: 'RECEIVED', talentum_prescreening_id: null, talentum_profile_id: null }]);
-      await pool.query(`DELETE FROM talentum_webhook_inbox WHERE action = $1`, [`CRR1_${RUN}_DESCONHECIDA`]);
-      const criacao = await apiTalentum.post(WEBHOOK, { action: 'PRESCREENING', data: { _id: `crr1-${RUN}` } });
-      expect([criacao.status, criacao.data]).toEqual([200, { received: true }]);
-      const guardada = await pool.query(`SELECT action, talentum_profile_id, state FROM talentum_webhook_inbox WHERE talentum_prescreening_id = $1`, [`crr1-${RUN}`]);
-      expect(guardada.rows).toEqual([{ action: 'PRESCREENING', talentum_profile_id: null, state: 'RECEIVED' }]);
-    });
-
-    it('400 `{ error: "Invalid payload" }` sem `action`, com `action` vazia, PRESCREENING_RESPONSE sem `profile.id` ou sem `prescreening.id`, PRESCREENING sem `_id`; nenhuma linha guardada', async () => {
+  describe('447 POST /api/webhooks/talentum/prescreening (Talentum desligada, spec 120)', () => {
+    it('410 `TALENTUM_DISABLED` com e sem `X-Partner-Key`; nenhuma linha nova na inbox', async () => {
       const antes = Number((await pool.query(`SELECT count(*) FROM talentum_webhook_inbox`)).rows[0].count);
-      const ruins: unknown[] = [
-        {}, { action: '' }, { action: 7 },
-        { action: 'PRESCREENING_RESPONSE', data: { prescreening: { id: PSC('ruim') } } },
-        { action: 'PRESCREENING_RESPONSE', data: { profile: { id: PROF('ruim') } } },
-        { action: 'PRESCREENING_RESPONSE', data: { prescreening: { id: '  ' }, profile: { id: PROF('ruim') } } },
-        { action: 'PRESCREENING', data: {} },
-      ];
-      for (const ruim of ruins) {
-        const res = await apiTalentum.post(WEBHOOK, ruim);
-        expect({ ruim, status: res.status, data: res.data }).toEqual({ ruim, status: 400, data: { error: 'Invalid payload' } });
+      for (const headers of [{}, { 'X-Partner-Key': 'crr1-qualquer' }]) {
+        const res = await apiTalentum.post(WEBHOOK, { action: 'PRESCREENING_RESPONSE', data: {} }, { headers });
+        expect([res.status, res.data]).toEqual([410, { success: false, error: 'TALENTUM_DISABLED' }]);
       }
       expect(Number((await pool.query(`SELECT count(*) FROM talentum_webhook_inbox`)).rows[0].count)).toBe(antes);
     });
