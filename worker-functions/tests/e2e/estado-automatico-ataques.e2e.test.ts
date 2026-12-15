@@ -240,14 +240,12 @@ describe('Ataques ao fluxo automático do estado do paciente (D807) @integration
       );
       await pool.query(`UPDATE job_postings SET talentum_description = 'Descripción de prueba' WHERE id = $1`, [vacancyId]);
       const trilhaAntes = await trilha(patientId);
-      const projetosAntes = stub.projects.size;
 
-      const pub = await api.post(`/api/admin/vacancies/${vacancyId}/publish-talentum`, {}, asAdmin);
+      const pub = await api.post(`/api/admin/vacancies/${vacancyId}/publish`, {}, asAdmin);
       expect(pub.status).toBe(200);
-      // controle positivo: o envio ACONTECEU (o stub recebeu o projeto e a vaga guardou o vínculo) — senão "não moveu" seria vazio
-      expect(stub.projects.size).toBe(projetosAntes + 1);
-      const { rows: [vaga] } = await pool.query<{ talentum_project_id: string | null }>('SELECT talentum_project_id FROM job_postings WHERE id = $1', [vacancyId]);
-      expect(vaga.talentum_project_id).toMatch(/^stub-proj-\d+$/);
+      // controle positivo: a publicação ACONTECEU (a vaga saiu de rascunho) — senão "não moveu" seria vazio
+      const { rows: [vaga] } = await pool.query<{ is_draft: boolean }>('SELECT is_draft FROM job_postings WHERE id = $1', [vacancyId]);
+      expect(vaga.is_draft).toBe(false);
 
       expect(await statusDe(patientId)).toBe(estado);
       expect(await trilha(patientId)).toBe(trilhaAntes);

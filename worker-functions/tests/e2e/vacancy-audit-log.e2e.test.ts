@@ -8,7 +8,7 @@
  *   1. POST   /api/admin/vacancies              → CREATED, actor_type=HUMAN, actor_user_id != null
  *   2. PUT    /api/admin/vacancies/:id          → STATUS_CHANGED e UPDATED com before/after corretos
  *   3. DELETE /api/admin/vacancies/:id          → DELETED, before != null
- *   4. publish-talentum (failure path)          → nenhuma linha escrita na falha (atomicidade)
+ *   4. publish (failure path)          → nenhuma linha escrita na falha (atomicidade)
  *   5. (removido na spec 120: o webhook da Talentum responde 410 e não cria mais vaga)
  */
 
@@ -216,7 +216,7 @@ describe('Vacancy Audit Log — Onda B', () => {
 
   // ── 4. Publish failure → no audit row written ────────────────────────────
 
-  describe('4. publish-talentum failure → no DRAFT_CHANGED row written', () => {
+  describe('4. publish failure → no DRAFT_CHANGED row written', () => {
     let vacancyId: string;
 
     beforeAll(async () => {
@@ -232,12 +232,11 @@ describe('Vacancy Audit Log — Onda B', () => {
 
     it('publish without prescreening returns 400 (no prescreening questions)', async () => {
       const res = await api.post(
-        `/api/admin/vacancies/${vacancyId}/publish-talentum`,
+        `/api/admin/vacancies/${vacancyId}/publish`,
         {},
         auth(),
       );
-      // 400 = no prescreening questions; 502 = Talentum API not reachable in E2E
-      expect([400, 502]).toContain(res.status);
+      expect(res.status).toBe(400); // no prescreening questions
     });
 
     it('no DRAFT_CHANGED row written on publish failure (atomicity)', async () => {

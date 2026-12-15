@@ -2,13 +2,12 @@
  * src/modules/identity/interfaces/routes/__tests__/pr8b-ambiguous-routes.test.ts
  *
  * PR-8b, rodada A2 (8b.4) — prova, POR FORA do inventário HTTP (que só carimba
- * o 1º guard da rota, `scanExpressRouter.ts:cellOfRoute`), que as 3 rotas
+ * o 1º guard da rota, `scanExpressRouter.ts:cellOfRoute`), que as rotas
  * "massa ou incerto" do mapa nominal (`pr8b-mapa-rotas.tsv`, regra do
  * orquestrador 15/09: ninguém ganha acesso, exige as DUAS ações) realmente têm
  * os DOIS guards ENCADEADOS no array de middlewares da rota — e que os dois
  * ENFORÇAM de verdade (`PermissionMiddleware` real, engine ligado):
  *
- *   · POST /vacancies/sync-talentum                   → talentum:create + update
  *   · POST /template-drafts/validar                    → messaging:create + update
  *
  * Cada rota é exercitada com 3 grupos: só `create` (403 — falta `update`), só
@@ -29,7 +28,6 @@ import express, { type Router } from 'express';
 import request from 'supertest';
 import { PermissionMiddleware } from '@modules/identity/interfaces/middleware/PermissionMiddleware';
 import type { AuthMiddleware } from '@modules/identity';
-import { createAdminVacanciesRoutes, ADMIN_VACANCIES_FAMILY } from '@modules/matching/interfaces/routes/adminVacanciesRoutes';
 import { createTemplateDraftsRoutes } from '@modules/matching/interfaces/routes/templateDraftsRoutes';
 import { ADMIN_MESSAGING_FAMILY } from '@modules/identity/permissions';
 import { createAdminWorkerRoutes, ADMIN_WORKERS_FAMILY } from '@modules/worker/interfaces/routes/adminWorkerRoutes';
@@ -83,19 +81,6 @@ interface CasoAmbiguo {
 }
 
 const CASOS: CasoAmbiguo[] = [
-  {
-    nome: 'POST /vacancies/sync-talentum',
-    family: ADMIN_VACANCIES_FAMILY,
-    resource: 'talentum',
-    method: 'post',
-    mountPrefix: '/api/admin',
-    path: '/api/admin/vacancies/sync-talentum',
-    buildRouter: (perm) =>
-      createAdminVacanciesRoutes(
-        autoDouble(), autoDouble(), autoDouble(), autoDouble(), autoDouble(), autoDouble(),
-        autoDouble(), autoDouble(), authComoUid('u'), perm,
-      ),
-  },
   {
     nome: 'POST /template-drafts/validar',
     family: ADMIN_MESSAGING_FAMILY,

@@ -2,7 +2,7 @@
  * PHI PR-A (T214, card #16) — o diagnóstico do paciente NÃO chega ao Vertex nem ao Talentum, provado PELA BORDA.
  *
  * Caminho inteiro, sem dublê de código: paciente com `patients.diagnosis = 'X-SENTINELA-DIAG'` gravado no Postgres da stack →
- * HTTP real nas rotas `generate-talentum-description`, `generate-ai-content` e `publish-talentum` → leitura do que saiu para o
+ * HTTP real nas rotas `generate-talentum-description`, `generate-ai-content` e `publish` → leitura do que saiu para o
  * "modelo" no log `[VERTEX-STUB] userContents=` do contêiner da API (o preload `vertexInterceptPreload.js`, só da stack de teste,
  * loga o texto do usuário) e do que chegou ao Talentum no `TalentumV2Stub` (porta 9914, no host).
  *
@@ -113,7 +113,7 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
     expect(janela).not.toContain(DIAG);
   });
 
-  it('POST publish-talentum (sem descrição pronta → gera pelo Vertex e publica no stub): nada de diagnóstico no modelo nem no Talentum', async () => {
+  it('POST publish (sem descrição pronta → gera pelo Vertex e publica): nada de diagnóstico no modelo', async () => {
     const vaga = await novaVaga(CASO + 3);
     await pool.query(
       `INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight)
@@ -121,7 +121,7 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
       [vaga, PERGUNTA],
     );
     const antes = apiContainerLogs().length;
-    const res = await api.post(`/api/admin/vacancies/${vaga}/publish-talentum`, {}, { headers: admin.headers });
+    const res = await api.post(`/api/admin/vacancies/${vaga}/publish`, {}, { headers: admin.headers });
     const janela = apiContainerLogs().slice(antes);
 
     expect(res.status).toBe(200);
@@ -129,11 +129,5 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
     expect(janela).toContain('[VERTEX-STUB] intercepted call');
     expect(textosDoUsuario(janela).join('\n')).toContain(CTRL); // CONTROLE POSITIVO (modelo)
     expect(janela).not.toContain(DIAG);
-
-    // O que CHEGOU ao Talentum (stub guarda título/descrição/perguntas do projeto criado).
-    expect(stub.count('POST', '/projects')).toBeGreaterThanOrEqual(1);
-    const noTalentum = JSON.stringify([...stub.projects.values()]);
-    expect(noTalentum).toContain(PERGUNTA); // CONTROLE POSITIVO (Talentum): o stub guarda o que a API enviou
-    expect(noTalentum).not.toContain(DIAG);
   });
 });

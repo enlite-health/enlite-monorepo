@@ -13,7 +13,7 @@
  *   - actor_user_id preenchido
  *
  * Campos com validação especial (patient_id, patient_address_id) recebem
- * fixtures adequadas. Campo is_draft NÃO é alcançável via HTTP (publish-talentum
+ * fixtures adequadas. Campo is_draft NÃO é alcançável via HTTP (publish
  * exige Talentum API indisponível em E2E) — coberto no Entregável B.
  */
 
@@ -881,7 +881,7 @@ describe('Vacancy Audit Log — Cobertura por Campo (20 campos)', () => {
 
   // ── Campo: is_draft — NÃO alcançável via HTTP ─────────────────────────────
   //
-  // is_draft é alterado exclusivamente por publish-talentum (flip is_draft=false)
+  // is_draft é alterado exclusivamente por publish (flip is_draft=false)
   // e por eventual unpublish — ambos requerem Talentum API indisponível em E2E.
   // Este campo É coberto no Entregável B (job-posting-audit-repository.e2e.test.ts)
   // via logFieldChanges diretamente no repositório com banco real.

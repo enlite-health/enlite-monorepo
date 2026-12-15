@@ -59,7 +59,6 @@ jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonical
 const ESPERADO: Record<string, string> = {
   'DELETE /interview-slots/:slotId': 'interview:delete',
   'DELETE /vacancies/:id': 'vacancy:delete',
-  'DELETE /vacancies/:id/publish-talentum': 'talentum:update',
   'DELETE /vacancies/:vacancyId/workers/:workerId/contact-notes/:noteId': 'funnel:update',
   'GET /dashboard/alerts': 'dashboard:read',
   'GET /dashboard/conversion-by-channel': 'dashboard:read',
@@ -73,7 +72,6 @@ const ESPERADO: Record<string, string> = {
   'GET /vacancies/:id/notes': 'vacancy:read',
   'GET /vacancies/:id/prescreening-config': 'prescreening:read',
   'GET /vacancies/:id/social-links-stats': 'vacancy:read',
-  'GET /vacancies/:id/talentum-status': 'talentum:read',
   'GET /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:read',
   'GET /vacancies/:vacancyId/workers/:workerId/delivery-status': 'messaging:read',
   // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
@@ -96,7 +94,6 @@ const ESPERADO: Record<string, string> = {
   'POST /vacancies/:id/notes': 'vacancy:update',
   'POST /vacancies/:id/prescreening-config': 'prescreening:update',
   'POST /vacancies/:id/publish': 'talentum:update',
-  'POST /vacancies/:id/publish-talentum': 'talentum:update',
   'POST /vacancies/:id/resolve-address-review': 'vacancy:update',
   'POST /vacancies/:id/social-links': 'vacancy:create',
   // F3 (vaga-le-do-servico): "marcar como atendido" — a MESMA célula do PUT da vaga, nenhuma célula nova.
@@ -106,9 +103,6 @@ const ESPERADO: Record<string, string> = {
   'POST /vacancies/blocked-applications/:blockedId/promote': 'funnel:update',
   'POST /vacancies/blocked-applications/:blockedId/reject': 'funnel:update',
   'POST /vacancies/blocked-applications/:blockedId/restore': 'funnel:update',
-  // PR-8b 8b.4: sync em massa exige create E update (regra-orquestrador 15/09); o scanner só
-  // carimba o 1º guard — o 2º é provado em pr8b-ambiguous-routes.test.ts.
-  'POST /vacancies/sync-talentum': 'talentum:create',
   'PUT /encuadres/:id/move': 'funnel:update',
   'PUT /encuadres/:id/result': 'funnel:update',
   'PUT /vacancies/:id': 'vacancy:update',
@@ -128,9 +122,9 @@ function build(): express.Router {
     dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
       'getVacancyById']) as never,
     dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-    dubleDe('talentum', ['publish', 'publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
-      'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
-      'getTalentumStatus', 'savePrescreeningConfig']) as never,
+    dubleDe('talentum', ['publish', 'generateTalentumDescription',
+      'updateTalentumDescription', 'generateAIContent', 'getPrescreeningConfig',
+      'savePrescreeningConfig']) as never,
     dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
     dubleDe('social', ['generateSocialLink', 'getSocialLinksStats']) as never,
     dubleDe('funnel', ['getEncuadreFunnel', 'moveEncuadre', 'rejectBlockedApplication',
@@ -166,9 +160,9 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 50 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120)', () => {
-    expect(Object.keys(ESPERADO)).toHaveLength(50);
-    expect(scanExpressRouter(build())).toHaveLength(50);
+  it('a família soma exatamente 46 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120) - 4 rotas da Talentum (120 L6)', () => {
+    expect(Object.keys(ESPERADO)).toHaveLength(46);
+    expect(scanExpressRouter(build())).toHaveLength(46);
   });
 
   it('as 2 rotas de controller OPCIONAL estão presentes — montadas como em produção', () => {
@@ -177,14 +171,14 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
     expect(rotas['GET /vacancies/:id/funnel-table']).toBe('funnel:read');
   });
 
-  it('sem os controllers opcionais, o router encolhe para 48 — o motivo de o teste montar com eles', () => {
+  it('sem os controllers opcionais, o router encolhe para 44 — o motivo de o teste montar com eles', () => {
     const semOpcionais = createAdminVacanciesRoutes(
       dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
         'getVacancyById']) as never,
       dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-      dubleDe('talentum', ['publish', 'publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
-        'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
-        'getTalentumStatus', 'savePrescreeningConfig']) as never,
+      dubleDe('talentum', ['publish', 'generateTalentumDescription',
+        'updateTalentumDescription', 'generateAIContent', 'getPrescreeningConfig',
+        'savePrescreeningConfig']) as never,
       dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
       dubleDe('social', ['generateSocialLink', 'getSocialLinksStats']) as never,
       dubleDe('funnel', ['getEncuadreFunnel', 'moveEncuadre', 'rejectBlockedApplication',
@@ -194,7 +188,7 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
       authDouble(),
       permissionsDouble(),
     );
-    expect(scanExpressRouter(semOpcionais)).toHaveLength(48);
+    expect(scanExpressRouter(semOpcionais)).toHaveLength(44);
   });
 
   describe('as células que separam ações de peso diferente', () => {
@@ -218,18 +212,8 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
       expect(declaradas()['PUT /encuadres/:id/result']).toBe('funnel:update');
     });
 
-    it('publicar/despublicar no Talentum é talentum:update — sai da nossa base para um portal externo', () => {
-      for (const rota of [
-        'POST /vacancies/:id/publish',
-        'POST /vacancies/:id/publish-talentum',
-        'DELETE /vacancies/:id/publish-talentum',
-      ]) {
-        expect(declaradas()[rota]).toBe('talentum:update');
-      }
-    });
-
-    it('sincronizar em massa com o Talentum é talentum:create (+ update, PR-8b 8b.4 — ambíguo)', () => {
-      expect(declaradas()['POST /vacancies/sync-talentum']).toBe('talentum:create');
+    it('publicar a vaga é talentum:update', () => {
+      expect(declaradas()['POST /vacancies/:id/publish']).toBe('talentum:update');
     });
 
     it('o dashboard do coordenador é dashboard:read — não vacancy:read', () => {
@@ -322,14 +306,10 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
       ['post', '/api/admin/vacancies/v1/match', 'match.triggerMatch'],
       ['put', '/api/admin/encuadres/v1/result', 'match.updateEncuadreResult'],
       ['post', '/api/admin/vacancies/v1/publish', 'talentum.publish'],
-      ['post', '/api/admin/vacancies/v1/publish-talentum', 'talentum.publishToTalentum'],
-      ['delete', '/api/admin/vacancies/v1/publish-talentum', 'talentum.unpublishFromTalentum'],
       ['post', '/api/admin/vacancies/v1/generate-talentum-description', 'talentum.generateTalentumDescription'],
       ['put', '/api/admin/vacancies/v1/talentum-description', 'talentum.updateTalentumDescription'],
       ['post', '/api/admin/vacancies/v1/generate-ai-content', 'talentum.generateAIContent'],
-      ['post', '/api/admin/vacancies/sync-talentum', 'talentum.syncFromTalentum'],
       ['get', '/api/admin/vacancies/v1/prescreening-config', 'talentum.getPrescreeningConfig'],
-      ['get', '/api/admin/vacancies/v1/talentum-status', 'talentum.getTalentumStatus'],
       ['post', '/api/admin/vacancies/v1/prescreening-config', 'talentum.savePrescreeningConfig'],
       ['post', '/api/admin/vacancies/v1/social-links', 'social.generateSocialLink'],
       ['get', '/api/admin/vacancies/v1/social-links-stats', 'social.getSocialLinksStats'],

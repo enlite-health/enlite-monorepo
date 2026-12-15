@@ -197,12 +197,9 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
 
     await pool.query(`INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight) VALUES ($1, 1, '¿Experiencia?', 'Sí', 5)`, [id]);
     await pool.query(`UPDATE job_postings SET talentum_description = 'Descripción QA' WHERE id = $1`, [id]);
-    const criacoes = () => talentum.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length;
-    const postsAntes = criacoes();
 
-    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, asAdmin);
+    const pub = await api.post(`/api/admin/vacancies/${id}/publish`, {}, asAdmin);
     expect(pub.status).toBe(200);
-    expect(criacoes()).toBe(postsAntes + 1); // o stub RECEBEU a criação do projeto
     const depois = await linha(id);
     expect(depois).toMatchObject({ status: 'PENDING_ACTIVATION', is_draft: false }); // nenhum PUT de status: segue PENDING_ACTIVATION
     // o link foi pedido ao STUB (nunca ao Short.io real) e gravado como o feed exige (`site`)
@@ -389,26 +386,20 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(await noRaio(v.id)).toBe(true);
   }, 90_000);
 
-  it('(x) I1: publish com o paciente JÁ pausado → a vaga nasce PENDING_PAUSE na transação, o Talentum recebe PUT pause e ela fica fora do feed', async () => {
+  it('(x) I1: publish com o paciente JÁ pausado → a vaga nasce PENDING_PAUSE na transação e fica fora do feed', async () => {
     const p = await novoPaciente('x');
     const pausa = await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'pausar', onHoldReason: 'SCHOOL' }, asAdmin);
     expect(pausa.status).toBe(200);
     const id = await novaVaga(p, 996010);
     await pool.query(`INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight) VALUES ($1, 1, '¿Experiencia?', 'Sí', 5)`, [id]);
     await pool.query(`UPDATE job_postings SET talentum_description = 'Descripción QA' WHERE id = $1`, [id]);
-    const criacoes = talentum.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length;
 
-    const pub = await api.post(`/api/admin/vacancies/${id}/publish-talentum`, {}, asAdmin);
+    const pub = await api.post(`/api/admin/vacancies/${id}/publish`, {}, asAdmin);
     expect(pub.status).toBe(200);
-    expect(talentum.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length).toBe(criacoes + 1); // o projeto FOI criado no stub
     const depois = await linha(id);
     expect(depois.is_draft).toBe(false);
-    expect(depois.talentum_project_id).toBeTruthy();
     // marcada na MESMA transação do publish: logo após a resposta nunca é NULL (PENDING_PAUSE, ou já o final PAUSED)
     expect(['PENDING_PAUSE', 'PAUSED']).toContain(depois.talentum_pause_state);
-    expect(await aguardarEstado(id, 'PAUSED')).toBe('PAUSED');
-    expect(talentum.count('PUT', `/projects/${depois.talentum_project_id}/pause`)).toBe(1); // o stub RECEBEU a pausa
-    expect(talentum.projects.get(depois.talentum_project_id!)!.status).toBe('PAUSED');
     expect(await noFeed(id)).toBe(false);
     expect(await noRaio(id)).toBe(false);
     expect(shortIo.createdFor(`caso996010-`)).toHaveLength(0); // fora do ar → sem short link (P6)
@@ -418,7 +409,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     const idVivo = await novaVaga(vivo, 996020);
     await pool.query(`INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight) VALUES ($1, 1, '¿Experiencia?', 'Sí', 5)`, [idVivo]);
     await pool.query(`UPDATE job_postings SET talentum_description = 'Descripción QA' WHERE id = $1`, [idVivo]);
-    expect((await api.post(`/api/admin/vacancies/${idVivo}/publish-talentum`, {}, asAdmin)).status).toBe(200);
+    expect((await api.post(`/api/admin/vacancies/${idVivo}/publish`, {}, asAdmin)).status).toBe(200);
     expect((await linha(idVivo)).talentum_pause_state).toBeNull();
   }, 90_000);
 

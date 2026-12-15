@@ -69,8 +69,8 @@ export { AnaCarePatientDocumentRepository } from './infrastructure/AnaCarePatien
 export { AxonicoLancamentoRepository } from './infrastructure/AxonicoLancamentoRepository';
 
 // Application — use cases
-export { PublishVacancyToTalentumUseCase, PublishError } from './application/PublishVacancyToTalentumUseCase';
-export type { AuditActor } from './application/PublishVacancyToTalentumUseCase';
+export { PublishError } from './application/PublishVacancyUseCase';
+export type { AuditActor } from './application/PublishVacancyUseCase';
 export { SyncTalentumVacanciesUseCase } from './application/SyncTalentumVacanciesUseCase';
 export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
