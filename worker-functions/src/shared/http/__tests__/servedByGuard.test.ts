@@ -41,9 +41,11 @@ describe('servedByGuard', () => {
     expect(rotasExtraidasSemCaracterizacao([rota('DELETE', '/v1/workers/:workerId/device', 'auth-service')], [CABECALHO])).toHaveLength(1);
   });
 
-  it('estado real do repo: o ownership.json de hoje não tem nenhuma rota extraída (guard verde, e o arquivo foi lido)', () => {
+  it('estado real do repo: o ownership.json de hoje tem 11 rotas extraídas (todas patient-service); sem nenhum teste o guard acusa as 11 (o arquivo foi lido)', () => {
     const doc = JSON.parse(readFileSync(resolve(__dirname, '../../../../../architecture/ownership.json'), 'utf8')) as { routes: OwnershipRoute[] };
     expect(doc.routes.length).toBeGreaterThan(0);
-    expect(rotasExtraidasSemCaracterizacao(doc.routes, [])).toEqual([]);
+    const sem = rotasExtraidasSemCaracterizacao(doc.routes, []);
+    expect(sem).toHaveLength(11);
+    expect(sem.every((r) => r.endsWith('(servedBy: patient-service)'))).toBe(true);
   });
 });
