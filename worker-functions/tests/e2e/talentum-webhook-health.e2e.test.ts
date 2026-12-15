@@ -4,7 +4,7 @@
  * TalentumWebhookHealthService contra Postgres real, in-process (sem HTTP). Prova as três regras da spec 111:
  *  - `veredito_ausente` só conta espelho que tem linha na inbox com a mesma chave (prescreening + profile);
  *  - UNSUPPORTED / REJECTED_SCHEMA contam sem corte de idade e saem quando o estado muda;
- *  - `silencio` só vale das 15 h às 21 h (hora de Buenos Aires);
+ *  - `silencio` só vale das 15 h às 21 h (hora de Buenos Aires) e mede a entrada das DUAS fontes (inbox Talentum + recibo do prescreening-service);
  *  - `card_divergence` conta só divergência espelho × card em que o último movimento da trilha foi automático e que tem
  *    linha na inbox (spec 111, decisão 4).
  *
@@ -40,6 +40,15 @@ describe('TalentumWebhookHealthService contra Postgres real @integration', () =>
       [receivedAt, state, prescreeningId, profileId],
     );
 
+  /** Recibo do prescreening-service (fixture sintética: uuids inventados; respeita os CHECKs da migration 608). */
+  const addReceipt = (receivedAt: Date) =>
+    pool.query(
+      `INSERT INTO prescreening_event_receipt
+         (event_id, session_id, worker_id, job_posting_id, event_type, source, occurred_at, received_at, card_outcome)
+       VALUES ($1, $2, $3, $4, 'COMPLETED', 'engine', $5, $5, 'CARD_SAME_STAGE')`,
+      [randomUUID(), randomUUID(), randomUUID(), randomUUID(), receivedAt],
+    );
+
   /** Semeia espelho + card + inbox (opcional) + UM movimento da trilha; devolve o id do card. */
   const seedCard = async (o: { mirror: string; card: string; by: string | null; inbox?: boolean; key: string }) => {
     const workerId = randomUUID();
@@ -65,6 +74,7 @@ describe('TalentumWebhookHealthService contra Postgres real @integration', () =>
   beforeAll(async () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
     await pool.query('CREATE TEMP TABLE talentum_webhook_inbox (LIKE talentum_webhook_inbox INCLUDING ALL)');
+    await pool.query('CREATE TEMP TABLE prescreening_event_receipt (LIKE prescreening_event_receipt INCLUDING ALL)');
     await pool.query('CREATE TEMP TABLE talentum_prescreenings (LIKE talentum_prescreenings INCLUDING ALL)');
     await pool.query('CREATE TEMP TABLE worker_job_applications (LIKE worker_job_applications INCLUDING ALL)');
     await pool.query('CREATE TEMP TABLE worker_job_application_stage_history (LIKE worker_job_application_stage_history INCLUDING ALL)');
@@ -72,7 +82,7 @@ describe('TalentumWebhookHealthService contra Postgres real @integration', () =>
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE talentum_webhook_inbox, talentum_prescreenings, worker_job_applications, worker_job_application_stage_history');
+    await pool.query('TRUNCATE talentum_webhook_inbox, prescreening_event_receipt, talentum_prescreenings, worker_job_applications, worker_job_application_stage_history');
   });
 
   afterAll(async () => {
@@ -111,6 +121,13 @@ describe('TalentumWebhookHealthService contra Postgres real @integration', () =>
   it('16:00 AR sem eventos há 6 h → silencio 1; com evento recente → 0', async () => {
     expect((await service.getHealth(AR_1600)).silencio).toBe(1);
     await addInbox('PROCESSED', new Date(AR_1600.getTime() - H));
+    expect((await service.getHealth(AR_1600)).silencio).toBe(0);
+  });
+
+  it('16:00 AR com inbox Talentum vazia e recibo do serviço recente → silencio 0; recibo velho (> 6 h) → 1', async () => {
+    await addReceipt(new Date(AR_1600.getTime() - 7 * H));
+    expect((await service.getHealth(AR_1600)).silencio).toBe(1);
+    await addReceipt(new Date(AR_1600.getTime() - H));
     expect((await service.getHealth(AR_1600)).silencio).toBe(0);
   });
 
