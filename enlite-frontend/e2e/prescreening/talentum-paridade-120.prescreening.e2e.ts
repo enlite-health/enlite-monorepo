@@ -6,8 +6,9 @@
  *   operador monta as perguntas (texto, resposta esperada, peso) e clica Publicar -> o monolito carrega o questionario no servico REAL
  *   -> prestadora (conta do emulador) abre o chat e responde -> o stub de Vertex da as notas -> veredito -> a ponte entrega o evento da
  *   outbox ao monolito -> o Kanban mostra o card na coluna certa, com selo e nota.
- * Cenarios: QUALIFIED, NOT_QUALIFIED, IN_DOUBT (CA-12), retirada, e o selo do card Talentum (webhook de teste) igual ao do card do
- * servico na mesma etapa (CA-11). Zero `page.route`; gesto humano (click + keyboard.type); texto de pergunta/resposta INVENTADO.
+ * Cenarios: QUALIFIED, NOT_QUALIFIED, IN_DOUBT (CA-12), retirada, coluna intermediaria (chat comecado e nao concluido), intervalo
+ * concluido -> veredito (selo "Analizando..."), e o selo e o motivo do card Talentum (webhook de teste) iguais aos do card do servico
+ * nos 3 vereditos (CA-11). Os selos dizem "Preselección:" (ordem do dono: a operacao nao ve mais "Talentum"). Zero `page.route`; gesto humano (click + keyboard.type); texto de pergunta/resposta INVENTADO.
  * A vaga nasce por SQL (ja com descricao salva) em todos os cenarios, EXCETO o "passo 1": nele o operador clica o foguete na ficha do
  * paciente e cria a vaga pelo passo 1 da tela (a IA do passo 2 responde pelo stub de Vertex do monolito); so o paciente e o servico
  * contratado sao semeados por SQL.
@@ -15,7 +16,7 @@
  * (3,75 + 0,95) = QUALIFIED; abaixo disso, sem requerida reprovada, = IN_DOUBT. O stub de Vertex da nota 8 e `si` a toda resposta e
  * nota 1 e `no` a quem leva o marcador `[E2E-NO]`.
  */
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import {
   insertAptoWorker, insertMinimalVacancy, cleanupEligibilityWorker, cleanupMinimalVacancy,
 } from '../helpers/eligibility-worker-helper';
@@ -29,7 +30,7 @@ import { RECRUITMENT_SQL_COLUMNS, RECRUITMENT_SQL_VALUES } from '../helpers/recr
 import { ensureDefaultCountries } from '../helpers/country-grant-e2e';
 import { serveTalentumStub } from '../helpers/prescreening-talentum-stub';
 import { flushOutbox } from '../helpers/prescreening-outbox-bridge';
-import { sendTalentumWebhook } from '../helpers/talentumWebhookHelper';
+import { sendTalentumWebhook, type TalentumWebhookOpts } from '../helpers/talentumWebhookHelper';
 import {
   ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage, type PerguntaDoOperador,
 } from './talentum-paridade-120-pages';
@@ -45,6 +46,8 @@ const R_FINDE = 'Puede trabajar sábados y domingos';
 
 interface Estado { vaga: string; w: { workerId: string; email: string }; wja: string; titulo: string }
 let qualificada: Estado | undefined;
+let emDuvida: Estado | undefined;
+let recusada: Estado | undefined;
 const vagas: string[] = [];
 const prestadoras: string[] = [];
 const pacientes: string[] = [];
@@ -121,14 +124,45 @@ async function prestadoraResponde(page: Page, w: { workerId: string; email: stri
   return s[0];
 }
 
+const PERGUNTAS_QUALIFICA: PerguntaDoOperador[] = [
+  { text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 7 }, { text: P_FINDE, expected: R_FINDE, weight: 3 },
+];
+const PARTNER_KEY = 'e2e-talentum';
+
+const etapaNoBanco = (wja: string): string =>
+  monolithSql(`SELECT application_funnel_stage FROM worker_job_applications WHERE id = '${wja}'`)[0][0];
+
 const wjaOf = (workerId: string, jobId: string): string => {
   const rows = monolithSql(`SELECT id FROM worker_job_applications WHERE worker_id = '${workerId}' AND job_posting_id = '${jobId}'`);
   expect(rows).toHaveLength(1);
   return rows[0][0];
 };
 
-/** O que o monolito deve mostrar para cada veredito do servico (`selo: null` = o card nao leva selo). */
-interface Esperado { veredito: string; coluna: string; selo: string | null; nota: string }
+/**
+ * Card de OUTRA prestadora na mesma vaga, criado pelo webhook da Talentum (o caminho antigo): o termo de comparacao da paridade.
+ * Fora do modo mock de auth o webhook exige `X-Partner-Key` de parceiro cadastrado (a consulta ao Google e respondida pelo preload
+ * `prescreeningOidcPreload.js`: chave `e2e-talentum` -> `talentum-e2e`; o parceiro e semeado no beforeAll).
+ */
+async function cardTalentum(
+  request: APIRequestContext, vaga: { vaga: string; titulo: string },
+  eventos: Array<Pick<TalentumWebhookOpts, 'subtype' | 'statusLabel' | 'score'>>,
+): Promise<string> {
+  const w = novaPrestadora();
+  const sufixo = `${Date.now().toString(36)}-${w.workerId.slice(0, 8)}`;
+  for (const ev of eventos) {
+    expect(await sendTalentumWebhook(request, {
+      prescreeningId: `presc-e2e-120-${sufixo}`, prescreeningName: vaga.titulo, profileId: `prof-e2e-120-${sufixo}`,
+      profileEmail: w.email, profilePhone: w.phone ?? '', profileFirstName: 'Marisol', profileLastName: 'Teste',
+      partnerKey: PARTNER_KEY, ...ev,
+    })).toBe(200);
+  }
+  return wjaOf(w.workerId, vaga.vaga);
+}
+
+const tituloDe = (vaga: string): string => monolithSql(`SELECT title FROM job_postings WHERE id = '${vaga}'`)[0][0];
+
+/** O que o monolito deve mostrar para cada veredito do servico (`selo`/`motivo: null` = o card nao leva selo/motivo). */
+interface Esperado { veredito: string; coluna: string; selo: string | null; motivo: string | null; nota: string }
 
 /** Padrao: vaga por SQL + operador monta e Publica. O cenario do passo 1 troca isto por `operadorCriaEPublica`. */
 type PreparaVaga = (browser: Browser, perguntas: PerguntaDoOperador[]) => Promise<string>;
@@ -183,10 +217,11 @@ async function cenarioVeredito(
     await expect(kanban.coluna(esperado.coluna).locator(`[data-testid="kanban-card-${wja}"][data-stage]`)).toHaveCount(1);
     if (esperado.selo === null) await expect(kanban.selo(wja)).toHaveCount(0);
     else await expect(kanban.selo(wja)).toHaveText(esperado.selo);
+    if (esperado.motivo === null) await expect(kanban.motivo(wja)).toHaveCount(0);
+    else await expect(kanban.motivo(wja)).toHaveText(esperado.motivo);
     await expect(kanban.nota(wja)).toHaveText(esperado.nota);
   });
-  const [[titulo]] = monolithSql(`SELECT title FROM job_postings WHERE id = '${vaga}'`);
-  return { vaga, w, wja, titulo };
+  return { vaga, w, wja, titulo: tituloDe(vaga) };
 }
 
 test.describe('@prescreening paridade 120: operador publica, prestadora responde, Kanban mostra', () => {
@@ -198,6 +233,7 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
   let talentum: { close: () => Promise<void> };
   test.beforeAll(async () => {
     talentum = await serveTalentumStub(Number(process.env.TALENTUM_STUB_PORT ?? 9914));
+    monolithSql(`INSERT INTO webhook_partners (name, display_name, allowed_paths) VALUES ('talentum-e2e', 'talentum-e2e', ARRAY['talentum/prescreening']) ON CONFLICT (display_name) DO NOTHING`);
   });
 
   test.afterAll(async () => {
@@ -212,36 +248,37 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
   test('CA-12 QUALIFIED: duas respostas boas (pesos 7 e 3) levam o card a Completado com o selo Calificado', async ({ browser, page }) => {
     qualificada = await cenarioVeredito(
       browser, page,
-      [{ text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 7 }, { text: P_FINDE, expected: R_FINDE, weight: 3 }],
+      PERGUNTAS_QUALIFICA,
       BOA,
-      { veredito: 'QUALIFIED', coluna: 'COMPLETED', selo: 'Talentum: Calificado', nota: '8.00' },
+      { veredito: 'QUALIFIED', coluna: 'COMPLETED', selo: 'Preselección: Calificado', motivo: null, nota: '8.00' },
     );
   });
 
   test('CA-12 NOT_QUALIFIED: `no` em pergunta Requerida leva o card a Rechazados', async ({ browser, page }) => {
-    await cenarioVeredito(
+    // O motivo NA TELA (rejection-badge) e o mesmo rotulo do card Talentum recusado (CA-11 abaixo compara os dois lado a lado).
+    recusada = await cenarioVeredito(
       browser, page,
       [{ text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 5, required: true }, { text: P_FINDE, expected: R_FINDE, weight: 5 }],
       [`No tengo experiencia ${MARCA_NO}`, BOA[1]],
-      { veredito: 'NOT_QUALIFIED', coluna: 'REJECTED', selo: null, nota: '4.50' },
+      { veredito: 'NOT_QUALIFIED', coluna: 'REJECTED', selo: null, motivo: 'Preselección: No calificado', nota: '4.50' },
     );
   });
 
   test('CA-12 IN_DOUBT: uma resposta boa e uma ruim (pesos iguais, media 4,5) levam o card a Completado com o selo En duda', async ({ browser, page }) => {
-    await cenarioVeredito(
+    emDuvida = await cenarioVeredito(
       browser, page,
       [{ text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 5 }, { text: P_FINDE, expected: R_FINDE, weight: 5 }],
       [BOA[0], `No puedo los fines de semana ${MARCA_NO}`],
-      { veredito: 'IN_DOUBT', coluna: 'COMPLETED', selo: 'Talentum: En duda', nota: '4.50' },
+      { veredito: 'IN_DOUBT', coluna: 'COMPLETED', selo: 'Preselección: En duda', motivo: null, nota: '4.50' },
     );
   });
 
   test('CA-12 passo 1: a vaga criada pelo operador na tela (foguete, passo 1, IA) recebe o questionario, a prestadora responde e o card vai a Completado', async ({ browser, page }) => {
     const e = await cenarioVeredito(
       browser, page,
-      [{ text: P_EXPERIENCIA, expected: R_EXPERIENCIA, weight: 7 }, { text: P_FINDE, expected: R_FINDE, weight: 3 }],
+      PERGUNTAS_QUALIFICA,
       BOA,
-      { veredito: 'QUALIFIED', coluna: 'COMPLETED', selo: 'Talentum: Calificado', nota: '8.00' },
+      { veredito: 'QUALIFIED', coluna: 'COMPLETED', selo: 'Preselección: Calificado', motivo: null, nota: '8.00' },
       operadorCriaEPublica,
     );
     // Prova de que a vaga nasceu da TELA: pertence ao paciente semeado, ficou com a descricao que a IA gerou e o salario digitado no passo 1.
@@ -286,29 +323,85 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
     });
   });
 
-  test('CA-11 selo: o card Talentum (webhook de teste) leva o mesmo selo que o card do servico na mesma etapa', async ({ browser, request }) => {
-    const q = qualificada;
-    expect(q, 'o cenario QUALIFIED precisa ter rodado antes (serial)').toBeDefined();
-    // Fora do modo mock de auth o webhook exige `X-Partner-Key` de parceiro cadastrado (a consulta ao Google e respondida pelo preload
-    // `prescreeningOidcPreload.js`: chave `e2e-talentum` -> `talentum-e2e`).
-    monolithSql(`INSERT INTO webhook_partners (name, display_name, allowed_paths) VALUES ('talentum-e2e', 'talentum-e2e', ARRAY['talentum/prescreening']) ON CONFLICT (display_name) DO NOTHING`);
-    const w2 = novaPrestadora();
-    const sufixo = Date.now().toString(36);
-    await sendTalentumWebhook(request, {
-      prescreeningId: `presc-e2e-120-${sufixo}`, prescreeningName: q!.titulo, profileId: `prof-e2e-120-${sufixo}`,
-      profileEmail: w2.email, profilePhone: w2.phone ?? '', profileFirstName: 'Marisol', profileLastName: 'Teste',
-      subtype: 'ANALYZED', statusLabel: 'QUALIFIED', score: 80, partnerKey: 'e2e-talentum',
-    });
-    const wjaTalentum = wjaOf(w2.workerId, q!.vaga);
+  test('coluna intermediaria: a prestadora comeca o chat e para na pergunta 2 -> o card vai a Pre Screening com o selo En progreso, igual ao card Talentum IN_PROGRESS', async ({ browser, page, request }) => {
+    const vaga = await vagaPorSql(browser, PERGUNTAS_QUALIFICA);
+    const w = novaPrestadora();
+    await loginAsEmulatorWorker(page, w);
+    const chat = new ChatPrestadoraPage(page);
+    await chat.abrir(vaga);
+    await chat.responder(BOA[0]);
+    await expect(chat.progress()).toHaveText('Pregunta 2 de 2');
+    const [s] = sessionRows(w.workerId).filter((r) => r.jobPostingId === vaga);
+    await expect.poll(() => outboxTypes(s.id), { timeout: 30_000 }).toEqual(['INITIATED', 'IN_PROGRESS']);
+    expect(await flushOutbox()).toBeGreaterThanOrEqual(2);
 
+    const wja = wjaOf(w.workerId, vaga);
+    const wjaT = await cardTalentum(request, { vaga, titulo: tituloDe(vaga) }, [{ subtype: 'INITIATED' }, { subtype: 'IN_PROGRESS' }]);
+    // A mesma etapa no banco (IN_PROGRESS) e, na tela, a mesma coluna (IN_PROGRESS mora em Pre Screening) e o mesmo selo.
+    expect(etapaNoBanco(wja)).toBe('IN_PROGRESS');
+    expect(etapaNoBanco(wjaT)).toBe('IN_PROGRESS');
     await comoOperador(browser, async (admin) => {
-      const kanban = new KanbanVagaPage(admin, q!.vaga);
-      await kanban.esperarCard(wjaTalentum, 'COMPLETED');
-      await kanban.esperarCard(q!.wja, 'COMPLETED');
-      const seloServico = (await kanban.selo(q!.wja).textContent())?.trim();
-      const seloTalentum = (await kanban.selo(wjaTalentum).textContent())?.trim();
-      expect(seloTalentum).toBe('Talentum: Calificado');
-      expect(seloTalentum).toBe(seloServico);
+      const kanban = new KanbanVagaPage(admin, vaga);
+      await kanban.esperarCard(wjaT, 'PRE_SCREENING');
+      await kanban.esperarCard(wja, 'PRE_SCREENING');
+      for (const id of [wja, wjaT]) {
+        await expect(kanban.coluna('PRE_SCREENING').locator(`[data-testid="kanban-card-${id}"][data-stage]`)).toHaveCount(1);
+        await expect(kanban.selo(id)).toHaveText('Preselección: En progreso');
+      }
     });
+  });
+
+  test('intervalo concluido -> veredito: com o ANALYZED ainda na fila, o card do servico fica em Completado com "Analizando...", igual ao card Talentum PENDING', async ({ browser, page, request }) => {
+    const vaga = await vagaPorSql(browser, PERGUNTAS_QUALIFICA);
+    const w = novaPrestadora();
+    const s = await prestadoraResponde(page, w, vaga, BOA);
+    await expect.poll(() => verdictOf(s.id), { timeout: 60_000 }).toBe('QUALIFIED');
+    // O servico grava COMPLETED e ANALYZED juntos; no Pub/Sub cada um chega por conta propria. A ponte segura o ANALYZED: o intervalo.
+    expect(await flushOutbox(['ANALYZED'])).toBeGreaterThanOrEqual(1);
+    const wja = wjaOf(w.workerId, vaga);
+    expect(etapaNoBanco(wja)).toBe('COMPLETED');
+    const wjaT = await cardTalentum(request, { vaga, titulo: tituloDe(vaga) }, [
+      { subtype: 'COMPLETED' }, { subtype: 'ANALYZED', statusLabel: 'PENDING', score: 80 },
+    ]);
+    await comoOperador(browser, async (admin) => {
+      const kanban = new KanbanVagaPage(admin, vaga);
+      await kanban.esperarCard(wjaT, 'COMPLETED');
+      await kanban.esperarCard(wja, 'COMPLETED');
+      await expect(kanban.selo(wjaT)).toHaveText('Preselección: Analizando...');
+      await expect(kanban.selo(wja)).toHaveText('Preselección: Analizando...');
+    });
+
+    // Chega o veredito: o card do servico troca o selo, sem mudar de coluna.
+    expect(await flushOutbox()).toBeGreaterThanOrEqual(1);
+    expect(outboxTypes(s.id)).toContain('ANALYZED');
+    await comoOperador(browser, async (admin) => {
+      const kanban = new KanbanVagaPage(admin, vaga);
+      await kanban.esperarCard(wja, 'COMPLETED');
+      await expect(kanban.selo(wja)).toHaveText('Preselección: Calificado');
+    });
+  });
+
+  test('CA-11 selo e motivo: o card Talentum (webhook de teste) mostra o mesmo que o card do servico em QUALIFIED, IN_DOUBT e NOT_QUALIFIED', async ({ browser, request }) => {
+    const casos = [
+      { nome: 'QUALIFIED', e: qualificada, coluna: 'COMPLETED', selo: 'Preselección: Calificado', motivo: null },
+      { nome: 'IN_DOUBT', e: emDuvida, coluna: 'COMPLETED', selo: 'Preselección: En duda', motivo: null },
+      { nome: 'NOT_QUALIFIED', e: recusada, coluna: 'REJECTED', selo: null, motivo: 'Preselección: No calificado' },
+    ] as const;
+    for (const c of casos) {
+      expect(c.e, `o cenario ${c.nome} precisa ter rodado antes (serial)`).toBeDefined();
+      const servico = c.e!;
+      const wjaT = await cardTalentum(request, servico, [{ subtype: 'ANALYZED', statusLabel: c.nome, score: 80 }]);
+      await comoOperador(browser, async (admin) => {
+        const kanban = new KanbanVagaPage(admin, servico.vaga);
+        await kanban.esperarCard(wjaT, c.coluna);
+        await kanban.esperarCard(servico.wja, c.coluna);
+        for (const id of [servico.wja, wjaT]) {
+          if (c.selo === null) await expect(kanban.selo(id), `${c.nome}: card ${id} sem selo`).toHaveCount(0);
+          else await expect(kanban.selo(id), `${c.nome}: selo do card ${id}`).toHaveText(c.selo);
+          if (c.motivo === null) await expect(kanban.motivo(id), `${c.nome}: card ${id} sem motivo`).toHaveCount(0);
+          else await expect(kanban.motivo(id), `${c.nome}: motivo do card ${id}`).toHaveText(c.motivo);
+        }
+      });
+    }
   });
 });

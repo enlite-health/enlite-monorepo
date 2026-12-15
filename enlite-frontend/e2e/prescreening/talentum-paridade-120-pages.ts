@@ -162,6 +162,8 @@ export class KanbanVagaPage {
   card = (wjaId: string): Locator => this.page.locator(`[data-testid="kanban-card-${wjaId}"][data-stage]`).first();
   coluna = (id: string): Locator => this.page.getByTestId(`kanban-column-${id}`);
   selo = (wjaId: string): Locator => this.card(wjaId).getByTestId('talentum-badge');
+  /** Motivo da recusa no card (Rechazados). */
+  motivo = (wjaId: string): Locator => this.card(wjaId).getByTestId('rejection-badge');
   /** A nota e o numero ao lado da estrela do card. */
   nota = (wjaId: string): Locator => this.card(wjaId).locator('svg.lucide-star + span');
 }
