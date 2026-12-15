@@ -258,6 +258,28 @@ export function buildBackfillGeocodingQuery(row: BackfillAddressRow, country = '
  *    `TOO_FAR_KM_THRESHOLD` from an existing trusted lat/lng is NEVER
  *    applied — see `classifyBackfillUnresolved`.
  */
+/**
+ * Província/localidade/bairro de um geocode, pelos extratores estritos do import do ClickUp.
+ * Fonte única da decomposição para quem grava `patient_addresses` a partir de um geocode:
+ * o backfill (abaixo) e o POST do painel (`insertPatientAddress`). O painel não decompunha
+ * e gravava os 3 NULL — o feed público saía sem `location_label` (15/12/2026).
+ */
+export function deriveLocationFromGeocode(geocode: GeocodedAddress): {
+  state: string | null;
+  city: string | null;
+  neighborhood: string | null;
+} {
+  const location = {
+    formatted_address: geocode.formattedAddress,
+    address_components: geocode.addressComponents ?? [],
+  };
+  return {
+    state: extractStateFromLocationStrict(location),
+    city: extractCityFromLocationStrict(location),
+    neighborhood: extractNeighborhoodFromLocation(location),
+  };
+}
+
 export function buildBackfillPlan(
   row: BackfillAddressRow,
   geocode: GeocodedAddress | null,
@@ -270,14 +292,10 @@ export function buildBackfillPlan(
   // cobertura — coverage measured 98.7% stmts without this line reachable by any test).
   if (!geocode) return null;
 
-  const location = {
-    formatted_address: geocode.formattedAddress,
-    address_components: geocode.addressComponents ?? [],
-  };
-
-  const newState        = extractStateFromLocationStrict(location);
-  const newCity          = extractCityFromLocationStrict(location);
-  const newNeighborhood  = extractNeighborhoodFromLocation(location) ?? cleanNullLiteral(row.neighborhood);
+  const derived = deriveLocationFromGeocode(geocode);
+  const newState        = derived.state;
+  const newCity          = derived.city;
+  const newNeighborhood  = derived.neighborhood ?? cleanNullLiteral(row.neighborhood);
 
   const changes: FieldChange[] = [];
   const updates: BackfillPlan['updates'] = {};
