@@ -68,13 +68,32 @@ const SKIP_REQ = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding
 
 const defaultLog = (e: RouteOwnershipLogEntry): void => { logger.warn(e); };
 
-/** ID token OIDC da SA do worker-functions (ADC) para a audience. Mesmo padrão de `HttpPresenceReader`/`TriagePruebaClient`. */
+/**
+ * ID token OIDC da SA do worker-functions (ADC) para a audience. Mesmo padrão de `HttpPresenceReader`/`TriagePruebaClient`.
+ * O `IdTokenClient` é guardado por audience: é ELE que cacheia o token (até ~5 min do `exp`) — `getIdTokenClient()` devolve um
+ * cliente novo, sem token, a cada chamada, e isso custava uma ida ao metadata server em TODO pedido do servedBy (14/12).
+ */
 export function googleIdTokenHeaders(): IdTokenHeaders {
   const auth = new GoogleAuth();
-  return async (audience) => {
-    const client = await auth.getIdTokenClient(audience);
-    const h = await client.getRequestHeaders();
+  const clients = new Map<string, ReturnType<GoogleAuth['getIdTokenClient']>>();
+  const inflight = new Map<string, Promise<Record<string, string>>>(); // a lib não deduplica buscas concorrentes (1ª e renovação)
+  const fetchHeaders = async (audience: string): Promise<Record<string, string>> => {
+    let client = clients.get(audience);
+    if (!client) {
+      client = auth.getIdTokenClient(audience);
+      clients.set(audience, client);
+      client.catch(() => clients.delete(audience)); // falha não fica em cache
+    }
+    const h = await (await client).getRequestHeaders();
     return { Authorization: h.get('authorization') ?? '' };
+  };
+  return (audience) => {
+    let p = inflight.get(audience);
+    if (!p) {
+      p = fetchHeaders(audience).finally(() => inflight.delete(audience));
+      inflight.set(audience, p);
+    }
+    return p;
   };
 }
 

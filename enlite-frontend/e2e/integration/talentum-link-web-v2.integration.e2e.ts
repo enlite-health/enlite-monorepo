@@ -7,7 +7,8 @@
  *   1. FELIZ — foguete → borrador → wizard (digitado com `keyboard.type`, nunca `fill`) → "Publicar en
  *      Talentum": o card da vaga mostra o rótulo "Link de preselección web" e a URL v2 (valor LIDO da
  *      tela, sem `wa.me`); o botão do card ("Abrir link") aponta para a MESMA URL; na página pública
- *      `/vacantes/:id`, um prestador elegível clica "Postularse" e o `window.open` recebe essa URL.
+ *      `/vacantes/:id`, um prestador elegível clica "Postularse" e VAI AO CHAT DE PRESCREENING DO APP
+ *      (`/vacantes/:id/prescreening`) — spec 118 DF-3: o botão não abre mais o link da Talentum.
  *   2. ALTERNATIVO — o stub recusa o `POST /projects` (500): a tela mostra a mensagem de erro, fica em
  *      `/talentum` e o card NÃO mostra link algum.
  *   3. ALTERNATIVO — vaga sem link: a página pública mostra "Postularse" DESABILITADO + a mensagem de
@@ -78,7 +79,7 @@ test.describe('talentum link web v2 @integration', () => {
     await stub.close();
   });
 
-  test('talentum-link-web-feliz: publicar pela tela → card com link web v2 → Postularse abre o mesmo link', async ({
+  test('talentum-link-web-feliz: publicar pela tela → card com link web v2 → Postularse leva ao chat de prescreening do app (não abre a Talentum)', async ({
     page,
     browser,
     baseURL,
@@ -115,7 +116,7 @@ test.describe('talentum link web v2 @integration', () => {
       // ativa — aqui por SQL, é só o passo de montagem — e então ela aparece em /vacantes/:id.
       runSQL(`UPDATE job_postings SET status = 'SEARCHING' WHERE id = '${vacancyId}'`);
 
-      // ── página pública: prestador elegível clica Postularse → window.open recebe o MESMO link ──
+      // ── página pública: prestador elegível clica Postularse → navega ao chat de prescreening; o link da Talentum NÃO abre ──
       // contexto NOVO: sessão de prestador isolada da sessão admin (localStorage próprio)
       workerCtx = await browser.newContext({ ...LANCAMENTO_VIEWPORT_ES_AR, baseURL: baseURL ?? undefined });
       const workerPage = await workerCtx.newPage();
@@ -126,10 +127,11 @@ test.describe('talentum link web v2 @integration', () => {
       await expect(postularse).toBeEnabled({ timeout: 15_000 });
       await shot(workerPage, testInfo, '2-publica-postularse-habilitado');
       await postularse.click();
-      await expect.poll(async () => (await openedUrls(workerPage)).length, { timeout: 15_000 }).toBe(1);
-      const opened = await openedUrls(workerPage);
-      expect(opened[0], 'Postularse abre o link v2 mostrado no card').toBe(shownUrl);
-      expect(opened[0]).not.toContain('wa.me');
+      await expect(workerPage, 'spec 118 DF-3: Postularse → chat de prescreening do app').toHaveURL(
+        new RegExp(`/vacantes/${vacancyId}/prescreening$`),
+        { timeout: 15_000 },
+      );
+      expect(await openedUrls(workerPage), 'o link v2 da Talentum não é aberto pelo botão').toHaveLength(0);
     } finally {
       await workerCtx?.close();
       cleanupEligibilityWorker(worker.workerId);
@@ -169,7 +171,8 @@ test.describe('talentum link web v2 @integration', () => {
   });
 
   test('talentum-link-web-sem-link: vaga sem link → Postularse desabilitado e nada abre', async ({ page }, testInfo) => {
-    const vacancyId = insertMinimalVacancy({ talentumWhatsappUrl: '' });
+    // Spec 120: "pode postular" é o recibo da carga do questionário, não o link; "sem link" = vaga sem recibo (can_apply=false).
+    const vacancyId = insertMinimalVacancy({ talentumWhatsappUrl: '', comRecibo: false });
     try {
       await trackWindowOpen(page);
       await page.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });

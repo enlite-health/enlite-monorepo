@@ -49,7 +49,7 @@ export interface InsertWJAOpts {
   source?: string;
   /** acquisition_channel — ex: 'instagram', 'facebook', 'site', 'system' */
   acquisitionChannel?: string | null;
-  /** match_score (0-100) */
+  /** match_score (nota do pré-screening, 0-10) */
   matchScore?: number | null;
   /** interview_response — ex: 'confirmed', 'awaiting_reschedule' */
   interviewResponse?: string | null;

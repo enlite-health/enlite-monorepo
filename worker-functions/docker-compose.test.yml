@@ -35,6 +35,20 @@ services:
     networks:
       - enlite-network
 
+  # Stub do prescreening-service (spec 118/120): a carga do questionário ao publicar é obrigatória (rejeita => 502) e o "pode postular" exige o recibo
+  # dela. Container na stack (não no processo do jest) para servir também o job de UI (playwright), que não roda jest. Publica a porta para o e2e
+  # `prescreening-questionnaire-publish-load` ler as chamadas (`GET /_puts`) e forçar erro (`PUT /_status`). Ver test-fixtures/prescreening-service-stub.mjs.
+  prescreening-stub:
+    image: node:20-alpine
+    working_dir: /stub
+    volumes:
+      - ./test-fixtures/prescreening-service-stub.mjs:/stub/prescreening-service-stub.mjs:ro
+    command: ["node", "prescreening-service-stub.mjs"]
+    ports:
+      - "${PRESCREENING_STUB_PORT:-9916}:9916"
+    networks:
+      - enlite-network
+
   firebase-emulator:
     image: node:20-alpine
     working_dir: /app
@@ -66,6 +80,9 @@ services:
       - enlite-network
 
   api:
+    depends_on:
+      prescreening-stub:
+        condition: service_started
     # `NODE_OPTIONS` só no `npm start`, nunca nos dois scripts antes dele: o preload substitui
     # `GoogleAuth` e `global.fetch`, e a geração da credencial falsa do GCS e as migrations não
     # devem correr com isso no caminho.
@@ -173,10 +190,10 @@ services:
       SHORT_IO_BASE_URL: ${SHORT_IO_BASE_URL:-http://host.docker.internal:9915}
       SHORT_IO_API_KEY: ${SHORT_IO_API_KEY:-stub-key-e2e-only}
       SHORT_IO_DOMAIN: ${SHORT_IO_DOMAIN:-go.stub-e2e.local}
-      # prescreening-service (spec 118 DF-8, carga do questionário ao publicar/mudar as perguntas): aponta para o STUB local (porta 9916, medida livre em
-      # 13/12: 9911-9915 já têm dono). Sem isto a carga cairia em `sem_url` e nenhum e2e provaria a chamada HTTP. `PRESCREENING_AUTH=none` dispensa o ID token
-      # (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`). Sem o stub no ar a chamada falha rápido (conexão recusada) e a carga, best-effort, só loga.
-      PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://host.docker.internal:9916}
+      # prescreening-service (spec 118 DF-8 / 120, carga do questionário ao publicar/mudar as perguntas): aponta para o container `prescreening-stub` desta
+      # stack (porta 9916 publicada no host, medida livre em 13/12: 9911-9915 já têm dono). Sem ele a carga rejeita (spec 120: 502 QUESTIONNAIRE_LOAD_FAILED) e
+      # nenhuma vaga publica. `PRESCREENING_AUTH=none` dispensa o ID token (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`).
+      PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://prescreening-stub:9916}
       PRESCREENING_AUTH: "none"
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).
       #

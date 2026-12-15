@@ -86,16 +86,15 @@ function mockWorkerEligible(status: string = 'REGISTERED') {
   mockQuery.mockResolvedValueOnce({ rows: [{ status }] });
 }
 
-/** Link do pré-screening da Talentum (spec 067 FR-16): string local não roteável — só prova que o corpo o carrega. */
-const PRESCREENING_URL = 'http://talentum.invalid/public/pre-screening/00000000-0000-4000-8000-000000000067/chat';
+/** URL do pré-screening da casa (spec 120): derivada do id da vaga — o corpo da resposta aprovada a carrega. */
+const PRESCREENING_URL = 'https://app.enlite.health/vacantes/jp-1/prescreening';
 
-/** Mock all DB calls after worker lookup: eligibility check + WJA upsert + encuadre insert + leitura do link (só no ramo aprovado) */
-function mockDbSuccess(status: string = 'REGISTERED', link: string | null = PRESCREENING_URL) {
+/** Mock all DB calls after worker lookup: eligibility check + WJA upsert + encuadre insert */
+function mockDbSuccess(status: string = 'REGISTERED') {
   mockWorkerEligible(status);
-  mockQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true }] }); // spec 084 + I4: o dono de publicável diz que a vaga recebe candidatura
+  mockQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING', publicavel: true, carregada: true }] }); // spec 084 + I4 + DF-6: o dono de publicável diz que a vaga recebe candidatura
   mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // WJA upsert
   mockQuery.mockResolvedValueOnce({ rowCount: 1, rows: [] }); // encuadre insert
-  mockQuery.mockResolvedValueOnce({ rows: [{ url: link }] }); // spec 067 FR-16: link da vaga, só na postulação aprovada
 }
 
 describe('WorkerApplicationsController — trackChannel', () => {
@@ -375,16 +374,6 @@ describe('WorkerApplicationsController — trackChannel', () => {
   });
 
   // ── Spec 067 FR-16: o link da Talentum só na resposta aprovada ─────────
-
-  it('spec 067: vaga sem link da Talentum → 200 com prescreeningUrl null (o front trata como indisponível)', async () => {
-    mockWorkerFound('w-1');
-    mockDbSuccess('REGISTERED', null);
-
-    const [req, res] = mockReqRes({ jobPostingId: 'jp-1', channel: 'facebook' }, 'uid-1');
-    await controller.trackChannel(req, res);
-
-    expect(res.json).toHaveBeenCalledWith({ success: true, data: { prescreeningUrl: null } });
-  });
 
   // ── Eligibility gating (cadastro + documentos completos) ──────────────
 

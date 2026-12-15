@@ -34,6 +34,7 @@ jest.mock('../../infrastructure/TalentumApiClient', () => ({
 
 // ── Imports ──────────────────────────────────────────────────────
 
+import { QuestionnaireLoadFailedError } from '../../ports/VacancyPublishedPort';
 import { PublishVacancyToTalentumUseCase } from '../PublishVacancyToTalentumUseCase';
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -100,5 +101,16 @@ describe('PublishVacancyToTalentumUseCase — paciente pausado (I1)', () => {
     expect(clientSqls()).not.toContain('ROLLBACK');
     expect(clientSqls().some((s) => s.startsWith('ROLLBACK TO SAVEPOINT'))).toBe(true);
     expect(port.onPublished).toHaveBeenCalledWith(JP_ID, []);
+  });
+
+  it('spec 120: onPublished rejeitando QuestionnaireLoadFailedError SOBE (o controller responde 502); outro erro continua engolido', async () => {
+    const publica = (port: object) => new PublishVacancyToTalentumUseCase(port as never).publish({ jobPostingId: JP_ID });
+    const falha = { markPauseInTx: jest.fn(async () => []), onPublished: jest.fn(async () => { throw new QuestionnaireLoadFailedError(JP_ID, 'Error'); }) };
+    await expect(publica(falha)).rejects.toBeInstanceOf(QuestionnaireLoadFailedError);
+    expect(clientSqls()).toContain('COMMIT'); // o publish já tinha commitado
+
+    mockQuery.mockResolvedValueOnce({ rows: [rowsFor()] }).mockResolvedValueOnce({ rows: [QUESTION] });
+    const outro = { markPauseInTx: jest.fn(async () => []), onPublished: jest.fn(async () => { throw new Error('outro'); }) };
+    await expect(publica(outro)).resolves.toMatchObject({ projectId: 'proj-1' });
   });
 });

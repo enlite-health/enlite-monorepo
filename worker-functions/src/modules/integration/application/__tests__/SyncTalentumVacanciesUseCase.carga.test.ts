@@ -14,6 +14,7 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
 import { FakeJobPostingsDb } from './fakeJobPostingsDb';
 import { TalentumV2Stub } from '../../infrastructure/__tests__/talentumV2Stub';
 import { SyncTalentumVacanciesUseCase } from '../SyncTalentumVacanciesUseCase';
+import { QuestionnaireLoadFailedError } from '../../ports/VacancyPublishedPort';
 
 const originalFetch = global.fetch;
 const envBackup = { ...process.env };
@@ -46,5 +47,22 @@ describe('SyncTalentumVacanciesUseCase — carga do questionário (spec 118 DF-8
     expect(report.errors).toEqual([]);
     expect(loader.loadIfPublished).toHaveBeenCalledTimes(1);
     expect(loader.loadIfPublished).toHaveBeenCalledWith('jp-1');
+  });
+
+  it('spec 120: perguntas gravadas sob lockQuestionnaireWrite (BEGIN → lock → DELETE → INSERT → COMMIT) no client transacional', async () => {
+    await new SyncTalentumVacanciesUseCase({ loadIfPublished: jest.fn() }).execute();
+    const sql = mockFake.clientSql.filter((q) => q === 'BEGIN' || q === 'COMMIT' || q.includes('pg_advisory_xact_lock') || q.includes('job_posting_prescreening_questions'));
+    const i = sql.findIndex((q) => q.includes('pg_advisory_xact_lock'));
+    expect(i).toBeGreaterThan(0);
+    expect(sql[i - 1]).toBe('BEGIN');
+    expect(sql[i + 1]).toContain('DELETE FROM job_posting_prescreening_questions');
+    expect(sql[i + 2]).toContain('INSERT INTO job_posting_prescreening_questions');
+    expect(sql[i + 3]).toBe('COMMIT');
+  });
+
+  it('spec 120: carga falha → o Sync NÃO falha a vaga (best-effort declarado)', async () => {
+    const loader = { loadIfPublished: jest.fn().mockRejectedValue(new QuestionnaireLoadFailedError('jp-1', 'Error')) };
+    const report = await new SyncTalentumVacanciesUseCase(loader).execute();
+    expect(report.errors).toEqual([]);
   });
 });

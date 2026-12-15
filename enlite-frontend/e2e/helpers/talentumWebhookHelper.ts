@@ -200,6 +200,8 @@ export interface TalentumWebhookOpts {
   statusLabel?: 'QUALIFIED' | 'NOT_QUALIFIED' | 'IN_DOUBT' | 'PENDING';
   /** Score do prescreening (0-100). Usado em ANALYZED. */
   score?: number;
+  /** `X-Partner-Key`: so onde o auth NAO e mock (pilha do pre-screening, USE_MOCK_AUTH=false); omitido = como sempre. */
+  partnerKey?: string;
 }
 
 /** Constrói o payload PRESCREENING_RESPONSE com os campos necessários. */
@@ -288,7 +290,7 @@ export async function sendTalentumWebhook(
     `${BACKEND_URL}/api/webhooks/talentum/prescreening`,
     {
       data: payload,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(opts.partnerKey ? { 'X-Partner-Key': opts.partnerKey } : {}) },
     },
   );
   if (response.status() === 200) await drainTalentumInbox(request, key);

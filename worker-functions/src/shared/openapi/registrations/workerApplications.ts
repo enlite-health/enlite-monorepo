@@ -17,8 +17,8 @@ const TrackChannelOk = z
   .object({
     success: z.literal(true),
     data: z.object({
-      prescreeningUrl: z.string().nullable().openapi({
-        description: 'Link do pré-screening da Talentum da vaga (nulo quando a vaga não tem). Só existe na resposta aprovada.',
+      prescreeningUrl: z.string().openapi({
+        description: 'Link do pré-screening da Talentum da vaga. Só existe na resposta aprovada.',
         example: 'https://talentum.example.test/public/pre-screening/00000000-0000-4000-8000-000000000000/chat',
       }),
     }),

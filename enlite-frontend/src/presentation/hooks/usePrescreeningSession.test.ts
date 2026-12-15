@@ -3,13 +3,16 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { usePrescreeningSession } from './usePrescreeningSession';
 import { neutralView } from '../../test/prescreeningFixtures';
 import { PrescreeningError, type PrescreeningSessionView } from '@domain/entities/PrescreeningSession';
+import { NOTICE_TEXT_KEY } from '@domain/value-objects/prescreeningNotice';
 
 const start = vi.fn();
 const submitAnswer = vi.fn();
+const acceptNotice = vi.fn();
 vi.mock('@infrastructure/http/PrescreeningApiService', () => ({
   PrescreeningApiService: {
     startSession: (...a: unknown[]) => start(...a),
     submitAnswer: (...a: unknown[]) => submitAnswer(...a),
+    acceptNotice: (...a: unknown[]) => acceptNotice(...a),
   },
 }));
 
@@ -25,7 +28,7 @@ async function open(...args: [string?]) {
 }
 
 describe('usePrescreeningSession', () => {
-  beforeEach(() => { start.mockReset(); submitAnswer.mockReset(); });
+  beforeEach(() => { start.mockReset(); submitAnswer.mockReset(); acceptNotice.mockReset(); });
 
   it('abre: sessão IN_PROGRESS e pergunta → view question com current e total', async () => {
     start.mockResolvedValue(view());
@@ -180,5 +183,104 @@ describe('usePrescreeningSession', () => {
     await act(async () => { ok = await result.current.submit('texto de desvio inventado'); });
     expect(ok).toBe(true);
     expect(result.current.view).toMatchObject({ kind: 'question', current: 1, session: { history: [{ seq: 1, intent: 'OFF_TOPIC' }] } });
+  });
+
+  describe('aviso com aceite (T615)', () => {
+    const gated = (o: Partial<PrescreeningSessionView> = {}) =>
+      view({ noticeRequired: true, noticeVersion: 'aviso-1', nextQuestion: null, activeQuestion: null, ...o });
+
+    it('noticeRequired com versão conhecida → fase notice com a versão da view, sem pergunta', async () => {
+      start.mockResolvedValue(gated());
+      expect((await open()).result.current.view).toEqual({ kind: 'notice', session: gated(), version: 'aviso-1' });
+    });
+
+    it('os terminais vencem o aviso: COMPLETED/EXPIRED/CANCELLED com noticeRequired não mostram o aviso', async () => {
+      start.mockResolvedValueOnce(gated({ state: 'COMPLETED' }));
+      expect((await open()).result.current.view.kind).toBe('completed');
+      start.mockResolvedValueOnce(gated({ state: 'EXPIRED' }));
+      expect((await open()).result.current.view).toEqual({ kind: 'ended', reason: 'EXPIRED' });
+      start.mockResolvedValueOnce(gated({ state: 'CANCELLED', cancelReason: 'VACANCY_CLOSED' }));
+      expect((await open()).result.current.view).toEqual({ kind: 'paused' });
+    });
+
+    it('versão sem texto no bundle → fase update, e o serviço é chamado 1 vez (sem loop)', async () => {
+      start.mockResolvedValue(gated({ noticeVersion: 'aviso-99' }));
+      const { result } = await open();
+      expect(result.current.view).toEqual({ kind: 'update' });
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it('noticeRequired com noticeVersion null → update (nunca error)', async () => {
+      start.mockResolvedValue(gated({ noticeVersion: null }));
+      expect((await open()).result.current.view).toEqual({ kind: 'update' });
+    });
+
+    it('acceptNotice manda a versão que a view trouxe e a view vira a primeira pergunta', async () => {
+      start.mockResolvedValue(gated());
+      acceptNotice.mockResolvedValue(view());
+      const { result } = await open();
+      await act(async () => { await result.current.acceptNotice(); });
+      expect(acceptNotice).toHaveBeenCalledWith('s1', 'aviso-1');
+      expect(result.current.view).toMatchObject({ kind: 'question', current: 1 });
+    });
+
+    it('o aceite manda a versão DA VIEW, não uma constante do front (aviso-2 só existe neste teste)', async () => {
+      const bucket = NOTICE_TEXT_KEY as Record<string, string>;
+      bucket['aviso-2'] = bucket['aviso-1'];
+      try {
+        start.mockResolvedValue(gated({ noticeVersion: 'aviso-2' }));
+        acceptNotice.mockResolvedValue(view());
+        const { result } = await open();
+        await act(async () => { await result.current.acceptNotice(); });
+        expect(acceptNotice).toHaveBeenCalledWith('s1', 'aviso-2');
+      } finally {
+        delete bucket['aviso-2'];
+      }
+    });
+
+    it('NOTICE_VERSION_STALE no aceite refaz start() e mostra a versão nova', async () => {
+      start.mockResolvedValueOnce(gated());
+      acceptNotice.mockRejectedValue(new PrescreeningError('NOTICE_VERSION_STALE', 409));
+      const { result } = await open();
+      start.mockResolvedValueOnce(gated({ noticeVersion: 'aviso-1' }));
+      await act(async () => { await result.current.acceptNotice(); });
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(result.current.view).toMatchObject({ kind: 'notice', version: 'aviso-1' });
+    });
+
+    it('falha de rede no aceite: continua no aviso, devolve false e sendError', async () => {
+      start.mockResolvedValue(gated());
+      acceptNotice.mockRejectedValue(new PrescreeningError('UPSTREAM_UNAVAILABLE', 503));
+      const { result } = await open();
+      let ok = true;
+      await act(async () => { ok = await result.current.acceptNotice(); });
+      expect(ok).toBe(false);
+      expect(result.current.view.kind).toBe('notice');
+      expect(result.current.sendError).toBe('UPSTREAM_UNAVAILABLE');
+    });
+
+    it('duplo clique no aceite: o serviço recebe 1 chamada', async () => {
+      start.mockResolvedValue(gated());
+      let release: (v: PrescreeningSessionView) => void = () => {};
+      acceptNotice.mockReturnValue(new Promise<PrescreeningSessionView>((r) => { release = r; }));
+      const { result } = await open();
+      let a: Promise<boolean> = Promise.resolve(false);
+      await act(async () => { a = result.current.acceptNotice(); await result.current.acceptNotice(); });
+      await act(async () => { release(view()); await a; });
+      expect(acceptNotice).toHaveBeenCalledTimes(1);
+    });
+
+    it('NOTICE_REQUIRED no submit dispara start() e a tela volta ao aviso (não cai em GENERIC)', async () => {
+      start.mockResolvedValueOnce(view());
+      submitAnswer.mockRejectedValue(new PrescreeningError('NOTICE_REQUIRED', 409));
+      const { result } = await open();
+      start.mockResolvedValueOnce(gated());
+      let ok = true;
+      await act(async () => { ok = await result.current.submit('x'); });
+      expect(ok).toBe(false);
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(result.current.view.kind).toBe('notice');
+      expect(result.current.sendError).toBeNull();
+    });
   });
 });

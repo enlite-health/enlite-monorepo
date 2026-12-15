@@ -1,3 +1,4 @@
+import { vacancyPublicUrl } from '@shared/utils/vacancyUrls';
 import { ShortIoClient } from './ShortIoClient';
 
 export type SocialChannel = 'facebook' | 'instagram' | 'whatsapp' | 'linkedin' | 'site';
@@ -33,7 +34,7 @@ export class ShortLinkService {
 
   async buildAndCreate(input: BuildShortLinkInput): Promise<BuildShortLinkResult> {
     const utmSource = input.channel === 'site' ? 'portal_jobs' : input.channel;
-    const baseUrl = `https://app.enlite.health/vacantes/caso${input.caseNumber}-${input.vacancyNumber}`;
+    const baseUrl = vacancyPublicUrl(`caso${input.caseNumber}-${input.vacancyNumber}`);
     const utmParams = new URLSearchParams({
       utm_source: utmSource,
       utm_medium: 'vacante',

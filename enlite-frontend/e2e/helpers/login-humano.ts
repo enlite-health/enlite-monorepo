@@ -11,7 +11,8 @@ const EMULATOR = process.env.E2E_FIREBASE_EMULATOR || 'http://127.0.0.1:9099';
 const EMULATOR_PROJECT = 'demo-no-project';
 const STAFF_PASSWORD = 'TestAdmin123!';
 
-export async function loginComoHumano(page: Page, staffEmail: string, displayName: string): Promise<void> {
+/** `country`: claim exigida onde o ABAC está ligado (sem ela, staff recebe 403/zero linhas); omitido = comportamento de sempre. */
+export async function loginComoHumano(page: Page, staffEmail: string, displayName: string, country?: string): Promise<void> {
   const signUp = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=any`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: staffEmail, password: STAFF_PASSWORD, returnSecureToken: true }),
@@ -24,7 +25,7 @@ export async function loginComoHumano(page: Page, staffEmail: string, displayNam
   const { localId } = (await auth.json()) as { localId: string };
   const claims = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/projects/${EMULATOR_PROJECT}/accounts:update`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
-    body: JSON.stringify({ localId, customAttributes: JSON.stringify({ role: 'admin' }) }),
+    body: JSON.stringify({ localId, customAttributes: JSON.stringify({ role: 'admin', ...(country ? { country } : {}) }) }),
   });
   expect(claims.ok).toBe(true);
   runSQL(`INSERT INTO users (firebase_uid, email, display_name, role, is_active, email_verified) VALUES ('${localId}', '${staffEmail}', '${displayName}', 'admin', true, true) ON CONFLICT (firebase_uid) DO NOTHING`);

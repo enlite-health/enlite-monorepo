@@ -7,7 +7,7 @@ export interface TalentumWebhookHealth {
   inbox_pendente: number;
   /** Espelho COMPLETED há mais de `VEREDITO_AUSENTE_HORAS` sem veredito chegar, só se a inbox já viu essa candidatura. */
   veredito_ausente: number;
-  /** 1 se, a partir de `SILENCIO_HORA_INICIO + SILENCIO_HORAS` e antes de `SILENCIO_HORA_FIM` (hora AR), a inbox ficou 0 linhas nas últimas `SILENCIO_HORAS`; senão 0. */
+  /** 1 se, a partir de `SILENCIO_HORA_INICIO + SILENCIO_HORAS` e antes de `SILENCIO_HORA_FIM` (hora AR), a entrada de pré-triagem ficou em 0 nas últimas `SILENCIO_HORAS` — soma das DUAS fontes: linhas da `talentum_webhook_inbox` + recibos do prescreening-service (`prescreening_event_receipt`); senão 0. */
   silencio: number;
   /** Candidaturas com linha na inbox em que o card do Kanban diverge do veredito do espelho e o último movimento da trilha foi automático. */
   card_divergence: number;
@@ -95,8 +95,10 @@ export class TalentumWebhookHealthService {
     const hora = hourInZone(now, SILENCIO_TIMEZONE);
     let silencio = 0;
     if (hora >= SILENCIO_HORA_INICIO + SILENCIO_HORAS && hora < SILENCIO_HORA_FIM) {
+      // Duas fontes: a pré-triagem migrou da Talentum para o nosso serviço, e a inbox sozinha dispararia alarme falso.
       const recentes = await count(
-        'SELECT count(*)::int AS n FROM talentum_webhook_inbox WHERE received_at >= $1',
+        `SELECT (SELECT count(*) FROM talentum_webhook_inbox WHERE received_at >= $1)::int
+              + (SELECT count(*) FROM prescreening_event_receipt WHERE received_at >= $1)::int AS n`,
         [ago(SILENCIO_HORAS * 3_600_000)],
       );
       silencio = recentes === 0 ? 1 : 0;

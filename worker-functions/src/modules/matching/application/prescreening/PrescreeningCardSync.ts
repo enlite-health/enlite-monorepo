@@ -55,6 +55,8 @@ export class PrescreeningCardSync {
     input: CardSyncInput,
     manual: boolean,
     ensureEncuadre: () => Promise<void>,
+    // false = o `null` do evento é "não se aplica": a nota que já está na linha fica (spec 120, escala-nota.md §3). O webhook legado grava sempre.
+    overwriteScore = true,
   ): Promise<TalentumCardOutcome> {
     if (!target.workerId || !target.jobPostingId) {
       // O alarme (linha em talentum_webhook_divergences + reportError) já saiu em persistPrescreening.
@@ -103,7 +105,7 @@ export class PrescreeningCardSync {
 
     if (funnelStage !== 'ANALYZED') {
       return this.upsertApplicationAndEmitEvent(
-        target.workerId, target.jobPostingId, funnelStage, input.score ?? null, target.id, manual,
+        target.workerId, target.jobPostingId, funnelStage, input.score ?? null, target.id, manual, overwriteScore,
       );
     }
     console.log(`${TAG} syncFunnel: skipped WJA upsert (ANALYZED without statusLabel)`);
@@ -117,6 +119,7 @@ export class PrescreeningCardSync {
     matchScore: number | null,
     prescreeningId?: string,
     manual = false,
+    overwriteScore = true,
   ): Promise<TalentumCardOutcome> {
     // F3 (mig 191): NOT_QUALIFIED não existe mais no enum — converter pra REJECTED antes do upsert.
     const effectiveFunnelStage = toPersistedFunnelStage(funnelStage);
@@ -134,7 +137,7 @@ export class PrescreeningCardSync {
       if (funnelStage === 'EXPIRED') await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_EXPIRED_REASON]);
 
       const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
-        { workerId, jobPostingId, applicationFunnelStage: effectiveFunnelStage, matchScore },
+        { workerId, jobPostingId, applicationFunnelStage: effectiveFunnelStage, matchScore, overwriteScore },
         client,
       );
       console.log(`${TAG} WJA: ${previousStage ?? 'NEW'} → ${effectiveFunnelStage} | worker=${workerId} | job=${jobPostingId} | score=${matchScore}`);

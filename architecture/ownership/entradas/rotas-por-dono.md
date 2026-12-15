@@ -524,3 +524,4 @@
 | 510 | PUT | `/api/workers/me/enquadres/:eventId/response` | `worker-functions/src/index.ts:574` | scheduler | resposta da prestadora a convocatoria, com appChannel (spec 119); montagem direta |
 | 511 | POST | `/api/webhooks/google-calendar` | `worker-functions/src/index.ts:1122` | scheduler | webhook do Google Calendar da agenda do encuadre, token por hash (spec 119); montagem direta |
 | 512 | POST | `/api/internal/enquadre/calendar-watch/renew` | `worker-functions/src/index.ts:1125` | scheduler | job horario que renova os canais events.watch e le o delta (spec 119); montagem direta |
+| 513 | POST | `/api/internal/prescreening/reminders` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20` | scheduler | lembrete do pre-screening do chat novo, OIDC da SA na allowlist, so Twilio/template oficial (spec 120 T608); montagem index.ts:1066 |

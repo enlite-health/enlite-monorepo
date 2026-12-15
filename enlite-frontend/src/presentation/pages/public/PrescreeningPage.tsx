@@ -10,6 +10,7 @@ import { usePrescreeningSession } from '@presentation/hooks/usePrescreeningSessi
 import { IncompleteRegistrationModal } from './components/IncompleteRegistrationModal';
 import { PrescreeningInProgressNotice } from './components/PrescreeningInProgressNotice';
 import { PrescreeningNotice } from './components/PrescreeningNotice';
+import { PrescreeningNoticeAccept } from './components/PrescreeningNoticeAccept';
 import { ChatEntry } from './components/chat/ChatEntry';
 import { ChatScreen } from './components/chat/ChatScreen';
 import type { LocalCrisis, LocalDeviation } from './components/chat/chatTimeline';
@@ -39,7 +40,7 @@ export default function PrescreeningPage() {
 function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string; userName?: string }) {
   const { t, i18n } = useTranslation();
   const locale: PrescreeningLocale = i18n.language === 'pt-BR' ? 'pt-BR' : 'es';
-  const { view, submitting, sendError, start, submit } = usePrescreeningSession(jobPostingId, locale);
+  const { view, submitting, sendError, start, submit, acceptNotice } = usePrescreeningSession(jobPostingId, locale);
   const [withdrawing, setWithdrawing] = useState(false);
   const [entered, setEntered] = useState(false);
   // Memory only, never persisted: what she said and the service's speech live here and nowhere else (DF-38, DF-47).
@@ -81,6 +82,10 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
     switch (view.kind) {
       case 'loading':
         return <Spinner testId="prescreening-loading" />;
+      case 'notice':
+        return <PrescreeningNoticeAccept version={view.version} accepting={submitting} failed={sendError !== null} onAccept={() => void acceptNotice()} />;
+      case 'update':
+        return <PrescreeningNotice testId="prescreening-update" title={t('prescreening.notice.update.title')} body={t('prescreening.notice.update.body')} />;
       case 'question':
         if (!entered && view.session.answered === 0 && view.session.history.length === 0) {
           return <ChatEntry strip={strip} onStart={() => setEntered(true)} />;
@@ -90,7 +95,7 @@ function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName
         // Same position and type as the question's chat: React keeps its state, so the closing bubble comes after "Escribiendo…".
         return chat(view.session);
       case 'incomplete':
-        return <IncompleteRegistrationModal missingFields={view.missingFields} onClose={onHome} />;
+        return <IncompleteRegistrationModal missingFields={view.missingFields} onClose={onHome} closeOnNavigate={false} />;
       case 'unavailable':
         return <PrescreeningNotice testId="prescreening-unavailable" title={t('prescreening.unavailable.title')} body={t('prescreening.unavailable.body')} action={otherCta} />;
       case 'paused':

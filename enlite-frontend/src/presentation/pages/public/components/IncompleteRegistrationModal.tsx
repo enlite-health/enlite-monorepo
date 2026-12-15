@@ -13,11 +13,14 @@ import {
 interface IncompleteRegistrationModalProps {
   missingFields: string[] | null;
   onClose: () => void;
+  /** false: ir ao perfil não chama onClose (quem usa onClose para navegar, ex.: Prescreening → home, não sobrescreve o perfil). */
+  closeOnNavigate?: boolean;
 }
 
 export function IncompleteRegistrationModal({
   missingFields,
   onClose,
+  closeOnNavigate = true,
 }: IncompleteRegistrationModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -37,13 +40,13 @@ export function IncompleteRegistrationModal({
   const handleFieldClick = (token: string): void => {
     const dest = destinationFor(token);
     navigate(buildProfileUrl(dest));
-    onClose();
+    if (closeOnNavigate) onClose();
   };
 
   const handleCompleteRegistration = (): void => {
     const tab = firstPendingTab(allTokens);
     navigate(buildProfileUrl({ tab }));
-    onClose();
+    if (closeOnNavigate) onClose();
   };
 
   return (

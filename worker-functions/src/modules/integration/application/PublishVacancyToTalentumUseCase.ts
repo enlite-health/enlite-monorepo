@@ -27,7 +27,7 @@ import {
   type AuditActorType,
 } from '../../matching/infrastructure/JobPostingAuditRepository';
 import { guardedPrescreeningIdSql, logPrescreeningIdCollision } from './talentumPrescreeningIdGuard';
-import type { VacancyPublishedPort } from '../ports/VacancyPublishedPort';
+import { QuestionnaireLoadFailedError, type VacancyPublishedPort } from '../ports/VacancyPublishedPort';
 import { reportError } from '@shared/logging';
 
 // ─────────────────────────────────────────────────────────────────
@@ -240,6 +240,8 @@ export class PublishVacancyToTalentumUseCase {
     try {
       await this.afterPublish?.onPublished(jobPostingId, pausedIds);
     } catch (err) {
+      // Spec 120: a carga das perguntas falhou → o publish responde 502 (o projeto Talentum fica; retry = salvar as perguntas).
+      if (err instanceof QuestionnaireLoadFailedError) throw err;
       reportError(err instanceof Error ? err : new Error(String(err)), { source: 'PublishVacancyToTalentumUseCase:afterPublish', jobPostingId });
     }
 

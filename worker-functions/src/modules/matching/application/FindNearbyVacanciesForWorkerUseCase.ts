@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { vagaPublicavelSql } from '../domain/vacancyPublication';
+import { vacancyApplicableSql } from '../domain/vacancyApplicable';
 import {
   vacancyEffectiveJoinSql,
   vacancyEffectiveRequiredProfessionsSql,
@@ -76,7 +76,7 @@ export class FindNearbyVacanciesForWorkerUseCase {
          ${vacancyEffectiveJoinSql('jp')}
          LEFT JOIN patients p ON p.id = jp.patient_id
          CROSS JOIN w
-         WHERE ${vagaPublicavelSql('jp', 'p')}
+         WHERE ${vacancyApplicableSql('jp', 'p', {})}
            AND jp.is_covered = false
            AND w.occupation = ANY(${vacancyEffectiveRequiredProfessionsSql('jp')})
            AND NOT EXISTS (

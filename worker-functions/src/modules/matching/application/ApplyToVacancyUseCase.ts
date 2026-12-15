@@ -9,7 +9,8 @@ import {
 } from '../domain/WorkerApplicationEligibility';
 import { RecordBlockedAttemptUseCase } from './RecordBlockedAttemptUseCase';
 import { CreateManualWjaWithEncuadreUseCase } from './CreateManualWjaWithEncuadreUseCase';
-import { readVacancyApplicability } from '../infrastructure/vacancyApplicabilityReader';
+import { vacancyPrescreeningUrl } from '@shared/utils/vacancyUrls';
+import { readVacancyApplicability, toApplyApplicability } from '../infrastructure/vacancyApplicabilityReader';
 
 export interface ApplyToVacancyParams {
   workerId: string;
@@ -34,10 +35,10 @@ export type ApplyToVacancyResult =
       ok: true;
       wjaId: string | null;
       /**
-       * Spec 067 FR-16: o link do pré-screening da Talentum, devolvido SÓ na postulação aprovada. Deixou de sair das rotas
-       * públicas (`/api/public/v1/jobs`, `/api/vacancies/:id`). `null` = a vaga não tem link (o front trata como indisponível).
+       * Spec 067 FR-16 / spec 120: a URL do pré-screening da casa, devolvida SÓ na postulação aprovada. Deixou de sair das rotas
+       * públicas (`/api/public/v1/jobs`, `/api/vacancies/:id`).
        */
-      prescreeningUrl: string | null;
+      prescreeningUrl: string;
     }
   | {
       ok: false;
@@ -116,7 +117,7 @@ export class ApplyToVacancyUseCase {
 
     // Spec 084 (P4/R6/F10) + semaforo-da-vaga F4 (I4): candidata-se SÓ a vaga que o dono de publicável publica (com `incluirTeste`),
     // a mesma regra da página pública — não há regra própria aqui. Baixada mantém o código da 084; as demais, `VACANCY_NOT_PUBLISHABLE`.
-    const applicability = await readVacancyApplicability(db, jobPostingId);
+    const applicability = toApplyApplicability(await readVacancyApplicability(db, jobPostingId));
     if (applicability === 'DE_BAJA') {
       return { ok: false, code: 'VACANCY_DE_BAJA', httpStatus: 409, reason: 'vacancy_de_baja', workerStatus: null, missingFields: [] };
     }
@@ -139,11 +140,7 @@ export class ApplyToVacancyUseCase {
       actor,
     );
 
-    // Spec 067 FR-16: o link só é lido no ramo APROVADO (depois do gate e da criação); o ramo `ok:false` nunca o toca.
-    const link = await db.query<{ url: string | null }>(
-      `SELECT NULLIF(talentum_whatsapp_url, '') AS url FROM job_postings WHERE id = $1`,
-      [jobPostingId],
-    );
-    return { ok: true, wjaId, prescreeningUrl: link.rows[0]?.url ?? null };
+    // Spec 120: o pré-screening é da casa (URL derivada da vaga), não mais o link Talentum; só no ramo APROVADO.
+    return { ok: true, wjaId, prescreeningUrl: vacancyPrescreeningUrl(jobPostingId) };
   }
 }

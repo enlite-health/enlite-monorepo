@@ -29,12 +29,17 @@ export interface PrescreeningSessionView {
   history: PrescreeningHistoryTurn[];
   /** Only in the turn answer, only for a deviation; null = use the fixed safe phrase. Never stored, never persisted. */
   speech: string | null;
+  /** true = show the assessment notice and NO question yet. Absent (older service) = no notice. */
+  noticeRequired?: boolean;
+  /** Version of the notice text to show (the service owns it); set only when `noticeRequired`. */
+  noticeVersion?: string | null;
 }
 export interface OpenElsewhere { sessionId: string; jobPostingId: string; answered: number; total: number }
 export type PrescreeningErrorCode =
   | 'TOKEN_MISSING' | 'TOKEN_INVALID' | 'TOKEN_EXPIRED' | 'REVOKED' | 'ACCOUNT_INACTIVE'
   | 'WORKER_NOT_ELIGIBLE' | 'SESSION_NOT_FOUND' | 'VACANCY_CLOSED' | 'SESSION_IN_PROGRESS'
-  | 'UPSTREAM_UNAVAILABLE' | 'INVALID_ENVELOPE' | 'INTERNAL' | 'PRESCREENING_UNAVAILABLE' | 'UNKNOWN';
+  | 'UPSTREAM_UNAVAILABLE' | 'INVALID_ENVELOPE' | 'INTERNAL' | 'PRESCREENING_UNAVAILABLE' | 'UNKNOWN'
+  | 'NOTICE_REQUIRED' | 'NOTICE_VERSION_STALE';
 
 /** message = the code itself: never the server's text nor the answer text (RF-28). */
 export class PrescreeningError extends Error {

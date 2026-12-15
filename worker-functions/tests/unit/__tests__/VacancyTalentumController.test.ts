@@ -61,6 +61,7 @@ jest.mock('@modules/integration', () => ({
   },
 }));
 
+import { QuestionnaireLoadFailedError } from '../../../src/modules/integration/ports/VacancyPublishedPort';
 import { VacancyTalentumController } from '../../../src/modules/matching/interfaces/controllers/VacancyTalentumController';
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -171,15 +172,16 @@ describe('VacancyTalentumController', () => {
       //   logEventSafe (SAVEPOINT + INSERT audit + RELEASE), COMMIT
       const calls = mockClientQuery.mock.calls.map((c: unknown[]) => c[0] as string);
       expect(calls[0]).toBe('BEGIN');
-      expect(calls[1]).toContain('DELETE FROM job_posting_prescreening_questions');
-      expect(calls[2]).toContain('DELETE FROM job_posting_prescreening_faq');
+      expect(calls[1]).toContain('pg_advisory_xact_lock'); // spec 120: trava logo após o BEGIN
+      expect(calls[2]).toContain('DELETE FROM job_posting_prescreening_questions');
+      expect(calls[3]).toContain('DELETE FROM job_posting_prescreening_faq');
       // INSERTs for 2 questions + 1 FAQ
-      expect(calls[3]).toContain('INSERT INTO job_posting_prescreening_questions');
       expect(calls[4]).toContain('INSERT INTO job_posting_prescreening_questions');
-      expect(calls[5]).toContain('INSERT INTO job_posting_prescreening_faq');
+      expect(calls[5]).toContain('INSERT INTO job_posting_prescreening_questions');
+      expect(calls[6]).toContain('INSERT INTO job_posting_prescreening_faq');
       // After audit SAVEPOINT queries, COMMIT must appear somewhere in the calls
       const commitIdx = calls.lastIndexOf('COMMIT');
-      expect(commitIdx).toBeGreaterThan(5);
+      expect(commitIdx).toBeGreaterThan(6);
     });
 
     it('spec 118 DF-8: após o commit chama loadIfPublished 1× com o id; validação 400 não chama', async () => {
@@ -192,6 +194,44 @@ describe('VacancyTalentumController', () => {
       mockLoadIfPublished.mockClear();
       await controller.savePrescreeningConfig(mockReq({ questions: [{ question: '', desiredResponse: 'x', weight: 5 }] }, { id: 'v-2' }), mockRes());
       expect(mockLoadIfPublished).not.toHaveBeenCalled();
+    });
+
+    it('spec 120: `questions` ausente → 400 e nem abre transação', async () => {
+      const res = mockRes();
+      await controller.savePrescreeningConfig(mockReq({ faq: validFaq }, { id: 'v-1' }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(mockConnect).not.toHaveBeenCalled();
+      expect(mockLoadIfPublished).not.toHaveBeenCalled();
+    });
+
+    it('spec 120: `[]` → 200 e NÃO carrega (sem recibo)', async () => {
+      mockQuery.mockResolvedValue({ rows: [] });
+      const res = mockRes();
+      await controller.savePrescreeningConfig(mockReq({ questions: [], faq: [] }, { id: 'v-1' }), res);
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(mockLoadIfPublished).not.toHaveBeenCalled();
+    });
+
+    it('spec 120: carga falha → 502 QUESTIONNAIRE_LOAD_FAILED com mensagem es + pt-BR (o banco já gravou)', async () => {
+      mockQuery.mockResolvedValue({ rows: [] });
+      mockLoadIfPublished.mockRejectedValueOnce(new QuestionnaireLoadFailedError('v-1', 'Error'));
+      const res = mockRes();
+      await controller.savePrescreeningConfig(mockReq({ questions: validQuestions, faq: validFaq }, { id: 'v-1' }), res);
+      expect(res.status).toHaveBeenCalledWith(502);
+      const body = res.json.mock.calls[0][0];
+      expect(body.code).toBe('QUESTIONNAIRE_LOAD_FAILED');
+      expect(body.messages.es).toContain('no recibe postulaciones');
+      expect(body.messages['pt-BR']).toContain('não recebe candidaturas');
+      expect(mockClientQuery.mock.calls.map((c: unknown[]) => c[0])).toContain('COMMIT');
+    });
+
+    it('spec 120: publicar com a carga falhando → 502 com o mesmo código', async () => {
+      mockPublish.mockRejectedValueOnce(new QuestionnaireLoadFailedError('v-1', 'Error'));
+      mockQuery.mockResolvedValue({ rows: [] });
+      const res = mockRes();
+      await controller.publishToTalentum(mockReq({}, { id: 'v-1' }), res);
+      expect(res.status).toHaveBeenCalledWith(502);
+      expect(res.json.mock.calls[0][0].code).toBe('QUESTIONNAIRE_LOAD_FAILED');
     });
 
     it('sets correct defaults for optional question fields', async () => {
