@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
 import { ADMIN_PATIENTS_FAMILY } from '@modules/identity/permissions';
 import { logResourceAccess } from '@shared/audit/resourceAccessLog';
+import { withServedByGate, type ServedByOptions } from '@shared/http/serveFrom';
 import { AdminTherapeuticProjectsController, type RequestWithTherapeuticContactContainers } from '../controllers/AdminTherapeuticProjectsController';
 import { THERAPEUTIC_PROJECT_RESOURCE, therapeuticTrailAction } from '../../application/therapeuticProjectAccess';
 import { SERVICE_EXIT_REASON_KIND } from '../../domain/serviceExitReason';
@@ -66,6 +67,7 @@ export function createAdminTherapeuticProjectsRoutes(
   authMiddleware: AuthMiddleware,
   permissions: PermissionMiddleware,
   shiftTemplates: AdminServiceShiftTemplatesController = new AdminServiceShiftTemplatesController(),
+  servedBy?: ServedByOptions,
 ): Router {
   const router = Router();
   const staffOnly = authMiddleware.requireStaff();
@@ -203,5 +205,6 @@ export function createAdminTherapeuticProjectsRoutes(
     shiftTemplates.listShiftTemplateOptions(req, res),
   );
 
-  return router;
+  // D948: rota extraída (`servedBy`) troca só o handler final pelo proxy, DEPOIS de staffOnly/perm.require acima.
+  return withServedByGate(router, servedBy);
 }

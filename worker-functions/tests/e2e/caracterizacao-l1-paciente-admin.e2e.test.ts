@@ -17,7 +17,7 @@
 import { Pool } from 'pg';
 import { randomUUID } from 'crypto';
 import { staffAuth } from './helpers/staffAuth';
-import { clienteApi, novoPool, UUID_INEXISTENTE, UUID_RE } from './helpers/caracterizacaoL1';
+import { clienteApi, lerPapel as lerPapelDb, novoPool, semearPapel as semearPapelDb, UUID_INEXISTENTE, UUID_RE } from './helpers/caracterizacaoL1';
 
 const TAG = `crl1-pa-${Date.now()}`;
 const CHAT_A = '120363099100000001@g.us';
@@ -41,19 +41,11 @@ describe('L1 · paciente admin — 8 rotas (caracterização pela borda)', () =>
   }
 
   async function semearPapel(code: string): Promise<void> {
-    await pool.query(
-      `INSERT INTO patient_chat_roles (code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords)
-       VALUES ($1, 'Rol sintetico', 'Papel sintetico', true, 9000, true, ARRAY['crl1']::text[])`,
-      [code],
-    );
+    await semearPapelDb(pool, code, 'crl1');
     rolesCriados.push(code);
   }
 
-  const lerPapel = async (code: string) =>
-    (await pool.query(
-      `SELECT code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords FROM patient_chat_roles WHERE code = $1`,
-      [code],
-    )).rows[0] ?? null;
+  const lerPapel = (code: string) => lerPapelDb(pool, code);
 
   beforeAll(async () => {
     pool = novoPool();

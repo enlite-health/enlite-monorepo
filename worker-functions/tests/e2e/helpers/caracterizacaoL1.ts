@@ -33,3 +33,23 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const UUID_INEXISTENTE = '00000000-0000-4000-8000-00000000dead';
 
 export const headersInternos = { 'X-Internal-Secret': INTERNAL_SECRET };
+
+/** Semeia um papel de chat sintético. `keyword` varia por arquivo (os testes asseveram `matchKeywords`); `ativo` por padrão true. */
+export async function semearPapel(pool: Pool, code: string, keyword: string, ativo = true): Promise<void> {
+  await pool.query(
+    `INSERT INTO patient_chat_roles (code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords)
+     VALUES ($1, 'Rol sintetico', 'Papel sintetico', true, 9000, $2, ARRAY[$3]::text[])`,
+    [code, ativo, keyword],
+  );
+}
+
+export async function lerPapel(pool: Pool, code: string) {
+  return (
+    (
+      await pool.query(
+        `SELECT code, label_es, label_pt_br, is_exclusive, display_order, is_active, match_keywords FROM patient_chat_roles WHERE code = $1`,
+        [code],
+      )
+    ).rows[0] ?? null
+  );
+}
