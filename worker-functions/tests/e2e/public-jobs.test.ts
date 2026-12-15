@@ -32,7 +32,7 @@
  *
  * Scenarios (schedule_days_hours / worker_profile_sought fallback):
  *  24. schedule_days_hours derived from jp.schedule (JSONB) when legacy column is NULL
- *  25. schedule_days_hours keeps legacy column when present (no override from JSONB)
+ *  25. schedule_days_hours: edited schedule wins over the legacy text (feed + public page); legacy-only keeps the legacy text
  *  26. worker_profile_sought falls back to jp.worker_attributes when legacy column is NULL (SQL COALESCE)
  *  27. worker_profile_sought keeps legacy column when present (no override from worker_attributes)
  */
@@ -77,6 +77,7 @@ const IDS = {
   // schedule_days_hours / worker_profile_sought fallback fixtures
   scheduleFallback: `dd110001-0000-0000-0002-000000000013`,
   profileFallback: `dd110001-0000-0000-0002-000000000014`,
+  scheduleLegacy: `dd110001-0000-0000-0002-000000000025`,
 };
 
 const api = createApiClient();
@@ -333,6 +334,16 @@ describe('GET /api/public/v1/jobs', () => {
         { dayOfWeek: 1, startTime: '09:00', endTime: '12:00' },
         { dayOfWeek: 3, startTime: '09:00', endTime: '14:00' },
       ],
+    });
+
+    // ── vaga importada do ClickUp: só o texto legado, sem horário estruturado ──
+    await insertVacancy(pool, {
+      id: IDS.scheduleLegacy,
+      caseNumber: 9025,
+      status: 'SEARCHING',
+      country: 'AR',
+      socialShortLinks: { site: 'https://srt.io/schedule-legacy' },
+      scheduleDaysHours: 'Lunes a Viernes 08-14',
     });
 
     // ── worker_profile_sought fallback: vaga nova, sem coluna legada, com worker_attributes ──
@@ -781,12 +792,20 @@ describe('GET /api/public/v1/jobs', () => {
       expect(job!.schedule_days_hours).toBe('Lunes 09:00-12:00, Miércoles 09:00-14:00');
     });
 
-    it('keeps the legacy schedule_days_hours column when populated (ClickUp-imported vacancy)', async () => {
-      const res = await api.get('/api/public/v1/jobs?country=AR');
-      const job = (res.data.data as Array<Record<string, unknown>>).find(j => j.id === IDS.searching);
-      expect(job).toBeDefined();
-      // fixture never set schedule_days_hours nor schedule → both null (legacy-shaped fixture)
-      expect(job!.schedule_days_hours).toBeNull();
+    it('legacy-only vacancy shows the legacy text; after the schedule is edited, feed AND public page show the new one', async () => {
+      const read = async () => {
+        const feed = await api.get('/api/public/v1/jobs?country=AR');
+        const job = (feed.data.data as Array<Record<string, unknown>>).find(j => j.id === IDS.scheduleLegacy);
+        const page = await api.get(`/api/vacancies/${IDS.scheduleLegacy}`);
+        return [job?.schedule_days_hours, page.data.data?.schedule_days_hours];
+      };
+      expect(await read()).toEqual(['Lunes a Viernes 08-14', 'Lunes a Viernes 08-14']);
+
+      await pool.query('UPDATE job_postings SET schedule = $2::jsonb WHERE id = $1', [
+        IDS.scheduleLegacy,
+        JSON.stringify([{ dayOfWeek: 2, startTime: '15:00', endTime: '19:00' }]),
+      ]);
+      expect(await read()).toEqual(['Martes 15:00-19:00', 'Martes 15:00-19:00']);
     });
   });
 

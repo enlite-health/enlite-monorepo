@@ -267,6 +267,8 @@ export class PatientContractedServiceRepository {
     private readonly talentum?: VacancyBajaSideEffects,
     /** Spec 084 P6: a baixa e a volta pelo serviço viram linha de auditoria (quem, status antes/depois, motivo). */
     private readonly vacancyAudit: Pick<JobPostingAuditRepository, 'logEventSafe'> = new JobPostingAuditRepository(),
+    /** Horário mudou e há vaga publicada que o lê: chamado DEPOIS do commit com essas vagas (a rota regera a descrição pública). */
+    private readonly onVacancyScheduleChanged?: (vacancyIds: readonly string[], actorUid: string) => void,
   ) {}
 
   private get pool(): Pool {
@@ -546,6 +548,7 @@ export class PatientContractedServiceRepository {
     try {
       // Mesmo molde do `create`: transação COM contexto de país (D95), nunca client cru.
       let affectedVacancies = { baixadas: [] as string[], devolvidas: [] as string[] };
+      let scheduleChangedVacancies: string[] = [];
       const row = await withActorContext(this.pool, async (cli) => {
         // F3/F5: o valor de ANTES é lido (e travado) na mesma transação do UPDATE; `undefined` quando o PATCH não toca o campo.
         // Baixa: o lock do paciente vem ANTES de qualquer lock de linha (o FOR UPDATE do `captureFieldBefore`) — a mesma ordem do escritor do vínculo.
@@ -587,7 +590,10 @@ export class PatientContractedServiceRepository {
           if ((res.rowCount ?? 0) === 0) throw SERVICE_ROW_MISSING;
         }
         // F3/F5: valor mudou + vaga publicada viva → aviso (mesma transação; falha aqui desfaz o UPDATE).
-        for (const [field, key] of GUARDED_FIELDS) await recordFieldChange(cli, serviceId, field, before.get(field), patch[key]);
+        for (const [field, key] of GUARDED_FIELDS) {
+          const noticed = await recordFieldChange(cli, serviceId, field, before.get(field), patch[key]);
+          if (field === 'schedule') scheduleChangedVacancies = noticed;
+        }
         affectedVacancies = await this.applyVacancyBajaGatilho(cli, serviceId, patch.active, patch.actorUid);
         // Spec 056: mesma régua do `create` — só quando o corpo manda `schedule` (Merge Patch: chave ausente não toca).
         if (patch.schedule !== undefined) {
@@ -607,6 +613,7 @@ export class PatientContractedServiceRepository {
       });
       if (row === null) return null;
       dispatchTalentumPause(this.talentum ?? new VacancyTalentumPauseService(this.pool), { pause: affectedVacancies.baixadas, resume: affectedVacancies.devolvidas }, 'PatientContractedServiceRepository');
+      if (scheduleChangedVacancies.length > 0) this.onVacancyScheduleChanged?.(scheduleChangedVacancies, patch.actorUid);
       return this.decorate(row, this.pool, requestNow);
     } catch (err) {
       if (err === SERVICE_ROW_MISSING) return null;

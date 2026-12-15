@@ -123,17 +123,16 @@ function fieldChanged(field: GuardedServiceField, before: unknown, patched: unkn
   return before !== patched;
 }
 
-/** Grava o aviso do campo se (e só se) o valor mudou. No-op quando o PATCH não toca o campo. */
+/** Grava o aviso do campo se (e só se) o valor mudou; devolve as vagas avisadas. No-op quando o PATCH não toca o campo. */
 export async function recordFieldChange(
   cli: PoolClient,
   serviceId: string,
   field: GuardedServiceField,
   before: unknown,
   patched: unknown,
-): Promise<void> {
-  if (patched === undefined) return;
-  if (!fieldChanged(field, before, patched)) return;
-  await recordSourceChange(cli, serviceId, field);
+): Promise<string[]> {
+  if (patched === undefined || !fieldChanged(field, before, patched)) return [];
+  return recordSourceChange(cli, serviceId, field);
 }
 
 /**

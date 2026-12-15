@@ -37,7 +37,6 @@ import { ScoredCandidate } from '../MatchmakingTypes';
 const JOB_ROW = {
   id: 'jp-1',
   worker_profile_sought: 'AT con experiencia',
-  schedule_days_hours: 'L-V 8-16',
   is_test: false,
   service_lat: '-34.6037',
   service_lng: '-58.3816',
@@ -124,7 +123,6 @@ describe('loadJob', () => {
     expect(job).toMatchObject({
       id: 'jp-1',
       workerProfileSought: 'AT con experiencia',
-      scheduleDaysHours: 'L-V 8-16',
       serviceLat: -34.6037,
       serviceLng: -58.3816,
       requiredSex: 'F',

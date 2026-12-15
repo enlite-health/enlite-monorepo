@@ -54,6 +54,7 @@ function cliente(responses: Record<string, unknown> = {}) {
     if (/^DELETE FROM contracted_service_devices/.test(sql)) return { rows: [], rowCount: 0 };
     if (/^INSERT INTO contracted_service_devices/.test(sql)) return { rows: [], rowCount: 0 };
     if (/^UPDATE patient_contracted_services SET/.test(sql)) return { rows: [], rowCount: responses.updateRowCount ?? 1 };
+    if (/^INSERT INTO vacancy_source_change_notices/.test(sql)) return { rows: responses.notices ?? [], rowCount: 0 };
     if (/^UPDATE job_postings/.test(sql)) return { rows: [], rowCount: responses.jobPostingsUpdateRowCount ?? 1 };
     if (/csd\.device_type/.test(sql)) return { rows: [], rowCount: 0 };
     return { rows: [], rowCount: 0 };
@@ -183,6 +184,26 @@ describe('PatientContractedServiceRepository', () => {
     derivation.run.mockClear();
     await repo.update('svc-1', { careLocation: 'CLINIC', actorUid: 'u' }, NOW);
     expect(derivation.run).not.toHaveBeenCalled();
+  });
+
+  it('horário mudou com vaga publicada → avisa o gancho DEPOIS do COMMIT; outro campo ou sem vaga → não avisa', async () => {
+    const { cli, chamadas } = cliente({ notices: [{ job_posting_id: 'jp-1' }] });
+    mockConnect.mockResolvedValue(cli);
+    const gancho = jest.fn(() => { chamadas.push({ sql: 'GANCHO', params: [] }); });
+    const repo = new PatientContractedServiceRepository(
+      fakeProviderRepo(), jest.fn(async () => ({ opened: 1, closed: 0 })), { run: jest.fn(async () => 'unchanged' as const) }, undefined, undefined, gancho,
+    );
+    const schedule = [{ dayOfWeek: 1, startTime: '08:00', durationMinutes: 240 }];
+    await repo.update('svc-1', { schedule, actorUid: 'uid-9' }, NOW);
+    expect(gancho).toHaveBeenCalledTimes(1);
+    expect(gancho).toHaveBeenCalledWith(['jp-1'], 'uid-9');
+    expect(chamadas.findIndex((c) => c.sql === 'GANCHO')).toBeGreaterThan(chamadas.findIndex((c) => c.sql.trim() === 'COMMIT'));
+
+    gancho.mockClear();
+    await repo.update('svc-1', { providersNeeded: 7, actorUid: 'uid-9' }, NOW);
+    mockConnect.mockResolvedValue(cliente().cli);
+    await repo.update('svc-1', { schedule, actorUid: 'uid-9' }, NOW);
+    expect(gancho).not.toHaveBeenCalled();
   });
 
   it('PATCH só com schedule: ainda faz o UPDATE de autoria (updated_at) — linha inexistente → null, sem replaceServiceSlots', async () => {

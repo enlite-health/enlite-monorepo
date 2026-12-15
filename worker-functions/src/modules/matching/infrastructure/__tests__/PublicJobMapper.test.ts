@@ -256,12 +256,17 @@ describe('mapPublicJobRow', () => {
     expect(dto.schedule_days_hours).toBe('Lunes 09:00-12:00, Miércoles 09:00-14:00');
   });
 
-  it('keeps the legacy schedule_days_hours when present, even if schedule JSONB also has data', () => {
+  it('horário efetivo vence o texto legado preenchido (editar o horário tem de aparecer)', () => {
     const row = makeRow({
       schedule_days_hours: 'Lunes a Viernes 08-14',
       schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00' }],
     });
     const dto = mapPublicJobRow(row);
+    expect(dto.schedule_days_hours).toBe('Lunes 09:00-12:00');
+  });
+
+  it.each([null, [], {}])('só texto legado (schedule=%j) → mostra o legado', (schedule) => {
+    const dto = mapPublicJobRow(makeRow({ schedule_days_hours: 'Lunes a Viernes 08-14', schedule }));
     expect(dto.schedule_days_hours).toBe('Lunes a Viernes 08-14');
   });
 

@@ -2426,7 +2426,7 @@
       "sourceChangeNotice": {
         "title": "O serviço contratado mudou e esta vaga já está publicada",
         "message": {
-          "schedule": "O horário do serviço contratado mudou: a vaga já mostra o horário novo, mas a publicação e os candidatos convidados não se atualizam sozinhos.",
+          "schedule": "O horário do serviço contratado mudou: a vaga já mostra o horário novo e a descrição é regerada sozinha em alguns minutos (revise), mas os candidatos convidados não ficam sabendo sozinhos.",
           "providers_needed": "A quantidade de profissionais do serviço contratado mudou: a vaga já mostra o valor novo, mas a publicação e os candidatos convidados não se atualizam sozinhos.",
           "age_range": "A faixa etária do serviço contratado mudou: a vaga já mostra o valor novo, mas a publicação e os candidatos convidados não se atualizam sozinhos.",
           "generic": "O serviço contratado mudou: a publicação e os candidatos convidados não se atualizam sozinhos."

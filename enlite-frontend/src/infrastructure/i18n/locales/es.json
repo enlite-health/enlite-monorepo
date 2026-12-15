@@ -2431,7 +2431,7 @@
       "sourceChangeNotice": {
         "title": "El servicio contratado cambió y esta vacante ya está publicada",
         "message": {
-          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
+          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo y su descripción se vuelve a generar sola en unos minutos (revisala), pero los candidatos invitados no se enteran solos.",
           "providers_needed": "La cantidad de profesionales del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "age_range": "El rango etario del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "generic": "El servicio contratado cambió: la publicación y los candidatos invitados no se actualizan solos."

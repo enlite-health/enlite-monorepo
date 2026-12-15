@@ -13,6 +13,7 @@ import {
 import { buildVacancyListItem, parseVacancySort, sortVacancyItems } from './vacancyListSort';
 import { SortParamError } from '@shared/utils/parseSort';
 import { normalizeSchedule } from '../../infrastructure/scheduleNormalizer';
+import { resolveScheduleText } from '../../infrastructure/formatScheduleToText';
 import { computeScheduleWeeklyHours, hasStructuredSchedule } from '../../domain/scheduleHours';
 import { SOURCE_LOCKED_FIELDS } from './vacancyCrudHelpers';
 import { AdminVacancyDetailSchema } from '../schemas/AdminVacancyDetailSchema';
@@ -398,6 +399,7 @@ export class VacanciesController {
         weekly_hours: weeklyHours,
         encuadres,
         schedule: normalizeSchedule(row.schedule),
+        schedule_days_hours: resolveScheduleText(row.schedule, row.schedule_days_hours),
         locked_fields: lockedFields,
         diagnoses,
         diagnosesUnavailable,
