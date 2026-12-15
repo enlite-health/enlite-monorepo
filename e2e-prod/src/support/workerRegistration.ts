@@ -106,6 +106,16 @@ export function buildCaregiverGeneralInfo(phone: string): Record<string, unknown
   };
 }
 
+/**
+ * Semeia SÓ o telefone (PUT general-info parcial: os demais campos são COALESCE no backend).
+ * Existe porque o telefone é só leitura na tela de cadastro; o primeiro registro (ficha sem
+ * telefone) entra sem código. `phone` único por run (`uniqueArMobile`).
+ */
+export async function seedWorkerPhone(workerCtx: APIRequestContext, phone: string): Promise<void> {
+  const res = await workerCtx.put('/api/workers/me/general-info', { data: { phone } });
+  expect(res.status(), 'PUT general-info {phone} deve responder 200 (409 = telefone colidiu; rode de novo)').toBe(200);
+}
+
 /** Corpo de PUT /api/workers/me/service-area (address_line + radius_km são o gate). */
 export function buildServiceArea(): Record<string, unknown> {
   return {
