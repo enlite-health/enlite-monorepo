@@ -1870,14 +1870,14 @@
         "CONVOKED": "Convocados"
       },
       "talentumStatus": {
-        "INITIATED": "Talentum: Iniciado",
-        "IN_PROGRESS": "Talentum: Em progresso",
-        "COMPLETED": "Talentum: Completado",
-        "PENDING": "Talentum: Analisando...",
-        "QUALIFIED": "Talentum: Qualificado",
-        "IN_DOUBT": "Talentum: Em dúvida",
-        "NOT_QUALIFIED": "Talentum: Não qualificado",
-        "PRE_SCREENING": "Talentum: Pré-triagem"
+        "INITIATED": "Pré-seleção: Iniciado",
+        "IN_PROGRESS": "Pré-seleção: Em progresso",
+        "COMPLETED": "Pré-seleção: Completado",
+        "PENDING": "Pré-seleção: Analisando...",
+        "QUALIFIED": "Pré-seleção: Qualificado",
+        "IN_DOUBT": "Pré-seleção: Em dúvida",
+        "NOT_QUALIFIED": "Pré-seleção: Não qualificado",
+        "PRE_SCREENING": "Pré-seleção: Pré-triagem"
       },
       "rejectionLabels": {
         "DISTANCE": "Distância",
@@ -1887,8 +1887,8 @@
         "WORKER_DECLINED": "AT não aceita",
         "OVERQUALIFIED": "Sobrequalificado",
         "DEPENDENCY_MISMATCH": "Dependência",
-        "TALENTUM_NOT_QUALIFIED": "Talentum não qualificado",
-        "TALENTUM_EXPIRED": "Talentum expirado",
+        "TALENTUM_NOT_QUALIFIED": "Pré-seleção: Não qualificado",
+        "TALENTUM_EXPIRED": "Pré-seleção: Expirado",
         "WORKER_WITHDREW": "Desistiu da postulação",
         "OTHER": "Outro"
       },
@@ -1905,7 +1905,7 @@
         "site": "Portal"
       },
       "completadoBadge": {
-        "QUALIFIED": "Aprovado Talentum",
+        "QUALIFIED": "Pré-seleção: Aprovado",
         "IN_DOUBT": "Em dúvida",
         "COMPLETED": "Aguardando análise"
       },

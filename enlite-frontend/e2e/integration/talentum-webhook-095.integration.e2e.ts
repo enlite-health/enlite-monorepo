@@ -5,11 +5,11 @@
  * deixa a REQUEST e a RESPOSTA reais seguirem — `installAuthInterceptors`). Interação humana: o sino abre pelo clique, o cartão é clicado, o
  * seletor de motivo abre pelo clique e as opções são lidas da tela.
  *
- * A) Etiqueta "Talentum expirado" no Kanban da vaga
+ * A) Etiqueta "Preselección: Expirado" no Kanban da vaga
  *    feliz — o evento de expiração chega pelo webhook REAL (ack + drena a inbox, `sendTalentumWebhook`): o card vai a Rejeitados e a tela
- *            mostra a etiqueta "Talentum expirado" (texto lido do card).
+ *            mostra a etiqueta "Preselección: Expirado" (texto lido do card).
  *    alt 1 — depois da expiração, um ANALYZED/QUALIFIED automático: o card SAI de Rejeitados e a etiqueta some (decisão 8 da spec, a mesma regra do #821).
- *    alt 2 — o seletor humano de motivo de rejeição ("Rechazar") NÃO oferece "Talentum expirado" (motivo só do sistema); controle positivo: oferece "Distancia".
+ *    alt 2 — o seletor humano de motivo de rejeição ("Rechazar") NÃO oferece "Preselección: Expirado" (motivo só do sistema); controle positivo: oferece "Distancia".
  *
  * B) Sino do aviso TALENTUM_WEBHOOK_ALARM
  *    feliz — o aviso nasce do CICLO REAL: uma linha da inbox FAILED semeada por SQL + `GET /api/internal/events/health` (a rota real, com o
@@ -46,9 +46,9 @@ const SECRET = (): string => process.env.INTERNAL_TOKEN_SECRET ?? 'test-secret-f
 const rand = (): string => String(Math.floor(Math.random() * 9_000_000) + 1_000_000);
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════
-// A) Etiqueta "Talentum expirado"
+// A) Etiqueta "Preselección: Expirado"
 // ═════════════════════════════════════════════════════════════════════════════════════════════════
-test.describe('talentum-webhook-095 — Kanban: etiqueta "Talentum expirado" @integration', () => {
+test.describe('talentum-webhook-095 — Kanban: etiqueta "Preselección: Expirado" @integration', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(120_000);
   test.use({ viewport: { width: 1920, height: 1080 } });
@@ -102,7 +102,7 @@ test.describe('talentum-webhook-095 — Kanban: etiqueta "Talentum expirado" @in
     if (patientId) cleanupTestPatient(patientId);
   });
 
-  test('feliz: o webhook de expiração do Talentum leva o card a Rejeitados com a etiqueta "Talentum expirado"', async ({ page, request }) => {
+  test('feliz: o webhook de expiração do Talentum leva o card a Rejeitados com a etiqueta "Preselección: Expirado"', async ({ page, request }) => {
     await loginAsKanbanAdmin(page);
     expect(await sendTalentumWebhook(request, opts(apto, 'INITIATED'))).toBe(200);
     expect(await sendTalentumWebhook(request, opts(apto, 'COMPLETED'))).toBe(200);
@@ -116,7 +116,7 @@ test.describe('talentum-webhook-095 — Kanban: etiqueta "Talentum expirado" @in
     const card = page.locator(`[data-testid="kanban-card-${cardId}"][data-stage]`).first();
     const etiqueta = card.getByTestId('rejection-badge');
     await expect(etiqueta).toBeVisible();
-    await expect(etiqueta).toHaveText('Talentum expirado'); // lido da tela, não da chave i18n (a chave crua seria "admin.kanban.rejectionLabels…")
+    await expect(etiqueta).toHaveText('Preselección: Expirado'); // lido da tela, não da chave i18n (a chave crua seria "admin.kanban.rejectionLabels…")
   });
 
   test('alt 1: depois da expiração, um veredito QUALIFIED automático tira o card de Rejeitados e a etiqueta some', async ({ page, request }) => {
@@ -133,7 +133,7 @@ test.describe('talentum-webhook-095 — Kanban: etiqueta "Talentum expirado" @in
     await expect(card.getByTestId('rejection-badge')).toHaveCount(0);
   });
 
-  test('alt 2: o seletor humano de motivo ("Rechazar") não oferece "Talentum expirado"', async ({ page, request }) => {
+  test('alt 2: o seletor humano de motivo ("Rechazar") não oferece "Preselección: Expirado"', async ({ page, request }) => {
     await loginAsKanbanAdmin(page);
     expect(await sendTalentumWebhook(request, opts(plain, 'INITIATED'))).toBe(200);
     const cardId = await getEncuadreId(request, plainWorkerId, vacancyId);
@@ -149,7 +149,7 @@ test.describe('talentum-webhook-095 — Kanban: etiqueta "Talentum expirado" @in
     const opcoes = await modal.locator('[data-testid^="rejection-option-"]').count();
     expect(opcoes, 'contagem 0 = não olhei a lista').toBeGreaterThan(3);
     await expect(modal.getByTestId('rejection-option-talentum-expired')).toHaveCount(0);
-    await expect(modal).not.toContainText('Talentum expirado');
+    await expect(modal).not.toContainText('Preselección: Expirado');
 
     await page.getByTestId('rejection-cancel').click(); // cancelar: o card não se move
     await expect(modal).toHaveCount(0);

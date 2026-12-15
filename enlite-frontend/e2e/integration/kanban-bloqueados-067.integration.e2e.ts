@@ -7,7 +7,7 @@
  * convocados; validar o documento devolve o card a Completado sem tocar na candidatura.
  *
  *  FELIZ — webhook ANALYZED+QUALIFIED de prestador REGISTERED com documentos enviados e NÃO validados -> card em Bloqueados com
- *          "Aprobado Talentum" -> o admin valida os dois documentos na ficha (clique) -> o card volta a Completado, mesmo selo.
+ *          "Preselección: Aprobado" -> o admin valida os dois documentos na ficha (clique) -> o card volta a Completado, mesmo selo.
  *  ALT 1 — prestador apto em Completado -> o admin tira a validação de um documento (clique) -> card em Bloqueados e fora do
  *          seletor de convocados do drawer de evento (só ABRE o seletor; nenhum evento é criado: o Calendar seria canal real).
  *  ALT 2 — o admin apaga um documento -> card em Bloqueados; a tentativa barrada da mesma vaga continua em Iniciados com a
@@ -126,7 +126,7 @@ test.describe('Kanban da vaga — coluna Bloqueados (spec 067) @integration', ()
 
   // ── FELIZ ──────────────────────────────────────────────────────────────────
 
-  test('FELIZ — webhook QUALIFIED de prestador não validado cai em Bloqueados com "Aprobado Talentum"; validar os 2 documentos na ficha devolve o card a Completado', async ({ page, request }) => {
+  test('FELIZ — webhook QUALIFIED de prestador não validado cai em Bloqueados com "Preselección: Aprobado"; validar os 2 documentos na ficha devolve o card a Completado', async ({ page, request }) => {
     const { vacancyId, title } = novaVaga();
     const w = insertAptoWorker({ docs: 'unvalidated' });
     workers.push(w.workerId);
@@ -153,7 +153,7 @@ test.describe('Kanban da vaga — coluna Bloqueados (spec 067) @integration', ()
     await expect(colunaCount(page, 'BLOQUEADO')).toHaveText('1');
     await expect(colunaCount(page, 'COMPLETED')).toHaveText('0');
     await expect(page.locator('[data-testid="kanban-column-BLOQUEADO"]').getByText('Bloqueados').first()).toBeVisible();
-    await expect(cardDe(page, wja).getByTestId('completado-badge')).toHaveText('Aprobado Talentum');
+    await expect(cardDe(page, wja).getByTestId('completado-badge')).toHaveText('Preselección: Aprobado');
     await focar(page, 'INICIADO');
     await expect(page.locator('[data-testid="kanban-board"]')).toHaveScreenshot('bloqueados-067-feliz-1-bloqueado.png', { maxDiffPixelRatio: 0.05 });
 
@@ -167,7 +167,7 @@ test.describe('Kanban da vaga — coluna Bloqueados (spec 067) @integration', ()
     await waitForCardInStage(page, vacancyId, `kanban-card-${wja}`, 'COMPLETED');
     await expect(colunaCount(page, 'COMPLETED')).toHaveText('1');
     await expect(colunaCount(page, 'BLOQUEADO')).toHaveText('0');
-    await expect(cardDe(page, wja).getByTestId('completado-badge')).toHaveText('Aprobado Talentum');
+    await expect(cardDe(page, wja).getByTestId('completado-badge')).toHaveText('Preselección: Aprobado');
     expect(stageNoBanco(w.workerId, vacancyId)).toBe('QUALIFIED');
     await focar(page, 'INICIADO');
     await expect(page.locator('[data-testid="kanban-board"]')).toHaveScreenshot('bloqueados-067-feliz-3-completado.png', { maxDiffPixelRatio: 0.05 });

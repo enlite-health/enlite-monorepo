@@ -186,11 +186,11 @@ describe('KanbanCard — rejection reason badges', () => {
     expect(badge).toHaveTextContent('admin.kanban.rejectionLabels.TALENTUM_NOT_QUALIFIED');
   });
 
-  it('TALENTUM_EXPIRED (motivo gravado pelo sistema) resolve a etiqueta "Talentum expirado" nos dois idiomas', () => {
+  it('TALENTUM_EXPIRED (motivo gravado pelo sistema) resolve a etiqueta "Preselección: Expirado" / "Pré-seleção: Expirado"', () => {
     render(<KanbanCard {...defaultProps} rejectionReasonCategory="TALENTUM_EXPIRED" />);
     expect(screen.getByTestId('rejection-badge')).toHaveTextContent('admin.kanban.rejectionLabels.TALENTUM_EXPIRED');
-    expect(esJson.admin.kanban.rejectionLabels.TALENTUM_EXPIRED).toBe('Talentum expirado');
-    expect(ptBRJson.admin.kanban.rejectionLabels.TALENTUM_EXPIRED).toBe('Talentum expirado');
+    expect(esJson.admin.kanban.rejectionLabels.TALENTUM_EXPIRED).toBe('Preselección: Expirado');
+    expect(ptBRJson.admin.kanban.rejectionLabels.TALENTUM_EXPIRED).toBe('Pré-seleção: Expirado');
   });
 
   it('uses i18n key pattern for any rejection category', () => {
