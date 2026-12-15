@@ -330,7 +330,8 @@ test.describe('Botões da família vagas — desabilitar em vez de sumir (D269) 
     // docs/decisoes.md, Fase 3 de completar-vacante-em-rascunho) — some para TODO mundo,
     // independente de `vacancy:create`/`vacancy:update`. Deixou de ser prova de D269 aqui;
     // count(0) incondicional já está coberto no teste 1 acima e em admin-access-panel.
-    await expect(page.getByTestId('sync-talentum-btn')).toBeVisible();
+    // Fase 9 (L5): o botão "Sincronizar Talentum" foi removido — não existe nem com as células.
+    await expect(page.getByTestId('sync-talentum-btn')).toHaveCount(0);
 
     await page.goto(`/admin/vacancies/${vacancyId}`);
     // F4: o editor de estado saiu — nem COM `vacancy:update` ele existe; o que a permissão libera é o "Guardar horário" (abaixo).

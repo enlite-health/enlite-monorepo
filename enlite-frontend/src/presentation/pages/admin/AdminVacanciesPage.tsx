@@ -1,10 +1,9 @@
-import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { Typography } from '@presentation/components/atoms/Typography';
-import { ActionButton } from '@presentation/components/features/access';
 import { useActionGate } from '@presentation/hooks/useCellAccess';
 import { PageContainer } from '@presentation/components/atoms/PageContainer';
 import { Combobox, type ComboboxOption } from '@presentation/components/atoms/Combobox';
@@ -105,12 +104,7 @@ export function AdminVacanciesPage(): JSX.Element {
   useEffect(() => { if (!isLoading) setLoadedOnce(true); }, [isLoading]);
   const stats = rawStats as { label: string; value: string | number; icon: string }[] | null;
 
-  // POST /vacancies/sync-talentum é sincronização EM MASSA (sem :id) — pela regra do
-  // orquestrador (tasks.md 8b.1, "massa ou incerto") exige talentum:create E talentum:update
-  // JUNTAS, conservador: falta uma, ninguém ganha acesso ao botão.
-  const podeCriarTalentum = useActionGate('talentum', 'create').allowed;
   const podeAtualizarTalentum = useActionGate('talentum', 'update').allowed;
-  const podeSyncTalentum = podeCriarTalentum && podeAtualizarTalentum;
 
   // D426: "Completar vacante" (modal de escolha + botão na tela do rascunho) exige as DUAS
   // células que já publicam/editam a vaga — a mesma régua de `DraftVacancyPage.tsx`. Reusa
@@ -133,70 +127,6 @@ export function AdminVacanciesPage(): JSX.Element {
     }
     navigate(`/admin/vacancies/${vacancyId}/borrador`);
   }, [navigate, podeCompletarRascunho]);
-
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [isLongPressing, setIsLongPressing] = useState(false);
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isPressedRef = useRef(false);
-
-  const handleSyncTalentum = useCallback(async (force = false) => {
-    try {
-      setIsSyncing(true);
-      setSyncMessage(null);
-      const report = await AdminApiService.syncFromTalentum(force ? { force: true } : undefined);
-      const parts: string[] = [];
-      if (report.updated > 0) parts.push(`${report.updated} actualizadas`);
-      if (report.created > 0) parts.push(`${report.created} creadas`);
-      if (report.skipped > 0) parts.push(`${report.skipped} ignoradas`);
-      if (report.errors.length > 0) parts.push(`${report.errors.length} errores`);
-      setSyncMessage({
-        type: report.errors.length > 0 ? 'error' : 'success',
-        text: parts.length > 0 ? parts.join(', ') : 'Sin cambios',
-      });
-      refetch();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al sincronizar';
-      setSyncMessage({ type: 'error', text: msg });
-    } finally {
-      setIsSyncing(false);
-      setTimeout(() => setSyncMessage(null), 6000);
-    }
-  }, [refetch]);
-
-  const handlePressStart = useCallback(() => {
-    if (isSyncing) return;
-    isPressedRef.current = true;
-    setIsLongPressing(true);
-    longPressTimerRef.current = setTimeout(() => {
-      if (isPressedRef.current) {
-        isPressedRef.current = false;
-        setIsLongPressing(false);
-        handleSyncTalentum(true);
-      }
-    }, 3000);
-  }, [isSyncing, handleSyncTalentum]);
-
-  const handlePressEnd = useCallback(() => {
-    if (!isPressedRef.current) return;
-    isPressedRef.current = false;
-    setIsLongPressing(false);
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-    handleSyncTalentum(false);
-  }, [handleSyncTalentum]);
-
-  const handlePressCancel = useCallback(() => {
-    if (!isPressedRef.current) return;
-    isPressedRef.current = false;
-    setIsLongPressing(false);
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
 
   const vacancies = useMemo<VacancyRow[]>(
     () => (rawVacancies || []).map((v: unknown) => {
@@ -293,46 +223,6 @@ export function AdminVacanciesPage(): JSX.Element {
             {t('admin.vacancies.vacanciesTitle')}
           </Typography>
           <div className="flex items-center gap-3">
-            {syncMessage && (
-              <Typography
-                variant="body"
-                className={`text-sm ${syncMessage.type === 'success' ? 'text-green-600' : 'text-red-600'}`}
-              >
-                {syncMessage.text}
-              </Typography>
-            )}
-            {/* D269 — POST /vacancies/sync-talentum é MASSA (sem :id) → talentum:create E
-                talentum:update JUNTAS (PR-8b, tasks.md 8b.1 "massa ou incerto"): sem as DUAS o
-                botão SOME. `ActionButton` cobre a 2ª (update); `podeSyncTalentum` cobre a 1ª. */}
-            {podeSyncTalentum && (
-            <ActionButton
-              resource="talentum"
-              action="update"
-              variant="outline"
-              size="md"
-              className="h-10 border-primary text-primary flex items-center justify-center gap-2 relative select-none"
-              onMouseDown={handlePressStart}
-              onMouseUp={handlePressEnd}
-              onMouseLeave={handlePressCancel}
-              onTouchStart={handlePressStart}
-              onTouchEnd={handlePressEnd}
-              onContextMenu={(e) => e.preventDefault()}
-              disabled={isSyncing}
-              data-testid="sync-talentum-btn"
-            >
-              <div
-                className="absolute inset-y-0 left-0 bg-primary/15 rounded-full pointer-events-none"
-                style={{
-                  width: isLongPressing ? '100%' : '0%',
-                  transition: isLongPressing ? 'width 3s linear' : 'width 0.15s ease-out',
-                }}
-              />
-              <RefreshCw className={`w-3.5 h-3.5 text-primary relative z-10 ${isSyncing ? 'animate-spin' : ''}`} />
-              <Typography variant="h3" weight="semibold" className="text-primary font-poppins text-sm relative z-10">
-                {isSyncing ? t('admin.vacancies.syncing') : t('admin.vacancies.syncTalentum')}
-              </Typography>
-            </ActionButton>
-            )}
             {/* D425 item 4 — "Nueva" sai temporariamente: vacante nasce só do serviço
                 contratado. Botão removido (não só escondido); a rota /new redireciona
                 (App.tsx). Voltar é outra change (docs/decisoes.md, 24/09). */}
