@@ -100,8 +100,8 @@ const ExportQuerySchema = z.object({
 /**
  * AdminWorkersController
  *
- * Core list/detail/export endpoints. Auxiliary endpoints (stats, case-options,
- * sync-talentum) live in AdminWorkersAuxController.
+ * Core list/detail/export endpoints. Auxiliary endpoints (stats, case-options)
+ * live in AdminWorkersAuxController.
  *
  * Endpoints:
  * - GET /api/admin/workers                 - Lista workers com filtros e paginação

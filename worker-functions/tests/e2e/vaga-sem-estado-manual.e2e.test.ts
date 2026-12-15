@@ -2,24 +2,22 @@
  * vaga-sem-estado-manual.e2e.test.ts @integration — semaforo-da-vaga F4 (back): sai o estado manual da vaga e "publicável" ganha dono
  * (`matching/domain/vacancyPublication.ts`).
  *
- * API real (container) + Postgres real. Nenhum canal real: o Talentum é o STUB local (`TalentumV2Stub`, porta 9914, `TALENTUM_API_BASE_URL` do
  * docker-compose.test.yml) e o Short.io é o STUB novo (`ShortIoStub`, porta 9915, `SHORT_IO_BASE_URL`). Vertex nunca é chamado: a vaga já nasce com
  * `talentum_description`. Massa sintética (paciente sobrenome " QA", prefixo `semaforo-f4`), apagada no afterAll com contagem 0.
  *
  * Os 7 casos de fase-4.md §8 + o 8º (a Luz, decisão 1 do plano):
- *   (i)    vaga nova → publish no Talentum → aparece no feed público, na busca por raio do app e na página pública, com short link pedido
+ *   (i)    vaga nova → publish → aparece no feed público, na busca por raio do app e na página pública, com short link pedido
  *          ao stub — sem NENHUM PUT de status (a vaga segue PENDING_ACTIVATION no banco);
  *   (ii)   ATAQUE: PUT status SEARCHING → 400 com as 2 mensagens, banco intacto;
  *   (iii)  idem ON_HOLD e CLOSED, e POST com status (nenhuma vaga criada);
- *   (iv)   paciente pausado pela ação humana → a vaga some do feed e o Talentum recebe PUT pause (via PENDING_PAUSE, na mesma transação);
- *          retomar → volta e o Talentum recebe PUT resume; MANUAL_PAUSE e DE_BAJA nunca são retomados;
+ *   (iv)   paciente pausado pela ação humana → a vaga some do feed (marcador PENDING_PAUSE na mesma transação);
+ *          retomar → volta; MANUAL_PAUSE e DE_BAJA nunca são retomados;
  *   (v)    linha legada ON_HOLD com is_draft=false → fora do feed e lifecycle = null (D6, opção A);
  *   (vi)   POST /vacancies/baja de vaga sem serviço → DE_BAJA, fora do feed, página pública 200 com is_disabled;
  *   (vii)  vaga de serviço → baixa recusada com a mensagem nova (P8);
  *   (viii) a Luz ("vagas próximas") oferece o que o feed oferece: uma vaga de paciente SUSPENDED não aparece;
  *   (ix)   P6: vaga lançada com o paciente pausado não ganha link; a retomada do paciente garante o short link e a vaga volta ao feed;
- *   (x)    I1: publish com o paciente JÁ pausado → a vaga nasce PENDING_PAUSE na transação e o Talentum recebe PUT pause (fora do feed);
- *   (xi)   I3: a pausa que o Talentum recusa (403) vira MANUAL_PAUSE; o paciente retoma → PENDING_RESUME → PUT resume, e sai da lista manual;
+ *   (x)    I1: publish com o paciente JÁ pausado → a vaga nasce PENDING_PAUSE na transação (fora do feed);
  *   (xii)  I4: a candidatura (app) decide pelo dono de publicável: paciente SUSPENDED → 409 VACANCY_NOT_PUBLISHABLE, nenhuma candidatura criada;
  *   (xiii) B3b: vaga `is_test` publicável abre na página pública (200) e aceita candidatura, e NÃO aparece no feed nem na busca por raio.
  */
@@ -34,14 +32,12 @@ import {
   saveServiceArea,
   type JourneyWorker,
 } from './worker-onboarding-journey.helpers';
-import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__tests__/talentumV2Stub';
 import { ShortIoStub } from '../../src/modules/matching/infrastructure/shortlinks/__tests__/shortIoStub';
 import { vagaPublicavelSql } from '../../src/modules/matching/domain/vacancyPublication';
 import { FindNearbyVacanciesForWorkerUseCase } from '../../src/modules/matching/application/FindNearbyVacanciesForWorkerUseCase';
 import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
-const TALENTUM_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
 const SHORTIO_PORT = Number(process.env.SHORT_IO_STUB_PORT ?? 9915);
 const TAG = 'semaforo-f4';
 const { lat: LAT0, lng: LNG0 } = COMPLETE_SERVICE_AREA;
@@ -53,7 +49,6 @@ const HORARIO = [
 
 describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @integration', () => {
   const api = createApiClient();
-  const talentum = new TalentumV2Stub();
   const shortIo = new ShortIoStub();
   const fechar: Array<() => Promise<void>> = [];
   let pool: Pool;
@@ -124,11 +119,10 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     )).rows[0];
   }
 
-  /** Vaga já lançada com projeto no stub (sem passar por Vertex nem publish): o que o estado de pausa precisa. */
-  async function vagaPublicadaNoStub(p: { patientId: string; addressId: string }, caseNumber: number, over: { status?: string; pauseState?: string | null; semLink?: boolean } = {}): Promise<{ id: string; projectId: string }> {
+  /** Vaga já lançada com projeto legado (sem passar por Vertex nem publish): o que o estado de pausa precisa. */
+  async function vagaPublicadaComProjeto(p: { patientId: string; addressId: string }, caseNumber: number, over: { status?: string; pauseState?: string | null; semLink?: boolean } = {}): Promise<{ id: string; projectId: string }> {
     const id = await novaVaga(p, caseNumber);
     const projectId = `${TAG}-proj-${caseNumber}`;
-    talentum.seed({ _id: projectId, name: `proj ${caseNumber}`, myRole: 'OWNER' });
     await pool.query(
       `UPDATE job_postings SET is_draft = false, status = $2, talentum_project_id = $3, talentum_pause_state = $4,
               social_short_links = CASE WHEN $5 THEN NULL ELSE '{"site":"https://stub.invalid/x"}'::jsonb END WHERE id = $1`,
@@ -156,7 +150,6 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
   };
 
   beforeAll(async () => {
-    fechar.push((await talentum.serve(TALENTUM_PORT)).close);
     fechar.push((await shortIo.serve(SHORTIO_PORT)).close);
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
@@ -186,7 +179,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     for (const f of fechar) await f();
   });
 
-  it('(i) vaga nova → publish no Talentum → feed público + busca por raio + página pública, short link pedido ao stub, SEM PUT de status', async () => {
+  it('(i) vaga nova → publish → feed público + busca por raio + página pública, short link pedido ao stub, SEM PUT de status', async () => {
     const p = await novoPaciente('i');
     const id = await novaVaga(p, 996001);
     const antes = await linha(id);
@@ -248,14 +241,13 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(criadas.rows).toHaveLength(0);
   });
 
-  it('(iv) paciente pausado pela ação humana → a vaga some do feed e o Talentum recebe PUT pause; retomar → volta e recebe PUT resume; MANUAL_PAUSE de linha legada ON_HOLD e DE_BAJA ficam intactos', async () => {
+  it('(iv) paciente pausado pela ação humana → a vaga some do feed; retomar → volta; MANUAL_PAUSE de linha legada ON_HOLD e DE_BAJA ficam intactos', async () => {
     const p = await novoPaciente('iv');
-    const viva = await vagaPublicadaNoStub(p, 996004);
-    const manual = await vagaPublicadaNoStub(p, 996014, { status: 'ON_HOLD', pauseState: 'MANUAL_PAUSE' }); // legado ON_HOLD: fora de "publicável", a retomada não a toca
-    const baixada = await vagaPublicadaNoStub(p, 996024, { status: 'DE_BAJA' });
+    const viva = await vagaPublicadaComProjeto(p, 996004);
+    const manual = await vagaPublicadaComProjeto(p, 996014, { status: 'ON_HOLD', pauseState: 'MANUAL_PAUSE' }); // legado ON_HOLD: fora de "publicável", a retomada não a toca
+    const baixada = await vagaPublicadaComProjeto(p, 996024, { status: 'DE_BAJA' });
     expect(await noFeed(viva.id)).toBe(true); // controle positivo
     expect(await noRaio(viva.id)).toBe(true);
-    const pausasAntes = talentum.count('PUT', `/projects/${viva.projectId}/pause`);
 
     const pausa = await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'pausar', onHoldReason: 'SCHOOL' }, asAdmin);
     expect(pausa.status).toBe(200);
@@ -264,15 +256,11 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(await noFeed(viva.id)).toBe(false);
     expect(await noRaio(viva.id)).toBe(false);
     expect((await api.get(`/api/vacancies/${viva.id}`)).status).toBe(404);
-    // o Talentum segue o paciente: PENDING_PAUSE marcado na transação → envio depois do commit → PAUSED
-    expect(await aguardarEstado(viva.id, 'PAUSED')).toBe('PAUSED');
-    expect(talentum.count('PUT', `/projects/${viva.projectId}/pause`)).toBe(pausasAntes + 1);
-    expect(talentum.projects.get(viva.projectId)!.status).toBe('PAUSED');
+    // spec 120: a Talentum não é mais chamada; o marcador PENDING_PAUSE da transação é só limpo depois do commit
+    expect(await aguardarEstado(viva.id, null)).toBeNull();
     // intactos: a pausa manual de outro motivo, e a baixada (nem marcada, nem chamada)
     expect((await linha(manual.id)).talentum_pause_state).toBe('MANUAL_PAUSE');
     expect((await linha(baixada.id)).talentum_pause_state).toBeNull();
-    expect(talentum.count('PUT', `/projects/${baixada.projectId}/`)).toBe(0);
-    expect(talentum.count('PUT', `/projects/${manual.projectId}/`)).toBe(0);
 
     const retoma = await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'retomar' }, asAdmin);
     expect(retoma.status).toBe(200);
@@ -280,11 +268,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(await noFeed(viva.id)).toBe(true);
     expect(await noRaio(viva.id)).toBe(true);
     expect(await aguardarEstado(viva.id, null)).toBeNull(); // PENDING_RESUME → enviado → o estado é limpo
-    expect(talentum.count('PUT', `/projects/${viva.projectId}/resume`)).toBe(1);
-    expect(talentum.projects.get(viva.projectId)!.status).toBe('IN_PROGRESS');
     expect((await linha(manual.id)).talentum_pause_state).toBe('MANUAL_PAUSE'); // legado fora de "publicável": não é retomada (a publicável sim — caso xi)
-    expect(talentum.count('PUT', `/projects/${manual.projectId}/`)).toBe(0);
-    expect(talentum.count('PUT', `/projects/${baixada.projectId}/`)).toBe(0);
     expect((await linha(baixada.id)).status).toBe('DE_BAJA');
   }, 90_000);
 
@@ -306,7 +290,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
 
   it('(vi) POST /vacancies/baja de vaga sem serviço → DE_BAJA, fora do feed, página pública 200 com is_disabled', async () => {
     const p = await novoPaciente('vi');
-    const { id } = await vagaPublicadaNoStub(p, 996006);
+    const { id } = await vagaPublicadaComProjeto(p, 996006);
     expect(await noFeed(id)).toBe(true); // controle positivo
     const baja = await api.post('/api/admin/vacancies/baja', { vacancyIds: [id] }, asAdmin);
     expect(baja.status).toBe(200);
@@ -351,7 +335,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(capturado[0]).not.toMatch(/jp\.status\s*=\s*ANY/); // a lista própria `ACTIVE_STATUSES` saiu
 
     const p = await novoPaciente('viii');
-    const { id } = await vagaPublicadaNoStub(p, 996008);
+    const { id } = await vagaPublicadaComProjeto(p, 996008);
     const rascunho = await novaVaga(await novoPaciente('viii-r'), 996018);
     const publicaveis = async (): Promise<string[]> => (await pool.query<{ id: string }>(
       `SELECT jp.id FROM job_postings jp LEFT JOIN patients p ON p.id = jp.patient_id WHERE jp.id = ANY($1::uuid[]) AND ${vagaPublicavelSql('jp', 'p')}`,
@@ -370,7 +354,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     const p = await novoPaciente('ix');
     const pausa = await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'pausar', onHoldReason: 'SCHOOL' }, asAdmin);
     expect(pausa.status).toBe(200);
-    const v = await vagaPublicadaNoStub(p, 996009, { semLink: true }); // lançada (is_draft=false) com o paciente em ON_HOLD
+    const v = await vagaPublicadaComProjeto(p, 996009, { semLink: true }); // lançada (is_draft=false) com o paciente em ON_HOLD
     const trecho = `caso996009-`;
     expect(await noFeed(v.id)).toBe(false); // não é publicável: o paciente está pausado
     expect(shortIo.createdFor(trecho)).toHaveLength(0); // o stub NÃO recebeu POST: o link não nasce com a vaga fora do ar
@@ -398,8 +382,8 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(pub.status).toBe(200);
     const depois = await linha(id);
     expect(depois.is_draft).toBe(false);
-    // marcada na MESMA transação do publish: logo após a resposta nunca é NULL (PENDING_PAUSE, ou já o final PAUSED)
-    expect(['PENDING_PAUSE', 'PAUSED']).toContain(depois.talentum_pause_state);
+    // marcada na MESMA transação do publish: logo após a resposta nunca é NULL (PENDING_PAUSE, ou já limpo)
+    expect(['PENDING_PAUSE', null]).toContain(depois.talentum_pause_state);
     expect(await noFeed(id)).toBe(false);
     expect(await noRaio(id)).toBe(false);
     expect(shortIo.createdFor(`caso996010-`)).toHaveLength(0); // fora do ar → sem short link (P6)
@@ -413,43 +397,19 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect((await linha(idVivo)).talentum_pause_state).toBeNull();
   }, 90_000);
 
-  it('(xi) I3: o Talentum recusa a pausa (403) → MANUAL_PAUSE + lista manual; o paciente retoma → PUT resume e a vaga sai da lista "pausar a mano"', async () => {
-    const p = await novoPaciente('xi');
-    const v = await vagaPublicadaNoStub(p, 996011);
-    talentum.projects.get(v.projectId)!.myRole = 'VIEWER'; // a conta não é dona do projeto: escrita dá 403 (mecanismo do 084-talentum-403)
-    const manual = async (): Promise<string[]> => {
-      const r = await api.get(`/api/admin/vacancies?search=996011&talentum_manual=true&limit=50`, asAdmin);
-      expect(r.status).toBe(200);
-      return (r.data.data as Array<{ id: string }>).map((i) => i.id);
-    };
-
-    expect((await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'pausar', onHoldReason: 'SCHOOL' }, asAdmin)).status).toBe(200);
-    expect(await aguardarEstado(v.id, 'MANUAL_PAUSE')).toBe('MANUAL_PAUSE');
-    expect(await manual()).toEqual([v.id]);
-    expect(talentum.count('PUT', `/projects/${v.projectId}/pause`)).toBeGreaterThanOrEqual(1);
-
-    // o time pausa o projeto à mão no Talentum e o paciente volta: a retomada tem de limpar o MANUAL_PAUSE
-    Object.assign(talentum.projects.get(v.projectId)!, { myRole: 'OWNER', status: 'PAUSED' });
-    expect((await api.post(`/api/admin/patients/${p.patientId}/status-actions`, { action: 'retomar' }, asAdmin)).status).toBe(200);
-    expect(await aguardarEstado(v.id, null)).toBeNull();
-    expect(talentum.count('PUT', `/projects/${v.projectId}/resume`)).toBe(1);
-    expect(talentum.projects.get(v.projectId)!.status).toBe('IN_PROGRESS');
-    expect(await manual()).toEqual([]); // saiu da lista manual
-  }, 90_000);
-
   it('(xii) I4: candidatura pelo app decide pelo dono de publicável — paciente SUSPENDED → 409 VACANCY_NOT_PUBLISHABLE e nenhuma candidatura criada; paciente vivo → 200', async () => {
     const reg = await prestadoraRegistrada();
     const candidaturas = async (jobId: string): Promise<number> =>
       Number((await pool.query(`SELECT count(*) AS n FROM worker_job_applications WHERE job_posting_id = $1 AND worker_id = $2`, [jobId, reg.id])).rows[0].n);
     const candidatar = (jobId: string) => api.post('/api/worker-applications/track-channel', { jobPostingId: jobId, channel: 'facebook' }, { headers: { Authorization: `Bearer ${reg.token}` } });
 
-    const vivo = await vagaPublicadaNoStub(await novoPaciente('xii-vivo'), 996012);
+    const vivo = await vagaPublicadaComProjeto(await novoPaciente('xii-vivo'), 996012);
     const ok = await candidatar(vivo.id);
     expect(ok.status).toBe(200); // controle positivo: a mesma worker, a mesma rota, vaga publicável
     expect(await candidaturas(vivo.id)).toBe(1);
 
     const pSusp = await novoPaciente('xii-susp', 'SUSPENDED');
-    const susp = await vagaPublicadaNoStub(pSusp, 996022);
+    const susp = await vagaPublicadaComProjeto(pSusp, 996022);
     expect(await noFeed(susp.id)).toBe(false); // o dono diz: não publicável
     const r = await candidatar(susp.id);
     expect(r.status).toBe(409);
@@ -458,7 +418,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(Number((await pool.query(`SELECT count(*) AS n FROM encuadres WHERE job_posting_id = $1`, [susp.id])).rows[0].n)).toBe(0);
 
     // DE_BAJA mantém o código da 084
-    const baixada = await vagaPublicadaNoStub(await novoPaciente('xii-baja'), 996032, { status: 'DE_BAJA' });
+    const baixada = await vagaPublicadaComProjeto(await novoPaciente('xii-baja'), 996032, { status: 'DE_BAJA' });
     const rb = await candidatar(baixada.id);
     expect(rb.status).toBe(409);
     expect(rb.data).toMatchObject({ code: 'VACANCY_DE_BAJA', reason: 'vacancy_de_baja' });
@@ -466,8 +426,8 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
 
   it('(xiii) B3b: vaga is_test publicável abre na página pública (200) e aceita candidatura, e NÃO aparece no feed nem na busca por raio', async () => {
     const reg = await prestadoraRegistrada();
-    const normal = await vagaPublicadaNoStub(await novoPaciente('xiii-n'), 996013 + 100);
-    const teste = await vagaPublicadaNoStub(await novoPaciente('xiii-t'), 996013 + 200);
+    const normal = await vagaPublicadaComProjeto(await novoPaciente('xiii-n'), 996013 + 100);
+    const teste = await vagaPublicadaComProjeto(await novoPaciente('xiii-t'), 996013 + 200);
     await pool.query(`UPDATE job_postings SET is_test = true WHERE id = $1`, [teste.id]);
 
     expect(await noFeed(normal.id)).toBe(true); // controle positivo: a vaga normal entra no feed
@@ -481,9 +441,7 @@ describe('F4 (back) — a vaga não tem estado manual; "publicável" tem dono @i
     expect(cand.status).toBe(200);
   }, 60_000);
 
-  it('mapa de outbound: só o stub recebeu — Talentum só em /projects, Short.io só POST /links; nenhum DELETE no Talentum', async () => {
-    for (const c of talentum.calls) expect(c.path === '/auth/login' || c.path.startsWith('/projects')).toBe(true);
-    expect(talentum.calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  it('mapa de outbound: só o stub recebeu — Short.io só POST /links', async () => {
     expect(shortIo.calls.length).toBeGreaterThan(0); // contagem zero é falha: o link do (i) TEM de ter chegado ao stub
     for (const c of shortIo.calls) expect(`${c.method} ${c.path}`).toBe('POST /links');
     expect(shortIo.calls.every((c) => (c.domain ?? '').endsWith('.local'))).toBe(true); // domínio FALSO do compose

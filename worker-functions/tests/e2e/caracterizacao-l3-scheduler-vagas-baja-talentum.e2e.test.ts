@@ -1,33 +1,26 @@
 /**
- * Caracterização L3 (scheduler-service) — grupo VAGAS: BAIXA NO TALENTUM (1 rota; card #72, T283; spec 120 L6: DELETE publish-talentum saiu).
+ * Caracterização L3 (scheduler-service) — grupo VAGAS: BAIXA NO TALENTUM (1 rota; card #72, T283; spec 120 L6: despublicar saiu).
  *
  *   POST   /api/admin/vacancies/baja                      (dar baixa manual, uma ou em lote; nunca apaga)
  * *
  * HTTP real contra a API da stack de teste, Postgres real, nenhum mock de dado.
  *
- * Efeito para fora (stub na porta): Talentum. O contêiner da API aponta `TALENTUM_API_BASE_URL` para o `TalentumV2Stub` que este teste
- * sobe no host (porta `TALENTUM_STUB_PORT`, default 9914). Prova de 0 chamada real: (1) o setup do jest bloqueia terceiro
- * (`scripts/rede-bloqueada-em-teste.cjs`); (2) o `calls` do stub lista exatamente o que o contêiner mandou (login + PUT), e o
- * `PUT .../pause` da baixa só chega por ele. Massa sintética (`crl3-bt-*`), sem texto clínico.
+ * Sem efeito para fora: a Talentum foi desligada (spec 120), a baixa só limpa o marcador legado. O setup do jest bloqueia terceiro
+ * (`scripts/rede-bloqueada-em-teste.cjs`). Massa sintética (`crl3-bt-*`), sem texto clínico.
  *
  * LISTA (comportamento gravado como está, sem conserto):
  *   - baja: aceita vaga `ACTIVE` e `CLOSED` (200); só recusa a já baixada e a inexistente. Em lote, UMA recusa derruba o lote inteiro (409
  *     `BAJA_REFUSED`, nada é baixado) e `refused` lista só as recusadas (as vagas boas do lote não aparecem nem são baixadas).
- *   - baja: a pausa no Talentum é fire-and-forget DEPOIS do commit; o 200 não diz se o Talentum pausou.
  */
 import { Pool } from 'pg';
 import { randomUUID } from 'crypto';
 import { staffAuth } from './helpers/staffAuth';
 import { clienteApi, novoPool, UUID_INEXISTENTE } from './helpers/caracterizacaoL1';
-import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__tests__/talentumV2Stub';
 
 const TAG = `crl3-bt-${Date.now()}`;
-const STUB_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
 
-describe('L3 · vagas — baja no Talentum, 1 rota (caracterização pela borda, Talentum stub)', () => {
+describe('L3 · vagas — baja no Talentum, 1 rota (caracterização pela borda)', () => {
   const api = clienteApi();
-  const stub = new TalentumV2Stub();
-  let fecharStub: () => Promise<void>;
   let pool: Pool;
   let admin: Awaited<ReturnType<typeof staffAuth>>;
   const vagas: string[] = [];
@@ -53,7 +46,6 @@ describe('L3 · vagas — baja no Talentum, 1 rota (caracterização pela borda,
     (await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM job_posting_audit_log WHERE job_posting_id = $1 AND event_type = $2`, [id, tipo])).rows[0].n;
 
   beforeAll(async () => {
-    fecharStub = (await stub.serve(STUB_PORT)).close;
     pool = novoPool();
     admin = await staffAuth('crl3-bt-admin', 'admin');
   });
@@ -62,7 +54,6 @@ describe('L3 · vagas — baja no Talentum, 1 rota (caracterização pela borda,
     await pool.query(`DELETE FROM job_posting_audit_log WHERE job_posting_id = ANY($1)`, [vagas]);
     await pool.query(`DELETE FROM job_postings WHERE id = ANY($1)`, [vagas]);
     await pool.end();
-    await fecharStub();
   });
 
   describe('POST /api/admin/vacancies/baja', () => {
@@ -137,25 +128,18 @@ describe('L3 · vagas — baja no Talentum, 1 rota (caracterização pela borda,
       expect((await lerVaga(id)).status).toBe('SEARCHING');
     });
 
-    it('com projeto no Talentum, o 200 vem ANTES da pausa e o stub recebe só `PUT .../pause` (nunca DELETE); sem projeto, o stub não é chamado', async () => {
-      const projeto = `${TAG}-proj-baja`;
-      stub.seed({ _id: projeto, name: 'proj baja', myRole: 'OWNER' });
-      const comProjeto = await semearVaga('SEARCHING', projeto);
-      const semProjeto = await semearVaga('SEARCHING');
-      const antes = stub.calls.length;
+    it('com projeto legado da Talentum, a baixa dá 200, só limpa o marcador `talentum_pause_state` e mantém o `talentum_project_id` (nenhuma chamada à Talentum)', async () => {
+      const comProjeto = await semearVaga('SEARCHING', `${TAG}-proj-baja`);
+      await pool.query(`UPDATE job_postings SET talentum_pause_state = 'PAUSED' WHERE id = $1`, [comProjeto]);
 
-      const res = await api.post(url, { vacancyIds: [semProjeto] }, h());
+      const res = await api.post(url, { vacancyIds: [comProjeto] }, h());
       expect(res.status).toBe(200);
-      await new Promise((r) => setTimeout(r, 500));
-      expect(stub.calls.length).toBe(antes);
 
-      const res2 = await api.post(url, { vacancyIds: [comProjeto] }, h());
-      expect(res2.status).toBe(200);
-      const t0 = Date.now();
-      while (stub.projects.get(projeto)!.status !== 'PAUSED' && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 300));
-      expect(stub.projects.get(projeto)!.status).toBe('PAUSED');
-      expect(stub.calls.filter((c) => c.method === 'DELETE')).toEqual([]);
-      expect(stub.calls.some((c) => c.method === 'PUT' && c.path === `/projects/${projeto}/pause`)).toBe(true);
+      const row = (await pool.query<{ talentum_pause_state: string | null; talentum_project_id: string | null }>(
+        `SELECT talentum_pause_state, talentum_project_id FROM job_postings WHERE id = $1`, [comProjeto],
+      )).rows[0];
+      expect(row.talentum_pause_state).toBeNull();
+      expect(row.talentum_project_id).toBe(`${TAG}-proj-baja`);
     });
   });
 });

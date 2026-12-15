@@ -3,8 +3,8 @@
  *
  * A carga do questionário no prescreening-service pela borda: API real (container) + Postgres real + cliente HTTP REAL apontado para um
  * STUB do prescreening-service que sobe com a stack (container `prescreening-stub`, porta 9916 publicada; a API chega por
- * `PRESCREENING_SERVICE_URL` em docker-compose.test.yml e este teste lê as chamadas por `GET /_puts`). O publish no Talentum também vai a stub (porta 9914): nada sai para Talentum,
- * prescreening-service nem canal de verdade. Dados inventados.
+ * `PRESCREENING_SERVICE_URL` em docker-compose.test.yml e este teste lê as chamadas por `GET /_puts`). Nada sai para o prescreening-service
+ * nem canal de verdade. Dados inventados.
  *
  * Provas:
  *  (a) POST publish de vaga com pergunta → o stub recebe o PUT com o questionário DESSA vaga;
@@ -16,10 +16,8 @@
  */
 import { Pool } from 'pg';
 import { createApiClient, createPatientFixture, getMockToken, waitForBackend } from './helpers';
-import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__tests__/talentumV2Stub';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
-const TALENTUM_STUB_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
 const PRESCREENING_STUB_PORT = Number(process.env.PRESCREENING_STUB_PORT ?? 9916);
 
 interface Put { jobPostingId: string; questions: Array<{ text: string; expectedResponse: string; weight: number }> }
@@ -41,9 +39,7 @@ class PrescreeningServiceStub {
 
 describe('prescreening-service: carga do questionário ao publicar e ao mudar as perguntas (spec 118) @integration', () => {
   const api = createApiClient();
-  const talentum = new TalentumV2Stub();
   const prescreening = new PrescreeningServiceStub(`http://localhost:${PRESCREENING_STUB_PORT}`);
-  let closeTalentum: () => Promise<void>;
   let adminToken: string;
   let pool: Pool;
   let patientId: string;
@@ -76,7 +72,6 @@ describe('prescreening-service: carga do questionário ao publicar e ao mudar as
     api.post(`/api/admin/vacancies/${id}/prescreening-config`, { questions: [{ question, desiredResponse: 'ESPERADA-NOVA', weight: 7 }], faq: [] }, auth());
 
   beforeAll(async () => {
-    closeTalentum = (await talentum.serve(TALENTUM_STUB_PORT)).close;
     await waitForBackend(api);
     adminToken = await getMockToken(api, { uid: 'presc118-admin', email: 'presc118@e2e.local', role: 'admin' });
     pool = new Pool({ connectionString: DATABASE_URL });
@@ -86,7 +81,6 @@ describe('prescreening-service: carga do questionário ao publicar e ao mudar as
   afterAll(async () => {
     await prescreening.setStatus(200); // o stub é da stack inteira: não deixa 500 para as outras suítes
     if (pool) await pool.end();
-    if (closeTalentum) await closeTalentum();
   });
 
   beforeEach(async () => { await prescreening.setStatus(200); });

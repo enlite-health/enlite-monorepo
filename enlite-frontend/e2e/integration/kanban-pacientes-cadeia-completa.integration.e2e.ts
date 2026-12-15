@@ -10,7 +10,7 @@
  * do step diz:
  *   1  semente de X (2 serviços, 2 endereços, horário) — API + SQL; a coluna Admissão lida na TELA
  *   2  foguete — TELA
- *   3  completar + enviar à Talentum STUB — TELA (o match deposita em Compatíveis)
+ *   3  completar + publicar — TELA (o match deposita em Compatíveis)
  *   4  quadro B — TELA (arrasto + modal); Invitados por SEMENTE (convidar é canal real); a recusa sem motivo pela API
  *   5  quadro C — TELA (rejeitar com motivo); a recusa sem motivo pela API
  *   6  itinerário — montado via API (a aba da Fase 12 não marca montado); alocar pela TELA
@@ -21,13 +21,13 @@
  *   11 desmonte — SQL por id, no `finally`
  *
  * Único mock do navegador: `/generate-ai-content` (`loginAndMockAi`). `publish` nunca é mockado — vai ao
- * backend, que vai ao stub da Talentum (`startTalentumStub`, fechado no `finally`). O `t0` do `countOutboundSince`
+ * backend real. O `t0` do `countOutboundSince`
  * é a única leitura do relógio do runner (exceção declarada no plano, molde do lançamento); o resto das datas vem
  * do banco. Nada é importado do que a Fase 15 criou (DX-16.9).
  */
 import { test, expect, type Response } from '@playwright/test';
 import {
-  startTalentumStub, clickFoguete, completeDraftViaWizard, publishOnTalentumPage, readPatientKanbanColumn,
+  clickFoguete, completeDraftViaWizard, publishOnTalentumPage, readPatientKanbanColumn,
   countLaunchTrail, backendUrl, mockAdminUserFor, useLancamentoStaff, loginAndMockAi, LANCAMENTO_VIEWPORT_ES_AR,
   openPatientKanbanBoard, launchViaApi, type FunnelStageItem,
 } from '../helpers/lancamento-e2e-helper';
@@ -120,7 +120,6 @@ test.describe('cadeia-completa @integration', () => {
     const token = tokenFor(STAFF);
     const pre = countPatients();
     const tally = collectRequests(page);
-    const stub = await startTalentumStub();
 
     const patientIds: string[] = [];
     const workerIds: string[] = [];
@@ -176,7 +175,7 @@ test.describe('cadeia-completa @integration', () => {
         console.log('[16.p2]', v, isDraft, status, trail);
       });
 
-      await test.step('passo 3 — completar e enviar à Talentum (stub) pela tela: X segue em Búsqueda (já movido pelo foguete, D469) e o match, chamado pela rota, deposita em Compatíveis, sem convite', async () => {
+      await test.step('passo 3 — completar e publicar pela tela: X segue em Búsqueda (já movido pelo foguete, D469) e o match, chamado pela rota, deposita em Compatíveis, sem convite', async () => {
         await completeDraftViaWizard(page, v);
         const publishStatus = await publishOnTalentumPage(page, v);
         expect(publishStatus).toBe(200);
@@ -201,11 +200,9 @@ test.describe('cadeia-completa @integration', () => {
           page.locator(`[data-testid="kanban-column-COMPATIBLE"] [data-testid="kanban-card-${wjaM}"]`),
         ).toBeVisible({ timeout: 15_000 });
 
-        const creates = stub.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length;
-        expect(creates).toBe(1);
         const outM = countOutboundSince(m, t0);
         expect(outM).toEqual({ domainEvents: 0, stageMessageLog: 0, outbox: 0 });
-        console.log('[16.p3]', v, publishStatus, status, trail, column, wjaM, creates, outM);
+        console.log('[16.p3]', v, publishStatus, status, trail, column, wjaM, outM);
       });
 
       // Os workers de papel nascem DEPOIS do publish (o match já rodou; o upsert dele não sobrescreve estágio).
@@ -488,20 +485,17 @@ test.describe('cadeia-completa @integration', () => {
         m: countOutboundSince(m, t0), wa: countOutboundSince(wa, t0), wb: countOutboundSince(wb, t0),
         wc: countOutboundSince(wc, t0), ws: countOutboundSince(ws, t0),
       };
-      const creates = stub.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length;
-      console.log('[16.7]', net.forbidden.length, net.apiHits, net.observedHits, outbound, creates);
+      console.log('[16.7]', net.forbidden.length, net.apiHits, net.observedHits, outbound);
       expect(net.forbidden).toEqual([]);
       expect(net.apiHits).toBeGreaterThan(0);
       for (const w of [outbound.wa, outbound.wb, outbound.wc, outbound.ws]) {
         expect(w).toEqual({ domainEvents: 0, stageMessageLog: 0, outbox: 0 });
       }
       expect(outbound.m).toEqual({ domainEvents: M_FUNNEL_STAGE_ENTRIES, stageMessageLog: 0, outbox: 0 });
-      expect(creates).toBe(1);
     } finally {
       await test.step('passo 11 — desmontar tudo o que criou, na ordem das fases (resíduo 0 por id; invariantes 1 a 11 sem sobra)', async () => {
         teardownById({ patientIds, workerIds, workerVacancyPairs, seeds }, pre, '[16.p11]');
       });
-      await stub.close();
     }
   });
 
@@ -509,12 +503,11 @@ test.describe('cadeia-completa @integration', () => {
     const token = tokenFor(STAFF);
     const pre = countPatients();
     const tally = collectRequests(page);
-    const stub = await startTalentumStub();
     const ids: CadeiaIds = { patientIds: [], workerIds: [], workerVacancyPairs: [], seeds: [] };
 
     try {
       // Z já lançado (a vaga existe de verdade → SEARCHING) e MONTADO: a derivação poderia mover — o silêncio só
-      // vale com ela armada. O lançamento é pela API (molde `launchViaApi`); a Talentum vai ao stub.
+      // vale com ela armada. O lançamento é pela API (molde `launchViaApi`).
       const z = await seedPatientZ(request);
       ids.patientIds.push(z.patientId);
       ids.seeds.push(z);
@@ -589,18 +582,15 @@ test.describe('cadeia-completa @integration', () => {
 
         const net = tally();
         const outWz = countOutboundSince(wz, t0);
-        const creates = stub.calls.filter((c) => c.method === 'POST' && c.path === '/projects').length;
         expect(net.forbidden).toEqual([]);
         expect(net.apiHits).toBeGreaterThan(0);
         expect(outWz).toEqual({ domainEvents: WZ_FUNNEL_STAGE_ENTRIES, stageMessageLog: 0, outbox: 0 });
-        expect(creates).toBe(1);
         console.log('[16.4-silencio]', z.patientId, launched, assembled.status, putStatus, columnBefore, state.column,
           pairBefore, state.pair, source, systemTrail, inTeam, optionIds.length,
-          net.forbidden.length, net.apiHits, net.observedHits, outWz, creates);
+          net.forbidden.length, net.apiHits, net.observedHits, outWz);
       });
     } finally {
       teardownById(ids, pre, '[16.silencio-desmonte]');
-      await stub.close();
     }
   });
 });

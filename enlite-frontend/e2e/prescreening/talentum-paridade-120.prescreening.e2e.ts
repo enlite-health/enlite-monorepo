@@ -27,7 +27,6 @@ import { insertTestPatient } from '../helpers/db-test-helper';
 import { runSQL, cleanupPatientDeep } from '../helpers/patient-detail-a-helper';
 import { seedContractedService } from '../helpers/vincular-vaga-e2e-helper';
 import { RECRUITMENT_SQL_COLUMNS, RECRUITMENT_SQL_VALUES } from '../helpers/recruitment-fields-e2e';
-import { serveTalentumStub } from '../helpers/prescreening-talentum-stub';
 import { flushOutbox } from '../helpers/prescreening-outbox-bridge';
 import { sendTalentumWebhook, type TalentumWebhookOpts } from '../helpers/talentumWebhookHelper';
 import {
@@ -220,16 +219,11 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(240_000);
 
-  // O Publicar ainda cria o projeto na Talentum (a API do monolito aponta TALENTUM_API_BASE_URL para host.docker.internal:9914): este
-  // stub atende a porta e nada sai para a rede. O que esta spec prova e o servico NOSSO, nao a Talentum.
-  let talentum: { close: () => Promise<void> };
   test.beforeAll(async () => {
-    talentum = await serveTalentumStub(Number(process.env.TALENTUM_STUB_PORT ?? 9914));
     monolithSql(`INSERT INTO webhook_partners (name, display_name, allowed_paths) VALUES ('talentum-e2e', 'talentum-e2e', ARRAY['talentum/prescreening']) ON CONFLICT (display_name) DO NOTHING`);
   });
 
   test.afterAll(async () => {
-    await talentum.close();
     monolithSql(`DELETE FROM webhook_partners WHERE display_name = 'talentum-e2e'`);
     cleanupService(prestadoras, vagas);
     vagas.forEach((v) => cleanupMinimalVacancy(v));

@@ -178,8 +178,8 @@ export interface CadeiaRequestTally {
 }
 
 /**
- * Registrar DEPOIS do `loginAndMockAi` (DX-16.6 (i)). Compara só o HOSTNAME (a própria api tem
- * `/workers/sync-talentum`); controle positivo `apiHits` = host da api (`backendUrl()`) → > 0.
+ * Registrar DEPOIS do `loginAndMockAi` (DX-16.6 (i)). Compara só o HOSTNAME (o path da api pode
+ * conter "talentum"); controle positivo `apiHits` = host da api (`backendUrl()`) → > 0.
  * `dataRequests` = `collectDataRequests` (as chamadas `/api/admin/patients` do navegador).
  */
 export function collectRequests(page: Page): () => CadeiaRequestTally {

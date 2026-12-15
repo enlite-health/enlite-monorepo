@@ -1,10 +1,10 @@
 /**
- * PHI PR-A (T214, card #16) — o diagnóstico do paciente NÃO chega ao Vertex nem ao Talentum, provado PELA BORDA.
+ * PHI PR-A (T214, card #16) — o diagnóstico do paciente NÃO chega ao Vertex, provado PELA BORDA.
  *
  * Caminho inteiro, sem dublê de código: paciente com `patients.diagnosis = 'X-SENTINELA-DIAG'` gravado no Postgres da stack →
  * HTTP real nas rotas `generate-talentum-description`, `generate-ai-content` e `publish` → leitura do que saiu para o
  * "modelo" no log `[VERTEX-STUB] userContents=` do contêiner da API (o preload `vertexInterceptPreload.js`, só da stack de teste,
- * loga o texto do usuário) e do que chegou ao Talentum no `TalentumV2Stub` (porta 9914, no host).
+ * loga o texto do usuário).
  *
  * CONTROLE POSITIVO (mesma vaga, mesma chamada): `worker_attributes = 'X-SENTINELA-CTRL'` é campo livre PERMITIDO e entra no
  * prompt do usuário — se ele NÃO aparecer no log, o log não captura o texto do usuário e "a sentinela de diagnóstico não
@@ -16,19 +16,15 @@ import { Pool } from 'pg';
 import { staffAuth } from './helpers/staffAuth';
 import { clienteApi, novoPool } from './helpers/caracterizacaoL1';
 import { apiContainerLogs, resolveApiContainer } from './helpers/apiContainer';
-import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__tests__/talentumV2Stub';
 
 const DIAG = 'X-SENTINELA-DIAG';
 const CTRL = 'X-SENTINELA-CTRL';
 const PERGUNTA = 'T214 pergunta de pre-triagem sintetica';
 const TAG = `t214phi-${Date.now()}`;
-const STUB_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
 const CASO = 870000 + Math.floor(Math.random() * 9000);
 
-describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex e do payload do Talentum (pela borda)', () => {
+describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex (pela borda)', () => {
   const api = clienteApi();
-  const stub = new TalentumV2Stub();
-  let fecharStub: () => Promise<void>;
   let pool: Pool;
   let admin: Awaited<ReturnType<typeof staffAuth>>;
   let patientId: string;
@@ -51,7 +47,6 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
     resolveApiContainer();
     // Falha alto: sem o preload (e sem a linha `userContents=` que ele agora loga) o log não prova nada.
     expect(apiContainerLogs()).toContain('[VERTEX-STUB] preload ativo');
-    fecharStub = (await stub.serve(STUB_PORT)).close;
     pool = novoPool();
     admin = await staffAuth('t214phi-admin', 'admin', 'AR');
     patientId = (
@@ -64,16 +59,12 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
   });
 
   afterAll(async () => {
-    try {
-      if (pool) {
-        await pool.query(`DELETE FROM job_posting_audit_log WHERE job_posting_id = ANY($1::uuid[])`, [vagas]);
-        await pool.query(`DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = ANY($1::uuid[])`, [vagas]);
-        await pool.query(`DELETE FROM job_postings WHERE id = ANY($1::uuid[])`, [vagas]);
-        if (patientId) await pool.query(`DELETE FROM patients WHERE id = $1`, [patientId]);
-        await pool.end();
-      }
-    } finally {
-      if (fecharStub) await fecharStub();
+    if (pool) {
+      await pool.query(`DELETE FROM job_posting_audit_log WHERE job_posting_id = ANY($1::uuid[])`, [vagas]);
+      await pool.query(`DELETE FROM job_posting_prescreening_questions WHERE job_posting_id = ANY($1::uuid[])`, [vagas]);
+      await pool.query(`DELETE FROM job_postings WHERE id = ANY($1::uuid[])`, [vagas]);
+      if (patientId) await pool.query(`DELETE FROM patients WHERE id = $1`, [patientId]);
+      await pool.end();
     }
   });
 

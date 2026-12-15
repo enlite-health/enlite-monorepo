@@ -22,7 +22,7 @@
  *
  * Único mock de navegador: `/generate-ai-content` (Gemini custaria) — instalado DEPOIS do login
  * (mesma ordem do P12: `swapToken` do `loginAs` vence rotas registradas antes dele).
- * `publish` NUNCA é mockado: vai ao backend, que vai ao stub da Talentum (porta 9914).
+ * `publish` NUNCA é mockado: vai ao backend real.
  *
  * Helpers: `lancamento-e2e-helper.ts` (P4), `funnel-move-e2e-helper.ts` (P12),
  * `lancamento-leituras-helper.ts`, `abac-stack-helper.ts`/
@@ -31,7 +31,6 @@
 
 import { test, expect } from '@playwright/test';
 import {
-  startTalentumStub,
   seedLaunchablePatient,
   seedWorkersNear,
   clickFoguete,
@@ -63,8 +62,6 @@ test.describe('funil-vacante lancamento segundo servico @integration', () => {
     const LNG = -69.2168;
 
     const token = tokenFor(MOCK_ADMIN_USER);
-    const stub = await startTalentumStub();
-
     const patient = await seedLaunchablePatient(request, { status: 'ACTIVE', lat: LAT, lng: LNG });
     const [w] = seedWorkersNear(LAT, LNG, 1);
 
@@ -88,7 +85,7 @@ test.describe('funil-vacante lancamento segundo servico @integration', () => {
       const statusBeforePublish = await readPatientStatusApi(request, backendUrl(), token, patient.patientId);
       expect(statusBeforePublish, 'status antes do publish').toBe('ACTIVE');
 
-      // (4) Publicar en Talentum — nunca mockado, vai ao backend → stub (porta 9914).
+      // (4) Publicar en Talentum — nunca mockado, vai ao backend.
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
       expect(publishStatus, 'POST /publish').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
@@ -114,7 +111,6 @@ test.describe('funil-vacante lancamento segundo servico @integration', () => {
         columnAfterLaunch,
       });
     } finally {
-      await stub.close();
       patient.cleanup();
       cleanupTestWorker(w);
     }
