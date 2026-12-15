@@ -71,8 +71,6 @@ export { AxonicoLancamentoRepository } from './infrastructure/AxonicoLancamentoR
 // Application — use cases
 export { PublishError } from './application/PublishVacancyUseCase';
 export type { AuditActor } from './application/PublishVacancyUseCase';
-export { SyncTalentumVacanciesUseCase } from './application/SyncTalentumVacanciesUseCase';
-export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
 export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
 export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
