@@ -9,7 +9,6 @@
  * ENFORÇAM de verdade (`PermissionMiddleware` real, engine ligado):
  *
  *   · POST /vacancies/sync-talentum                   → talentum:create + update
- *   · POST /workers/sync-talentum                     → talentum:create + update
  *   · POST /template-drafts/validar                    → messaging:create + update
  *
  * Cada rota é exercitada com 3 grupos: só `create` (403 — falta `update`), só
@@ -96,15 +95,6 @@ const CASOS: CasoAmbiguo[] = [
         autoDouble(), autoDouble(), autoDouble(), autoDouble(), autoDouble(), autoDouble(),
         autoDouble(), autoDouble(), authComoUid('u'), perm,
       ),
-  },
-  {
-    nome: 'POST /workers/sync-talentum',
-    family: ADMIN_WORKERS_FAMILY,
-    resource: 'talentum',
-    method: 'post',
-    mountPrefix: '/api/admin',
-    path: '/api/admin/workers/sync-talentum',
-    buildRouter: (perm) => createAdminWorkerRoutes(autoDouble(), authComoUid('u'), perm),
   },
   {
     nome: 'POST /template-drafts/validar',

@@ -76,8 +76,6 @@ export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
 export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
 export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
-export { SyncTalentumWorkersUseCase, parseSyncOptions } from './application/SyncTalentumWorkersUseCase';
-export type { WorkerSyncReport, WorkerSyncOptions } from './application/SyncTalentumWorkersUseCase';
 export { CreateJobPostingFromTalentumUseCase } from './application/CreateJobPostingFromTalentumUseCase';
 export type { CreateJobPostingFromTalentumInput, CreateJobPostingFromTalentumResult } from './application/CreateJobPostingFromTalentumUseCase';
 export { BackfillWorkerMirrorUseCase } from './application/BackfillWorkerMirrorUseCase';

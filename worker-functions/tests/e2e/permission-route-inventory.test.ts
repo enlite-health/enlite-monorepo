@@ -197,7 +197,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'PUT /api/admin/patients/:id/emergency-contact → patient_family:update',
         'PUT /api/admin/patients/:id/status → patient:update',
         'POST /api/admin/patients/:id/status-actions → patient:update',
-        // ── admin.workers (31) — a 3ª, espalhada em 4 arquivos
+        // ── admin.workers (30) — a 3ª, espalhada em 4 arquivos
         // Spec 024 (D1/D401, 21/09): as 4 rotas de catálogo (`/worker-tags`) migram para `tag:*` —
         // dado diferente do perfil do prestador. `:tags/:tagId` (atribuir/remover DE UM prestador)
         // continua em `worker:update`.
@@ -230,7 +230,6 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/workers/:id/documents/upload-url → worker_document:create',
         'POST /api/admin/workers/:id/documents/view-url → worker_document:read',
         'POST /api/admin/workers/:id/tags/:tagId → worker:update',
-        'POST /api/admin/workers/sync-talentum → talentum:create+talentum:update',
         'PUT /api/admin/workers/:id/service-area → worker:update',
         // ── admin.vacancies (45) — a 4ª e maior, um arquivo só
         'DELETE /api/admin/interview-slots/:slotId → interview:delete',

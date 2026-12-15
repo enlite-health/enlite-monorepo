@@ -25,7 +25,6 @@ const ALLOWLIST = [DEDUP, SNAPSHOT, PHONE].sort();
 // Um arquivo novo com SET dinâmico reprova até ser auditado e entrar aqui de propósito.
 const DINAMICOS_CONHECIDOS = [
   'ExecuteAdminMergeUseCase.ts',
-  'SyncTalentumWorkersUseCase.ts',
   'UpdateWorkerProfileFieldsUseCase.ts',
   'WorkerAuthRepository.ts',
   'WorkerImportRepository.ts',

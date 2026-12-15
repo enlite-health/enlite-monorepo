@@ -122,7 +122,6 @@ export const PR8B_ROTAS_CREATE_UPDATE: readonly RotaCreateUpdate[] = [
   { method: 'PUT', path: '/api/admin/presentation-invite/settings', actions: ['update'], source: 'presentationInviteRoutes.ts:19' },
   { method: 'POST', path: '/api/admin/workers/:id/documents/upload-url', actions: ['create'], source: 'adminWorkerDocumentsRoutes.ts:27' },
   { method: 'POST', path: '/api/admin/workers/:id/documents/save', actions: ['create'], source: 'adminWorkerDocumentsRoutes.ts:30' },
-  { method: 'POST', path: '/api/admin/workers/sync-talentum', actions: ['create', 'update'], source: 'adminWorkerRoutes.ts:99' },
   { method: 'PATCH', path: '/api/admin/workers/:id/profile', actions: ['update'], source: 'adminWorkerRoutes.ts:113' },
   { method: 'PUT', path: '/api/admin/workers/:id/service-area', actions: ['update'], source: 'adminWorkerRoutes.ts:115' },
   { method: 'POST', path: '/api/admin/worker-tags', actions: ['create'], source: 'adminWorkerRoutes.ts:120' },
