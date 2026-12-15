@@ -166,6 +166,8 @@ export class WJAFunnelController {
              tpl.updated_at AS talentum_latest_updated_at,
              (SELECT MAX(r.received_at) FROM prescreening_event_receipt r
                WHERE r.worker_id = wja.worker_id AND r.job_posting_id = wja.job_posting_id) AS service_receipt_at,
+             svs.completed AS service_session_completed,
+             svs.verdict AS service_session_verdict,
              (SELECT COUNT(*)::int FROM wja_contact_notes cn
               WHERE cn.worker_id = wja.worker_id AND cn.job_posting_id = wja.job_posting_id) AS contact_notes_count,
              -- "Levantou a mão": o PRÓPRIO prestador entrou nesta vaga pelo link
@@ -204,6 +206,16 @@ export class WJAFunnelController {
               WHERE tp.worker_id = wja.worker_id AND tp.job_posting_id = wja.job_posting_id
               ORDER BY tp.updated_at DESC LIMIT 1
            ) tpl ON TRUE
+           -- Spec 120 (paridade do selo): a sessão MAIS RECENTE do serviço para o par — já concluída? com veredito final?
+           -- Por sessão, não por tipo do último recibo: COMPLETED e ANALYZED têm o mesmo occurred_at e chegam em qualquer ordem.
+           LEFT JOIN LATERAL (
+             SELECT bool_or(r.event_type = 'COMPLETED') AS completed,
+                    max(r.verdict) FILTER (WHERE r.event_type = 'ANALYZED' AND r.verdict <> 'PENDING') AS verdict
+               FROM prescreening_event_receipt r
+              WHERE r.session_id = (SELECT r2.session_id FROM prescreening_event_receipt r2
+                                     WHERE r2.worker_id = wja.worker_id AND r2.job_posting_id = wja.job_posting_id
+                                     ORDER BY r2.occurred_at DESC, r2.received_at DESC LIMIT 1)
+           ) svs ON TRUE
            LEFT JOIN LATERAL (
              SELECT ev.starts_at, ep.worker_response FROM enquadre_event_participants ep
                JOIN enquadre_events ev ON ev.id = ep.event_id
@@ -369,6 +381,8 @@ export class WJAFunnelController {
             latestTalentumStatus: row.talentum_latest_status,
             latestTalentumUpdatedAt: row.talentum_latest_updated_at,
             serviceReceiptAt: row.service_receipt_at,
+            serviceSessionCompleted: row.service_session_completed,
+            serviceSessionVerdict: row.service_session_verdict,
           }),
           workZone: row.work_zone,
           distanceKm: row.distance_km == null ? null : Number(row.distance_km),
