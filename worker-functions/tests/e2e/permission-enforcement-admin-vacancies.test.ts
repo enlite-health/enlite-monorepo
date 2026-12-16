@@ -147,7 +147,7 @@ describe('família admin.vacancies sob a decisão real por célula (HTTP real, b
     return {
       vac: de('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect', 'getVacancyById']),
       crud: de('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']),
-      talentum: de('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
+      talentum: de('talentum', ['publish', 'unpublishFromTalentum', 'generateTalentumDescription',
         'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
         'getTalentumStatus', 'savePrescreeningConfig']),
       match: de('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']),

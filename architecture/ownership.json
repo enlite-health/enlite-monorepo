@@ -3415,16 +3415,9 @@
   },
   {
    "entry": "index",
-   "method": "DELETE",
-   "path": "/api/admin/vacancies/:id/publish-talentum",
-   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:153",
-   "owner": "scheduler"
-  },
-  {
-   "entry": "index",
    "method": "POST",
-   "path": "/api/admin/vacancies/:id/publish-talentum",
-   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:150",
+   "path": "/api/admin/vacancies/:id/publish",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:163",
    "owner": "scheduler"
   },
   {
