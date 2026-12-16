@@ -1,8 +1,8 @@
 import type { PoolClient } from 'pg';
 import { vacancyApplicableSql } from '../domain/vacancyApplicable';
-
 // O prestador sai SEMPRE do auth_uid do token ($1); fundido não tem sessão sua.
-const ME = `(SELECT w.id FROM workers w WHERE w.auth_uid = $1 AND w.merged_into_id IS NULL)`;
+import { ME } from './MyEnquadresRepository';
+
 
 /**
  * Sessão ABERTA = o ÚLTIMO recibo da sessão (occurred_at, received_at) é INITIATED/IN_PROGRESS; os demais tipos
