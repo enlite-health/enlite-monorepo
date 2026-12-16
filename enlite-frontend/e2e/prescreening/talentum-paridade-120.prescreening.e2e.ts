@@ -16,7 +16,7 @@
  * (3,75 + 0,95) = QUALIFIED; abaixo disso, sem requerida reprovada, = IN_DOUBT. O stub de Vertex da nota 8 e `si` a toda resposta e
  * nota 1 e `no` a quem leva o marcador `[E2E-NO]`.
  */
-import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import {
   insertAptoWorker, insertMinimalVacancy, cleanupEligibilityWorker, cleanupMinimalVacancy,
 } from '../helpers/eligibility-worker-helper';
