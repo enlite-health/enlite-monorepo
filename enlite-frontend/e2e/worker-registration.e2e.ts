@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { navigateToHomeInternally } from './helpers/home-navigation-helper';
 
 test.describe('Worker Registration Flow - E2E', () => {
   test.beforeEach(async ({ page }) => {
@@ -214,7 +215,8 @@ test.describe('Worker Registration Flow - E2E', () => {
         (window as unknown as { __USE_PUBLIC_JOBS_API?: boolean }).__USE_PUBLIC_JOBS_API = false;
       });
       // Navigate to home page
-      await page.goto('/');
+      // Spec 120: carregar `/` é a ENTRADA (levaria a quem tem documento pendente aos documentos); aqui o app já está aberto, a home vem por navegação interna.
+      await navigateToHomeInternally(page);
       await expect(page).toHaveURL('/');
 
       // Intercept jobs API call

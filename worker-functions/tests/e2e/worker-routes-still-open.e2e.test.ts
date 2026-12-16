@@ -68,6 +68,8 @@ const OUTRAS_CLIENT_POLICY = [
   // spec 119: convocatoria de encuadre no app — lista dos convites e resposta (worker:read / worker:update + appChannel; identidade só pelo token)
   'GET /api/workers/me/enquadres',
   'PUT /api/workers/me/enquadres/:eventId/response',
+  // spec 120: questionário de pré-seleção aberto da prestadora (worker:read; identidade só pelo token; só id e enum na resposta)
+  'GET /api/workers/me/prescreening/open',
 ];
 
 const bearer = (uid: string, role: string) =>
