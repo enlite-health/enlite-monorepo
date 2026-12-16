@@ -163,8 +163,7 @@ resource "google_cloud_run_v2_job" "blockchain_verify" {
 # ---------------------------------------------------------------------------
 # Rotina horaria: POST /internal/v1/blockchain/sweep no attendance, com OIDC da blockchain-sweep-sa
 # ---------------------------------------------------------------------------
-# NASCE PAUSADA: ligar e ato do Gabriel, em PR proprio depois do deploy da rota (T806). Para ligar, trocar para `paused = false`
-# e aplicar (nunca `gcloud scheduler jobs resume`: o HCL e a autoridade) e ligar o alerta "3 h sem rodar" NO MESMO apply.
+# Ligada na T806 (16/12/2026), junto com o alerta "3 h sem rodar"; o HCL segue a autoridade (nunca `gcloud scheduler jobs resume`).
 # audience = SERVICE_AUDIENCE do attendance (deploy.yml); o servico confere audience e e-mail em ALLOWED_SERVICE_CALLERS.
 resource "google_cloud_scheduler_job" "blockchain_sweep" {
   project          = var.project_id
@@ -174,7 +173,7 @@ resource "google_cloud_scheduler_job" "blockchain_sweep" {
   schedule         = "0 * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "300s"
-  paused           = true
+  paused           = false
 
   # Pior caso da rotina: 200 s (spec 7.6), dentro dos 300 s. Sem retry: a proxima hora refaz, e a rotina e idempotente.
   retry_config {
