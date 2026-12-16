@@ -25,6 +25,7 @@ import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { loginAsWorker, buildMockToken } from '../helpers/worker-auth-helper';
 
+import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 const CONTAINER = process.env.E2E_PG_CONTAINER || 'enlite-postgres';
 const DB_USER = 'enlite_admin';
 const DB_NAME = 'enlite_e2e';
@@ -224,7 +225,7 @@ test.describe('@integration Home do prestador — mapa por raio (096)', () => {
       jobsRouteCalls += 1;
       await route.continue();
     });
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
     await expect(page.getByTestId('complete-profile-notice')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Completá tu registro para ver las vacantes')).toBeVisible();
     await expect(page.getByTestId('profile-notice-item')).toHaveCount(0);

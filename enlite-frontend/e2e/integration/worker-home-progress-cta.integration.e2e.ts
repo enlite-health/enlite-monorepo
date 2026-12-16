@@ -28,6 +28,7 @@ import {
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { readTextContrastRatio } from '../helpers/contrast-helper';
 
+import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 test.use({ video: 'on' }); // definição de pronto exige vídeo do fluxo real
 
 /** WCAG AA, texto pequeno (< 18pt/24px ou < 14pt/18.5px bold). */
@@ -44,7 +45,7 @@ test.describe('@integration Home — lista de tarefas (Fase 2, DD2)', () => {
   async function loginAndGoHome(page: Page, w: InsertEligibilityWorkerResult): Promise<void> {
     workers.push(w);
     await loginNewWorker(page, w.authUid, `${w.authUid}@test.local`);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
   }
 
   test('feliz — AT só sem antecedentes: "Te falta 1 paso" + linha "Antecedentes penales" + botão leva ao slot destacado', async ({ page }) => {

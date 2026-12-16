@@ -27,6 +27,7 @@ import {
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { countJobsRouteCalls, expectHomeBlocked } from '../helpers/home-blocked-helper';
 
+import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 test.use({ video: 'on' });
 
 test.describe('@integration Home — cadastro incompleto não vê Postularse/Ver Detalles (bug #2, 096)', () => {
@@ -54,7 +55,7 @@ test.describe('@integration Home — cadastro incompleto não vê Postularse/Ver
     });
     await loginNewWorker(page, w.authUid, `${w.authUid}@test.local`);
     const jobsCalls = countJobsRouteCalls(page);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
 
     await expectHomeBlocked(page, jobsCalls);
     await expect(page.getByRole('button', { name: 'Ver Detalles' })).toHaveCount(0);
