@@ -1,6 +1,6 @@
 /**
  * PublishVacancyUseCase.test.ts — spec 120 (T904a): publicar a vaga sem a Talentum.
- * 404 / 409 (já publicada) / 400 (sem perguntas); UPDATE is_draft=false + published_at na transação; onPublished carrega o questionário;
+ * 404 / republicar idempotente / 400 (sem perguntas); UPDATE is_draft=false + published_at na transação; onPublished carrega o questionário;
  * QuestionnaireLoadFailedError sobe. Sabotagem: apagar `await this.afterPublish?.onPublished(...)` derruba "carrega o questionário".
  */
 const mockQuery = jest.fn();
@@ -41,10 +41,13 @@ describe('PublishVacancyUseCase', () => {
     await expect(new PublishVacancyUseCase().publish({ jobPostingId: JP_ID })).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it('409 quando a vaga já está publicada (is_draft=false)', async () => {
-    mockQuery.mockResolvedValueOnce(vaga({ is_draft: false }));
-    await expect(new PublishVacancyUseCase().publish({ jobPostingId: JP_ID })).rejects.toBeInstanceOf(PublishError);
+  it('republicar vaga já publicada é idempotente: 200, não regrava e recarrega o questionário', async () => {
+    mockQuery.mockResolvedValueOnce(vaga({ is_draft: false })).mockResolvedValueOnce({ rows: [{ id: 'q1' }] });
+    const p = port();
+    const out = await new PublishVacancyUseCase(p).publish({ jobPostingId: JP_ID });
+    expect(out).toEqual({ jobPostingId: JP_ID });
     expect(mockConnect).not.toHaveBeenCalled();
+    expect(p.onPublished).toHaveBeenCalledWith(JP_ID, []);
   });
 
   it('400 sem perguntas, e nada é gravado', async () => {

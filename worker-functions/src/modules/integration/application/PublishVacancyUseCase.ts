@@ -1,7 +1,8 @@
 /**
  * PublishVacancyUseCase — publica a vaga SEM a Talentum (spec 120, T904a).
  *
- * 404 se não existe · 409 se já publicada (is_draft=false) · 400 se não tem perguntas · gera a descrição (Gemini) se faltar.
+ * 404 se não existe · 400 se não tem perguntas · gera a descrição (Gemini) se faltar.
+ * Já publicada (is_draft=false): idempotente — não regrava nada, só roda `onPublished` de novo (recarrega o questionário) e devolve 200, como na `main`.
  * Na MESMA transação: is_draft=false + published_at=NOW() + auditoria DRAFT_CHANGED (SAVEPOINT) + marca de pausa (SAVEPOINT).
  * Depois do COMMIT: `onPublished` (pausa, short link, carga do questionário); QuestionnaireLoadFailedError sobe (502 na borda).
  */
@@ -46,8 +47,6 @@ export class PublishVacancyUseCase {
     );
     if (jp.rows.length === 0) throw new PublishError(404, `Vacancy ${jobPostingId} not found`);
     const vacancy = jp.rows[0] as { talentum_description: string | null; is_draft: boolean };
-    if (!vacancy.is_draft) throw new PublishError(409, 'Vacancy is already published');
-
     const questions = await this.db.query(
       `SELECT id FROM job_posting_prescreening_questions WHERE job_posting_id = $1 LIMIT 1`,
       [jobPostingId],
@@ -55,6 +54,8 @@ export class PublishVacancyUseCase {
     if (questions.rows.length === 0) {
       throw new PublishError(400, 'No prescreening questions configured for this vacancy');
     }
+
+    if (!vacancy.is_draft) return this.runAfterPublish(jobPostingId, []);
 
     if (!vacancy.talentum_description) {
       await new TalentumDescriptionService().generateDescription(jobPostingId, actor);
@@ -100,6 +101,10 @@ export class PublishVacancyUseCase {
       client.release();
     }
 
+    return this.runAfterPublish(jobPostingId, pausedIds);
+  }
+
+  private async runAfterPublish(jobPostingId: string, pausedIds: string[]): Promise<{ jobPostingId: string }> {
     try {
       await this.afterPublish?.onPublished(jobPostingId, pausedIds);
     } catch (err) {

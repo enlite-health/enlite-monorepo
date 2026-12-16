@@ -106,6 +106,8 @@ describe('PHI PR-A (T214) — diagnóstico do paciente fora do prompt do Vertex 
 
   it('POST publish (sem descrição pronta → gera pelo Vertex e publica): nada de diagnóstico no modelo', async () => {
     const vaga = await novaVaga(CASO + 3);
+    // Rascunho: só a primeira publicação gera a descrição (republicar é idempotente e não chama o Vertex).
+    await pool.query('UPDATE job_postings SET is_draft = true WHERE id = $1', [vaga]);
     await pool.query(
       `INSERT INTO job_posting_prescreening_questions (job_posting_id, question_order, question, desired_response, weight)
        VALUES ($1, 1, $2, 'sim', 5)`,
