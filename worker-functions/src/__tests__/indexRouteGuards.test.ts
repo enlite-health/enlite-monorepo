@@ -58,3 +58,11 @@ describe('convocatórias de encuadre do prestador (spec 119, T105)', () => {
     expect(put).toContain("authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req");
   });
 });
+
+describe('questionário de pré-seleção aberto da prestadora (spec 120, entrada na raiz)', () => {
+  it('GET exige requireAuth + célula worker:read, sem :id (a identidade é só a do token)', () => {
+    const get = linha("app.get('/api/workers/me/prescreening/open'");
+    expect(get).toContain("authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req");
+    expect(get).not.toContain(':id');
+  });
+});

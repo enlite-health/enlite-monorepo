@@ -87,7 +87,7 @@ import {
 } from '@modules/identity';
 import { createClientPolicyEngine } from '@modules/identity/clientAuthorization/createClientPolicyEngine';
 import { StaffOrClientEngine, staffGroupGoverns } from '@modules/identity/clientAuthorization/StaffOrClientEngine';
-import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
+import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, MyOpenPrescreeningController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
 import { AdminWorkersController, AdminWorkerTestFlagController, AdminWorkerProfileController, AdminWorkerServiceAreaController, createAdminWorkerRoutes } from '@modules/worker';
 import { AdminWorkersAuxController } from './modules/worker/interfaces/controllers/AdminWorkersAuxController';
 import { AdminWorkersMapController } from './modules/worker/interfaces/controllers/AdminWorkersMapController';
@@ -343,6 +343,7 @@ const funnelTableController = new WJAFunnelTableController();
 const dashboardController = new EncuadreDashboardController();
 const workerApplicationsController = new WorkerApplicationsController();
 const myEnquadresController = new MyEnquadresController();
+const myOpenPrescreeningController = new MyOpenPrescreeningController();
 const adminWorkersController = new AdminWorkersController();
 const adminWorkerTestFlagController = new AdminWorkerTestFlagController();
 const adminWorkerProfileController = new AdminWorkerProfileController();
@@ -573,6 +574,10 @@ app.get('/api/workers/me/enquadres', routeClass('client-policy'), authMiddleware
 });
 app.put('/api/workers/me/enquadres/:eventId/response', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   myEnquadresController.respond(req, res);
+});
+// Spec 120: o questionário de pré-seleção que a PRÓPRIA prestadora deixou aberto (a raiz do app a leva até ele; identidade só pelo token).
+app.get('/api/workers/me/prescreening/open', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  myOpenPrescreeningController.getMine(req, res);
 });
 
 // ========== User Routes ==========
