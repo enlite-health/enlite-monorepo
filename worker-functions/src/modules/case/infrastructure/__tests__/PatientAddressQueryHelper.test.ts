@@ -140,7 +140,7 @@ describe('insertPatientAddress', () => {
 
     it('T-F0b-45 ROOFTOP sem partial_match: grava a qualidade, o partial_match e o instante do geocode', async () => {
       const ins = await insercao(geocoderCom({ latitude: -34.6, longitude: -58.4, locationType: 'ROOFTOP', partialMatch: false }));
-      expect(ins.sql).toMatch(/geocode_quality, geocode_partial_match, geocoded_at\)/);
+      expect(ins.sql).toMatch(/geocode_quality, geocode_partial_match, geocoded_at, state, city\)/);
       expect(ins.params.slice(10, 12)).toEqual(['ROOFTOP', false]);
       expect(ins.params[12]).toBeInstanceOf(Date);
     });
@@ -160,6 +160,51 @@ describe('insertPatientAddress', () => {
       const ins = await insercao(geocoderCom(null));
       expect(ins.params.slice(4, 6)).toEqual([null, null]);
       expect(ins.params.slice(10, 13)).toEqual([null, null, null]);
+    });
+  });
+
+  describe('localização decomposta (província/localidade/bairro) vem do geocode', () => {
+    // Defeito de 15/12/2026: o painel gravava lat/lng mas deixava state/city/neighborhood NULL,
+    // e o feed público (location_label) saía sem localização. Os 3 vêm dos address_components,
+    // pelos MESMOS extratores do backfill — nunca uma cópia nova.
+    const geoCaba = {
+      latitude: -34.63, longitude: -58.4, partialMatch: false, locationType: 'ROOFTOP',
+      formattedAddress: 'Av. Chiclana 2856, C1275 CABA, Argentina',
+      addressComponents: [
+        { long_name: 'Parque Patricios', types: ['sublocality_level_1', 'sublocality'] },
+        { long_name: 'CABA', types: ['locality'] },
+        { long_name: 'Ciudad Autónoma de Buenos Aires', types: ['administrative_area_level_1'] },
+      ],
+    };
+    async function insercaoCom(geo: unknown, input: Partial<CreatePatientAddressInput> = {}) {
+      const { client, chamadas } = cliente({ hasDefault: true });
+      await insertPatientAddress(fakePool(client), fakeGeocoder(async () => geo as never), baseInput(input));
+      return chamadas.find((c) => /^INSERT INTO patient_addresses/.test(c.sql))!;
+    }
+
+    it('grava state, city e neighborhood derivados do geocode', async () => {
+      const ins = await insercaoCom(geoCaba);
+      expect(ins.sql).toMatch(/\bstate\b/);
+      expect(ins.sql).toMatch(/\bcity\b/);
+      expect(ins.params[6]).toBe('Parque Patricios'); // neighborhood
+      // state, city — em CABA o extrator estrito devolve o barrio como localidad (igual ao backfill/import)
+      expect(ins.params.slice(13, 15)).toEqual(['CABA', 'Parque Patricios']);
+    });
+
+    it('bairro digitado pelo operador vence o do geocode', async () => {
+      const ins = await insercaoCom(geoCaba, { neighborhood: 'Boedo' });
+      expect(ins.params[6]).toBe('Boedo');
+    });
+
+    it('partial_match não decompõe (mesma régua do backfill): state/city/bairro ficam null', async () => {
+      const ins = await insercaoCom({ ...geoCaba, partialMatch: true });
+      expect(ins.params[6]).toBeNull();
+      expect(ins.params.slice(13, 15)).toEqual([null, null]);
+    });
+
+    it('geocode null → state/city null, sem lançar', async () => {
+      const ins = await insercaoCom(null);
+      expect(ins.params.slice(13, 15)).toEqual([null, null]);
     });
   });
 
