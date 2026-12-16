@@ -112,12 +112,12 @@ resource "google_monitoring_alert_policy" "blockchain_sweep_findings" {
 }
 
 # Alarme de NAO-EXECUCAO: nenhuma execucao em 3 h. COM A ROTINA PAUSADA ELE DISPARARIA (ausencia e o que a rotina pausada
-# produz), por isso nasce `enabled = false`. Ao ligar a rotina (paused = false, T806), ligar a politica NO MESMO apply.
+# produz). Ligada na T806 (16/12/2026), junto com a rotina (paused = false).
 resource "google_monitoring_alert_policy" "blockchain_sweep_run_missing" {
   project      = var.project_id
   display_name = "[ATENCAO] Rotina de carimbo blockchain nao rodou ha 3 h (blockchain-sweep)"
   combiner     = "OR"
-  enabled      = false
+  enabled      = true
   severity     = "WARNING"
 
   notification_channels = [var.events_notification_channel]
