@@ -6,19 +6,20 @@ const ME = `(SELECT w.id FROM workers w WHERE w.auth_uid = $1 AND w.merged_into_
 
 /**
  * Sessão ABERTA = o ÚLTIMO recibo da sessão (occurred_at, received_at) é INITIATED/IN_PROGRESS; os demais tipos
- * (ANALYZED, COMPLETED, WITHDRAWN, EXPIRED, STATUS_CHANGED) fecham. A vaga tem de ser a que a página do questionário
+ * (ANALYZED, COMPLETED, WITHDRAWN, EXPIRED) fecham. A vaga tem de ser a que a página do questionário
  * abre (`vacancyApplicableSql`, o dono de `can_apply`): vaga despublicada/apagada/sem cópia não vira destino.
  * Com mais de uma aberta, a mais recente.
+ *
+ * Subquery e não CTE: o `sql-schema-sync` só resolve alias de tabela real (a CTE `last_event le` virava "tabela inexistente").
  */
 const OPEN_SESSION = `
-  WITH last_event AS (
-    SELECT DISTINCT ON (r.session_id) r.job_posting_id, r.event_type, r.occurred_at, r.received_at
-      FROM prescreening_event_receipt r
-     WHERE r.worker_id = ${ME}
-     ORDER BY r.session_id, r.occurred_at DESC, r.received_at DESC
-  )
   SELECT le.job_posting_id
-    FROM last_event le
+    FROM (
+      SELECT DISTINCT ON (r.session_id) r.job_posting_id, r.event_type, r.occurred_at, r.received_at
+        FROM prescreening_event_receipt r
+       WHERE r.worker_id = ${ME}
+       ORDER BY r.session_id, r.occurred_at DESC, r.received_at DESC
+    ) le
     JOIN job_postings jp ON jp.id = le.job_posting_id
     LEFT JOIN patients p ON p.id = jp.patient_id
    WHERE le.event_type IN ('INITIATED', 'IN_PROGRESS')

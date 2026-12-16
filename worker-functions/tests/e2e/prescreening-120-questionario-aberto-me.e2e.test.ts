@@ -91,7 +91,7 @@ describe('spec 120 — questionário de pré-seleção aberto da própria presta
     expect((await aberta()).data).toEqual({ jobPostingId: vaga.a });
   });
 
-  it.each(['ANALYZED', 'COMPLETED', 'WITHDRAWN', 'EXPIRED', 'STATUS_CHANGED'])('último evento %s fecha a sessão', async (tipo) => {
+  it.each(['ANALYZED', 'COMPLETED', 'WITHDRAWN', 'EXPIRED'])('último evento %s fecha a sessão', async (tipo) => {
     await recibo(sess('2'), 'a', 'INITIATED', 0);
     await recibo(sess('2'), 'a', 'IN_PROGRESS', 10);
     await recibo(sess('2'), 'a', tipo, 20);

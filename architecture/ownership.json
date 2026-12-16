@@ -4735,6 +4735,13 @@
   },
   {
    "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/prescreening/open",
+   "declaracao": "worker-functions/src/index.ts:579",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
    "method": "POST",
    "path": "/api/webhooks/google-calendar",
    "declaracao": "worker-functions/src/index.ts:1122",
