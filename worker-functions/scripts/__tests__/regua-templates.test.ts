@@ -2,7 +2,7 @@
  * Script de templates da régua (SUP-13): dry-run sem rede; criar/submeter só com --confirmado + flag.
  * Zero rede real: `global.fetch` é espião.
  */
-import { main } from '../regua-templates';
+import { main, toContent } from '../regua-templates';
 import { TEMPLATES } from '../../src/modules/regua/infrastructure/templates/reguaTemplateCatalog';
 
 const WA = TEMPLATES.filter((t) => t.medium === 'WHATSAPP');
@@ -76,4 +76,15 @@ describe('regua-templates --criar / --submeter', () => {
     expect(espiao).toHaveBeenCalledTimes(WA.length * 2);
     expect(String(espiao.mock.calls[1][0])).toContain('/ApprovalRequests/whatsapp');
   });
+});
+
+describe('toContent: variáveis do catálogo viram {{n}} (inclui as com dígito: data_1, hora_1)', () => {
+  it.each(WA.map((t) => [t.slug, t] as const))('%s: nenhum {x} sobra e o maior {{n}} == nº de vars', (_slug, t) => {
+    const { body } = toContent(t as Parameters<typeof toContent>[0]);
+    expect(body).not.toMatch(/(?<!\{)\{[a-z_0-9]+\}(?!\})/);
+    const ns = [...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
+    expect(Math.max(0, ...ns)).toBe((t as Parameters<typeof toContent>[0]).vars.length);
+  });
+
+  it('cobre os 58 slugs WhatsApp', () => { expect(WA).toHaveLength(58); });
 });

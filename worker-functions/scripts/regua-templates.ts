@@ -9,15 +9,15 @@
  * Uso: npx ts-node -r dotenv/config -r tsconfig-paths/register scripts/regua-templates.ts [--dry-run]
  */
 import { TwilioContentWriter } from '../src/modules/notification/infrastructure/TwilioContentWriter';
-import { TEMPLATES, type WhatsAppTemplate } from '../src/modules/regua/infrastructure/templates/reguaTemplateCatalog';
+import { TEMPLATES, VAR_PLACEHOLDER, type WhatsAppTemplate } from '../src/modules/regua/infrastructure/templates/reguaTemplateCatalog';
 
 type Env = Record<string, string | undefined>;
 // Categoria Meta: a régua é operacional (convites, lembretes, confirmações) → UTILITY.
 const CATEGORY = 'UTILITY';
 
 /** `{nome}` do catálogo vira `{{n}}` (posição em `vars`), que é o que o Twilio numera. */
-function toContent(t: WhatsAppTemplate) {
-  const body = t.body.replace(/\{([a-z_]+)\}/g, (_, v: string) => `{{${t.vars.indexOf(v) + 1}}}`);
+export function toContent(t: WhatsAppTemplate) {
+  const body = t.body.replace(VAR_PLACEHOLDER, (_, v: string) => `{{${t.vars.indexOf(v) + 1}}}`);
   return { friendlyName: t.slug, language: t.language, body, variaveis: t.vars, botoes: t.buttons.map(({ id, title }) => ({ id, title })) };
 }
 

@@ -86,13 +86,16 @@ function buildEmail(b: RawBlock, language: Language): EmailTemplate {
   };
 }
 
+/** Placeholder `{nome}` do catálogo (com dígitos: `{data_1}`). Fonte única: extração de vars e troca por `{{n}}` no script. */
+export const VAR_PLACEHOLDER = /\{([a-z_0-9]+)\}/g;
+
 function buildWhatsApp(b: RawBlock, language: Language): WhatsAppTemplate {
   const { lines, buttons = [] } = b[language];
   const text = lines.join('\n'); // cada linha da fonte vira uma linha da mensagem
   const slug = ['regua', b.stepCode.toLowerCase(), b.variant === 'NONE' ? '' : b.variant.toLowerCase(), language.toLowerCase().replace('-', '_')]
     .filter(Boolean)
     .join('_');
-  const vars = [...new Set([...text.matchAll(/\{([a-z_0-9]+)\}/g)].map((m) => m[1]))];
+  const vars = [...new Set([...text.matchAll(VAR_PLACEHOLDER)].map((m) => m[1]))];
   return {
     medium: 'WHATSAPP', stepCode: b.stepCode, variant: b.variant, language, slug, vars,
     body: `${text}\n\n${WHATSAPP_OPT_OUT_FOOTER[language]}`, buttons,
