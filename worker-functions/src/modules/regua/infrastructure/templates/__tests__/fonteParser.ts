@@ -94,3 +94,19 @@ export function parseFonte(file: string = FONTE_PATH): { headings: number; block
   close();
   return { headings, blocks };
 }
+
+// SUP-40 (17/12/2026): a Meta recusa corpo que começa com variável. Única divergência WhatsApp da fonte além da SUP-39
+// e do rodapé: corpo que começa com `{nome}` ganha saudação (`Oi, ` / `Hola, `) e o resto fica igual; e o botão es-AR
+// `Sí, quiero la vacante` (21 chars) vira `Quiero la vacante` (limite 20 do quick-reply). E-mail não passa pela Meta: não muda.
+export const SUP40_SAUDACAO: Record<FonteLang, string> = { 'pt-BR': 'Oi, ', 'es-AR': 'Hola, ' };
+export const SUP40_BOTAO: Record<string, string> = { 'Sí, quiero la vacante': 'Quiero la vacante' };
+
+export function aplicaSup40(view: FonteView | undefined, medium: 'WHATSAPP' | 'EMAIL', lang: FonteLang): FonteView | undefined {
+  if (!view || medium === 'EMAIL') return view;
+  const [first, ...rest] = view.lines;
+  return {
+    ...view,
+    lines: first?.startsWith('{nome}') ? [`${SUP40_SAUDACAO[lang]}${first}`, ...rest] : view.lines,
+    buttons: view.buttons.map((t) => SUP40_BOTAO[t] ?? t),
+  };
+}

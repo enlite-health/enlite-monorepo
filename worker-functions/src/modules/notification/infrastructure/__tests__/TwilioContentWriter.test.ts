@@ -107,6 +107,15 @@ describe('criarContent — reversível', () => {
     expect(corpo.variables).toEqual({ '1': 'worker_name', '2': 'case_number' });
   });
 
+  it('SUP-40: variável conhecida vai com amostra realista (nome → María), não com o próprio nome', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXa' } });
+    await new TwilioContentWriter(...LIGADO).criarContent({
+      ...conteudo, language: 'pt_BR', variaveis: ['nome', 'hora_1', 'dia_1'],
+    });
+    const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(corpo.variables).toEqual({ '1': 'María', '2': '14:00', '3': 'terça' });
+  });
+
   it('sem variável nenhuma manda mapa vazio, não undefined', async () => {
     const espiao = espiaoFetch({ ok: true, json: { sid: 'HXa' } });
     await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, variaveis: [] });

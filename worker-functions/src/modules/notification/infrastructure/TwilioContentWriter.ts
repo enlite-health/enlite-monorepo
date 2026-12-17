@@ -1,5 +1,6 @@
 import { logger } from '@shared/logging';
 import { LIMITE_BOTOES } from '../domain/templateDraftRules';
+import { amostraDaVariavel } from '../domain/templateSamples';
 
 /**
  * TwilioContentWriter — o único lugar do sistema que ESCREVE na Twilio.
@@ -38,7 +39,7 @@ export interface ConteudoParaCriar {
   friendlyName: string;
   language: string;
   body: string;
-  /** Nomes das variáveis, na ordem: {{1}} vira variables['1']. */
+  /** Nomes das variáveis, na ordem: {{1}} vira variables['1'] (com a amostra do nome, ver templateSamples). */
   variaveis: string[];
   /** Botões quick-reply (payload `REGUA_*`, DF-11). Ausente ou vazio = twilio/text. */
   botoes?: BotaoQuickReply[];
@@ -130,7 +131,9 @@ export class TwilioContentWriter {
       throw new Error(`Quick-reply aceita no máximo ${LIMITE_BOTOES} botões (recebeu ${botoes.length})`);
     }
     const variables: Record<string, string> = {};
-    c.variaveis.forEach((nome, i) => { variables[String(i + 1)] = nome; });
+    // SUP-40: amostra realista por nome (a Meta recusa exemplo que não parece dado). Nome fora do mapa (rascunhos da tela)
+    // segue indo como o próprio nome; o script da régua reprova esse caso OFFLINE antes de chegar aqui.
+    c.variaveis.forEach((nome, i) => { variables[String(i + 1)] = amostraDaVariavel(nome, c.language) ?? nome; });
 
     const res = await fetch(`${TWILIO_BASE}/v1/Content`, {
       method: 'POST',

@@ -36,14 +36,14 @@ export const R01_BLOCKS: RawBlock[] = [
     stepCode: 'C0', medium: 'WHATSAPP', variant: 'B',
     'pt-BR': {
       lines: [
-        '{nome}, chegou um novo paciente perto de você, em *{localidade}* (caso {codigo_caso}).',
+        'Oi, {nome}, chegou um novo paciente perto de você, em *{localidade}* (caso {codigo_caso}).',
         '⏰ {turnos} · 📅 início {data_inicio}',
       ],
       buttons: [apply('Ver a vaga'), decline],
     },
     'es-AR': {
       lines: [
-        '{nome}, llegó un nuevo paciente cerca tuyo, en *{localidade}* (caso {codigo_caso}).',
+        'Hola, {nome}, llegó un nuevo paciente cerca tuyo, en *{localidade}* (caso {codigo_caso}).',
         '⏰ {turnos} · 📅 inicio {data_inicio}',
       ],
       buttons: [apply('Ver la vacante'), decline],
@@ -149,14 +149,14 @@ export const R01_BLOCKS: RawBlock[] = [
     stepCode: 'C_L1', medium: 'WHATSAPP', variant: 'B',
     'pt-BR': {
       lines: [
-        '{nome}, ainda dá tempo! 👉 *{localidade}* · ⏰ {turnos}',
+        'Oi, {nome}, ainda dá tempo! 👉 *{localidade}* · ⏰ {turnos}',
         'Quem se inscreve primeiro escolhe primeiro o horário de encuadre: {link_vaga}',
       ],
       buttons: [apply('Quero me candidatar'), decline],
     },
     'es-AR': {
       lines: [
-        '{nome}, ¡todavía estás a tiempo! 👉 *{localidade}* · ⏰ {turnos}',
+        'Hola, {nome}, ¡todavía estás a tiempo! 👉 *{localidade}* · ⏰ {turnos}',
         'Quien se inscribe primero elige primero su horario de encuadre: {link_vaga}',
       ],
       buttons: [apply('Quiero postularme'), decline],
@@ -191,17 +191,17 @@ export const R01_BLOCKS: RawBlock[] = [
     stepCode: 'C_L2', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, a vaga em *{localidade}* ainda está aberta.',
+        'Oi, {nome}, a vaga em *{localidade}* ainda está aberta.',
         'Você ainda tem interesse? Se sim, você poderia se inscrever para escolher seu horário de encuadre? {link_vaga}',
       ],
       buttons: [yes('Sim, quero a vaga'), decline],
     },
     'es-AR': {
       lines: [
-        '{nome}, la vacante en *{localidade}* sigue abierta.',
+        'Hola, {nome}, la vacante en *{localidade}* sigue abierta.',
         '¿Todavía te interesa? Si es así, ¿podrías inscribirte para elegir tu horario de encuadre? {link_vaga}',
       ],
-      buttons: [yes('Sí, quiero la vacante'), decline],
+      buttons: [yes('Quiero la vacante'), decline],
     },
   },
   {
@@ -239,13 +239,13 @@ export const R01_BLOCKS: RawBlock[] = [
     stepCode: 'C_E', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, encerramos as inscrições da vaga {codigo_vaga}. Seu cadastro continua ativo e você vai receber as próximas vagas da sua região.',
+        'Oi, {nome}, encerramos as inscrições da vaga {codigo_vaga}. Seu cadastro continua ativo e você vai receber as próximas vagas da sua região.',
         'Todas as vagas do dia: https://jobs.enlite.health/',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, cerramos las inscripciones de la vacante {codigo_vaga}. Tu registro sigue activo y vas a recibir las próximas vacantes de tu zona.',
+        'Hola, {nome}, cerramos las inscripciones de la vacante {codigo_vaga}. Tu registro sigue activo y vas a recibir las próximas vacantes de tu zona.',
         'Todas las vacantes del día: https://jobs.enlite.health/',
       ],
     },

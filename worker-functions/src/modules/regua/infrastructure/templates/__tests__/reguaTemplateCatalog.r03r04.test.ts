@@ -7,7 +7,7 @@ import {
   type Language,
   type WhatsAppTemplate,
 } from '../reguaTemplateCatalog';
-import { parseFonte, type FonteBlock, type FonteView } from './fonteParser';
+import { aplicaSup40, parseFonte, type FonteBlock, type FonteView } from './fonteParser';
 
 // Passo 0 (número medido manda): 55 títulos ### = 2 de preâmbulo + 53 de mensagem; Réguas 03-04 = 29 blocos.
 const { headings, blocks } = parseFonte();
@@ -33,10 +33,10 @@ describe('fonte (Passo 0)', () => {
   });
 });
 
-describe('catálogo R03+R04 igual à fonte, bloco a bloco [E109]', () => {
+describe('catálogo R03+R04 igual à fonte, bloco a bloco, salvo SUP-40 [E109]', () => {
   it.each(r03r04.map((b) => [b.heading, b] as const))('%s', (_h, b) => {
     const got = Object.fromEntries(LANGS.map((l) => [l, catalogView(b, l)]));
-    const want = Object.fromEntries(LANGS.map((l) => [l, b.langs[l]]));
+    const want = Object.fromEntries(LANGS.map((l) => [l, aplicaSup40(b.langs[l], b.medium, l)]));
     expect(got).toEqual(want);
   });
 });

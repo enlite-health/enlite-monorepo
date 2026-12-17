@@ -110,7 +110,7 @@ export const R02_BLOCKS: RawBlock[] = [
     stepCode: 'T1B', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, falta só {item_pendente} no seu cadastro para suas candidaturas seguirem.',
+        'Oi, {nome}, falta só {item_pendente} no seu cadastro para suas candidaturas seguirem.',
         'Que tal continuar de onde parou?',
         '👉 {item_pendente}',
         'Entre em https://app.enlite.health > Meu perfil > {secao} e preencha {item_pendente}.',
@@ -121,7 +121,7 @@ export const R02_BLOCKS: RawBlock[] = [
     },
     'es-AR': {
       lines: [
-        '{nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.',
+        'Hola, {nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.',
         '¿Qué tal si seguís desde donde lo dejaste?',
         '👉 {item_pendente}',
         'Entrá en https://app.enlite.health > Mi perfil > {secao} y completá {item_pendente}.',
@@ -204,13 +204,13 @@ export const R02_BLOCKS: RawBlock[] = [
     stepCode: 'F', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, como não conseguimos falar com você, encerramos sua candidatura em: {lista_vagas}.',
+        'Oi, {nome}, como não conseguimos falar com você, encerramos sua candidatura em: {lista_vagas}.',
         'Seu cadastro segue ativo. Quando completar {item_pendente}, você volta a receber vagas da sua região.',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, como no pudimos comunicarnos con vos, cerramos tu postulación en: {lista_vagas}.',
+        'Hola, {nome}, como no pudimos comunicarnos con vos, cerramos tu postulación en: {lista_vagas}.',
         'Tu registro sigue activo. Cuando completes {item_pendente}, volvés a recibir vacantes de tu zona.',
       ],
     },

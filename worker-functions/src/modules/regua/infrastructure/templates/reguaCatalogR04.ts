@@ -8,7 +8,7 @@ export const R04_BLOCKS: RawBlock[] = [
     stepCode: 'S0', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, sua candidatura da vaga {codigo_vaga} está completa! ✅',
+        'Oi, {nome}, sua candidatura da vaga {codigo_vaga} está completa! ✅',
         'Hoje mesmo nossa equipe avalia seu perfil e sua disponibilidade, e te responde por aqui.',
       ],
     },
@@ -96,13 +96,13 @@ export const R04_BLOCKS: RawBlock[] = [
     stepCode: 'S2R', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, ainda não recebemos sua escolha de horário para o encuadre do caso {codigo_caso}.',
+        'Oi, {nome}, ainda não recebemos sua escolha de horário para o encuadre do caso {codigo_caso}.',
         'Você poderia responder 1, 2 ou 3? Se nenhum horário servir, me conte quando você pode',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, todavía no recibimos tu elección de horario para el encuadre del caso {codigo_caso}.',
+        'Hola, {nome}, todavía no recibimos tu elección de horario para el encuadre del caso {codigo_caso}.',
         '¿Podrías responder 1, 2 o 3? Si ningún horario te sirve, contame cuándo podés',
       ],
     },
@@ -182,14 +182,14 @@ export const R04_BLOCKS: RawBlock[] = [
     stepCode: 'S4_24H', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, amanhã às {hora} é o seu encuadre do caso {codigo_caso}.',
+        'Oi, {nome}, amanhã às {hora} é o seu encuadre do caso {codigo_caso}.',
         'Link: {link_meet}',
         'Algum imprevisto? Responda aqui que reagendamos.',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, mañana a las {hora} es tu encuadre del caso {codigo_caso}.',
+        'Hola, {nome}, mañana a las {hora} es tu encuadre del caso {codigo_caso}.',
         'Link: {link_meet}',
         '¿Tuviste algún imprevisto? Respondé acá y lo reprogramamos.',
       ],
@@ -262,7 +262,7 @@ export const R04_BLOCKS: RawBlock[] = [
     stepCode: 'S4B', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, vimos que você não conseguiu entrar no encuadre de hoje. Imprevistos acontecem',
+        'Oi, {nome}, vimos que você não conseguiu entrar no encuadre de hoje. Imprevistos acontecem',
         'Vamos marcar um novo horário? Qual destas opções fica melhor para você?',
         '1 - {data_1}, {dia_1}, {hora_1}',
         '2 - {data_2}, {dia_2}, {hora_2}',
@@ -272,7 +272,7 @@ export const R04_BLOCKS: RawBlock[] = [
     },
     'es-AR': {
       lines: [
-        '{nome}, vimos que no pudiste entrar al encuadre de hoy. Los imprevistos pasan',
+        'Hola, {nome}, vimos que no pudiste entrar al encuadre de hoy. Los imprevistos pasan',
         '¿Agendamos un nuevo horario? ¿Cuál de estas opciones te queda mejor?',
         '1 - {data_1}, {dia_1}, {hora_1}',
         '2 - {data_2}, {dia_2}, {hora_2}',

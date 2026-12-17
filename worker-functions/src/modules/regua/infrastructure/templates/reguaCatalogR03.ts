@@ -52,7 +52,7 @@ export const R03_BLOCKS: RawBlock[] = [
     stepCode: 'P_L1', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, falta pouco! Seu questionário da vaga {codigo_vaga} ficou pela metade.',
+        'Oi, {nome}, falta pouco! Seu questionário da vaga {codigo_vaga} ficou pela metade.',
         'Você continua exatamente de onde parou: {link_prescreening}',
       ],
     },
@@ -132,13 +132,13 @@ export const R03_BLOCKS: RawBlock[] = [
     stepCode: 'P_L3', medium: 'WHATSAPP', variant: 'A',
     'pt-BR': {
       lines: [
-        '{nome}, sua candidatura para *{localidade}* continua aberta, mas precisamos que você finalize o questionário para seguir.',
+        'Oi, {nome}, sua candidatura para *{localidade}* continua aberta, mas precisamos que você finalize o questionário para seguir.',
         '👉 {link_prescreening}',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, tu postulación para *{localidade}* sigue abierta, pero necesitamos que termines el cuestionario para avanzar.',
+        'Hola, {nome}, tu postulación para *{localidade}* sigue abierta, pero necesitamos que termines el cuestionario para avanzar.',
         '👉 {link_prescreening}',
       ],
     },
@@ -147,7 +147,7 @@ export const R03_BLOCKS: RawBlock[] = [
     stepCode: 'P_L3', medium: 'WHATSAPP', variant: 'B',
     'pt-BR': {
       lines: [
-        '{nome}, para concluir sua candidatura falta enviar:',
+        'Oi, {nome}, para concluir sua candidatura falta enviar:',
         '👉 {item_pendente}',
         'Você poderia enviar em https://app.enlite.health?',
         'Se o documento demora para sair (como o certificado de antecedentes), responda com a data prevista que mantemos sua candidatura ativa.',
@@ -155,7 +155,7 @@ export const R03_BLOCKS: RawBlock[] = [
     },
     'es-AR': {
       lines: [
-        '{nome}, para completar tu postulación falta subir:',
+        'Hola, {nome}, para completar tu postulación falta subir:',
         '👉 {item_pendente}',
         '¿Podrías subirlo en https://app.enlite.health?',
         'Si el documento tarda en salir (como el certificado de antecedentes), respondé con la fecha prevista y mantenemos tu postulación activa.',
@@ -229,13 +229,13 @@ export const R03_BLOCKS: RawBlock[] = [
     stepCode: 'P_E', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
       lines: [
-        '{nome}, encerramos sua candidatura na vaga {codigo_vaga}. Seu cadastro segue ativo e você pode se candidatar a outras vagas quando quiser:',
+        'Oi, {nome}, encerramos sua candidatura na vaga {codigo_vaga}. Seu cadastro segue ativo e você pode se candidatar a outras vagas quando quiser:',
         'https://jobs.enlite.health/',
       ],
     },
     'es-AR': {
       lines: [
-        '{nome}, cerramos tu postulación a la vacante {codigo_vaga}. Tu registro sigue activo y podés postularte a otras vacantes cuando quieras:',
+        'Hola, {nome}, cerramos tu postulación a la vacante {codigo_vaga}. Tu registro sigue activo y podés postularte a otras vacantes cuando quieras:',
         'https://jobs.enlite.health/',
       ],
     },

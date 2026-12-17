@@ -6,13 +6,9 @@ import { main, toContent, validarContent } from '../regua-templates';
 import { TEMPLATES } from '../../src/modules/regua/infrastructure/templates/reguaTemplateCatalog';
 
 const WA = TEMPLATES.filter((t) => t.medium === 'WHATSAPP');
-// Conserto SÓ de teste (o catálogo real não é tocado): os fluxos de criar/submeter são exercitados com os 58 já válidos,
-// para não depender de o texto do catálogo estar certo. O que o catálogo real viola é reportado pelo dry-run.
-const VALIDOS = WA.map((t) => ({
-  ...t,
-  body: t.body.startsWith('{') ? `Hola ${t.body}` : t.body,
-  buttons: t.buttons.map((b) => ({ ...b, title: b.title.slice(0, 20) })),
-}));
+// SUP-40: o catálogo real passa na validação offline (saudação antes de {nome}, botão es-AR de 17 chars), então os fluxos
+// de criar/submeter rodam com os próprios 58 — sem o remendo de teste que existia antes.
+const VALIDOS = WA;
 const LIGADO = { TWILIO_ACCOUNT_SID: 'ACfake', TWILIO_AUTH_TOKEN: 'tokenfake', TEMPLATE_SUBMISSION_ENABLED: 'true' };
 
 let espiao: jest.Mock;
@@ -66,9 +62,18 @@ describe('regua-templates --dry-run (padrão)', () => {
     expect(rows.map((x) => x.violacoes)).toEqual(WA.map((t) => validarContent(toContent(t))));
   });
 
-  it('os 58 válidos (VALIDOS) passam: rc 0, nenhuma violação', async () => {
-    const r = await main([], {}, VALIDOS);
+  it('SUP-40: o catálogo REAL passa — rc 0, 58 linhas, 0 violação', async () => {
+    const r = await main([], {});
     expect(r.rc).toBe(0);
+    expect(r.lines).toHaveLength(58);
+    expect(r.lines.map((x) => JSON.parse(x).violacoes).flat()).toEqual([]);
+  });
+
+  it('SUP-40: sabotagem — template cujo corpo volta a começar com {nome} reprova o dry-run (rc 1, variavel_no_inicio)', async () => {
+    const t = WA.find((x) => x.body.startsWith('Oi, {nome}, '))!;
+    const r = await main([], {}, [{ ...t, body: t.body.replace('Oi, {nome}, ', '{nome}, ') }]);
+    expect(r.rc).toBe(1);
+    expect(r.lines.join('\n')).toContain('variavel_no_inicio');
   });
 });
 
@@ -175,6 +180,10 @@ describe('validarContent: cada regra da Twilio/Meta', () => {
   it('cada {{n}} precisa de valor de exemplo', () => {
     expect(com({ variaveis: ['nome'] })).toContain('variavel_sem_amostra');
     expect(com({ variaveis: ['nome', ' '] })).toContain('variavel_sem_amostra');
+  });
+  it('SUP-40: variável sem amostra realista no mapa reprova (nunca amostra vazia nem o nome)', () => {
+    expect(com({ variaveis: ['nome', 'variavel_inventada'] })).toContain('variavel_sem_amostra_conhecida');
+    expect(com({})).not.toContain('variavel_sem_amostra_conhecida');
   });
   it('{{n}} sequenciais a partir de 1', () => {
     expect(com({ body: 'Oi {{2}}, tudo bem com você hoje? Responda aqui por favor, obrigado.', variaveis: ['a', 'b'] })).toContain('variavel_nao_sequencial');

@@ -11,7 +11,7 @@ import {
   type Language,
   type WhatsAppTemplate,
 } from '../reguaTemplateCatalog';
-import { parseFonte, type FonteBlock, type FonteView } from './fonteParser';
+import { aplicaSup40, parseFonte, type FonteBlock, type FonteView } from './fonteParser';
 
 // Passo 0 da Fase 3: o número medido manda (spec dizia 59; `grep -c '^### '` mede 55 = 2 de preâmbulo + 53 de mensagem).
 const { headings, blocks } = parseFonte();
@@ -55,7 +55,7 @@ const SUP39: Record<string, Partial<Record<Language, FonteView>>> = {
   'T1B/WHATSAPP/NONE': {
     'es-AR': {
       lines: [
-        '{nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.',
+        'Hola, {nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.', // SUP-40: saudação
         '¿Qué tal si seguís desde donde lo dejaste?', // falta na fonte es
         '👉 {item_pendente}', // falta na fonte es
         'Entrá en https://app.enlite.health > Mi perfil > {secao} y completá {item_pendente}.',
@@ -68,11 +68,11 @@ const SUP39: Record<string, Partial<Record<Language, FonteView>>> = {
   },
 };
 
-describe('catálogo R01+R02 igual à fonte, bloco a bloco, salvo SUP-39 [E109]', () => {
+describe('catálogo R01+R02 igual à fonte, bloco a bloco, salvo SUP-39 e SUP-40 [E109]', () => {
   it.each(r01r02.map((b) => [b.heading, b] as const))('%s', (_h, b) => {
     const fix = SUP39[`${b.stepCode}/${b.medium}/${b.variant}`] ?? {};
     const got = Object.fromEntries(LANGS.map((l) => [l, catalogView(b, l)]));
-    const want = Object.fromEntries(LANGS.map((l) => [l, fix[l] ?? b.langs[l]]));
+    const want = Object.fromEntries(LANGS.map((l) => [l, fix[l] ?? aplicaSup40(b.langs[l], b.medium, l)]));
     expect(got).toEqual(want);
   });
 

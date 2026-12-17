@@ -15,6 +15,7 @@
  */
 import { TwilioContentWriter, type ConteudoParaCriar } from '../src/modules/notification/infrastructure/TwilioContentWriter';
 import { idiomaTwilio } from '../src/modules/notification/domain/templateDraftRules';
+import { amostraDaVariavel } from '../src/modules/notification/domain/templateSamples';
 import { TEMPLATES, VAR_PLACEHOLDER, type WhatsAppTemplate } from '../src/modules/regua/infrastructure/templates/reguaTemplateCatalog';
 
 type Env = Record<string, string | undefined>;
@@ -66,6 +67,8 @@ export function validarContent(c: ConteudoParaCriar): string[] {
   const distintas = new Set(usadas);
   if (distintas.size > LIMITE.variaveis) v.push('variaveis_demais');
   if ([...distintas].some((n) => !c.variaveis[n - 1]?.trim())) v.push('variavel_sem_amostra');
+  // SUP-40: a amostra enviada vem do mapa por nome; nome fora do mapa não vai à Meta com o próprio nome como exemplo.
+  if (c.variaveis.some((nome) => !amostraDaVariavel(nome, c.language)?.trim())) v.push('variavel_sem_amostra_conhecida');
   if (Array.from({ length: Math.max(0, ...usadas) }, (_, i) => i + 1).some((n) => !distintas.has(n))) v.push('variavel_nao_sequencial');
   if (usadas.length > 0) {
     const t = c.body.trim();
