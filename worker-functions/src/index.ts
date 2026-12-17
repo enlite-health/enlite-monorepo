@@ -120,6 +120,7 @@ import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMes
 import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
 import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
@@ -1012,11 +1013,6 @@ const domainEventProcessor = new DomainEventProcessor(dbPool);
 registerFunnelStageHandlers(domainEventProcessor, dbPool, pubsubClient, tokenService);
 
 domainEventProcessor.registerHandler(
-  'vacancy.created',
-  createVacancyAutoInviteHandler(dbPool, cloudTasksClient),
-);
-
-domainEventProcessor.registerHandler(
   'worker.mirror_requested',
   createAnaCareMirrorHandler(),
 );
@@ -1065,6 +1061,15 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
     if (missing === null) throw new Error('worker completeness unavailable'); // não é "incompleto": o evento é retentado
     return missing.length === 0;
   },
+}));
+// spec 123 T047: vaga criada → R01 para os ATs no raio (5 km; 10 km se < 50) e sinal manual para o resto; não envia o template antigo.
+domainEventProcessor.registerHandler('vacancy.created', createVacancyAutoInviteHandler(dbPool, {
+  open: new OpenReguaUseCase(reguaEventDeps),
+  openManual: new OpenManualContactUseCase({ repo: reguaRepo, clock: reguaEventDeps.clock }),
+  facts: reguaEventDeps.facts,
+  repo: reguaRepo,
+  clock: reguaEventDeps.clock,
+  isProduction: process.env.NODE_ENV === 'production',
 }));
 // spec 123 T045: vaga fechada/baixada (4 escritores de status) → C-E em toda R01 aberta dela.
 domainEventProcessor.registerHandler('vacancy.closed', createReguaVacancyClosedHandler({
