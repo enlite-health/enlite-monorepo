@@ -22,11 +22,15 @@
  * Conferido no fim: `messaging_outbox WHERE status='sent'` = 0. Massa SINTÉTICA, sem PII.
  *
  * Como rodar (de enlite-frontend/): stack `docker compose -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml -p regua123
- * up -d --build postgres api` (em worker-functions/) e o Vite do CI em :5179 (mesmo comando do cabeçalho de regua-sinais.integration.e2e.ts); depois:
+ * up -d --build postgres api` (em worker-functions/) e o Vite do CI em :5179 (mesmo comando do cabeçalho de regua-sinais.integration.e2e.ts); depois,
+ * SEM exportar nada (e2e/helpers/regua123-stack-env.ts põe os 3 defaults do stack regua123 quando as três estão vazias):
+ *     npx playwright test --project=integration e2e/integration/regua-jornada-prestador.integration.e2e.ts
+ * ou, explícito (qualquer uma exportada desliga os defaults; a trava abaixo exige as três):
  *   E2E_PG_CONTAINER=regua123-postgres E2E_BACKEND_URL=http://localhost:8089 PW_BASE_URL=http://localhost:5179 \
  *   ABAC_TEST_DB_URL='postgresql://enlite_admin:enlite_password@[::1]:5434/enlite_e2e' \
  *     npx playwright test --project=integration e2e/integration/regua-jornada-prestador.integration.e2e.ts
  */
+import '../helpers/regua123-stack-env'; // PRIMEIRO: define os defaults do stack regua123 quando nenhuma das 3 variáveis foi exportada
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { cleanupMinimalVacancy, cleanupWorkerByAuthUid, insertMinimalVacancy, resolveWorkerIdByAuthUid } from '../helpers/eligibility-worker-helper';
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
