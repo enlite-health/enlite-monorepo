@@ -1,5 +1,6 @@
 import {
   APPLICATION_CREATED_EVENT,
+  STEP_STATUSES,
   VACANCY_CLOSED_EVENT,
   MEDIUMS,
   VARIANTS,
@@ -15,7 +16,8 @@ describe('regua domain types', () => {
   });
 
   it('enums espelham os CHECKs do schema (§9.2)', () => {
-    expect([...MEDIUMS]).toEqual(['WHATSAPP', 'EMAIL']);
+    expect([...MEDIUMS]).toEqual(['WHATSAPP', 'EMAIL', 'TIMER']); // SUP-22
+    expect([...STEP_STATUSES]).toEqual(['SCHEDULED', 'QUEUED', 'SKIPPED', 'CANCELLED', 'FIRED']);
     expect([...VARIANTS]).toEqual(['NONE', 'A', 'B', 'URGENT', 'MULTI']);
     expect([...REGUA_KINDS]).toEqual(['R01_INVITE', 'R02_PENDING_PROFILE', 'R03_PRESCREENING', 'R04_ENCUADRE']);
     expect([...RECRUITER_SIGNAL_KINDS]).toEqual([

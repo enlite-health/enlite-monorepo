@@ -21,7 +21,8 @@ export type VacancyClosedPayload = {
 export const REGUA_KINDS = ['R01_INVITE', 'R02_PENDING_PROFILE', 'R03_PRESCREENING', 'R04_ENCUADRE'] as const;
 export type ReguaKind = (typeof REGUA_KINDS)[number];
 
-export const MEDIUMS = ['WHATSAPP', 'EMAIL'] as const;
+// TIMER (SUP-22): passo que não envia mensagem (T3, P_SIG_*, S2_END, S4B_END); termina em FIRED, nunca QUEUED/SKIPPED.
+export const MEDIUMS = ['WHATSAPP', 'EMAIL', 'TIMER'] as const;
 export type Medium = (typeof MEDIUMS)[number];
 
 export const VARIANTS = ['NONE', 'A', 'B', 'URGENT', 'MULTI'] as const;
@@ -36,7 +37,7 @@ export const RECRUITER_SIGNAL_KINDS = [
 ] as const;
 export type RecruiterSignalKind = (typeof RECRUITER_SIGNAL_KINDS)[number];
 
-export const STEP_STATUSES = ['SCHEDULED', 'QUEUED', 'SKIPPED', 'CANCELLED'] as const;
+export const STEP_STATUSES = ['SCHEDULED', 'QUEUED', 'SKIPPED', 'CANCELLED', 'FIRED'] as const;
 export type StepStatus = (typeof STEP_STATUSES)[number];
 
 export type EndReason = 'SEQUENCE_FINISHED' | 'STOPPED_BY_EVENT';
@@ -70,6 +71,8 @@ export type StepSpec = {
   dueAt: Date;
   /** Passo que nasce já pulado (SUP-20: sem agenda do recrutador, sem 3 horários). O adaptador grava SKIPPED + skip_reason. */
   skipReason?: string;
+  /** Os 3 horários oferecidos por S2/S2_RE/S4B (SUP-24): fato gravado no passo, a escolha 1/2/3 lê dali. */
+  offeredSlots?: Date[];
 };
 
 export type RecruiterSignal = { kind: RecruiterSignalKind };
