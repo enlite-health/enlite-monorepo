@@ -1,8 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { VACANCY_CLOSED_EVENT, type VacancyClosedPayload } from '@modules/regua/domain/types';
+import { isVacancyClosingStatus } from '@modules/matching/domain/vacancyLifecycle';
 import { enqueueDomainEvent } from './enqueueDomainEvent';
-
-const CLOSING: ReadonlyArray<string> = ['CLOSED', 'DE_BAJA'];
 
 /**
  * Spec 123 (DF-8 / T045): emite `vacancy.closed` quando a vaga PASSOU a CLOSED/DE_BAJA. Chamada pelos 4 escritores de
@@ -13,8 +12,8 @@ export async function enqueueVacancyClosedIfChanged(
   db: Pool | PoolClient,
   p: { vacancyId: string; before: string | null | undefined; after: string | null | undefined },
 ): Promise<boolean> {
-  if (!p.after || !CLOSING.includes(p.after) || p.before === p.after) return false;
-  const payload: VacancyClosedPayload = { vacancyId: p.vacancyId, status: p.after as VacancyClosedPayload['status'], closedAt: new Date().toISOString() };
+  if (!isVacancyClosingStatus(p.after) || p.before === p.after) return false;
+  const payload: VacancyClosedPayload = { vacancyId: p.vacancyId, status: p.after, closedAt: new Date().toISOString() };
   await enqueueDomainEvent(db, { event: VACANCY_CLOSED_EVENT, payload });
   return true;
 }

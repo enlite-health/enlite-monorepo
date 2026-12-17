@@ -147,7 +147,10 @@ jobs:
           DATABASE_URL: postgresql://enlite_admin:enlite_password@localhost:5433/enlite_e2e
 
       - name: Run E2E tests
-        run: npm run test:e2e
+        # Fora daqui: os 5 e2e da régua (spec 123) que precisam do Calendar/Meet dublê que RESPONDE (`ADMISSION_EXTERNALS=fake`). Esta API sobe com
+        # `ADMISSION_CALENDAR_DOUBLE=unavailable` (docker-compose.test.yml) porque `admission-scheduling-roster` e `caracterizacao-l1-admissao-jobs`
+        # provam o 500 "agenda inacessível"; `fake` vence `unavailable` na fábrica, então os dois não cabem na MESMA API. Rodam no passo "E2E da régua" abaixo.
+        run: npm run test:e2e -- --testPathIgnorePatterns '/node_modules/' 'tests/e2e/regua-(jornada|r04-ramos|sinais|horarios|lembretes-encuadre)\.e2e\.test\.ts'
         env:
           # Heap do Node: o jest roda as 474 suítes num processo só (maxWorkers: 1) e o default (~2 GB)
           # estourou OOM (exit 134) no run 43846538968 da main. ubuntu-latest tem ~7 GB.
@@ -204,11 +207,40 @@ jobs:
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           INTERNAL_TOKEN_SECRET: test-secret-for-e2e-only
 
+      # ── Régua de comunicação (spec 123): API com o Calendar/Meet dublê que responde ──
+      #
+      # Terceiro projeto do compose (`-p regua123`; portas 8089/5434 do `docker-compose.regua123-ports.yml`, sem disputar 8080/5433/8081/5440).
+      # Cada arquivo roda no PRÓPRIO `jest` (um processo por arquivo): `regua-sinais` falha quando roda depois de `regua-horarios` no mesmo comando.
+      - name: Sobe stack da RÉGUA (API com Calendar/Meet dublê)
+        run: |
+          set -euo pipefail
+          REGUA="-p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml"
+          docker compose $REGUA up -d --build postgres api
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8089/health >/dev/null && { echo "api régua pronta"; break; }
+            [ "$i" = "60" ] && { echo "::error::API da régua não respondeu em 120s"; docker compose $REGUA logs api | tail -50; exit 1; }
+            sleep 2
+          done
+
+      - name: E2E da régua (Calendar/Meet dublê)
+        run: |
+          set -euo pipefail
+          for f in jornada r04-ramos sinais horarios lembretes-encuadre; do
+            npx jest --config jest.config.e2e.js "tests/e2e/regua-$f.e2e.test.ts"
+          done
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          API_URL: http://localhost:8089
+          API_BASE_URL: http://localhost:8089
+          DATABASE_URL: postgresql://enlite_admin:enlite_password@localhost:5434/enlite_e2e
+          INTERNAL_TOKEN_SECRET: test-secret-for-e2e-only
+
       - name: Collect logs on failure
         if: failure()
         run: |
           docker compose -f docker-compose.yml -f docker-compose.test.yml logs api
           echo "--- api real ---"; docker compose -p realauth -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.firebase.yml -f docker-compose.real-auth-ports.yml logs api 2>&1 | tail -60 || true
+          echo "--- api régua ---"; docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml logs api 2>&1 | tail -60 || true
           echo "--- icd-api ---"; docker logs icd-api 2>&1 | tail -40 || true
           echo "--- fake-gcs ---"; docker compose -f docker-compose.yml -f docker-compose.test.yml logs fake-gcs 2>&1 | tail -40 || true
 
@@ -217,4 +249,5 @@ jobs:
         run: |
           docker compose -f docker-compose.yml -f docker-compose.test.yml down -v
           docker compose -p realauth -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.firebase.yml -f docker-compose.real-auth-ports.yml down -v || true
+          docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml down -v || true
           docker rm -f icd-api || true

@@ -4773,6 +4773,34 @@
    "path": "/api/internal/prescreening/reminders",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:486",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:487",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/regua-signals/:signalId/resolve",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaSignalRoutes.ts:21",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/regua/steps/:id/fire",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaInternalRoutes.ts:12",
+   "owner": "notification"
   }
  ]
 }

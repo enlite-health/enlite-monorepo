@@ -1,6 +1,7 @@
 import type { DomainEventHandler } from '../DomainEventProcessor';
 import type { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import type { ReguaRepository } from '@modules/regua/application/ports';
+import { isVacancyClosingStatus } from '@modules/matching/domain/vacancyLifecycle';
 import { VACANCY_CLOSED_EVENT, type VacancyClosedPayload } from '@modules/regua/domain/types';
 
 export type ReguaVacancyClosedHandlerDeps = {
@@ -16,7 +17,7 @@ export type ReguaVacancyClosedHandlerDeps = {
 export function createReguaVacancyClosedHandler(deps: ReguaVacancyClosedHandlerDeps): DomainEventHandler {
   return async (payload): Promise<void> => {
     const { vacancyId, status } = payload as Partial<VacancyClosedPayload>;
-    if (typeof vacancyId !== 'string' || !vacancyId || (status !== 'CLOSED' && status !== 'DE_BAJA')) {
+    if (typeof vacancyId !== 'string' || !vacancyId || !isVacancyClosingStatus(status)) {
       throw new Error(`Invalid ${VACANCY_CLOSED_EVENT} payload (vacancyId, status)`);
     }
     const open = await deps.repo.findOpenInstancesByVacancy('R01_INVITE', vacancyId);
