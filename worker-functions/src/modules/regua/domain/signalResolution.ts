@@ -1,6 +1,6 @@
 import type { RecruiterSignalKind } from './types';
 
-// Resoluções do sinal do recrutador (DF-14): espelham o CHECK de regua_recruiter_signals.resolution (mig 620).
+// Resoluções do sinal do recrutador (DF-14): espelham o CHECK de regua_recruiter_signals.resolution (mig 621).
 export const SIGNAL_RESOLUTIONS = ['CALL_DONE', 'APPROVED', 'DISMISSED'] as const;
 export type SignalResolution = (typeof SIGNAL_RESOLUTIONS)[number];
 

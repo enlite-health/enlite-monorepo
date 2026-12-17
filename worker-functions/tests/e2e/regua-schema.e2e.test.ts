@@ -1,5 +1,5 @@
 /**
- * Spec 123 (régua de comunicação) T010 — constraints do schema da migration 620.
+ * Spec 123 (régua de comunicação) T010 — constraints do schema da migration 621.
  * Cada caso espera o SQLSTATE do Postgres, não a mensagem. Fixture sintética, sem canal externo.
  */
 import { Pool } from 'pg';
@@ -10,7 +10,7 @@ const DATABASE_URL =
 
 const TAG = 'regua-schema-qa';
 
-describe('Régua — constraints do schema (mig 620)', () => {
+describe('Régua — constraints do schema (mig 621)', () => {
   let pool: Pool;
   let jobPostingId: string;
   const workerIds: string[] = [];

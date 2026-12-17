@@ -17,7 +17,7 @@ export type VacancyClosedPayload = {
   closedAt: string; // ISO-8601
 };
 
-// Espelham os CHECKs de regua_instances / regua_steps / regua_recruiter_signals (migration 620).
+// Espelham os CHECKs de regua_instances / regua_steps / regua_recruiter_signals (migration 621).
 export const REGUA_KINDS = ['R01_INVITE', 'R02_PENDING_PROFILE', 'R03_PRESCREENING', 'R04_ENCUADRE'] as const;
 export type ReguaKind = (typeof REGUA_KINDS)[number];
 

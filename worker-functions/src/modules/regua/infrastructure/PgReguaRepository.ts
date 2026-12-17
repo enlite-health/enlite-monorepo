@@ -1,4 +1,4 @@
-// Adapter Postgres da régua (spec 123 §9.2, mig 620). Só persiste e consulta: nenhuma regra da régua mora aqui.
+// Adapter Postgres da régua (spec 123 §9.2, mig 621). Só persiste e consulta: nenhuma regra da régua mora aqui.
 import type { Pool } from 'pg';
 import type { ReguaInstanceRow, ReguaRepository, ReguaStepRow, WorkerVacancyRow } from '../application/ports';
 import { DECLINE_COOLDOWN_DAYS } from '../domain/canReceive';

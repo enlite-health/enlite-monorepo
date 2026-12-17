@@ -32,7 +32,7 @@ export interface RetentionResult {
  * venceu vale zero (o `increment` já o trata como novo) e a chave de telefone do OTP é pseudônimo; semanal basta (a chave nova é
  * HMAC com pepper) e reusa este job em vez de criar scheduler/endpoint novo.
  *
- * 5ª poda (spec 123, DF-23): `fn_purge_regua_retention()` (mig 620) — regua_instances 90 d após ended_at (steps e sinais em
+ * 5ª poda (spec 123, DF-23): `fn_purge_regua_retention()` (mig 621) — regua_instances 90 d após ended_at (steps e sinais em
  * cascata) e invite_decline_reasons 90 d após answered_at; mesma janela do outbox, sem scheduler novo.
  *
  * Ver openspec/changes/mensageria-pii-e-retencao/design.md — Decisão B (padrão de job reusado).

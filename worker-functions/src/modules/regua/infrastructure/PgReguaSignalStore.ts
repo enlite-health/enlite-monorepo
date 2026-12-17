@@ -1,4 +1,4 @@
-// Adapter Postgres dos sinais do recrutador (spec 123 DF-14, mig 620). Só persiste e consulta; a regra é do caso de uso.
+// Adapter Postgres dos sinais do recrutador (spec 123 DF-14, mig 621). Só persiste e consulta; a regra é do caso de uso.
 import type { Pool } from 'pg';
 import type { ReguaSignalRow, ReguaSignalStore, SignalResolution } from '../application/signalPorts';
 import type { RecruiterSignalKind } from '../domain/types';

@@ -1,5 +1,5 @@
 /**
- * Spec 123 (régua de comunicação) T033 — PgReguaRepository contra Postgres real (mig 620).
+ * Spec 123 (régua de comunicação) T033 — PgReguaRepository contra Postgres real (mig 621).
  * Fixture sintética (e-mail de teste, sem nome/telefone). Sem canal externo: só Postgres.
  */
 import { Pool } from 'pg';
@@ -13,7 +13,7 @@ const DATABASE_URL =
 const TAG = 'regua-repo-qa';
 const DAY = 86_400_000;
 
-describe('PgReguaRepository (mig 620)', () => {
+describe('PgReguaRepository (mig 621)', () => {
   let pool: Pool;
   let repo: PgReguaRepository;
   const workerIds: string[] = [];

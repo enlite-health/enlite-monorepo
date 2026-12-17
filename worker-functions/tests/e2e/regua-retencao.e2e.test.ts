@@ -1,5 +1,5 @@
 /**
- * Spec 123 (régua de comunicação) T091 — retenção DF-23: fn_purge_regua_retention() (mig 620).
+ * Spec 123 (régua de comunicação) T091 — retenção DF-23: fn_purge_regua_retention() (mig 621).
  * regua_instances somem 90 d após ended_at (steps e sinais vão por cascata); instância aberta fica;
  * invite_decline_reasons somem 90 d após answered_at. Fixture sintética, sem canal externo.
  */

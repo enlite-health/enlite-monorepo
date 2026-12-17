@@ -1,4 +1,4 @@
-// T061 (spec 123, DF-14): quais resoluções cada sinal do recrutador aceita. Fonte: regua_recruiter_signals (mig 620).
+// T061 (spec 123, DF-14): quais resoluções cada sinal do recrutador aceita. Fonte: regua_recruiter_signals (mig 621).
 import { RECRUITER_SIGNAL_KINDS } from '../types';
 import { SIGNAL_RESOLUTIONS, canResolve } from '../signalResolution';
 
@@ -24,7 +24,7 @@ describe('canResolve (sinal × resolução)', () => {
     expect(canResolve('VALIDATE_SHIFTS', 'CALL_DONE')).toBe(false);
   });
 
-  it('as resoluções espelham o CHECK da mig 620', () => {
+  it('as resoluções espelham o CHECK da mig 621', () => {
     expect([...SIGNAL_RESOLUTIONS]).toEqual(['CALL_DONE', 'APPROVED', 'DISMISSED']);
   });
 });

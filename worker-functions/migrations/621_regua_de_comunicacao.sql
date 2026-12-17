@@ -1,9 +1,9 @@
--- 620 — spec 123 (régua de comunicação, T010): schema da régua. DDL literal da spec §9.2 (gate modelar-dado, 2ª proposta).
+-- 621 — spec 123 (régua de comunicação, T010): schema da régua. DDL literal da spec §9.2 (gate modelar-dado, 2ª proposta).
 -- regua_instances/regua_steps/regua_recruiter_signals são donas do estado da régua; a entrega é derivada de
 -- messaging_outbox via outbox_id (sem FK: retenção de 90 d). invite_decline_reasons.stage_history_id é uuid
 -- (worker_job_application_stage_history.id é UUID, mig 169): INVITED->REJECTED aceito (F9), forma principal.
 -- btree_gist já existe (mig 526). Runner envolve em transação. GRANT no fim (SUP-19, padrão da 608): em prd o serviço roda como app_runtime/app_system.
--- ROLLBACK: migrations/pending/ROLLBACK_620_regua_de_comunicacao.sql
+-- ROLLBACK: migrations/pending/ROLLBACK_621_regua_de_comunicacao.sql
 SET LOCAL lock_timeout = '5s';
 
 -- 2ª proposta, aprovada pelo gate modelar-dado (evidencias/modelar-dado.md)
@@ -94,3 +94,21 @@ END;
 $$ LANGUAGE plpgsql;
 COMMENT ON FUNCTION fn_purge_regua_retention IS 'DF-23: apaga regua_instances (cascata em steps/sinais) 90 d após ended_at e invite_decline_reasons 90 d após answered_at.';
 GRANT EXECUTE ON FUNCTION fn_purge_regua_retention() TO app_runtime, app_system;
+
+-- Revisão de coluna do BI (spec 124, mig 620: iam.mcp_ro_column_review): coluna de TEXTO sem linha 'libera' nasce
+-- negada à enlite_mcp_ro e o CA-5(a) acusa. Liberado = código fechado (CHECK ou union do domínio), sem PII e sem
+-- texto livre. email_message_id fica negado: id opaco do provedor de e-mail, sem valor de BI e pode trazer host
+-- do remetente — fechado por padrão. Os GRANTs saem do iam.mcp_ro_reconcile_grants() no boot (runner).
+INSERT INTO iam.mcp_ro_column_review (schema_name, table_name, column_name, decisao, motivo) VALUES
+  ('public','regua_instances','regua','libera','revisado'),
+  ('public','regua_instances','end_reason','libera','revisado'),
+  ('public','regua_steps','step_code','libera','revisado'),
+  ('public','regua_steps','medium','libera','revisado'),
+  ('public','regua_steps','variant','libera','revisado'),
+  ('public','regua_steps','status','libera','revisado'),
+  ('public','regua_steps','skip_reason','libera','revisado'),
+  ('public','regua_steps','email_message_id','nega','operacional'),
+  ('public','regua_recruiter_signals','kind','libera','revisado'),
+  ('public','regua_recruiter_signals','resolution','libera','revisado'),
+  ('public','invite_decline_reasons','reason','libera','revisado')
+ON CONFLICT DO NOTHING;
