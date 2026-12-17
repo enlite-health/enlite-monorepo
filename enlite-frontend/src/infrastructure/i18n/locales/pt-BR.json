@@ -5517,6 +5517,7 @@
             "presence_exception": "Revisão de presença (exceções de local)",
             "platform_costs": "Custos da plataforma",
             "luz_prueba": "Luz (prova)",
+            "mcp_db_query": "Consulta ao banco pelo conector de BI (somente leitura)",
             "recruitment_activity_per_person": "Atividade do funil por recrutadora",
             "assistant_scoreboard": "Placar dos agentes",
             "assistant_escalation": "Relatório do assistente",
