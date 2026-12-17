@@ -89,6 +89,7 @@ export { VacancyAddressReviewController } from './interfaces/controllers/Vacancy
 export { VacancySocialLinksController } from './interfaces/controllers/VacancySocialLinksController';
 export { WorkerApplicationsController } from './interfaces/controllers/WorkerApplicationsController';
 export { MyEnquadresController } from './interfaces/controllers/MyEnquadresController';
+export { MyOpenPrescreeningController } from './interfaces/controllers/MyOpenPrescreeningController';
 export { RecruitmentBlockedController } from './interfaces/controllers/RecruitmentBlockedController';
 
 export { PublicJobsController } from './interfaces/controllers/PublicJobsController';

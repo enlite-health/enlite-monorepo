@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from './components/features/auth/ProtectedRoute';
+import { RootEntryGuard } from './components/features/auth/RootEntryGuard';
 import { LoginPage } from './pages/LoginPage';
 import { RoleBasedHome } from './pages/home/RoleBasedHome';
 import { RegisterPage } from './pages/RegisterPage';
@@ -143,6 +144,7 @@ export function GroupSimulationOverlay() {
 export function App() {
   return (
     <BrowserRouter>
+      <RootEntryGuard />
       <NewVersionBanner />
       <Toaster />
       <InviteProgressPanel />

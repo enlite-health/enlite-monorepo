@@ -14,7 +14,7 @@ export interface MyEnquadreRow {
 export type RespondRefusal = 'ENQUADRE_NOT_FOUND' | 'ENQUADRE_NOT_OPEN' | 'ENQUADRE_STARTED';
 
 // O prestador sai SEMPRE do auth_uid do token ($1), nunca de parâmetro do cliente (F8). Fundido: sem linha, nada casa.
-const ME = `(SELECT w.id FROM workers w WHERE w.auth_uid = $1 AND w.merged_into_id IS NULL)`;
+export const ME = `(SELECT w.id FROM workers w WHERE w.auth_uid = $1 AND w.merged_into_id IS NULL)`;
 // Origem `google` (DF-11): o importador já resolveu o prestador pelo e-mail do convidado; mesmas recusas, outro jeito de achar o dono.
 const ME_BY_ID = `(SELECT w.id FROM workers w WHERE w.id = $1::uuid AND w.merged_into_id IS NULL)`;
 const CASE_NUMBER = `(SELECT jp.case_number FROM job_postings jp WHERE jp.id = ev.job_posting_id)`;

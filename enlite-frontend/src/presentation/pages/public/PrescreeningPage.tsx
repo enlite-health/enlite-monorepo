@@ -34,7 +34,8 @@ export default function PrescreeningPage() {
   if (!isAuthenticated) {
     return <Navigate to={`/login?next=${encodeURIComponent(`/vacantes/${id}/prescreening`)}`} replace />;
   }
-  return <PrescreeningAuthed jobPostingId={id} onHome={() => navigate('/')} onOpenOther={(jobId) => navigate(`/vacantes/${jobId}/prescreening`)} title={t('prescreening.title')} userName={user?.name} />;
+  // key: changing vacancy on the same route (history, onOpenOther) must start clean, not keep the previous zone/state.
+  return <PrescreeningAuthed key={id} jobPostingId={id} onHome={() => navigate('/')} onOpenOther={(jobId) => navigate(`/vacantes/${jobId}/prescreening`)} title={t('prescreening.title')} userName={user?.name} />;
 }
 
 function PrescreeningAuthed({ jobPostingId, onHome, onOpenOther, title, userName }: { jobPostingId?: string; onHome: () => void; onOpenOther: (jobPostingId: string) => void; title: string; userName?: string }) {

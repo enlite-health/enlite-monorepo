@@ -96,7 +96,13 @@ async function mockApis(page: Page): Promise<void> {
 }
 
 async function navigateToHome(page: Page): Promise<void> {
-  await page.goto('/');
+  // Spec 120: a CARGA do documento em `/` é a "entrada" que leva a prestadora com documento pendente aos documentos.
+  // Este teste olha a home (com pendências), então a alcança por navegação INTERNA: a carga é em /worker/profile e o router volta a `/`.
+  await page.goto('/worker/profile');
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
   await page.waitForLoadState('networkidle');
 }
 
