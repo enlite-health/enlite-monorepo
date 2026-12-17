@@ -125,6 +125,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   ai_prompt: 'Operações',
   // Spec 078 (pedidos do Sol) — mesma casa do `ai_prompt`: rotas na família `admin.integrations`.
   pedidos_ia: 'Operações',
+  // Spec 124 (conector claude.ai de BI) — mesma casa do `ai_prompt`; sem rota REST (a porta MCP checa a célula por chamada).
+  mcp_db_query: 'Operações',
   // Spec 078 (M2, decisões do lote 0) — categoria das 2 células NOVAS da Luz como agente no ABAC (`worker_application:create`,
   // `handover:create`). A DESCRIÇÃO (CELL_DESCRIPTION) entra no Lote 2 junto com o consumidor (a porta MCP): `catalogo-sem-orfao.test`
   // reprova chave de CELL_DESCRIPTION sem consumidor real. A candidatura em nome do prestador mora com o prestador; o aviso, com a comunicação.
@@ -649,6 +651,9 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'handover:create':
     'Avisar a equipe no Periskope (grupo, ticket e nota interna) que um prestador precisa de atendimento humano. '
     + 'Não envia mensagem ao prestador.',
+
+  // ── Spec 124 — célula da ferramenta `db_query_readonly` do conector claude.ai (BI), sem rota REST; checada por chamada no guard da porta MCP.
+  'mcp_db_query:read': 'Consultar o banco em SQL de leitura pelo conector claude.ai (BI)',
 };
 
 /**

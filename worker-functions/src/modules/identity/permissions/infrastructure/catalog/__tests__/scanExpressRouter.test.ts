@@ -483,6 +483,8 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       // Spec 078 (M2): as 2 células da Luz como agente — consumidor é a porta MCP (`AgentCapabilityCells` + `AgentCellGuard`), sem rota REST.
       'worker_application:create',
       'handover:create',
+      // Spec 124: célula do conector claude.ai (BI) — consumidor é o guard da porta MCP (`DbQueryAccessGuard`), sem rota REST.
+      'mcp_db_query:read',
     ]);
   });
 
