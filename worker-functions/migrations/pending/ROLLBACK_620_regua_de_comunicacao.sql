@@ -23,3 +23,4 @@ DROP TABLE IF EXISTS invite_decline_reasons;
 DROP TABLE IF EXISTS regua_recruiter_signals;
 DROP TABLE IF EXISTS regua_steps;
 DROP TABLE IF EXISTS regua_instances;
+DROP FUNCTION IF EXISTS fn_purge_regua_retention();

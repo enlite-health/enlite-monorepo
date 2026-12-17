@@ -72,3 +72,25 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON regua_instances TO app_runtime, app_syst
 GRANT SELECT, INSERT, UPDATE ON regua_steps TO app_runtime, app_system;
 GRANT SELECT, INSERT, UPDATE ON regua_recruiter_signals TO app_runtime, app_system;
 GRANT SELECT, INSERT, UPDATE, DELETE ON invite_decline_reasons TO app_runtime, app_system;
+
+-- DF-23 (T091): retenção de 90 d, mesma janela do outbox (mig 087:24-27). regua_instances some 90 d após ended_at
+-- (steps e sinais vão por ON DELETE CASCADE); instância aberta (ended_at NULL) nunca é apagada. invite_decline_reasons
+-- some 90 d após answered_at. SECURITY INVOKER: roda com o DELETE que o SUP-19 deu a app_runtime/app_system.
+-- Chamada por MessagingRetentionService (job semanal da mig 087).
+CREATE OR REPLACE FUNCTION fn_purge_regua_retention()
+RETURNS TABLE(instances_deleted BIGINT, reasons_deleted BIGINT) AS $$
+DECLARE
+  v_instances BIGINT;
+  v_reasons BIGINT;
+BEGIN
+  DELETE FROM regua_instances WHERE ended_at < now() - interval '90 days';
+  GET DIAGNOSTICS v_instances = ROW_COUNT;
+
+  DELETE FROM invite_decline_reasons WHERE answered_at < now() - interval '90 days';
+  GET DIAGNOSTICS v_reasons = ROW_COUNT;
+
+  RETURN QUERY SELECT v_instances, v_reasons;
+END;
+$$ LANGUAGE plpgsql;
+COMMENT ON FUNCTION fn_purge_regua_retention IS 'DF-23: apaga regua_instances (cascata em steps/sinais) 90 d após ended_at e invite_decline_reasons 90 d após answered_at.';
+GRANT EXECUTE ON FUNCTION fn_purge_regua_retention() TO app_runtime, app_system;

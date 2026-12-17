@@ -96,14 +96,16 @@ describe('L4 · rotinas internas — 3 rotas (caracterização pela borda)', () 
   });
 
   describe('T280 #417 — POST /api/internal/messaging/retention', () => {
-    const CHAVES = ['outboxDeleted', 'bulkDeleted', 'tokensDeleted', 'talentumInboxPayloadsCleared', 'talentumInboxDeleted', 'rateLimitCountersDeleted', 'status'];
+    const CHAVES = ['outboxDeleted', 'bulkDeleted', 'tokensDeleted', 'talentumInboxPayloadsCleared', 'talentumInboxDeleted', 'rateLimitCountersDeleted', 'reguaInstancesDeleted', 'reguaDeclineReasonsDeleted', 'status'];
 
     beforeAll(async () => {
-      // Zera o que a retenção poda, para os contadores serem exatos mesmo num banco com resto de outras suítes.
+      // Zera o que a retenção poda (régua inclusive, DF-23: contadores exatos), para os contadores serem exatos mesmo num banco com resto de outras suítes.
       await pool.query(`DELETE FROM messaging_outbox WHERE status IN ('sent','failed')`);
       await pool.query(`DELETE FROM whatsapp_bulk_dispatch_logs WHERE dispatched_at < NOW() - INTERVAL '365 days'`);
       await pool.query(`DELETE FROM messaging_variable_tokens WHERE expires_at < NOW()`);
       await pool.query(`DELETE FROM rate_limit_counters WHERE reset_at < NOW()`);
+      await pool.query(`DELETE FROM regua_instances WHERE ended_at < NOW() - INTERVAL '90 days'`);
+      await pool.query(`DELETE FROM invite_decline_reasons WHERE answered_at < NOW() - INTERVAL '90 days'`);
     });
 
     it('sem segredo → 403 { error: "Forbidden" }', async () => {
@@ -112,13 +114,14 @@ describe('L4 · rotinas internas — 3 rotas (caracterização pela borda)', () 
       expect(res.data).toEqual({ error: 'Forbidden' });
     });
 
-    it('nada a podar → 200 com os 6 contadores em 0 (LISTA: 0 não distingue "nada a podar" de "não podou")', async () => {
+    it('nada a podar → 200 com os 8 contadores em 0 (LISTA: 0 não distingue "nada a podar" de "não podou")', async () => {
       const res = await api.post('/api/internal/messaging/retention', {}, { headers: headersInternos });
       expect(res.status).toBe(200);
       expect(Object.keys(res.data).sort()).toEqual([...CHAVES].sort());
       expect(res.data).toEqual({
         status: 'ok', outboxDeleted: 0, bulkDeleted: 0, tokensDeleted: 0,
         talentumInboxPayloadsCleared: 0, talentumInboxDeleted: 0, rateLimitCountersDeleted: 0,
+        reguaInstancesDeleted: 0, reguaDeclineReasonsDeleted: 0,
       });
     });
 
@@ -148,6 +151,7 @@ describe('L4 · rotinas internas — 3 rotas (caracterização pela borda)', () 
       expect(res.data).toEqual({
         status: 'ok', outboxDeleted: 2, bulkDeleted: 1, tokensDeleted: 1,
         talentumInboxPayloadsCleared: 0, talentumInboxDeleted: 0, rateLimitCountersDeleted: 1,
+        reguaInstancesDeleted: 0, reguaDeclineReasonsDeleted: 0,
       });
 
       const ids = (await pool.query<{ id: string }>(`SELECT id FROM messaging_outbox WHERE id = ANY($1::uuid[])`, [[idSentVelho, idFailedVelho, idSentNovo, idPendingVelho]])).rows.map((r) => r.id);
