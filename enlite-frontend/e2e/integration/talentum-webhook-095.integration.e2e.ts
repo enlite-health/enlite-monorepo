@@ -26,136 +26,14 @@
  * Só dado SINTÉTICO; nenhum PII em log.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { insertTestWorker, insertTestPatient, insertBaseVacancy, cleanupTestWorker, cleanupTestPatient } from '../helpers/db-test-helper';
-import { insertAptoWorker, cleanupEligibilityWorkerChildren } from '../helpers/eligibility-worker-helper';
-import {
-  sendTalentumWebhook,
-  loginAsKanbanAdmin,
-  openKanban,
-  waitForCardInStage,
-  getEncuadreId,
-  BACKEND_URL,
-  MOCK_ADMIN,
-  type TalentumWebhookOpts,
-} from '../helpers/talentumWebhookHelper';
+import { loginAsKanbanAdmin, BACKEND_URL, MOCK_ADMIN } from '../helpers/talentumWebhookHelper';
 import { runSQL } from '../helpers/patient-detail-a-helper';
 
 const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 const TENANT = '00000000-0000-0000-0000-000000000001';
 const SECRET = (): string => process.env.INTERNAL_TOKEN_SECRET ?? 'test-secret-for-e2e-only';
-const rand = (): string => String(Math.floor(Math.random() * 9_000_000) + 1_000_000);
 
-// ═════════════════════════════════════════════════════════════════════════════════════════════════
-// A) Etiqueta "Preselección: Expirado"
-// ═════════════════════════════════════════════════════════════════════════════════════════════════
-test.describe('talentum-webhook-095 — Kanban: etiqueta "Preselección: Expirado" @integration', () => {
-  test.describe.configure({ mode: 'serial' });
-  test.setTimeout(120_000);
-  test.use({ viewport: { width: 1920, height: 1080 } });
-
-  let patientId = '';
-  let vacancyId = '';
-  let vacancyTitle = '';
-  let aptoWorkerId = '';
-  let plainWorkerId = '';
-  let apto: { email: string; phone: string; profileId: string; prescreeningId: string };
-  let plain: { email: string; phone: string; profileId: string; prescreeningId: string };
-
-  const opts = (who: typeof apto, subtype: TalentumWebhookOpts['subtype'], extra: Partial<TalentumWebhookOpts> = {}): TalentumWebhookOpts => ({
-    prescreeningId: who.prescreeningId,
-    prescreeningName: vacancyTitle,
-    profileId: who.profileId,
-    profileEmail: who.email,
-    profilePhone: who.phone,
-    profileFirstName: 'Worker',
-    profileLastName: 'Talentum095',
-    subtype,
-    ...extra,
-  });
-
-  test.beforeAll(() => {
-    const aptoRow = insertAptoWorker({ docs: 'validated' }); // QUALIFIED só vira "Completado" para prestador APTO (spec 067)
-    aptoWorkerId = aptoRow.workerId;
-    apto = { email: aptoRow.email, phone: aptoRow.phone!, profileId: `prof-095a-${RUN}`, prescreeningId: `e2e-095a-${RUN}` };
-
-    const plainPhone = `+549122${rand()}`;
-    plainWorkerId = insertTestWorker({ firstName: 'Worker', lastName: 'Plain095', phone: plainPhone });
-    plain = { email: `e2e-095p-${RUN}@test.com`, phone: plainPhone, profileId: `prof-095p-${RUN}`, prescreeningId: `e2e-095p-${RUN}` };
-
-    const caseNumber = 970_000 + Math.floor(Math.random() * 9_999);
-    const { patientId: pid, addressId } = insertTestPatient({ withAddress: true });
-    patientId = pid;
-    vacancyTitle = `CASO ${caseNumber}-base`;
-    vacancyId = insertBaseVacancy({ patientId, patientAddressId: addressId!, caseNumber, status: 'SEARCHING', isDraft: false });
-  });
-
-  test.afterAll(() => {
-    for (const k of [apto, plain]) {
-      if (!k) continue;
-      runSQL(`DELETE FROM talentum_webhook_inbox WHERE talentum_prescreening_id = '${k.prescreeningId}'`);
-    }
-    for (const wid of [aptoWorkerId, plainWorkerId]) {
-      if (!wid) continue;
-      cleanupEligibilityWorkerChildren(wid);
-      cleanupTestWorker(wid);
-    }
-    if (patientId) cleanupTestPatient(patientId);
-  });
-
-  test('feliz: o webhook de expiração do Talentum leva o card a Rejeitados com a etiqueta "Preselección: Expirado"', async ({ page, request }) => {
-    await loginAsKanbanAdmin(page);
-    expect(await sendTalentumWebhook(request, opts(apto, 'INITIATED'))).toBe(200);
-    expect(await sendTalentumWebhook(request, opts(apto, 'COMPLETED'))).toBe(200);
-    expect(await sendTalentumWebhook(request, opts(apto, 'EXPIRED'))).toBe(200);
-
-    const cardId = await getEncuadreId(request, aptoWorkerId, vacancyId);
-    expect(cardId, 'a candidatura existe (id "unknown" = o webhook não criou o card)').not.toBe('unknown');
-    await waitForCardInStage(page, vacancyId, `kanban-card-${cardId}`, 'REJECTED');
-
-    await expect(page.getByTestId('kanban-column-REJECTED-count')).toHaveText('1');
-    const card = page.locator(`[data-testid="kanban-card-${cardId}"][data-stage]`).first();
-    const etiqueta = card.getByTestId('rejection-badge');
-    await expect(etiqueta).toBeVisible();
-    await expect(etiqueta).toHaveText('Preselección: Expirado'); // lido da tela, não da chave i18n (a chave crua seria "admin.kanban.rejectionLabels…")
-  });
-
-  test('alt 1: depois da expiração, um veredito QUALIFIED automático tira o card de Rejeitados e a etiqueta some', async ({ page, request }) => {
-    await loginAsKanbanAdmin(page);
-    expect(await sendTalentumWebhook(request, opts(apto, 'ANALYZED', { statusLabel: 'QUALIFIED', score: 85 }))).toBe(200);
-
-    const cardId = await getEncuadreId(request, aptoWorkerId, vacancyId);
-    await waitForCardInStage(page, vacancyId, `kanban-card-${cardId}`, 'COMPLETED');
-
-    await expect(page.getByTestId('kanban-column-COMPLETED-count')).toHaveText('1');
-    await expect(page.getByTestId('kanban-column-REJECTED-count')).toHaveText('0');
-    const card = page.locator(`[data-testid="kanban-card-${cardId}"][data-stage]`).first();
-    await expect(card.getByTestId('talentum-badge')).toBeVisible(); // controle positivo: o card é o MESMO e o veredito chegou
-    await expect(card.getByTestId('rejection-badge')).toHaveCount(0);
-  });
-
-  test('alt 2: o seletor humano de motivo ("Rechazar") não oferece "Preselección: Expirado"', async ({ page, request }) => {
-    await loginAsKanbanAdmin(page);
-    expect(await sendTalentumWebhook(request, opts(plain, 'INITIATED'))).toBe(200);
-    const cardId = await getEncuadreId(request, plainWorkerId, vacancyId);
-    expect(cardId).not.toBe('unknown');
-    await waitForCardInStage(page, vacancyId, `kanban-card-${cardId}`, 'PRE_SCREENING');
-
-    const card = page.locator(`[data-testid="kanban-card-${cardId}"][data-stage]`).first();
-    await card.getByTestId('reject-button').click();
-    const modal = page.getByTestId('rejection-modal');
-    await expect(modal).toBeVisible();
-
-    await expect(modal.getByTestId('rejection-option-distance')).toBeVisible(); // controle positivo: a lista carregou
-    const opcoes = await modal.locator('[data-testid^="rejection-option-"]').count();
-    expect(opcoes, 'contagem 0 = não olhei a lista').toBeGreaterThan(3);
-    await expect(modal.getByTestId('rejection-option-talentum-expired')).toHaveCount(0);
-    await expect(modal).not.toContainText('Preselección: Expirado');
-
-    await page.getByTestId('rejection-cancel').click(); // cancelar: o card não se move
-    await expect(modal).toHaveCount(0);
-    await expect(card).toHaveAttribute('data-stage', 'PRE_SCREENING');
-  });
-});
+// A) Etiqueta "Preselección: Expirado" saiu na spec 120: o webhook de expiração da Talentum responde 410.
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════
 // B) Sino do aviso TALENTUM_WEBHOOK_ALARM
@@ -246,7 +124,7 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     }
   });
 
-  test('feliz: o ciclo real de events/health publica o aviso e o sino mostra "Webhook de Talentum: N eventos con error" de "Enlite"', async ({ page, request }) => {
+  test('feliz: o ciclo real de events/health publica o aviso e o sino mostra "Webhook de Preselección: N eventos con error" de "Enlite"', async ({ page, request }) => {
     limpaAvisos();
     const inboxId = sqlOne(
       `INSERT INTO talentum_webhook_inbox (body_hash, action, subtype, environment, state, error_code, talentum_prescreening_id, talentum_profile_id, received_at) ` +
@@ -269,10 +147,10 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const item = painel.getByTestId(`notification-item-${ids[0]}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item.getByText('Enlite', { exact: true })).toBeVisible();
-    await expect(item.getByTestId(`notification-patient-${ids[0]}`)).toHaveText('Webhook de Talentum');
+    await expect(item.getByTestId(`notification-patient-${ids[0]}`)).toHaveText('Webhook de Preselección');
     await expect(item.getByTestId(`notification-excerpt-${ids[0]}`)).toHaveText('eventos con error');
     // A frase inteira (com a quantidade) é o que o leitor de tela ouve: `aria-label` do cartão.
-    await expect(item).toHaveAttribute('aria-label', `Webhook de Talentum: ${falhas} eventos con error`);
+    await expect(item).toHaveAttribute('aria-label', `Webhook de Preselección: ${falhas} eventos con error`);
 
     // Dedup: um 2º ciclo logo depois NÃO publica de novo (alarme já aberto, lembrete só em 24 h).
     expect((await request.get(`${BACKEND_URL}/api/internal/events/health`, { headers: { 'X-Internal-Secret': SECRET() } })).status()).toBe(200);
@@ -286,9 +164,9 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const item = painel.getByTestId(`notification-item-${id}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
     await expect(item.getByText('Enlite', { exact: true })).toBeVisible();
-    await expect(item.getByTestId(`notification-patient-${id}`)).toHaveText('Webhook do Talentum');
+    await expect(item.getByTestId(`notification-patient-${id}`)).toHaveText('Webhook da Pré-seleção');
     await expect(item.getByTestId(`notification-excerpt-${id}`)).toHaveText('sem eventos em 6 h');
-    await expect(item).toHaveAttribute('aria-label', 'Webhook do Talentum: sem eventos em 6 h'); // sem "1" nem "N"
+    await expect(item).toHaveAttribute('aria-label', 'Webhook da Pré-seleção: sem eventos em 6 h'); // sem "1" nem "N"
   });
 
   test('alt 2: alarme desconhecido cai no rótulo genérico, a tela não quebra e o clique só marca como lido (sem deep link)', async ({ page }) => {
@@ -298,7 +176,7 @@ test.describe('talentum-webhook-095 — sino: aviso TALENTUM_WEBHOOK_ALARM @inte
     const urlAntes = page.url();
     const item = painel.getByTestId(`notification-item-${id}`);
     await expect(item).toBeVisible({ timeout: 15_000 });
-    await expect(item).toHaveAttribute('aria-label', 'Webhook de Talentum: 1 avisos de alarma');
+    await expect(item).toHaveAttribute('aria-label', 'Webhook de Preselección: 1 avisos de alarma');
     await expect(item.getByTestId(`notification-excerpt-${id}`)).toHaveText('avisos de alarma');
     await expect(item.getByTestId(`notification-unread-dot-${id}`)).toBeVisible();
     expect(sqlOne(`SELECT count(*) FROM notifications WHERE id = '${id}' AND read_at IS NULL`)).toBe('1');

@@ -98,7 +98,6 @@ import { buildChatwootClient } from './bootstrap/buildChatwootClient';
 import { buildMessagingService } from './bootstrap/buildMessagingService';
 import { OutboxProcessor } from '@modules/notification/infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '@modules/notification/infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '@modules/notification/infrastructure/BulkDispatchTalentumScheduler';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { txBoundPool } from '@shared/database/txBoundPool';
 import { createMeAreasRouter } from '@modules/identity/interfaces/meAreasRoute';
@@ -228,7 +227,7 @@ import { createAccountLinkRoutes } from '@modules/account-link/accountLinkRoutes
 import { registerAdminMaintenanceRoutes } from './bootstrap/registerAdminMaintenanceRoutes';
 import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissionInternalJobRoutes';
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
-import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
+import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
 import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes, createPrescreeningReminderInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
@@ -1041,12 +1040,11 @@ domainEventProcessor.registerHandler(
 
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);
-const bulkDispatchTalentumScheduler = new BulkDispatchTalentumScheduler(dbPool, messagingService);
 const domainEventBacklogService = new DomainEventBacklogService(dbPool);
 const anaCareMirrorHealthService = new AnaCareMirrorHealthService(dbPool);
 const messagingRetentionService = new MessagingRetentionService(dbPool);
 const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
-const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
+const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
 app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController, pingVertex));
 // spec 123 T041: alvo da Cloud Task `regua-<stepId>` (fila `regua-steps`). Mesmo guard dos jobs internos (OIDC ou X-Internal-Secret).
 const reguaFire = new FireStepUseCase({
@@ -1160,9 +1158,9 @@ const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
   new ProcessTalentumPrescreening(new TalentumPrescreeningRepository(), new WorkerRepository(), new JobPostingLookup(dbPool), dbPool, pubsubClient, talentumAlarmNotifier),
   {
     // A busca no Talentum (prefetch) roda FORA da transação do processador; `execute` só grava no client dela (T-095-30).
-    prefetch: (data) => new CreateJobPostingFromTalentumUseCase(dbPool, talentumPrescreeningIdResolver).prefetch(data),
+    prefetch: (data) => new CreateJobPostingFromTalentumUseCase(dbPool).prefetch(data),
     execute: (data, environment, client, prefetched) =>
-      new CreateJobPostingFromTalentumUseCase(client ? txBoundPool(client) : dbPool, talentumPrescreeningIdResolver)
+      new CreateJobPostingFromTalentumUseCase(client ? txBoundPool(client) : dbPool)
         .execute(data, environment, prefetched as CreateJobPostingFromTalentumPrefetch | undefined),
   },
 );

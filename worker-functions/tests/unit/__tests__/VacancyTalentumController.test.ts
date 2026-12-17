@@ -22,27 +22,21 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
 }));
 
 const mockPublish = jest.fn();
-const mockUnpublish = jest.fn();
 const mockGenerateDescription = jest.fn();
 const mockGenerateDescriptionPreview = jest.fn();
 const mockGenerateFromVacancyData = jest.fn();
-const mockPropagate = jest.fn();
 
-jest.mock('@modules/integration', () => ({
-  PublishVacancyToTalentumUseCase: jest.fn().mockImplementation(() => ({
-    publish: mockPublish,
-    unpublish: mockUnpublish,
-  })),
+jest.mock('@modules/integration/application/PublishVacancyUseCase', () => ({
+  PublishVacancyUseCase: jest.fn().mockImplementation(() => ({ publish: mockPublish })),
   PublishError: class PublishError extends Error {
     constructor(public statusCode: number, message: string) {
       super(message);
       this.name = 'PublishError';
     }
   },
-  SyncTalentumVacanciesUseCase: jest.fn().mockImplementation(() => ({
-    execute: jest.fn().mockResolvedValue({ total: 0, updated: 0, created: 0, skipped: 0, errors: [] }),
-  })),
-  SyncVacancyContentToTalentumUseCase: jest.fn().mockImplementation(() => ({ propagate: mockPropagate })),
+}));
+
+jest.mock('@modules/integration', () => ({
   TalentumDescriptionService: jest.fn().mockImplementation(() => ({
     generateDescription: mockGenerateDescription,
     generateDescriptionPreview: mockGenerateDescriptionPreview,
@@ -91,12 +85,9 @@ describe('VacancyTalentumController', () => {
     mockConnect.mockResolvedValue({ query: mockClientQuery, release: jest.fn() });
     mockClientQuery.mockResolvedValue({ rows: [] });
     mockPublish.mockReset();
-    mockUnpublish.mockReset();
     mockGenerateDescription.mockReset();
     mockGenerateDescriptionPreview.mockReset();
     mockGenerateFromVacancyData.mockReset();
-    mockPropagate.mockReset();
-    mockPropagate.mockResolvedValue({ status: 'NOT_PUBLISHED' });
     controller = new VacancyTalentumController((() => ({
       descService: { generateDescriptionPreview: mockGenerateDescriptionPreview },
       parserService: { generateFromVacancyData: mockGenerateFromVacancyData },
@@ -229,7 +220,7 @@ describe('VacancyTalentumController', () => {
       mockPublish.mockRejectedValueOnce(new QuestionnaireLoadFailedError('v-1', 'Error'));
       mockQuery.mockResolvedValue({ rows: [] });
       const res = mockRes();
-      await controller.publishToTalentum(mockReq({}, { id: 'v-1' }), res);
+      await controller.publish(mockReq({}, { id: 'v-1' }), res);
       expect(res.status).toHaveBeenCalledWith(502);
       expect(res.json.mock.calls[0][0].code).toBe('QUESTIONNAIRE_LOAD_FAILED');
     });
@@ -311,15 +302,15 @@ describe('VacancyTalentumController', () => {
     });
   });
 
-  // ── publishToTalentum ────────────────────────────────────────────
+  // ── publish ──────────────────────────────────────────────────────
 
-  describe('publishToTalentum', () => {
+  describe('publish', () => {
     it('delegates to use case and returns result', async () => {
       mockPublish.mockResolvedValueOnce({ projectId: 'p1', publicId: 'pub1', whatsappUrl: 'https://wa.me/...' });
       const req = mockReq({}, { id: 'v-1' });
       const res = mockRes();
 
-      await controller.publishToTalentum(req, res);
+      await controller.publish(req, res);
 
       // Onda B: controller now passes actor as 2nd arg — verify jobPostingId still correct
       expect(mockPublish).toHaveBeenCalledWith(
@@ -334,88 +325,47 @@ describe('VacancyTalentumController', () => {
     });
   });
 
-  // ── unpublishFromTalentum ────────────────────────────────────────
-
-  describe('unpublishFromTalentum', () => {
-    it('delegates to the use case with the actor and returns 200', async () => {
-      mockUnpublish.mockResolvedValueOnce(undefined);
-      const res = mockRes();
-
-      await controller.unpublishFromTalentum(mockReq({}, { id: 'v-1' }), res);
-
-      expect(mockUnpublish).toHaveBeenCalledWith(
-        { jobPostingId: 'v-1' },
-        expect.objectContaining({ actorType: 'HUMAN', actorLabel: 'admin_panel' }),
-      );
-      expect(res.status).toHaveBeenCalledWith(200);
-    });
-
+  describe('publish — erros', () => {
     it('maps PublishError to its status code', async () => {
-      const { PublishError } = jest.requireMock('@modules/integration');
-      mockUnpublish.mockRejectedValueOnce(new PublishError(409, 'not published'));
+      const { PublishError } = jest.requireMock('@modules/integration/application/PublishVacancyUseCase');
+      mockPublish.mockRejectedValueOnce(new PublishError(409, 'already published'));
+      mockQuery.mockResolvedValue({ rows: [] });
       const res = mockRes();
 
-      await controller.unpublishFromTalentum(mockReq({}, { id: 'v-1' }), res);
+      await controller.publish(mockReq({}, { id: 'v-1' }), res);
 
       expect(res.status).toHaveBeenCalledWith(409);
-      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'not published' });
+      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'already published' });
     });
 
     it('maps any other error to 500', async () => {
-      mockUnpublish.mockRejectedValueOnce(new Error('boom'));
+      mockPublish.mockRejectedValueOnce(new Error('boom'));
+      mockQuery.mockResolvedValue({ rows: [] });
       const res = mockRes();
 
-      await controller.unpublishFromTalentum(mockReq({}, { id: 'v-1' }), res);
+      await controller.publish(mockReq({}, { id: 'v-1' }), res);
 
       expect(res.status).toHaveBeenCalledWith(500);
-      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Failed to unpublish from Talentum', details: 'boom' }));
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ error: 'Failed to publish vacancy', details: 'boom' }));
     });
   });
 
-  // ── D3 a/b: gancho de propagação ao Talentum ─────────────────────
+  // ── spec 120 L6: a resposta não carrega mais `talentumSync` ──────
 
-  describe('propagação ao Talentum (D3 a/b)', () => {
-    const questions = [{ question: 'Q', desiredResponse: 'R', weight: 5 }];
-
-    it('(a) prescreening-config: propaga DEPOIS do COMMIT e devolve talentumSync aditivo', async () => {
+  describe('sem envio à Talentum', () => {
+    it('prescreening-config grava e responde 200 sem talentumSync', async () => {
       mockQuery.mockResolvedValue({ rows: [] });
-      mockPropagate.mockResolvedValue({ status: 'OK' });
       const res = mockRes();
-
-      await controller.savePrescreeningConfig(mockReq({ questions, faq: [] }, { id: 'v-1' }), res);
-
-      expect(mockPropagate).toHaveBeenCalledTimes(1);
-      expect(mockPropagate.mock.calls[0][0]).toBe('v-1');
-      const commitOrder = mockClientQuery.mock.invocationCallOrder[mockClientQuery.mock.calls.findIndex((c: any) => c[0] === 'COMMIT')];
-      expect(mockPropagate.mock.invocationCallOrder[0]).toBeGreaterThan(commitOrder);
+      await controller.savePrescreeningConfig(mockReq({ questions: [{ question: 'Q', desiredResponse: 'R', weight: 5 }], faq: [] }, { id: 'v-1' }), res);
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true, talentumSync: { status: 'OK' } }));
+      expect(res.json.mock.calls[0][0]).not.toHaveProperty('talentumSync');
     });
 
-    it('(a) vaga em rascunho (NOT_PUBLISHED): resposta sem talentumSync; falha do envio não derruba a gravação', async () => {
-      mockQuery.mockResolvedValue({ rows: [] });
-      const draftRes = mockRes();
-      await controller.savePrescreeningConfig(mockReq({ questions, faq: [] }, { id: 'v-1' }), draftRes);
-      expect(draftRes.json.mock.calls[0][0]).not.toHaveProperty('talentumSync');
-
-      mockPropagate.mockResolvedValue({ status: 'OTHER_ACCOUNT', message: 'otra cuenta' });
-      const res = mockRes();
-      await controller.savePrescreeningConfig(mockReq({ questions, faq: [] }, { id: 'v-1' }), res);
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ talentumSync: { status: 'OTHER_ACCOUNT', message: 'otra cuenta' } }));
-    });
-
-    it('(b) generate-talentum-description: gera (grava) e depois propaga', async () => {
+    it('generate-talentum-description grava e responde só { description }', async () => {
       mockGenerateDescription.mockResolvedValueOnce({ description: 'D' });
-      mockPropagate.mockResolvedValue({ status: 'FAILED', message: 'x' });
       const res = mockRes();
-
       await controller.generateTalentumDescription(mockReq({}, { id: 'v-1' }), res);
-
-      expect(mockPropagate).toHaveBeenCalledTimes(1);
-      expect(mockGenerateDescription.mock.invocationCallOrder[0]).toBeLessThan(mockPropagate.mock.invocationCallOrder[0]);
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ data: { description: 'D' }, talentumSync: { status: 'FAILED', message: 'x' } }));
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { description: 'D' } });
     });
   });
 

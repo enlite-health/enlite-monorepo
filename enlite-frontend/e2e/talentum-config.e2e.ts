@@ -147,7 +147,7 @@ function mockSavePrescreening(page: Page) {
 }
 
 function mockPublishToTalentum(page: Page, shouldFail = false) {
-  page.route(`**/api/admin/vacancies/${MOCK_VACANCY_ID}/publish-talentum`, route => {
+  page.route(`**/api/admin/vacancies/${MOCK_VACANCY_ID}/publish`, route => {
     if (shouldFail) {
       route.fulfill({
         status: 500,
@@ -213,7 +213,7 @@ test.describe('TalentumConfigPage', () => {
     // Generate button visible
     await expect(page.getByRole('button', { name: /Generar contenido/i })).toBeVisible();
     // Publish button in header
-    await expect(page.getByRole('button', { name: /Publicar en Talentum/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Publicar$/i })).toBeVisible();
 
     await expect(page).toHaveScreenshot('talentum-config-initial.png');
   });
@@ -296,7 +296,7 @@ test.describe('TalentumConfigPage', () => {
       }),
     );
 
-    await page.getByRole('button', { name: /Publicar en Talentum/i }).click();
+    await page.getByRole('button', { name: /^Publicar$/i }).click();
 
     // Should navigate to vacancy detail
     await expect(page).toHaveURL(`/admin/vacancies/${MOCK_VACANCY_ID}`, { timeout: 10000 });
@@ -306,7 +306,7 @@ test.describe('TalentumConfigPage', () => {
   test('(f) publish error shows inline error message', async ({ page }) => {
     await setupPage(page, { publishFail: true });
 
-    await page.getByRole('button', { name: /Publicar en Talentum/i }).click();
+    await page.getByRole('button', { name: /^Publicar$/i }).click();
 
     // Error message appears near the publish button
     await expect(page.getByText(/Error de conexión con Talentum/i)).toBeVisible({ timeout: 8000 });

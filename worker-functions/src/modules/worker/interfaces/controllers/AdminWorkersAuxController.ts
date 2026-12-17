@@ -8,13 +8,11 @@
  * - GET  /api/admin/workers/stats          — worker registration date stats
  * - GET  /api/admin/workers/case-options   — job_postings for select inputs
  * - GET  /api/admin/workers/filter-options — distinct states, cities, experience & preferred types
- * - POST /api/admin/workers/sync-talentum  — bulk sync from Talentum dashboard
  */
 
 import { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { SyncTalentumWorkersUseCase, parseSyncOptions } from '@modules/integration';
 import { reportError } from '@shared/logging';
 import { canonicalLocation, canonicalProvinceOption, recognizedZoneLabel } from '@shared/utils/normalizeLocationValue';
 import { resolveCountriesOrRespond } from '@modules/identity';
@@ -205,29 +203,6 @@ export class AdminWorkersAuxController {
       const e = error instanceof Error ? error : new Error(String(error));
       reportError(e, { source: 'AdminWorkersAuxController:getFilterOptions' });
       res.status(500).json({ success: false, error: 'Failed to fetch filter options', details: e.message });
-    }
-  }
-
-  /** POST /api/admin/workers/sync-talentum — bulk sync workers from Talentum dashboard */
-  async syncTalentumWorkers(req: Request, res: Response): Promise<void> {
-    // In test environments there are no GCP credentials (ADC), so google-auth-library
-    // would make async background retries that trigger uncaughtException and kill the
-    // process. Return 503 early to avoid touching GoogleAuth entirely.
-    if (process.env.NODE_ENV === 'test') {
-      res.status(503).json({ success: false, error: 'Talentum sync disabled in test environment' });
-      return;
-    }
-
-    try {
-      const useCase = new SyncTalentumWorkersUseCase();
-      // Lote opcional no corpo ({ cursor, maxProjects }): o sync completo passa de ~300 s (ver WorkerSyncOptions).
-      const report = await useCase.execute(parseSyncOptions(req.body));
-      res.status(200).json({ success: true, data: report });
-    } catch (error: any) {
-      const isTalentumError = error.message?.includes('Talentum') || error.message?.includes('tl_auth');
-      const status = isTalentumError ? 502 : 500;
-      console.error('[AdminWorkersAuxController] syncTalentumWorkers error:', error);
-      res.status(status).json({ success: false, error: 'Failed to sync workers from Talentum', details: error.message });
     }
   }
 }

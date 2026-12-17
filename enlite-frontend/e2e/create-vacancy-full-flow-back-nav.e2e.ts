@@ -317,7 +317,7 @@ test.describe('CreateVacancy — flow completo Step 1 → Step 2 → Voltar → 
     // ── STEP 2: arrived ─────────────────────────────────────────────────────
     await expect(
       page.locator('ol[aria-label="Progreso"] li[aria-current="step"]'),
-    ).toContainText(/Configuración Talentum/i);
+    ).toContainText(/Preselección/i);
 
     // ── STEP 2 → STEP 1 edit: clica Volver no header ────────────────────────
     await page.getByRole('button', { name: /^Volver$/i }).click();

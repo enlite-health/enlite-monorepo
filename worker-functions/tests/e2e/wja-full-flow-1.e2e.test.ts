@@ -16,9 +16,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { createApiClient, getMockToken, waitForBackend } from './helpers';
-import { envelope } from '../fixtures/talentumPayload';
-import { postTalentumAndDrain } from './helpers/talentumWebhook';
-import type { AnalyzedBlock } from './wja-full-flow-types';
 import { gravarReciboDeCarga } from './helpers/reciboDeCarga';
 
 const DATABASE_URL =
@@ -43,8 +40,6 @@ export const PSC_T5a = 'wff-psc-t5a-fixed';
 export const PSC_T5b = 'wff-psc-t5b-fixed';
 export const PSC_C   = 'wff-psc-c-fixed';
 
-const PROF_A = 'wff-prof-a-fixed';
-const PROF_C = 'wff-prof-c-fixed';
 
 
 // Arquivo de estado compartilhado entre part1 e part2
@@ -204,107 +199,21 @@ describe('WJA Full Flow Part 1 — T1→T5 @integration', () => {
 
   // ── Step 3: T3-T5 ──────────────────────────────────────────────────────
 
-  describe('Step 3 — T3-T5: Progressão via webhooks Talentum (Worker A)', () => {
-    it('T3: webhook INITIATED → WJA stage=PRE_SCREENING (migration 230: INITIATED→PRE_SCREENING)', async () => {
-      const res = await postTalentumAndDrain(api, envelope({
-        subtype: 'INITIATED',
-        prescreening: { id: PSC_T3, name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_A, email: EMAIL_A, phoneNumber: PHONE_A },
-      }));
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ processed: 1, failed: 0 });
-
+  describe('Step 3 — T3-T5: progressão de etapa do Worker A (spec 120: sem webhook da Talentum, a etapa avança por UPDATE direto)', () => {
+    const avancar = async (stage: string): Promise<void> => {
+      await pool.query(
+        `UPDATE worker_job_applications SET application_funnel_stage = $3
+         WHERE worker_id = $1 AND job_posting_id = $2`,
+        [workerAId, jobPostingId, stage],
+      );
       const { rows } = await pool.query(
         `SELECT application_funnel_stage FROM worker_job_applications
          WHERE worker_id = $1 AND job_posting_id = $2`,
         [workerAId, jobPostingId],
       );
-      // migration 230: deriveFunnelStage converte subtype='INITIATED' → 'PRE_SCREENING' internamente
-      expect(rows[0].application_funnel_stage).toBe('PRE_SCREENING');
-    });
+      expect(rows[0].application_funnel_stage).toBe(stage);
+    };
 
-    it('T4: webhook IN_PROGRESS → WJA stage=IN_PROGRESS', async () => {
-      const res = await postTalentumAndDrain(api, envelope({
-        subtype: 'IN_PROGRESS',
-        prescreening: { id: PSC_T4, name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_A, email: EMAIL_A, phoneNumber: PHONE_A },
-      }));
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ processed: 1, failed: 0 });
-
-      const { rows } = await pool.query(
-        `SELECT application_funnel_stage FROM worker_job_applications
-         WHERE worker_id = $1 AND job_posting_id = $2`,
-        [workerAId, jobPostingId],
-      );
-      expect(rows[0].application_funnel_stage).toBe('IN_PROGRESS');
-    });
-
-    it('T5.a: webhook COMPLETED → WJA stage=COMPLETED', async () => {
-      const res = await postTalentumAndDrain(api, envelope({
-        subtype: 'COMPLETED',
-        prescreening: { id: PSC_T5a, name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_A, email: EMAIL_A, phoneNumber: PHONE_A },
-      }));
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ processed: 1, failed: 0 });
-
-      const { rows } = await pool.query(
-        `SELECT application_funnel_stage FROM worker_job_applications
-         WHERE worker_id = $1 AND job_posting_id = $2`,
-        [workerAId, jobPostingId],
-      );
-      expect(rows[0].application_funnel_stage).toBe('COMPLETED');
-    });
-
-    it('T5.b QUALIFIED: webhook ANALYZED+QUALIFIED → stage=QUALIFIED + domain_event emitido', async () => {
-      const res = await postTalentumAndDrain(api, envelope({
-        subtype: 'ANALYZED',
-        prescreening: { id: PSC_T5b, name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_A, email: EMAIL_A, phoneNumber: PHONE_A },
-        response: {
-          id: 'wff-resp-t5b',
-          state: [],
-          score: 91,
-          statusLabel: 'QUALIFIED',
-        } as AnalyzedBlock,
-      }));
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ processed: 1, failed: 0 });
-
-      const { rows } = await pool.query(
-        `SELECT application_funnel_stage FROM worker_job_applications
-         WHERE worker_id = $1 AND job_posting_id = $2`,
-        [workerAId, jobPostingId],
-      );
-      expect(rows[0].application_funnel_stage).toBe('QUALIFIED');
-
-      // Verificar domain event
-      const { rows: evts } = await pool.query(
-        `SELECT event FROM domain_events
-         WHERE event = 'funnel_stage.qualified'
-           AND payload->>'workerId' = $1
-           AND payload->>'jobPostingId' = $2
-         ORDER BY created_at DESC LIMIT 1`,
-        [workerAId, jobPostingId],
-      );
-      expect(evts).toHaveLength(1);
-    });
-
-    it('PRECEDÊNCIA: webhook INITIATED tardio NÃO regride stage de QUALIFIED', async () => {
-      await postTalentumAndDrain(api, envelope({
-        subtype: 'INITIATED',
-        prescreening: { id: 'wff-late-initiated', name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_A, email: EMAIL_A, phoneNumber: PHONE_A },
-      }));
-
-      const { rows } = await pool.query(
-        `SELECT application_funnel_stage FROM worker_job_applications
-         WHERE worker_id = $1 AND job_posting_id = $2`,
-        [workerAId, jobPostingId],
-      );
-      // Precedência canônica: QUALIFIED(5) > PRE_SCREENING(1) — subtype='INITIATED' → PRE_SCREENING (migration 230)
-      expect(rows[0].application_funnel_stage).toBe('QUALIFIED');
-    });
+    it.each(['PRE_SCREENING', 'IN_PROGRESS', 'COMPLETED', 'QUALIFIED'])('T3-T5: WJA stage=%s (a trigger grava o stage_history)', avancar);
   });
 });

@@ -8,18 +8,18 @@
  * gatilho de Búsqueda; o envio à Talentum NÃO move o paciente:
  *   4. o paciente devolvido ao funil por SQL continua ADMISSION depois do envio (trilha `vacancy_launch` = 0,
  *      coluna do Kanban do paciente = ADMISSION);
- *   5. o match sem convite roda: W1/W2 caem em Compatíveis, sem tocar canal real (a Talentum
- *      só no stub, nenhum request do navegador a canal externo, `stub.calls` com 1 create);
+ *   5. o match sem convite roda: W1/W2 caem em Compatíveis, sem tocar canal real (nenhum
+ *      request do navegador a canal externo);
  *   8. o arrasto manual de Compatíveis até Equipe de Resposta Rápida continua liberado (DX-5.6)
  *      e pede motivo de salto (JUMP) — e não mexe no status do paciente nem na trilha do
  *      lançamento (o arrasto é do quadro B, não do funil do paciente).
  *
  * Único mock de navegador: `/generate-ai-content` (Gemini custaria) — instalado ANTES do
  * login (`mockGenerateAiContent`), senão a página `/talentum` fica esperando a IA de verdade
- * numa navegação que já passou pelo interceptor de auth. `publish-talentum` NUNCA é mockado:
- * vai ao backend, que vai ao stub da Talentum (porta 9914, `startTalentumStub`).
+ * numa navegação que já passou pelo interceptor de auth. `publish` NUNCA é mockado:
+ * vai ao backend real.
  *
- * Helpers: `lancamento-e2e-helper.ts` (P4 — stub, seed do paciente lançável, caminho pela
+ * Helpers: `lancamento-e2e-helper.ts` (P4 — seed do paciente lançável, caminho pela
  * tela, trilha do lançamento), `funnel-move-e2e-helper.ts`/`compativeis-e2e-helper.ts`
  * (Fases 4/5 — leitura do funil, contagem de efeito colateral, modal de motivo, Kanban da
  * vaga), `dndKitDrag.ts` (arrasto compatível com dnd-kit — molda `scrollIntoViewIfNeeded`
@@ -28,7 +28,6 @@
 
 import { test, expect } from '@playwright/test';
 import {
-  startTalentumStub,
   seedLaunchablePatient,
   seedWorkersNear,
   clickFoguete,
@@ -51,8 +50,8 @@ import { tokenFor } from '../helpers/abac-stack-helper';
 import { cleanupTestWorker } from '../helpers/db-test-helper';
 
 // Canal real — critério 5 (DX-6.9/Q-EX-6.5): o navegador NUNCA fala com nenhum destes hosts
-// (quem fala com a Talentum é o backend, via stub). Testa só o HOSTNAME (não a URL inteira —
-// a própria API tem rotas como `/workers/sync-talentum`, memória de `funil-vacante-motivo`).
+// Testa só o HOSTNAME (não a URL inteira — o path da própria API pode conter "talentum",
+// memória de `funil-vacante-motivo`).
 const FORBIDDEN_HOSTS = /twilio|whatsapp|facebook|periskope|talentum\.chat|groq|generativelanguage/i;
 
 const MOCK_ADMIN_USER = mockAdminUserFor('move');
@@ -69,8 +68,6 @@ test.describe('funil-vacante lancamento @integration', () => {
     const LNG = -67.7094;
 
     const token = tokenFor(MOCK_ADMIN_USER);
-    const stub = await startTalentumStub();
-
     const patient = await seedLaunchablePatient(request, { status: 'ADMISSION', lat: LAT, lng: LNG });
     const [w1, w2] = seedWorkersNear(LAT, LNG, 2);
 
@@ -106,9 +103,9 @@ test.describe('funil-vacante lancamento @integration', () => {
       const trailBefore = countLaunchTrail(patient.patientId);
       expect(trailBefore, 'trilha vacancy_launch antes do publish').toBe(0);
 
-      // (4) Publicar en Talentum — nunca mockado, vai ao backend → stub (porta 9914).
+      // (4) Publicar en Talentum — nunca mockado, vai ao backend.
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum').toBe(200);
+      expect(publishStatus, 'POST /publish').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       // ── Critério 4: o envio à Talentum NÃO move o paciente (D1) ──────────────────
@@ -175,11 +172,6 @@ test.describe('funil-vacante lancamento @integration', () => {
       expect(forbiddenCount, 'requests do navegador a canal real (twilio/whatsapp/facebook/periskope/talentum.chat/groq/generativelanguage)').toBe(0);
       expect(localCount, 'controle positivo: requests à própria API').toBeGreaterThan(0);
 
-      const talentumCreateCalls = stub.calls.filter(
-        (c) => c.method === 'POST' && c.path === '/projects',
-      ).length;
-      expect(talentumCreateCalls, 'stub.calls POST /projects').toBe(1);
-
       console.log('[6.5] lancamento-nao-move-o-paciente', {
         compatibleCount,
         w1WorkerId: w1,
@@ -190,7 +182,6 @@ test.describe('funil-vacante lancamento @integration', () => {
         outboundW2,
         forbiddenCount,
         localCount,
-        stubCalls: stub.calls,
       });
 
       // ── Critério 8: arrasto Compatíveis → Equipe de Resposta Rápida (JUMP, DX-5.6) ──
@@ -234,7 +225,6 @@ test.describe('funil-vacante lancamento @integration', () => {
         trailAfterMove,
       });
     } finally {
-      await stub.close();
       patient.cleanup();
       cleanupTestWorker(w1);
       cleanupTestWorker(w2);

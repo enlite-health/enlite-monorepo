@@ -23,7 +23,6 @@ import { PermissionMiddleware } from '@modules/identity/interfaces/middleware/Pe
 import { unclassifiedRoutes } from '@modules/identity/interfaces/middleware/sealUnclassifiedRoutes';
 
 // Os controllers de webhook abrem conexão com o banco no construtor; aqui só a montagem importa.
-jest.mock('@modules/integration/interfaces/webhooks/controllers/TalentumWebhookController', () => ({ TalentumWebhookController: class {} }));
 jest.mock('@modules/notification/interfaces/controllers/TwilioWebhookController', () => ({ TwilioWebhookController: class {} }));
 // Controllers/repositórios abrem `DatabaseConnection.getInstance()` no construtor; nada aqui toca banco.
 jest.mock('@shared/database/DatabaseConnection', () => {
@@ -159,8 +158,6 @@ const FABRICAS = [
 
 /** Arquivos com `Router()` que NÃO são fábrica montada em produção (cada um com o motivo). */
 const FORA_DO_ESCOPO: Record<string, string> = {
-  'modules/matching/interfaces/routes/talentumRoutes':
-    'exporta `router` default (`POST /prescreening`) que nenhum arquivo monta: só o índice do módulo reexporta (grep em src = 0 usos)',
   'modules/identity/interfaces/routes/adminRecordCountryScopeRoutes':
     'so `router.use` do guard global de escopo de pais (hotfix 18/11): nenhuma rota propria; a ordem de montagem e travada por adminRecordCountryScopeMountOrder.test.ts',
 };
@@ -224,6 +221,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(469); // -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening)
+    expect(total).toBe(464); // -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum)
   });
 });

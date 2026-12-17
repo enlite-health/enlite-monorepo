@@ -5,7 +5,7 @@
  */
 
 /** Módulos-vendor: arquivo que importa um deles (ou é um deles) é "adaptador de vendor". */
-export const PHI_VENDOR_MODULES = ['vertex-gemini', 'TalentumApiClient'] as const;
+export const PHI_VENDOR_MODULES = ['vertex-gemini'] as const;
 
 /**
  * Campo clínico de ENTRADA. Sem flag `i` de propósito: `Patolog` pega o rótulo de prompt "Patologías" e não

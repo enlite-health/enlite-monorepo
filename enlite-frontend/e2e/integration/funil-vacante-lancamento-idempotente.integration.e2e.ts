@@ -4,31 +4,28 @@
  * P15 (Fase 6, cadeia-paciente-vacante-itinerario) — 1 teste, critério 9:
  *
  * `lancamento-idempotente`:
- *   9. despublicar e publicar de novo pelo MESMO switch (`talentum-card`, aba "Talentum" da
- *      `VacancyDetailPage`) é idempotente. estado-automatico-do-paciente (D1): o ENVIO à Talentum NÃO move o
+ *   9. publicar de novo pelo MESMO botão Publicar é idempotente (despublicar só existe por baixa; a rota
+ *      DELETE /publish deixou de existir). estado-automatico-do-paciente (D1): o ENVIO à Talentum NÃO move o
  *      paciente (o gancho do lançamento foi apagado; o foguete é o único gatilho de Búsqueda) — o paciente
- *      devolvido ao funil por SQL continua `ADMISSION` depois do 1º lançamento, do despublicar e da republicação,
+ *      devolvido ao funil por SQL continua `ADMISSION` depois do 1º lançamento e da republicação,
  *      e a trilha `vacancy_launch` continua com 0 linhas. O match que roda de novo NÃO ressuscita quem já saiu do
  *      estado de candidato do match — o rejeitado pela tela continua `REJECTED` (F53: o upsert de
  *      `saveMatchResults` não sobrescreve `application_funnel_stage`, mesmo molde do P19,
  *      `funil-vacante-compativeis-rematch.integration.e2e.ts`).
  *
- * Único mock de navegador: `/generate-ai-content` (Gemini custaria). `publish-talentum`
- * (POST) e o despublicar (DELETE no mesmo caminho) NUNCA são mockados: vão ao backend, que vai
- * ao stub da Talentum (porta 9914, `startTalentumStub`) — por isso `stub.calls` prova os 2
- * `POST /projects` (1º lançamento + republicação) e o 1 `DELETE` (despublicar).
+ * Único mock de navegador: `/generate-ai-content` (Gemini custaria). `publish`
+ * (POST) NUNCA é mockado: vai ao backend real.
  *
- * Helpers: `lancamento-e2e-helper.ts` (P4 — stub, seed do paciente lançável, caminho foguete→
+ * Helpers: `lancamento-e2e-helper.ts` (P4 — seed do paciente lançável, caminho foguete→
  * wizard→publish), `funnel-move-e2e-helper.ts` (`readPatientStatusApi`, `chooseReasonInModal`),
  * `compativeis-e2e-helper.ts` (`readFunnelApi`/`gotoVacancyDetail`/`switchToKanban`/
  * `readStageCount`), `wja-test-helper.ts` (`getWjaByWorkerAndJob` — estágio real do rejeitado),
  * `dndKitDrag.ts` (arrasto compatível com dnd-kit, molde do P12), `patient-detail-a-helper.ts`
- * (`runSQL`, `is_draft` depois do despublicar).
+ * (`runSQL`, `is_draft` depois de republicar).
  */
 
 import { test, expect } from '@playwright/test';
 import {
-  startTalentumStub,
   seedLaunchablePatient,
   seedWorkersNear,
   clickFoguete,
@@ -53,7 +50,7 @@ import { cleanupTestWorker } from '../helpers/db-test-helper';
 
 const MOCK_ADMIN_USER = mockAdminUserFor('idemp');
 
-/** `is_draft` da vaga — prova de que o despublicar gravou o estado (critério 9). */
+/** `is_draft` da vaga — prova de que a republicação mantém a vaga publicada (critério 9). */
 function readIsDraft(vacancyId: string): string {
   return runSQL(`SELECT is_draft FROM job_postings WHERE id = '${vacancyId}'`).trim();
 }
@@ -70,7 +67,6 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
     const LNG = -69.2185;
 
     const token = tokenFor(MOCK_ADMIN_USER);
-    const stub = await startTalentumStub();
 
     const patient = await seedLaunchablePatient(request, { status: 'ADMISSION', lat: LAT, lng: LNG });
     const [workerR, workerC1, workerC2] = seedWorkersNear(LAT, LNG, 3);
@@ -87,7 +83,7 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
       await completeDraftViaWizard(page, vacancyId);
 
       const publishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(publishStatus, 'POST /publish-talentum (1º lançamento)').toBe(200);
+      expect(publishStatus, 'POST /publish (1º lançamento)').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
 
       const statusAfterLaunch = await readPatientStatusApi(request, backendUrl(), token, patient.patientId);
@@ -154,72 +150,11 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
         compatAfterReject: compatAfterReject.length,
       });
 
-      // ── Despublicar pela tela — aba Talentum, switch ─────────────────────────────
-      await gotoVacancyDetail(page, vacancyId);
-      await page.getByTestId('vacancy-tab-talentum').click();
-      const talentumCard = page.getByTestId('talentum-card');
-      await expect(talentumCard).toBeVisible({ timeout: 15_000 });
-      const talentumSwitch = talentumCard.locator('[role="switch"]');
-      await expect(talentumSwitch).toHaveAttribute('aria-checked', 'true');
-
-      page.once('dialog', (d) => d.accept());
-      const [unpublishResp] = await Promise.all([
-        page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/publish-talentum$/.test(r.url())),
-        talentumSwitch.click(),
-      ]);
-      expect(unpublishResp.status(), 'DELETE /publish-talentum (despublicar)').toBe(200);
-
-      // DESVIO DO PASSO: o unpublish (pré-existente, `PublishVacancyToTalentumUseCase.ts:290`)
-      // seta `is_draft = true`, e `VacancyDetailPage.tsx:102-104` (Fase 2, pré-existente)
-      // redireciona TODA vaga `is_draft = true` para `/borrador` — a página inteira (com o
-      // `talentum-card`) some do DOM assim que o `refetch()` do despublicar resolve. Medido:
-      // `expect(talentumSwitch).toHaveAttribute('aria-checked','false')` dava "element(s) not
-      // found". Não é vermelho do meu passo — é a composição de duas regras pré-existentes que
-      // o texto do P15 não previu juntas. Por isso confirmo pela URL do redirect + `is_draft` via
-      // SQL, e a republicação usa a MESMA tela do 1º lançamento (`/talentum`, TalentumConfigPage —
-      // só checa ABAC, nunca `is_draft`, `TalentumConfigPage.tsx:116`) em vez do switch, que não
-      // está mais montado.
-      await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}/borrador$`), { timeout: 10_000 });
-
-      const isDraftAfterUnpublish = readIsDraft(vacancyId);
-      expect(isDraftAfterUnpublish, 'is_draft = t depois do despublicar').toBe('t');
-
-      const statusAfterUnpublish = await readPatientStatusApi(request, backendUrl(), token, patient.patientId);
-      expect(statusAfterUnpublish, 'paciente continua ADMISSION depois do despublicar').toBe('ADMISSION');
-
-      const trailAfterUnpublish = countLaunchTrail(patient.patientId);
-      expect(trailAfterUnpublish, 'trilha vacancy_launch continua 0 depois do despublicar').toBe(0);
-
-      const deleteCallsToStub = stub.calls.filter(
-        (c) => c.method === 'DELETE' && /^\/projects\/stub-proj-\d+$/.test(c.path),
-      ).length;
-      expect(deleteCallsToStub, 'stub.calls tem o DELETE (o backend encaminhou o despublicar à Talentum)').toBe(1);
-
-      console.log('[6.9] lancamento-idempotente (despublicar)', {
-        unpublishStatus: unpublishResp.status(),
-        isDraftAfterUnpublish,
-        statusAfterUnpublish,
-        trailAfterUnpublish,
-        deleteCallsToStub,
-      });
-
-      // ── Publicar de novo — mesma tela de publish do 1º lançamento (DESVIO acima: o switch
-      // da VacancyDetailPage não sobrevive ao despublicar) ─────────────────────────────
+      // ── Publicar de novo — mesma tela, mesmo botão: idempotente (despublicar só existe por baixa) ──
       const republishStatus = await publishOnTalentumPage(page, vacancyId);
-      expect(republishStatus, 'POST /publish-talentum (republicação)').toBe(200);
+      expect(republishStatus, 'POST /publish (republicação)').toBe(200);
       await expect(page).toHaveURL(new RegExp(`/admin/vacancies/${vacancyId}$`), { timeout: 15_000 });
-
-      // Bônus: com is_draft=false de novo, a VacancyDetailPage não redireciona — o switch da
-      // aba Talentum reflete ON (prova de que o publish, mesmo pela outra tela, é o mesmo
-      // mecanismo que o switch aciona).
-      await page.getByTestId('vacancy-tab-talentum').click();
-      const talentumCardAfterRepublish = page.getByTestId('talentum-card');
-      await expect(talentumCardAfterRepublish).toBeVisible({ timeout: 15_000 });
-      await expect(talentumCardAfterRepublish.locator('[role="switch"]')).toHaveAttribute(
-        'aria-checked',
-        'true',
-        { timeout: 10_000 },
-      );
+      expect(readIsDraft(vacancyId), 'is_draft = f depois de republicar (a vaga segue publicada)').toBe('f');
 
       const trailAfterRepublish = countLaunchTrail(patient.patientId);
       expect(trailAfterRepublish, 'trilha vacancy_launch continua 0 depois de republicar').toBe(0);
@@ -261,25 +196,14 @@ test.describe('funil-vacante lancamento idempotente @integration', () => {
         'R continua em Rejeitados (recarregada)',
       ).toBeVisible({ timeout: 10_000 });
 
-      const createCallsToStub = stub.calls.filter(
-        (c) => c.method === 'POST' && c.path === '/projects',
-      ).length;
-      expect(createCallsToStub, 'stub.calls com 2 POST /projects (1º lançamento + republicação)').toBe(2);
-      const totalDeleteCallsToStub = stub.calls.filter((c) => c.method === 'DELETE').length;
-      expect(totalDeleteCallsToStub, 'stub.calls com 1 DELETE (só o despublicar)').toBe(1);
-
       console.log('[6.9] lancamento-idempotente (republicar)', {
         republishStatus,
         trailAfterRepublish,
         compatAfterRepublish: compatAfterRepublish.length,
         wjaRAfterStage: wjaRAfter?.funnelStage,
         compatOnScreenAfterRepublish,
-        createCallsToStub,
-        totalDeleteCallsToStub,
-        stubCalls: stub.calls,
       });
     } finally {
-      await stub.close();
       patient.cleanup();
       cleanupTestWorker(workerR);
       cleanupTestWorker(workerC1);

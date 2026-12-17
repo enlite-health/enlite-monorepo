@@ -7,10 +7,10 @@
  *
  * Padrões copiados (DESENHO, não código literal — ver cabeçalhos de cada método):
  *   - Fábricas `fromEnv()`/`fromSecretManager()`/`create()` e cache de token em memória:
- *     `TalentumApiClient.ts`.
+ *     `AnaCareClient.ts`.
  *   - Base URL configurável por env, com default de produção: `AnaCareClient.ts` (`DEFAULT_BASE_URL`
- *     + `process.env.<X>_BASE_URL`). NÃO copiado: o `BASE_URL` hardcoded de
- *     `TalentumApiClient.ts:28` — esse não aceita override e quebraria a F4 (e2e contra stub).
+ *     + `process.env.<X>_BASE_URL`). NÃO copiado: `BASE_URL` hardcoded sem
+ *     override — quebraria a F4 (e2e contra stub).
  *   - Re-login em 401 com UM retry, closure local (nunca estado da instância, nunca loop):
  *     `AnaCareSessionClient.buildForceReloginFetch`/`requestRaw`. Diferença medida: lá o gatilho é
  *     403/302; aqui é 401 (copiado o DESENHO, não o código de status).
@@ -222,7 +222,7 @@ export class AxonicoApiClient implements IAxonicoApiClient {
     this.now = now ?? (() => new Date());
   }
 
-  // ── Static factories (padrão TalentumApiClient/AnaCareClient) ───────────
+  // ── Static factories (padrão AnaCareClient) ───────────────────
 
   /** Usa `AXIONICO_USERNAME`/`AXIONICO_PASSWORD` do ambiente (nomes medidos no `.env` real, com
    *  o "I" — não normalizamos a grafia deles). Intencionado para local/teste. */
@@ -239,7 +239,7 @@ export class AxonicoApiClient implements IAxonicoApiClient {
   /** Busca as credenciais no GCP Secret Manager. Para produção (Cloud Run). */
   static async fromSecretManager(now?: () => Date): Promise<AxonicoApiClient> {
     // Dynamic require mantém o GCP SDK fora do bundle de teste quando não usado (padrão
-    // TalentumApiClient/AnaCareClient).
+    // AnaCareClient).
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { SecretManagerServiceClient } = require('@google-cloud/secret-manager') as {
       SecretManagerServiceClient: new () => {

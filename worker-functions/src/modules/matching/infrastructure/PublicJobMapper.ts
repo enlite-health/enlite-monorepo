@@ -17,7 +17,7 @@
  * lembrados; foi a lista de campos que deixou este vazamento passar por meses.
  */
 import type { PublicJobRow, PublicJobDto } from '../domain/PublicJobDto';
-import { formatScheduleToText } from './formatScheduleToText';
+import { resolveScheduleText } from './formatScheduleToText';
 import { buildScheduleWeek } from './buildScheduleWeek';
 
 /**
@@ -38,19 +38,6 @@ function normalizeStateCity(raw: string | null): string | null {
 function normalizeWorkerType(raw: string[] | null): string[] | null {
   if (!raw || raw.length === 0) return null;
   return raw;
-}
-
-/**
- * `schedule_days_hours` (coluna legada, só preenchida no import ClickUp) fica
- * NULL/vazia em vagas novas. Fallback: deriva o texto a partir do JSONB
- * `job_postings.schedule`, que toda vaga nova (Gemini/form admin) preenche.
- * O legado, quando presente, sempre tem precedência — nunca sobrescrito.
- */
-function resolveScheduleDaysHours(row: PublicJobRow): string | null {
-  if (row.schedule_days_hours && row.schedule_days_hours.trim()) {
-    return row.schedule_days_hours;
-  }
-  return formatScheduleToText(row.schedule);
 }
 
 /**
@@ -81,7 +68,7 @@ export function mapPublicJobRow(row: PublicJobRow): PublicJobDto {
     title: row.title,
     status: row.status,
     description: sanitizeDescription(row.description),
-    schedule_days_hours: resolveScheduleDaysHours(row),
+    schedule_days_hours: resolveScheduleText(row.schedule, row.schedule_days_hours),
     worker_profile_sought: row.worker_profile_sought,
     service: row.service,
     state: row.state,

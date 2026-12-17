@@ -9,6 +9,7 @@ import type { Pool } from 'pg';
 import { caseOrdinalFromServiceSql } from '@shared/sql/caseOrdinalSql';
 import { captureEntityDiff } from '@shared/audit/captureEntityDiff';
 import type { EntityFieldDiff } from '@shared/audit/types';
+import { resolveScheduleText } from '../../infrastructure/formatScheduleToText';
 import { applyEffectiveAgeRange } from '@modules/case/domain/ProviderAgeBandMapping';
 import {
   BAJA_REFUSAL_MESSAGES,
@@ -404,6 +405,7 @@ export async function withEffectiveFields<T extends Record<string, unknown>>(db:
   return {
     ...row,
     schedule: eff.schedule,
+    schedule_days_hours: resolveScheduleText(eff.schedule, row.schedule_days_hours as string | null | undefined),
     providers_needed: eff.providers_needed,
     required_sex: eff.required_sex,
     required_professions: eff.required_professions,

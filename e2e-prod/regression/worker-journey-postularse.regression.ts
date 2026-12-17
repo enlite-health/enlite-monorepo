@@ -43,8 +43,8 @@
  *   (buildInsertParams, vacancyCrudHelpers.ts — vaga real continua sempre nascendo
  *   is_draft=true, o DEFAULT do banco / migration 168; a exceção não vaza pra produção).
  *   Por isso o PASSO 5 abaixo passa `is_draft: false` + um status de STATUS_PUBLICAVEL —
- *   a vaga de fixture nasce publicável SEM passar por `publish-talentum` (Talentum real +
- *   Vertex, canais de terceiro sem teardown, proibidos nesta suíte). O PASSO 8 (fidelidade
+ *   a vaga de fixture nasce publicável SEM passar pelo publish (Vertex real,
+ *   canal de terceiro sem teardown, proibido nesta suíte). O PASSO 8 (fidelidade
  *   request↔DOM) só fica verde depois que este backend for deployado — antes disso, a vaga
  *   ainda nasce is_draft=true (default) e a asserção bateria 404. Ver "O que fica condicionado
  *   ao deploy" no relatório da mudança.

@@ -56,7 +56,6 @@ export { EncuadreDashboardController } from './interfaces/controllers/EncuadreDa
 export { VacanciesController } from './interfaces/controllers/VacanciesController';
 export { VacancyMatchController } from './interfaces/controllers/VacancyMatchController';
 export { VacancyTalentumController } from './interfaces/controllers/VacancyTalentumController';
-export { TalentumWebhookController } from './interfaces/controllers/TalentumWebhookController';
 export { AnalyticsController } from './interfaces/controllers/AnalyticsController';
 export { AnalyticsDashboardController } from './interfaces/controllers/AnalyticsDashboardController';
 export { InterviewSlotsController } from './interfaces/controllers/InterviewSlotsController';
@@ -107,7 +106,6 @@ export type { PublicJobDto, PublicJobRow } from './domain/PublicJobDto';
 // ── Interface — Routes ───────────────────────────────────────────
 export { createAdminVacanciesRoutes } from './interfaces/routes/adminVacanciesRoutes';
 export { createWorkerEncuadreRoutes } from './interfaces/routes/workerEncuadreRoutes';
-export { default as talentumRoutes } from './interfaces/routes/talentumRoutes';
 export { createAnalyticsRoutes, ADMIN_ANALYTICS_FAMILY } from './interfaces/routes/analyticsRoutes';
 export { createRecruitmentRoutes, ADMIN_RECRUITMENT_FAMILY } from './interfaces/routes/recruitmentRoutes';
 export { createWorkerApplicationsRoutes } from './interfaces/routes/workerApplicationsRoutes';

@@ -24,7 +24,6 @@ export interface JobPostingClickUpView {
   patientNeighborhood: string | null;
   // Vacancy fields
   workerProfileSought: string | null;
-  scheduleDaysHours: string | null;
   sourceCreatedAt: Date | null;
   sourceUpdatedAt: Date | null;
   dueDate: Date | null;
@@ -42,7 +41,7 @@ const BASE_SELECT = `
   SELECT
     jp.id, jp.case_number, jp.vacancy_number, cs.clickup_task_id, jp.title,
     jp.status, jp.priority,
-    jp.worker_profile_sought, jp.schedule_days_hours,
+    jp.worker_profile_sought,
     cs.source_created_at, cs.source_updated_at, jp.due_date,
     jp.search_start_date, cs.last_clickup_comment AS last_comment, jp.country,
     -- Patient fields via JOIN
@@ -111,7 +110,6 @@ export class ClickUpCaseRepository {
       patientZone:          row.patient_zone as string | null,
       patientNeighborhood:  row.patient_neighborhood as string | null,
       workerProfileSought:  row.worker_profile_sought as string | null,
-      scheduleDaysHours:    row.schedule_days_hours as string | null,
       sourceCreatedAt:      row.source_created_at as Date | null,
       sourceUpdatedAt:      row.source_updated_at as Date | null,
       dueDate:              row.due_date as Date | null,

@@ -53,3 +53,15 @@ describe('AdminTalentumApiService.request error handling', () => {
     await expect(AdminTalentumApiService.generateAIContent('vac-1')).resolves.toEqual(data);
   });
 });
+
+describe('AdminTalentumApiService.publishVacancy', () => {
+  it('faz POST em /api/admin/vacancies/:id/publish', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ success: true, data: {} }));
+
+    await AdminTalentumApiService.publishVacancy('vac-1');
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/admin\/vacancies\/vac-1\/publish$/);
+    expect((init as RequestInit).method).toBe('POST');
+  });
+});

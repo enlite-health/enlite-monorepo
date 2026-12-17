@@ -14,7 +14,7 @@
  * só libera `:5173`/`:3000`, `worker-functions/src/shared/http/corsConfig.ts`, sem
  * `CORS_ALLOWED_ORIGINS` setado neste container). Login por UI real + mocks ÚNICOS de
  * Firebase Identity Toolkit / `/api/admin/auth/profile` / `/generate-ai-content` (Gemini
- * custaria) / `/publish-talentum` (canal real proibido) — molde `vacancy-draft-wizard-locked.integration.e2e.ts`
+ * custaria) / `/publish` (canal real proibido) — molde `vacancy-draft-wizard-locked.integration.e2e.ts`
  * (`_worktrees/completar-vacante-f4`). GET/PUT de vaga são o backend REAL, sem mock — é
  * exatamente esse round-trip que o bug quebrava.
  */
@@ -173,7 +173,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

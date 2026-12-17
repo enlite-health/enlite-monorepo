@@ -57,23 +57,6 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: 'post',
-  path: '/api/admin/workers/sync-talentum',
-  tags: ['Admin · Workers'],
-  summary: 'Sincroniza workers com Talentum',
-  description:
-    'Dispara importação manual de candidatos do Talentum. ' +
-    'Operação assíncrona — cria ou atualiza workers com base nos dados do Talentum.',
-  security: [{ firebaseAuth: [] }],
-  responses: {
-    200: { description: 'Sincronização iniciada ou concluída.', content: { 'application/json': { schema: OkMessage } } },
-    401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    502: { description: 'Falha na comunicação com Talentum.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-  },
-});
-
-registry.registerPath({
   method: 'get',
   path: '/api/admin/workers/export',
   tags: ['Admin · Workers'],

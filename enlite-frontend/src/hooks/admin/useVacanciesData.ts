@@ -19,7 +19,6 @@ export interface UseVacanciesDataFilters {
   sort?: string;
   order?: string;
   include_baja?: string;
-  talentum_manual?: string;
 }
 
 export function useVacanciesData(filters?: UseVacanciesDataFilters) {
@@ -74,7 +73,6 @@ export function useVacanciesData(filters?: UseVacanciesDataFilters) {
     filters?.sort,
     filters?.order,
     filters?.include_baja,
-    filters?.talentum_manual,
     fetchKey,
   ]);
 

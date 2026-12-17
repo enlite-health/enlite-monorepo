@@ -76,6 +76,13 @@ describe('GET /vacancies/:id — weekly_hours derivado e sem authorized_period (
     expect(data.weekly_hours).toBe(40);
   });
 
+  it('schedule_days_hours: o horário efetivo vence o texto legado; só legado → legado', async () => {
+    const legado = { schedule_days_hours: 'Texto legado 08-14' };
+    const novo = await getData(baseRow({ ...legado, schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00' }] }));
+    expect(novo.schedule_days_hours).toBe('Lunes 09:00-12:00');
+    expect((await getData(baseRow({ ...legado, schedule: null }))).schedule_days_hours).toBe('Texto legado 08-14');
+  });
+
   it('arredonda a 2 casas', async () => {
     const data = await getData(baseRow({ schedule: [{ dayOfWeek: 1, startTime: '08:00', durationMinutes: 100 }] }));
     expect(data.weekly_hours).toBe(1.67);

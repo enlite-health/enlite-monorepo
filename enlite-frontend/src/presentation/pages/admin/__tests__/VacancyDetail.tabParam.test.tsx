@@ -19,7 +19,6 @@ vi.mock('@presentation/components/features/admin/VacancyDetail/VacancyPatientCar
 vi.mock('@presentation/components/features/admin/VacancyDetail/VacancyProfessionCard', () => ({ VacancyProfessionCard: stub('profession') }));
 vi.mock('@presentation/components/features/admin/VacancyDetail/Funnel/VacancyFunnelView', () => ({ VacancyFunnelView: stub('recrutamento') }));
 vi.mock('@presentation/components/features/admin/VacancyDetail/VacancySocialLinksCard', () => ({ VacancySocialLinksCard: stub('links') }));
-vi.mock('@presentation/components/features/admin/VacancyDetail/VacancyTalentumCard', () => ({ VacancyTalentumCard: stub('talentum') }));
 vi.mock('@presentation/components/features/admin/VacancyDetail/VacancyPrescreeningConfig', () => ({ VacancyPrescreeningConfig: stub('prescreening') }));
 vi.mock('@presentation/components/features/admin/VacancyDetail/VacancyScheduleEditModal', () => ({ VacancyScheduleEditModal: () => null }));
 vi.mock('@presentation/components/features/admin/VacancyDetail/Enquadre/EnquadreTab', () => ({ EnquadreTab: stub('enquadre-aba') }));

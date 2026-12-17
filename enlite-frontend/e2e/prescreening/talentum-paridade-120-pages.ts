@@ -23,7 +23,7 @@ export class OperadorTalentumConfigPage {
   private readonly questionBox = (i: number): Locator => this.page.getByPlaceholder('¿Cuál es tu experiencia con pacientes TEA?').nth(i);
   private readonly expectedBox = (i: number): Locator => this.page.getByPlaceholder('Experiencia mínima de 6 meses').nth(i);
   private readonly weightBox = (i: number): Locator => this.page.locator('input[type="number"]').nth(i);
-  readonly publish = (): Locator => this.page.getByRole('button', { name: 'Publicar en Talentum' });
+  readonly publish = (): Locator => this.page.getByRole('button', { name: 'Publicar', exact: true });
 
   private async type(box: Locator, text: string): Promise<void> {
     await box.click();

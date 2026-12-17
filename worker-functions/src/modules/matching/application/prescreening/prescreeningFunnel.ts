@@ -1,6 +1,5 @@
 /**
- * Regras do funil do webhook Talentum que MAIS DE UM chamador precisa (o `ProcessPrescreeningEvent` e o script
- * `reconciliar-talentum-sem-worker`). Uma só implementação: o card espelha o Talentum e o script nunca reinterpreta.
+ * Regras do funil do webhook Talentum (usadas pelo `ProcessPrescreeningEvent`). Uma só implementação: o card espelha o Talentum.
  */
 import { normalizePhoneAR } from '@shared/utils/phoneNormalization';
 import type { TalentumPrescreeningStatus } from '../../domain/TalentumPrescreening';

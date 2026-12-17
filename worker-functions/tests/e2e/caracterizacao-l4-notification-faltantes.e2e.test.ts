@@ -1,11 +1,10 @@
 /**
- * Caracterização L4 (notification-service) — grupo ROTAS QUE FALTAVAM (6 rotas; card #72, T283).
+ * Caracterização L4 (notification-service) — grupo ROTAS QUE FALTAVAM (5 rotas; card #72, T283).
  *
  *   POST /api/admin/messaging/whatsapp/vacancy-match         (convite de match de vaga a um prestador; template decidido pelo status)
  *   POST /api/admin/notifications/:id/read                   (marcar UMA notificação in-app como lida)
  *   POST /api/admin/template-drafts/:id/submit               (submeter o rascunho de template à Twilio/Meta — irreversível)
  *   POST /api/internal/bulk-dispatch/process                 (Cloud Scheduler diário: lembrete a prestador com cadastro incompleto)
- *   POST /api/internal/bulk-dispatch/talentum-incomplete     (Cloud Scheduler diário: lembrete a prestador com pré-triagem Talentum parada)
  *   POST /api/internal/events/sweep-safe                     (Cloud Scheduler: varre domain_events pendentes SÓ do allowlist)
  *
  * HTTP real contra a API da stack de teste + Postgres real, nenhum mock de dado. Massa sintética (prefixo `crl4nf`), sem PII, sem texto clínico.
@@ -14,7 +13,7 @@
  * `PERISKOPE_BASE_URL` para o `periskopeEnvioStub` que este teste sobe no host (`PERISKOPE_STUB_PORT`, default 9911): cada envio fica em
  * `stub.calls`. O canal `twilio` (o default do prestador) é gravado SEM credencial na stack de teste: o envio falha antes de sair (502 / `error`).
  * Prova de 0 canal externo: (1) `espiarSockets()` no processo do teste exige 0 destino fora de loopback, conferido ao fim de CADA uma das rotas que enviam
- * (vacancy-match, bulk-dispatch/process, talentum-incomplete, sweep-safe) — o espião só enxerga o processo jest; o lado do contêiner da API é coberto por
+ * (vacancy-match, bulk-dispatch/process, sweep-safe) — o espião só enxerga o processo jest; o lado do contêiner da API é coberto por
  * `extra_hosts` (docker-compose.test.yml, hosts de terceiro → 127.0.0.1) e pelo passo `rede-bloqueada.controle` do backend-e2e.yml; (2) o stub é o ÚNICO destino de envio
  * (`calls` lista cada POST); (3) o submit de template (Twilio Content API) é gravado no estado `desligado` — `content_sid` e `submitted_at` continuam
  * NULL no banco, e a tabela de saída (`messaging_outbox`) não ganha linha de nenhuma destas rotas.
@@ -23,8 +22,6 @@
  *   - bulk-dispatch/process: o `dryRun` devolve `details[]` com o TELEFONE em claro e `status: 'sent'` para quem NÃO foi enviado; o corpo do dry-run
  *     diz "sent" sem enviar nada (o `sent` agregado é 0).
  *   - bulk-dispatch/process: devolve 200 `success:true` mesmo quando TODOS os envios falham (cada falha vai para `errors` e para o `details`).
- *   - bulk-dispatch/talentum-incomplete: NÃO tem `dryRun` — o corpo é ignorado; mandar `{ dryRun: true }` NÃO poupa o envio: a rota percorre os elegíveis e chama o canal de cada um
- *     (os de teste vão ao stub do Periskope; quem tem canal `twilio` falha por falta de credencial, antes de qualquer rede).
  *   - events/sweep-safe: `limit` vale POR EVENTO do allowlist (3 eventos × limit), não no total; o `processed` conta só `processed`, e a resposta
  *     não diz se algum evento ficou `failed`.
  *   - notifications/:id/read: notificação alheia e inexistente dão o MESMO 404 (anti-enumeração); marcar de novo é 200 e NÃO move o `read_at`.
@@ -43,7 +40,7 @@ import { setWorkerStatusForTest } from './helpers/setWorkerStatusForTest';
 const TAG = `crl4nf${Date.now()}`;
 const TEMPLATES = ['ar_vacancy_match_complete', 'ar_vacancy_match_incomplete', 'complete_register_ofc', 'talentum_incomplete_reminder'];
 
-describe('L4 · notification — 6 rotas que faltavam (caracterização pela borda, WhatsApp stub)', () => {
+describe('L4 · notification — 5 rotas que faltavam (caracterização pela borda, WhatsApp stub)', () => {
   const api = clienteApi();
   let pool: Pool;
   let stub: PeriskopeEnvioStub;
@@ -450,72 +447,6 @@ describe('L4 · notification — 6 rotas que faltavam (caracterização pela bor
 
     it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
       provaSemHostExterno('bulk-dispatch/process');
-    });
-  });
-
-  // ── POST /api/internal/bulk-dispatch/talentum-incomplete ──────────────────────────────────────────────────────────
-
-  describe('POST /api/internal/bulk-dispatch/talentum-incomplete', () => {
-    const url = '/api/internal/bulk-dispatch/talentum-incomplete';
-
-    async function candidatura(workerId: string, vagaId: string, estagio: string, diasParada: number): Promise<void> {
-      await pool.query(
-        `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source, updated_at) VALUES ($1, $2, $3, 'talentum', NOW() - make_interval(days => $4::int))`,
-        [workerId, vagaId, estagio, diasParada],
-      );
-      // spec 120 CA-10: o T9 só avisa card de ORIGEM Talentum (talentum_prescreenings) e sem recibo do serviço novo (prescreening_event_receipt)
-      await pool.query(
-        `INSERT INTO talentum_prescreenings (talentum_prescreening_id, talentum_profile_id, worker_id, job_posting_id, job_case_name, status, environment)
-         VALUES ($1, $2, $3, $4, 'caso', 'IN_PROGRESS', 'test')`,
-        [`${TAG}-tp-${workerId}`, `${TAG}-prof-${workerId}`, workerId, vagaId],
-      );
-    }
-
-    it('403 `{ error: "Forbidden" }` sem o segredo interno', async () => {
-      const res = await api.post(url, {});
-      expect(res.status).toBe(403);
-      expect(res.data).toEqual({ error: 'Forbidden' });
-    });
-
-    it('200 `{ success, batchId, total, sent, errors }`: avisa quem está em PRE_SCREENING/IN_PROGRESS há mais de 1 dia; LISTA: `{ dryRun: true }` é ignorado e o envio acontece (ao stub); recente e de teste ficam de fora', async () => {
-      const v = await semearVaga();
-      const parado = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED' });
-      const emAndamento = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED' });
-      const recente = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED' });
-      const deTeste = await semearPrestadorN({ canal: 'periskope', status: 'REGISTERED', isTest: true });
-      await candidatura(parado.id, v, 'PRE_SCREENING', 10);
-      await candidatura(emAndamento.id, v, 'IN_PROGRESS', 2);
-      await candidatura(recente.id, v, 'PRE_SCREENING', 0);
-      await candidatura(deTeste.id, v, 'PRE_SCREENING', 10);
-
-      const res = await api.post(url, { dryRun: true }, { headers: headersInternos });
-
-      expect(res.status).toBe(200);
-      expect(Object.keys(res.data).sort()).toEqual(['batchId', 'errors', 'sent', 'success', 'total']);
-      expect(res.data.success).toBe(true);
-      expect(res.data.batchId).toMatch(UUID_RE);
-      expect(res.data.sent).toBeGreaterThanOrEqual(2);
-      expect(enviosPara(parado.phone)).toHaveLength(1); // LISTA: o dryRun foi ignorado
-      expect(enviosPara(emAndamento.phone)).toHaveLength(1);
-      expect(enviosPara(recente.phone)).toHaveLength(0);
-      expect(enviosPara(deTeste.phone)).toHaveLength(0);
-
-      const log = (await pool.query(`SELECT worker_id, status, source, phone, triggered_by, template_slug, batch_id FROM whatsapp_bulk_dispatch_logs WHERE worker_id = ANY($1) ORDER BY worker_id`, [[parado.id, emAndamento.id, recente.id, deTeste.id]])).rows;
-      expect(log.map((l) => l.worker_id).sort()).toEqual([parado.id, emAndamento.id].sort());
-      expect(log.every((l) => l.status === 'sent' && l.source === 'bulk' && l.phone === null && l.triggered_by === 'scheduler' && l.template_slug === 'talentum_incomplete_reminder' && l.batch_id === res.data.batchId)).toBe(true);
-      expect(await n(`SELECT count(*)::int AS n FROM worker_reminder_state WHERE worker_id = ANY($1) AND template_slug = 'talentum_incomplete_reminder' AND status = 'sent' AND sent_date = CURRENT_DATE`, [[parado.id, emAndamento.id]])).toBe(2);
-      expect(await n(`SELECT count(*)::int AS n FROM worker_message_audit WHERE worker_id = ANY($1) AND outcome = 'sent' AND source = 'bulk' AND channel = 'periskope'`, [[parado.id, emAndamento.id]])).toBe(2);
-
-      // dedup do dia
-      stub.limpar();
-      const outra = await api.post(url, {}, { headers: headersInternos });
-      expect(outra.status).toBe(200);
-      expect(enviosPara(parado.phone)).toHaveLength(0);
-      expect(enviosPara(emAndamento.phone)).toHaveLength(0);
-    });
-
-    it('0 conexão para host externo de mensageria até o fim desta rota (espiarSockets)', () => {
-      provaSemHostExterno('talentum-incomplete');
     });
   });
 

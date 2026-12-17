@@ -499,19 +499,8 @@ class AdminApiServiceClass {
     await this.request<unknown>('DELETE', `/api/admin/interview-slots/${slotId}`);
   }
 
-  // ========== Worker Sync ==========
-
-  async syncTalentumWorkers(): Promise<{
-    total: number; created: number; updated: number; skipped: number; linked: number;
-    errors: Array<{ profileId: string; name: string; error: string }>;
-  }> {
-    return this.request('POST', '/api/admin/workers/sync-talentum');
-  }
-
   // ========== Talentum + AI — delegated to AdminTalentumApiService ==========
-  syncFromTalentum(opts?: { force?: boolean }) { return AdminTalentumApiService.syncFromTalentum(opts); }
-  publishToTalentum(vacancyId: string) { return AdminTalentumApiService.publishToTalentum(vacancyId); }
-  unpublishFromTalentum(vacancyId: string) { return AdminTalentumApiService.unpublishFromTalentum(vacancyId); }
+  publishVacancy(vacancyId: string) { return AdminTalentumApiService.publishVacancy(vacancyId); }
   generateAIContent(vacancyId: string) { return AdminTalentumApiService.generateAIContent(vacancyId); }
   updateTalentumDescription(vacancyId: string, description: string) {
     return AdminTalentumApiService.updateTalentumDescription(vacancyId, description);

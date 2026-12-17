@@ -29,7 +29,6 @@ import { useActionGate, useContainerAccess } from '@presentation/hooks/useCellAc
 import { VacancyBajaConfirmDialog } from '@presentation/components/features/admin/VacancyBajaConfirmDialog';
 import { bajaErrorMessage } from '@presentation/components/features/admin/vacancyBajaMessages';
 import { VacancyPrescreeningConfig } from '@presentation/components/features/admin/VacancyDetail/VacancyPrescreeningConfig';
-import { VacancyTalentumCard } from '@presentation/components/features/admin/VacancyDetail/VacancyTalentumCard';
 import { EnquadreTab } from '@presentation/components/features/admin/VacancyDetail/Enquadre/EnquadreTab';
 import { VacancyDetailTabs } from '@presentation/components/features/admin/VacancyDetail/VacancyDetailTabs';
 import { VacancyNotesPanel } from '@presentation/components/features/admin/VacancyDetail/VacancyNotesPanel';
@@ -135,12 +134,6 @@ export default function VacancyDetailPage() {
   const isDeBaja = vacancy.status === 'DE_BAJA';
   const hasService = !!vacancy.contracted_service_id;
   const showBajaButton = canBaja && !isDeBaja && !hasService;
-  // R13: o texto acompanha o estado (pausar à mão × retomar à mão × pendente) — nunca o mesmo aviso para os três.
-  const talentumNoteKey: string | null =
-    vacancy.talentum_pause_state === 'MANUAL_PAUSE' ? 'talentumManual'
-      : vacancy.talentum_pause_state === 'MANUAL_RESUME' ? 'talentumManualResume'
-        : vacancy.talentum_pause_state === 'PENDING_PAUSE' || vacancy.talentum_pause_state === 'PENDING_RESUME' ? 'talentumPending'
-          : null;
 
   const publications: Array<{
     channel: string | null;
@@ -181,15 +174,6 @@ export default function VacancyDetailPage() {
         >
           <Text size="sm" weight="semibold" color="primary">{t('admin.vacancyDetail.baja.readOnlyBanner')}</Text>
           <Text size="sm" color="secondary" className="mt-1">{t('admin.vacancyDetail.baja.readOnlyDetail')}</Text>
-        </div>
-      )}
-      {talentumNoteKey && (
-        <div
-          className="mb-6 bg-amber-50 border border-amber-300 rounded-xl px-5 py-3"
-          role="status"
-          data-testid="vacancy-talentum-manual-note"
-        >
-          <Text size="sm" color="inherit" className="text-amber-900">{t(`admin.vacancyDetail.baja.${talentumNoteKey}`)}</Text>
         </div>
       )}
 
@@ -342,22 +326,9 @@ export default function VacancyDetailPage() {
             <div className="mb-6">
               <VacancyPrescreeningConfig
                 vacancyId={id!}
-                isPublished={!!vacancy.talentum_project_id}
+                isPublished={vacancy.applicability === 'APPLICABLE'}
               />
             </div>
-          </ContainerGate>
-          <ContainerGate resource="talentum">
-          <div className="mb-6">
-            <VacancyTalentumCard
-              vacancyId={id!}
-              talentumProjectId={vacancy.talentum_project_id ?? null}
-              talentumWhatsappUrl={vacancy.talentum_whatsapp_url ?? null}
-              talentumSlug={vacancy.talentum_slug ?? null}
-              talentumPublishedAt={vacancy.talentum_published_at ?? null}
-              talentumDescription={vacancy.talentum_description ?? null}
-              onRefresh={refetch}
-            />
-          </div>
           </ContainerGate>
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col gap-4">
             <Heading level={3} weight="semibold" color="secondary">
