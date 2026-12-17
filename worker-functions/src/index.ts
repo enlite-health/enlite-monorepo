@@ -122,6 +122,9 @@ import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailS
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
 import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
+import { HandleReguaReplyUseCase } from '@modules/regua/application/HandleReguaReplyUseCase';
+import { PgReguaReplyLocator } from '@modules/regua/infrastructure/PgReguaReplyLocator';
+import { PgInviteDecliner } from '@modules/regua/infrastructure/PgInviteDecliner';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
 import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
@@ -469,7 +472,8 @@ const reguaTokens = process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(pr
 const reguaActionHandlers = createReguaActionHandlers({
   tokens: reguaTokens,
   steps: reguaRepo,
-  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo),
+  // `reguaReply` nasce mais abaixo (precisa do Cloud Tasks); a closure só é chamada em request, depois do boot.
+  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo, { declineByStep: (id) => reguaReply.declineByStep(id) }),
   clock: { now: () => new Date() },
 });
 app.get('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.show);
@@ -1055,6 +1059,13 @@ const reguaEventDeps = {
   clock: { now: () => new Date() },
   facts: new PgReguaFactsReader(dbPool),
 };
+// spec 123 T055: resposta do prestador (botão, dígito ou link "declinar") entra na mesma máquina da régua.
+const reguaReply = new HandleReguaReplyUseCase({
+  repo: reguaRepo,
+  locator: new PgReguaReplyLocator(dbPool),
+  events: new HandleReguaEventUseCase(reguaEventDeps),
+  decliner: new PgInviteDecliner(dbPool, pubsubClient),
+});
 domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler({
   open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
@@ -1278,6 +1289,7 @@ startServer(app, useCerbos, { twilioMessagingService, periskopeMessagingService 
   // worker-functions por causa do painel tiraria do ar app do prestador, leads
   // e webhooks (lex C2).
   beforeListen: () => runPermissionsBootTasks(app, permissionsBoundary),
+  reguaReply,
 })
   .catch((err) => {
     console.error('[startup] falha fatal ao subir o servidor:', err);

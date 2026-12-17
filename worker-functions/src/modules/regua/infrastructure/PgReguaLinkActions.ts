@@ -7,17 +7,23 @@ import { RegisterOptOutUseCase } from '../../notification/application/RegisterOp
 
 /**
  * Efeito do POST do link do e-mail (DF-21). Ligados aqui: baixa (DF-20, mesmo caso de uso do opt-out do WhatsApp,
- * `source='regua_email_link'`) e motivo do declínio. `declinar` e `agendar` dependem da máquina de estados
- * (T039/T057) e respondem UNAVAILABLE até lá, em vez de fingir efeito.
+ * `source='regua_email_link'`), motivo do declínio e `declinar` (o mesmo caso de uso da resposta do WhatsApp, T055).
+ * `agendar` depende da escolha de horário (T057) e responde UNAVAILABLE até lá, em vez de fingir efeito; `declinar`
+ * sem o caso de uso injetado também.
  */
 export class PgReguaLinkActions implements ReguaLinkActions {
   private readonly optOut: RegisterOptOutUseCase;
 
-  constructor(private readonly pool: Pool, private readonly repo: Pick<ReguaRepository, 'recordDeclineReason'>) {
+  constructor(
+    private readonly pool: Pool,
+    private readonly repo: Pick<ReguaRepository, 'recordDeclineReason'>,
+    private readonly reply?: { declineByStep(stepId: string): Promise<LinkActionOutcome> },
+  ) {
     this.optOut = new RegisterOptOutUseCase(pool);
   }
 
   async run(stepId: string, action: LinkAction, input: { reason?: DeclineReason }): Promise<LinkActionOutcome> {
+    if (action === 'declinar' && this.reply) return this.reply.declineByStep(stepId);
     if (action === 'declinar' || action === 'agendar') return 'UNAVAILABLE';
     const { rows } = await this.pool.query<{ worker_id: string; job_posting_id: string | null }>(
       `SELECT i.worker_id, i.job_posting_id FROM regua_steps s JOIN regua_instances i ON i.id = s.instance_id WHERE s.id = $1`,

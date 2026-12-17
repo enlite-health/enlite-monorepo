@@ -1,0 +1,34 @@
+// Adapter Postgres do localizador de respostas da régua (spec 123 DF-11). Só consulta: a decisão é do caso de uso.
+import type { Pool } from 'pg';
+import type { ReguaReplyLocator, ReguaStepRef } from '../application/replyPorts';
+import type { StepCode } from '../domain/types';
+
+type Row = { step_id: string; instance_id: string; step_code: StepCode };
+const toRef = (r: Row): ReguaStepRef => ({ stepId: r.step_id, instanceId: r.instance_id, stepCode: r.step_code });
+
+export class PgReguaReplyLocator implements ReguaReplyLocator {
+  constructor(private readonly pool: Pool) {}
+
+  async bySid(twilioSid: string): Promise<ReguaStepRef | null> {
+    const { rows } = await this.pool.query<Row>(
+      `SELECT s.id AS step_id, s.instance_id, s.step_code
+         FROM messaging_outbox o JOIN regua_steps s ON s.outbox_id = o.id
+        WHERE o.twilio_sid = $1 LIMIT 1`,
+      [twilioSid],
+    );
+    return rows[0] ? toRef(rows[0]) : null;
+  }
+
+  async awaitingByPhone(phone: string): Promise<ReguaStepRef[]> {
+    const { rows } = await this.pool.query<Row>(
+      `SELECT s.id AS step_id, s.instance_id, s.step_code
+         FROM workers w
+         JOIN regua_instances i ON i.worker_id = w.id AND i.ended_at IS NULL
+         JOIN regua_steps s ON s.instance_id = i.id AND s.medium = 'WHATSAPP' AND s.status = 'QUEUED'
+        WHERE w.phone = $1
+        ORDER BY i.started_at DESC, s.due_at DESC`,
+      [phone],
+    );
+    return rows.map(toRef);
+  }
+}
