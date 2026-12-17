@@ -16,6 +16,11 @@
  * Vite do CI (sem emulador) em PW_BASE_URL. As 4 variáveis abaixo são OBRIGATÓRIAS — sem elas os helpers caem nos defaults
  * (`enlite-postgres` e `localhost:5439`), e nesta máquina 5439 é o cloud-sql-proxy do PRD. O spec recusa rodar sem elas.
  * `[::1]` de propósito: no IPv4 de `localhost:5434` pode haver um cloud-sql-proxy do stg; o Docker publica no IPv6.
+ * Vite do CI (de enlite-frontend/, o mesmo env do passo "Sobe o dev server" de _frontend-integration.yml; sem os VITE_FIREBASE_* a tela de login fica em branco):
+ *   env -u VITE_FIREBASE_AUTH_EMULATOR VITE_API_WORKER_FUNCTIONS_URL=http://localhost:8089 VITE_USE_PUBLIC_JOBS_API=true \
+ *     VITE_FIREBASE_API_KEY=fake-api-key-for-e2e VITE_FIREBASE_AUTH_DOMAIN=demo-e2e.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-e2e \
+ *     VITE_FIREBASE_STORAGE_BUCKET=demo-e2e.appspot.com VITE_FIREBASE_MESSAGING_SENDER_ID=000000000000 \
+ *     VITE_FIREBASE_APP_ID=1:000000000000:web:0000000000000000000000 npx vite --port 5179 --strictPort
  *   E2E_PG_CONTAINER=regua123-postgres E2E_BACKEND_URL=http://localhost:8089 PW_BASE_URL=http://localhost:5179 \
  *   ABAC_TEST_DB_URL='postgresql://enlite_admin:enlite_password@[::1]:5434/enlite_e2e' \
  *     npx playwright test --project=integration e2e/integration/regua-sinais.integration.e2e.ts
@@ -77,10 +82,21 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Kanban da vaga — sinais do recrutador da régua (spec 123) @integration', () => {
   test.setTimeout(180_000);
 
-  test.beforeAll(() => {
+  test.beforeAll(async ({ browser, baseURL }) => {
     // Trava ANTES de qualquer SQL: os dois canais (docker exec e psql do host) têm de apontar para o MESMO banco do stack.
     if (!process.env.E2E_PG_CONTAINER || !process.env.ABAC_TEST_DB_URL || !process.env.E2E_BACKEND_URL) {
       throw new Error('Defina E2E_PG_CONTAINER, E2E_BACKEND_URL e ABAC_TEST_DB_URL (ver cabeçalho do spec): os defaults apontam para outro banco.');
+    }
+    // O Vite de PW_BASE_URL precisa da config Firebase FALSA do CI; sem ela a tela de login nem monta (tela em branco) e o teste morre 180 s depois
+    // no `fill` do e-mail, sem dizer por quê. Mede aqui, antes de semear qualquer coisa.
+    const probe = await browser.newPage();
+    try {
+      await probe.goto(`${baseURL}/login`);
+      await probe.locator('input[type="email"]').waitFor({ timeout: 20_000 });
+    } catch {
+      throw new Error(`A tela de login não montou em ${baseURL}. Suba o Vite do CI (VITE_FIREBASE_* falsos, ver cabeçalho do spec), nunca \`vite\` puro.`);
+    } finally {
+      await probe.close();
     }
     const SYS = 'SELECT system_identifier FROM pg_control_system()';
     expect(scalar(SYS), 'docker exec e psql do host devem cair no mesmo Postgres').toBe(sql(SYS));
