@@ -6,6 +6,9 @@
  * encuadre: a "distância até o encuadre" é o que decide os lembretes, e o relógio da API não é controlável de fora.
  * Lembretes: S4 −24 h só se o encuadre foi marcado com MAIS de 24 h; S4 −15 min sempre; os dois no horário do encuadre, sem janela 8–21 h (SUP-30).
  *
+ * Onde mora a regra "> 24 h": `src/modules/regua/domain/regua04Encuadre.ts` (`chosen`, `dayBefore > ctx.now`), NÃO no `HandleReguaEventUseCase.ts`
+ * (que só repassa o SLOT_CHOSEN à máquina em `reguaMachines.ts`). A sabotagem da T059 se faz nessa linha do domínio: o caso 10 h fica VERMELHO.
+ *
  * Side-effects: nada sai (scheduler = dublê em memória; Twilio do outbox = 127.0.0.1; SendGrid = sink; Calendar/Meet = dublê).
  * Massa SINTÉTICA (e-mails @example.test, sobrenome " QA"), sem PII real.
  */
