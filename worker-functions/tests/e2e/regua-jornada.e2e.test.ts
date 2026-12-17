@@ -23,6 +23,9 @@
  * não roda: Cloud Tasks é log); e-mail = sink (`test-sink-*`); Calendar/Meet = dublês (`ADMISSION_EXTERNALS=fake`). Massa SINTÉTICA
  * (@example.test, sobrenome " QA"), sem PII real.
  *
+ * SABOTAGEM medida (T067): sem o handler de `application.created` em `src/index.ts`, o 1-2 (C0, que vem do `vacancy.created`) e o 3 (APPLY)
+ * seguem VERDES — a jornada "para no C0/APPLY" no sentido de que nada passa dali — e o VERMELHO começa no 4-5 (E035: a postulação não
+ * fecha a R01 nem abre a R02) e vai até o último `it` (7, 8-9, 10-11, 12-13, 14, ATTENDED e a lista dos 14 passos); 8 falham de 13.
  * Stack: ver o cabeçalho de regua-horarios.e2e.test.ts. `API_URL=http://localhost:8089 DATABASE_URL=postgresql://enlite_admin:enlite_password@[::1]:5434/enlite_e2e`
  * (NUNCA 127.0.0.1:5434, que aqui é um proxy do stg). Sabotagem que passa pela API exige `up -d --build api` (a API roda o código da imagem).
  */
