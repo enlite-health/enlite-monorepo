@@ -468,6 +468,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.invite_decline_reasons": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
   "public.itinerary_daily_run": {
    "owner": "patient",
    "origem": "classify",
@@ -817,6 +822,21 @@
   "public.rate_limit_counters": {
    "owner": "auth",
    "origem": "classify",
+   "extracted": false
+  },
+  "public.regua_instances": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_recruiter_signals": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_steps": {
+   "owner": "notification",
+   "origem": "D958",
    "extracted": false
   },
   "public.resource_access_log": {
