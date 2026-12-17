@@ -39,4 +39,26 @@ describe('PgReguaMessageComposer', () => {
   it('e-mail sem segredo do link -> null (não sai e-mail sem link de baixa)', async () => {
     expect(await build(false).compose({ step: step('C_E', 'EMAIL'), instance, country: 'AR', linkToken: null })).toBeNull();
   });
+
+  // SUP-35: a R02 é uma instância por AT (job_posting_id NULL); na variante de 1 vaga o código vem da única vaga pendente do AT.
+  describe('R02 sem vaga na instância (SUP-35)', () => {
+    const r02 = { ...instance, regua: 'R02_PENDING_PROFILE', jobPostingId: null } as ReguaInstanceRow;
+    const withList = (list: { jobPostingId: string; title: string }[]) =>
+      new PgReguaMessageComposer(pool, names, new HmacActionTokens('s3cret'), { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => list });
+    const one = [{ jobPostingId: 'j1', title: '12-3' }];
+
+    // T1B e T2 não usam {codigo_vaga} (T1B só item/seção; T2 usa lista_vagas): conferidos, já saem sem a vaga da instância.
+    it.each([['T1', true], ['T1B', false], ['T2', false]] as const)('%s (1 vaga): WhatsApp e e-mail saem', async (code, usaCodigo) => {
+      for (const medium of ['WHATSAPP', 'EMAIL'] as const) {
+        const msg = await withList(one).compose({ step: step(code, medium), instance: r02, country: 'AR', linkToken: null });
+        expect(msg).not.toBeNull();
+        if (usaCodigo) expect(JSON.stringify(msg)).toContain('12-3');
+      }
+    });
+
+    it('2 vagas pendentes na variante de 1 vaga: ambíguo, não sai (nunca escolhe uma vaga ao acaso)', async () => {
+      const two = [...one, { jobPostingId: 'j2', title: '14-1' }];
+      expect(await withList(two).compose({ step: step('T1', 'WHATSAPP'), instance: r02, country: 'AR', linkToken: null })).toBeNull();
+    });
+  });
 });

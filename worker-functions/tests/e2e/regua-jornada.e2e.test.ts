@@ -14,7 +14,7 @@
  * entre 10 h e 18 h (DF-10: a janela 8–21 h é do fuso da vaga).
  *
  * Cadastro completo (SUP-37, T067b): `worker.registration_completed` fecha a R02 e abre a R03 em cada vaga (6b); a reentrega do `application.created` no 7 é idempotente.
- * Segunda lacuna medida (`it.failing` 5b): o T1 de 1 vaga nunca sai, porque a R02 não tem vaga na instância e o composer lê `{codigo_vaga}` dela.
+ * T1 de 1 vaga (5b, SUP-35, T067c): a R02 não tem vaga na instância; o composer lê `{codigo_vaga}` da única vaga pendente do AT.
  *
  * Side-effects: ZERO mensagem real. WhatsApp = linhas em `messaging_outbox` (a Twilio do stack aponta para 127.0.0.1 e o OutboxProcessor
  * não roda: Cloud Tasks é log); e-mail = sink (`test-sink-*`); Calendar/Meet = dublês (`ADMISSION_EXTERNALS=fake`). Massa SINTÉTICA
@@ -319,12 +319,11 @@ describe('régua · jornada feliz ponta a ponta (spec 123 T067, CA-3) @integrati
     const t3 = s.find((x) => x.step_code === 'T3')!;
     expect(t3.medium).toBe('TIMER'); // SUP-22: T3 não manda mensagem, só abre o sinal "Ligar"
     near(t3.due_at, new Date(+t1 + 24 * HOUR));
-    journey.push('T1'); // o T1 nasce agendado no instante certo; o ENVIO dele é a lacuna 5b
+    journey.push('T1'); // o T1 nasce agendado no instante certo; o ENVIO dele é o 5b
   });
 
-  // Comportamento DESEJADO (RF-5: T1 imediato, variante 1 vaga). Hoje FALHA: a R02 é uma instância por AT (`job_posting_id` NULL) e o
-  // composer lê `{codigo_vaga}` da vaga da instância → vazio → SKIPPED/NO_TEMPLATE nos 2 meios (medido; ver "Achados" do relatório da T067).
-  it.failing('5b · [LACUNA] o T1 (variante de 1 vaga) sai nos 2 meios: WhatsApp no outbox e e-mail no sink', async () => {
+  // RF-5: T1 imediato, variante 1 vaga. SUP-35: a R02 é uma instância por AT (`job_posting_id` NULL); o composer lê `{codigo_vaga}` da única vaga pendente do AT.
+  it('5b · o T1 (variante de 1 vaga) sai nos 2 meios: WhatsApp no outbox e e-mail no sink', async () => {
     await fireBoth(r02.id, 'T1', /^regua_t1_es_ar$/);
   });
 

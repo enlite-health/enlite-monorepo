@@ -71,8 +71,9 @@ export class PgReguaMessageComposer implements ReguaMessageComposer {
 
   /** Variável → fonte (carregada só se o texto a pede; cada consulta roda no máximo 1x por mensagem). */
   private sources(step: ReguaStepRow, instance: ReguaInstanceRow, language: Language, clearName: boolean): Record<string, () => Promise<string | null>> {
-    const vacancy = memo(() => this.vacancy(instance.jobPostingId));
     const list = memo(() => this.vacancies.listWorkerVacancies(instance.workerId));
+    // SUP-35: a R02 é uma instância por AT (sem vaga); na variante de 1 vaga os fatos vêm da única vaga pendente. Com 2+ é ambíguo → sem fonte.
+    const vacancy = memo(async () => this.vacancy(instance.jobPostingId ?? ((await list()).length === 1 ? (await list())[0].jobPostingId : null)));
     const recruiter = memo(async () => this.vacancy((await list())[0]?.jobPostingId ?? instance.jobPostingId));
     const missing = memo(() => missingRequiredColumns(this.pool, instance.workerId));
     const tz = async (): Promise<string> => (await vacancy())?.tz ?? DEFAULT_TZ;
