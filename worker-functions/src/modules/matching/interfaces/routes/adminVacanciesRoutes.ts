@@ -23,6 +23,7 @@ import { HttpPrescreeningGradesClient } from '../../infrastructure/HttpPrescreen
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
+import { registerReguaSignalRoutes, type ReguaSignalRouteDeps } from '@modules/regua/interfaces/reguaSignalRoutes';
 
 /**
  * Admin vacancies routes — /api/admin/vacancies/* and related encuadre/funnel/slots.
@@ -74,6 +75,8 @@ export function createAdminVacanciesRoutes(
   permissions: PermissionMiddleware,
   vacancyAddressReviewController?: VacancyAddressReviewController,
   funnelTableController?: WJAFunnelTableController,
+  // Spec 123 T061: caso de uso do botão do sinal da régua no card (opcional como os controllers acima; `index.ts` injeta).
+  reguaSignalResolver?: ReguaSignalRouteDeps['resolve'],
 ): Router {
   const router = Router();
   const perm = permissions.family(ADMIN_VACANCIES_FAMILY);
@@ -219,6 +222,10 @@ export function createAdminVacanciesRoutes(
     promoteBlockedController.promote(req, res),
   );
 
+  // ── Sinal do recrutador no card (spec 123 T061, DF-14): resolver = mesma célula das escritas do Kanban ──
+  if (reguaSignalResolver) {
+    registerReguaSignalRoutes(router, { auth: authMiddleware, perm, resolve: reguaSignalResolver });
+  }
   // ── Encuadre Funnel Table — audit table (WJAFunnelTableController) ───────────
   if (funnelTableController) {
     router.get('/vacancies/:id/funnel-table', authMiddleware.requireStaff(), perm.require('funnel', 'read'), (req: Request, res: Response) =>

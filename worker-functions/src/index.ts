@@ -122,6 +122,8 @@ import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailS
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
 import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
+import { ResolveReguaSignalUseCase } from '@modules/regua/application/ResolveReguaSignalUseCase';
+import { PgReguaSignalStore } from '@modules/regua/infrastructure/PgReguaSignalStore';
 import { HandleReguaReplyUseCase } from '@modules/regua/application/HandleReguaReplyUseCase';
 import { ChooseEncuadreSlotUseCase } from '@modules/regua/application/ChooseEncuadreSlotUseCase';
 import { createReguaSlotsProvider } from './shared/events/handlers/ReguaSlotsProvider';
@@ -967,6 +969,13 @@ app.use('/api/admin', createAdminCostsRoutes(createGetCostOverviewUseCase(), aut
 app.use('/api/admin', createWorkerContextRoutes(workerContextController, authMiddleware, permissionMiddleware));
 
 // ========== Admin Vacancies (extracted router) ==========
+// spec 123 T061: botão do sinal da régua no card. `reguaEvents`/`reguaSlots` nascem mais abaixo (precisam do Cloud Tasks e da agenda);
+// os closures só rodam em request, depois do boot.
+const reguaSignalResolver = new ResolveReguaSignalUseCase({
+  signals: new PgReguaSignalStore(DatabaseConnection.getInstance().getPool()),
+  events: { execute: (input) => reguaEvents.execute(input) },
+  freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
+});
 app.use('/api/admin', createAdminVacanciesRoutes(
   vacanciesController,
   vacancyCrudController,
@@ -980,6 +989,7 @@ app.use('/api/admin', createAdminVacanciesRoutes(
   permissionMiddleware,
   vacancyAddressReviewController,
   funnelTableController,
+  reguaSignalResolver,
 ));
 
 // ========== Mensagem por etapa (DEC-12) ==========

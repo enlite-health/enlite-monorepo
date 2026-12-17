@@ -9,6 +9,8 @@ import { sameRealmAsVacancySql } from '@shared/database/testRealmSql';
 import { aptoMissingWhenBlockedSql, aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { reportError } from '@shared/logging';
+import { PgReguaSignalStore } from '@modules/regua/infrastructure/PgReguaSignalStore';
+import { toKanbanReguaSignal, type KanbanReguaSignal } from '@modules/regua/interfaces/reguaSignalDto';
 import {
   assertWorkerApto,
   assertWorkerCanApply,
@@ -96,12 +98,33 @@ export class WJAFunnelController {
   private pubsub: PubSubClient;
   private blockedRepo: BlockedApplicationQueryRepository;
   private blockedWriteRepo: BlockedApplicationRepository;
+  private reguaSignals: PgReguaSignalStore;
 
   constructor() {
     this.db = DatabaseConnection.getInstance().getPool();
     this.pubsub = new PubSubClient();
     this.blockedRepo = new BlockedApplicationQueryRepository();
     this.blockedWriteRepo = new BlockedApplicationRepository();
+    this.reguaSignals = new PgReguaSignalStore(this.db);
+  }
+
+  /**
+   * Spec 123 T061 (DF-14): sinais ABERTOS da régua por AT, para o chip do card. Não move coluna. Falha de leitura não derruba o
+   * Kanban: sem chip e erro reportado (só o nome — a mensagem do banco pode ecoar dado pessoal).
+   */
+  private async reguaSignalsByWorker(vacancyId: string): Promise<Map<string, KanbanReguaSignal[]>> {
+    const byWorker = new Map<string, KanbanReguaSignal[]>();
+    try {
+      for (const s of await this.reguaSignals.listOpenForVacancy(vacancyId)) {
+        byWorker.set(s.workerId, [...(byWorker.get(s.workerId) ?? []), toKanbanReguaSignal(s)]);
+      }
+    } catch (err) {
+      const failure = new Error('ReguaSignalsReadFailed');
+      failure.name = err instanceof Error ? err.name : 'Error';
+      reportError(failure, { source: 'WJAFunnelController:getEncuadreFunnel', vacancyId });
+      byWorker.clear();
+    }
+    return byWorker;
   }
 
   /**
@@ -465,6 +488,12 @@ export class WJAFunnelController {
 
       // Spec 084 (P4): vaga dada de baja abre em LEITURA — o front esconde arrasto/ações e mostra o aviso.
       const vacancyStatus = await vacancyStatusOf(this.db, id);
+      const signalsOf = await this.reguaSignalsByWorker(id);
+      for (const items of Object.values(stages)) {
+        for (const item of items as Array<{ workerId?: string | null; reguaSignals?: KanbanReguaSignal[] }>) {
+          item.reguaSignals = (item.workerId && signalsOf.get(item.workerId)) || [];
+        }
+      }
       res.json({
         success: true,
         data: {
