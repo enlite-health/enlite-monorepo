@@ -35,7 +35,7 @@ function setup(opts: { withSlots?: boolean } = {}) {
     async decline(workerId: string, jobPostingId: string) { declines.push([workerId, jobPostingId]); return this.result; },
   };
   const picks: [string, number][] = [];
-  const slots = opts.withSlots ? { async pick(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); } } : undefined;
+  const slots = opts.withSlots ? { async pick(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); return true; } } : undefined;
   const reply = new HandleReguaReplyUseCase({ repo, locator, events: new HandleReguaEventUseCase(base), decliner, slots });
   return { repo, scheduler, locator, locatorCalls, bySid, declines, decliner, picks, reply, open: new OpenReguaUseCase(base) };
 }
@@ -215,5 +215,32 @@ describe('HandleReguaReplyUseCase.declineByStep — link do e-mail (DF-21)', () 
     expect(await e.reply.declineByStep(ref.stepId)).toBe('ALREADY');
     expect(e.declines).toHaveLength(0);
     expect(await e.reply.declineByStep('nao-existe')).toBe('GONE');
+  });
+});
+
+describe('HandleReguaReplyUseCase.slotByStep — link do e-mail (DF-21, T057)', () => {
+  it('passo do S2 numa R04 aberta: escolhe o horário pela mesma porta e responde DONE', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S2', 'SM-s2', null);
+    expect(await e.reply.slotByStep(ref.stepId, 2)).toBe('DONE');
+    expect(e.picks).toEqual([[ref.instanceId, 2]]);
+  });
+
+  it('nada a escolher (a porta devolve false): ALREADY; instância encerrada: ALREADY sem chamar a porta', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S2', 'SM-s2', null);
+    await e.repo.endInstance(ref.instanceId, 'STOPPED_BY_EVENT', T0);
+    expect(await e.reply.slotByStep(ref.stepId, 1)).toBe('ALREADY');
+    expect(e.picks).toHaveLength(0);
+  });
+
+  it('passo inexistente: GONE; passo de outra régua ou porta desligada: UNAVAILABLE', async () => {
+    const e = setup({ withSlots: true });
+    expect(await e.reply.slotByStep('nao-existe', 1)).toBe('GONE');
+    const r01 = await sent(e, 'R01_INVITE', 'C0', 'SM-c0');
+    expect(await e.reply.slotByStep(r01.stepId, 1)).toBe('UNAVAILABLE');
+    const off = setup();
+    const ref = await sent(off, 'R04_ENCUADRE', 'S2', 'SM-s2', null);
+    expect(await off.reply.slotByStep(ref.stepId, 1)).toBe('UNAVAILABLE');
   });
 });

@@ -91,6 +91,15 @@ export class HandleReguaReplyUseCase {
     return (await this.decline(instance)) ? 'DONE' : 'ALREADY';
   }
 
+  /** Link "agendar" do e-mail (DF-21): o mesmo efeito do botão/dígito. ALREADY = não havia mais o que escolher (2º POST). */
+  async slotByStep(stepId: string, choice: 1 | 2 | 3): Promise<LinkActionOutcome> {
+    const step = await this.deps.repo.getStep(stepId);
+    const instance = step && (await this.deps.repo.getInstance(step.instanceId));
+    if (!instance || instance.regua !== 'R04_ENCUADRE' || !this.deps.slots) return instance ? 'UNAVAILABLE' : 'GONE';
+    if (instance.endedAt) return 'ALREADY';
+    return (await this.deps.slots.pick(instance, choice)) ? 'DONE' : 'ALREADY';
+  }
+
   /** SID primeiro (DF-11); sem SID ou sem casar, a instância aberta mais recente do telefone que oferece aquela resposta. */
   private async locate(input: ReguaReplyInput, parsed: Reply | Typed): Promise<{ ref: ReguaStepRef; reply: Reply } | null> {
     if (input.originalSid) {

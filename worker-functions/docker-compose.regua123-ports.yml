@@ -14,5 +14,12 @@ services:
     container_name: regua123-api
     ports: !override
       - "8089:8080"
+    environment:
+      # T057 (escolha de horário do encuadre): o Calendar/Meet da API é o DUBLÊ que responde (a fábrica dá a precedência a `fake` sobre o
+      # `ADMISSION_CALENDAR_DOUBLE=unavailable` do docker-compose.test.yml). Mesmo trio de docker-compose.group-simulation.yml. Nada sai da máquina;
+      # a trava de convidados só aceita e-mail @example.test.
+      ADMISSION_EXTERNALS: "fake"
+      ENQUADRE_CALENDAR_ID_AR: "cal-enq-ar-regua123@example.test"
+      ENQUADRE_GUEST_POLICY: "allowlist:example.test"
   redis:
     container_name: regua123-redis

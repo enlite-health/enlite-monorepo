@@ -55,6 +55,13 @@ function lastOffer(steps: ReguaStepRow[]): Date[] | null {
   return offers[0]?.offeredSlots ?? null;
 }
 
+/** Fase da R04 e a última oferta de 3 horários da instância (a escolha 1/2/3 lê dali, SUP-24). */
+export async function r04Offer(repo: Pick<ReguaRepository, 'listSteps' | 'signalKinds'>, instance: ReguaInstanceRow): Promise<{ phase: r04.R04Phase; slots: Date[] | null }> {
+  const steps = await repo.listSteps(instance.id);
+  const validateOpened = (await repo.signalKinds(instance.id)).includes('VALIDATE_SHIFTS');
+  return { phase: r04Phase(instance, steps, validateOpened), slots: lastOffer(steps) };
+}
+
 /** null = o evento não tem o que fazer (ex.: escolha de horário sem oferta gravada). */
 export async function eventPlan(d: ReguaDeps, instance: ReguaInstanceRow, ev: ReguaEvent): Promise<Plan | null> {
   const now = d.clock.now();

@@ -26,7 +26,16 @@ export interface InviteDecliner {
   decline(workerId: string, jobPostingId: string): Promise<DeclineResult>;
 }
 
-/** Escolha de horário da R04 (T057 liga: `createEvent`). Sem ela ligada, a escolha não é consumida. */
+/** Escolha de horário da R04 (T057: `ChooseEncuadreSlotUseCase`). Sem ela ligada, a escolha não é consumida. */
 export interface SlotChoice {
-  pick(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<void>;
+  /** true = havia oferta aberta e a escolha foi tratada (reservou ou reofereceu); false = nada a escolher (já confirmou, encerrou, sem oferta). */
+  pick(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<boolean>;
+}
+
+/** Agenda do recrutador da vaga (DF-15): quem oferece os 3 horários e quem cria o evento com Meet. */
+export interface EncuadreSlots {
+  /** Os 3 primeiros horários livres do recrutador (`assignee_uid`) nos próximos 3 dias úteis, 9–18 h. Menos de 3 ou sem agenda: o que houver. */
+  freeSlots(jobPostingId: string): Promise<Date[]>;
+  /** BOOKED = evento criado com o link do Meet; TAKEN = o horário já não está livre (outro prestador, ou a agenda ocupou). */
+  book(input: { jobPostingId: string; workerId: string; startsAt: Date }): Promise<'BOOKED' | 'TAKEN'>;
 }

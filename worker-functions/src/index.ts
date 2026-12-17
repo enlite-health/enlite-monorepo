@@ -123,6 +123,8 @@ import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
 import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { HandleReguaReplyUseCase } from '@modules/regua/application/HandleReguaReplyUseCase';
+import { ChooseEncuadreSlotUseCase } from '@modules/regua/application/ChooseEncuadreSlotUseCase';
+import { createReguaSlotsProvider } from './shared/events/handlers/ReguaSlotsProvider';
 import { PgReguaReplyLocator } from '@modules/regua/infrastructure/PgReguaReplyLocator';
 import { PgInviteDecliner } from '@modules/regua/infrastructure/PgInviteDecliner';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
@@ -473,7 +475,10 @@ const reguaActionHandlers = createReguaActionHandlers({
   tokens: reguaTokens,
   steps: reguaRepo,
   // `reguaReply` nasce mais abaixo (precisa do Cloud Tasks); a closure só é chamada em request, depois do boot.
-  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo, { declineByStep: (id) => reguaReply.declineByStep(id) }),
+  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo, {
+    declineByStep: (id) => reguaReply.declineByStep(id),
+    slotByStep: (id, choice) => reguaReply.slotByStep(id, choice),
+  }),
   clock: { now: () => new Date() },
 });
 app.get('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.show);
@@ -1059,12 +1064,16 @@ const reguaEventDeps = {
   clock: { now: () => new Date() },
   facts: new PgReguaFactsReader(dbPool),
 };
-// spec 123 T055: resposta do prestador (botão, dígito ou link "declinar") entra na mesma máquina da régua.
+// spec 123 T057: horários do encuadre = agenda do recrutador da vaga (assignee_uid) pelo EnquadreEventService; o Calendar/Meet é o do stack (dublê em teste).
+const reguaSlots = createReguaSlotsProvider({ db: dbPool, enquadre: enquadreEventService, clock: reguaEventDeps.clock });
+// spec 123 T055/T057: resposta do prestador (botão, dígito ou link "declinar"/"agendar") entra na mesma máquina da régua.
+const reguaEvents = new HandleReguaEventUseCase(reguaEventDeps);
 const reguaReply = new HandleReguaReplyUseCase({
   repo: reguaRepo,
   locator: new PgReguaReplyLocator(dbPool),
-  events: new HandleReguaEventUseCase(reguaEventDeps),
+  events: reguaEvents,
   decliner: new PgInviteDecliner(dbPool, pubsubClient),
+  slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents }),
 });
 domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler({
   open: new OpenReguaUseCase(reguaEventDeps),
@@ -1143,7 +1152,7 @@ app.use(
 );
 // spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
 // spec 123 T049: COMPLETED/ANALYZED também seguem para a régua (R03 → OK; R04 abre com S0; veredito → S2/S1b/fim).
-// freeSlots: provedor de horários chega na T057; até lá a R04 pula o S2 (NO_FREE_SLOTS) e deixa o sinal VALIDATE_SHIFTS.
+// freeSlots (T057): 3 horários livres do recrutador da vaga; sem agenda (assignee_uid vazio/sem Google) o S2 pula e deixa o sinal VALIDATE_SHIFTS (SUP-20).
 app.use(
   '/api/internal',
   systemContextMiddleware('job:prescreening-events'),
@@ -1153,7 +1162,7 @@ app.use(
     createReguaPrescreeningHandler({
       open: new OpenReguaUseCase(reguaEventDeps),
       handle: new HandleReguaEventUseCase(reguaEventDeps),
-      freeSlots: async () => [],
+      freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
     }),
   )),
 );
@@ -1193,8 +1202,8 @@ registerAdmissionInternalJobRoutes(app, { db: admissionDb, externals: admissionE
 registerEnquadreInternalJobRoutes(app, {
   db: admissionDb,
   meet: admissionExternals.meet,
-  // spec 123 T051: presença medida → R04 (present encerra; absent abre o S4b). freeSlots chega na T057; até lá o S4b pula (NO_FREE_SLOTS) e deixa o sinal.
-  regua: createReguaPresenceHandler({ handle: new HandleReguaEventUseCase(reguaEventDeps), freeSlots: async () => [] }),
+  // spec 123 T051/T057: presença medida → R04 (present encerra; absent abre o S4b com os horários livres do recrutador; sem agenda, pula e deixa o sinal).
+  regua: createReguaPresenceHandler({ handle: new HandleReguaEventUseCase(reguaEventDeps), freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId) }),
   import: { tokens: tactiqLinkService, mcp: admissionExternals.tactiq.mcp, vault: admissionExternals.enquadreVault, summary: admissionExternals.enquadreSummary, notices: enquadreImportNotices },
 });
 
