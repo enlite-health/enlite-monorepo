@@ -44,7 +44,7 @@ export const OPT_OUT_EXACT = new Set<string>([
   'parar', 'stop', 'cancelar', 'desuscribir', 'desuscribirme',
   'no quiero', 'basta', 'unsubscribe', 'optout', 'opt-out', 'opt out',
   // es-AR / pt comuns (palavra/short whole-body)
-  'baja', 'salir', 'salgo', 'sacame', 'sacar', 'eliminar', 'borrar',
+  'baja', 'salir', 'sair', 'salgo', 'sacame', 'sacar', 'eliminar', 'borrar',
   'no molestar', 'no enviar', 'no escriban', 'no recibir', 'chau',
 ]);
 
