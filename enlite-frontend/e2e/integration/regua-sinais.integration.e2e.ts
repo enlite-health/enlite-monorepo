@@ -12,8 +12,12 @@
  *   alternativo  — VALIDATE_SHIFTS (S1b): "Aprovar para encuadre" fecha o sinal e o S2 nasce com 3 horários
  *   alternativo  — BLOCKED_PRESCREENING: "Encerrar" só fecha o sinal
  *
- * Como rodar (de enlite-frontend/): API do stack em :8089, Vite do CI (sem emulador) em PW_BASE_URL.
+ * Como rodar (de enlite-frontend/): stack `docker compose ... -p regua123 up -d --build postgres api` (API :8089, Postgres :5434),
+ * Vite do CI (sem emulador) em PW_BASE_URL. As 4 variáveis abaixo são OBRIGATÓRIAS — sem elas os helpers caem nos defaults
+ * (`enlite-postgres` e `localhost:5439`), e nesta máquina 5439 é o cloud-sql-proxy do PRD. O spec recusa rodar sem elas.
+ * `[::1]` de propósito: no IPv4 de `localhost:5434` pode haver um cloud-sql-proxy do stg; o Docker publica no IPv6.
  *   E2E_PG_CONTAINER=regua123-postgres E2E_BACKEND_URL=http://localhost:8089 PW_BASE_URL=http://localhost:5179 \
+ *   ABAC_TEST_DB_URL='postgresql://enlite_admin:enlite_password@[::1]:5434/enlite_e2e' \
  *     npx playwright test --project=integration e2e/integration/regua-sinais.integration.e2e.ts
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -21,7 +25,7 @@ import { insertTestPatient, insertBaseVacancy, cleanupTestPatient, cleanupTestWo
 import { insertAptoWorker, cleanupEligibilityWorkerChildren } from '../helpers/eligibility-worker-helper';
 import { loginAsKanbanAdmin, waitForCardInStage, getEncuadreId } from '../helpers/talentumWebhookHelper';
 import { runSQL } from '../helpers/patient-detail-a-helper';
-import { safeSql } from '../helpers/abac-stack-helper';
+import { safeSql, scalar } from '../helpers/abac-stack-helper';
 import { seedInterviewHost, cleanupInterviewHosts } from '../helpers/interview-host-seed';
 
 const RUN = Date.now().toString(36);
@@ -29,6 +33,7 @@ const HOST_EMAIL = `recrutadora.regua123p.${RUN}@example.test`;
 const caseNumber = 940_000 + Math.floor(Math.random() * 40_000);
 const HOUR_MS = 3_600_000;
 
+let ambienteOk = false;
 let patientId = '';
 let vacancyId = '';
 const workers: Record<'ligar' | 'duvida' | 'bloqueado', string> = { ligar: '', duvida: '', bloqueado: '' };
@@ -73,6 +78,13 @@ test.describe('Kanban da vaga — sinais do recrutador da régua (spec 123) @int
   test.setTimeout(180_000);
 
   test.beforeAll(() => {
+    // Trava ANTES de qualquer SQL: os dois canais (docker exec e psql do host) têm de apontar para o MESMO banco do stack.
+    if (!process.env.E2E_PG_CONTAINER || !process.env.ABAC_TEST_DB_URL || !process.env.E2E_BACKEND_URL) {
+      throw new Error('Defina E2E_PG_CONTAINER, E2E_BACKEND_URL e ABAC_TEST_DB_URL (ver cabeçalho do spec): os defaults apontam para outro banco.');
+    }
+    const SYS = 'SELECT system_identifier FROM pg_control_system()';
+    expect(scalar(SYS), 'docker exec e psql do host devem cair no mesmo Postgres').toBe(sql(SYS));
+    ambienteOk = true;
     const p = insertTestPatient({ withAddress: true, firstName: 'Ficticia', lastName: `Regua123 QA ${RUN}` });
     patientId = p.patientId;
     vacancyId = insertBaseVacancy({ patientId, patientAddressId: p.addressId!, caseNumber, status: 'SEARCHING', isDraft: false });
@@ -93,6 +105,7 @@ test.describe('Kanban da vaga — sinais do recrutador da régua (spec 123) @int
   });
 
   test.afterAll(() => {
+    if (!ambienteOk) return; // trava do beforeAll falhou: não há o que limpar e o default de safeSql não é este stack
     const ids = Object.values(workers).filter(Boolean).map((w) => `'${w}'`).join(',');
     if (ids) {
       safeSql(`DELETE FROM messaging_outbox WHERE worker_id IN (${ids})`);
