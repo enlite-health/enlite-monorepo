@@ -45,10 +45,14 @@ export type EndReason = 'SEQUENCE_FINISHED' | 'STOPPED_BY_EVENT';
 export const STEP_CODES = [
   // R01
   'C0', 'C_L1', 'C_L2', 'C_E',
+  'C_L2_YES', // link da vaga em resposta ao botão "Sim, quero a vaga" do C-L2
+  'R', // resposta ao "Declinar" (pede o motivo)
   // R02
   'T1', 'T1B', 'T2', 'T3', 'F',
   // R03
   'P0', 'P_L1', 'P_L2', 'P_L3', 'P_L4', 'P_E', 'OK',
+  // R03: timers de borda do diagrama F4 (+24 h / +48 h). Não enviam mensagem: ao vencer, viram sinal do recrutador.
+  'P_SIG_24H', 'P_SIG_48H',
   // R04
   'S0', 'S1B', 'S2', 'S2R', 'S3', 'S4_24H', 'S4_15M', 'S4B',
 ] as const;
