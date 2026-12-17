@@ -4,6 +4,8 @@
 import type { Medium, StepCode, Variant } from '../../domain/types';
 import { R01_BLOCKS } from './reguaCatalogR01';
 import { R02_BLOCKS } from './reguaCatalogR02';
+import { R03_BLOCKS } from './reguaCatalogR03';
+import { R04_BLOCKS } from './reguaCatalogR04';
 import type { EmailTemplate, Language, RawBlock, ReguaTemplate, WhatsAppTemplate } from './reguaCatalogTypes';
 
 export type { EmailTemplate, Language, ReguaButton, ReguaTemplate, WhatsAppTemplate } from './reguaCatalogTypes';
@@ -97,7 +99,7 @@ function buildWhatsApp(b: RawBlock, language: Language): WhatsAppTemplate {
   };
 }
 
-export const TEMPLATES: ReguaTemplate[] = [...R01_BLOCKS, ...R02_BLOCKS].flatMap((b) =>
+export const TEMPLATES: ReguaTemplate[] = [...R01_BLOCKS, ...R02_BLOCKS, ...R03_BLOCKS, ...R04_BLOCKS].flatMap((b) =>
   LANGUAGES.map((l) => (b.medium === 'EMAIL' ? buildEmail(b, l) : buildWhatsApp(b, l))),
 );
 
