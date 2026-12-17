@@ -8,6 +8,9 @@
  * com 3 novos. SUP-20: vaga sem recrutador → S2 SKIPPED/NO_RECRUITER_CALENDAR + sinal VALIDATE_SHIFTS.
  *
  * Side-effects: Twilio do outbox aponta para 127.0.0.1 (nada sai), SendGrid sem chave (sink), Calendar/Meet = dublê, Cloud Tasks/Pub/Sub = log.
+ * Sabotagem: o código da API vai DENTRO da imagem (`/app/dist`, sem volume de src). Desfazer a checagem de horário tomado em
+ * `ReguaSlotsProvider.book` só vale depois de `docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml
+ * -f docker-compose.regua123-ports.yml up -d --build api`; sem o rebuild o e2e segue verde porque o webhook roda o código antigo.
  * Massa SINTÉTICA (e-mails @example.test, sobrenome " QA"), sem PII real.
  */
 import { randomUUID } from 'crypto';
