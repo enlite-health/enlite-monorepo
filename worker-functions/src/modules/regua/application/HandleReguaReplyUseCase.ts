@@ -11,7 +11,7 @@ import type {
 } from './replyPorts';
 
 type Reply =
-  | { kind: 'APPLY' | 'YES' | 'DECLINE' }
+  | { kind: 'APPLY' | 'YES' | 'DECLINE' | 'NO_INTEREST' }
   | { kind: 'REASON'; reason: DeclineReason }
   | { kind: 'SLOT'; choice: 1 | 2 | 3 };
 type Typed = { kind: 'DIGIT'; n: 1 | 2 | 3 | 4 };
@@ -19,6 +19,7 @@ type Typed = { kind: 'DIGIT'; n: 1 | 2 | 3 | 4 };
 // Passo (WhatsApp) cujo texto oferece cada resposta: os botões do catálogo (R01) e as listas "1 - …" (R, S2, S4b).
 const OFFERED_BY: Record<Reply['kind'], StepCode[]> = {
   APPLY: ['C0', 'C_L1'], YES: ['C_L2'], DECLINE: ['C0', 'C_L1', 'C_L2'], REASON: ['R'], SLOT: ['S2', 'S2_RE', 'S4B'],
+  NO_INTEREST: ['S4B'], // "Não tenho mais interesse" do reagendamento (DF-11)
 };
 
 const BUTTON_RE = /^REGUA_SLOT_([123])$/;
@@ -29,6 +30,7 @@ function parse(buttonPayload: string, body: string): Reply | Typed | null {
     if (buttonPayload === 'REGUA_APPLY') return { kind: 'APPLY' };
     if (buttonPayload === 'REGUA_YES') return { kind: 'YES' };
     if (buttonPayload === 'REGUA_DECLINE') return { kind: 'DECLINE' };
+    if (buttonPayload === 'REGUA_NO_INTEREST') return { kind: 'NO_INTEREST' };
     const slot = BUTTON_RE.exec(buttonPayload);
     if (slot) return { kind: 'SLOT', choice: Number(slot[1]) as 1 | 2 | 3 };
     const reason = buttonPayload.startsWith('REGUA_REASON_') ? declineReasonFrom(buttonPayload) : null;
@@ -73,6 +75,9 @@ export class HandleReguaReplyUseCase {
       case 'DECLINE':
         await this.decline(instance);
         return 'CONSUMED';
+      case 'NO_INTEREST':
+        if (!instance.endedAt) await this.noInterest(instance);
+        return 'CONSUMED';
       case 'REASON': // chega depois da R: a instância já pode ter fechado, e o motivo grava mesmo assim
         await this.event(instance, { type: 'REASON', reason: reply.reason });
         return 'CONSUMED';
@@ -87,6 +92,7 @@ export class HandleReguaReplyUseCase {
   async declineByStep(stepId: string): Promise<LinkActionOutcome> {
     const step = await this.deps.repo.getStep(stepId);
     const instance = step && (await this.deps.repo.getInstance(step.instanceId));
+    if (step && instance && instance.regua === 'R04_ENCUADRE' && step.stepCode === 'S4B') return (await this.noInterest(instance)) ? 'DONE' : 'ALREADY'; // link do e-mail do S4b
     if (!instance || instance.regua !== 'R01_INVITE') return 'GONE';
     return (await this.decline(instance)) ? 'DONE' : 'ALREADY';
   }
@@ -122,6 +128,13 @@ export class HandleReguaReplyUseCase {
     if ((await this.deps.decliner.decline(instance.workerId, instance.jobPostingId)) === 'NOT_INVITED') return false;
     await this.event(instance, { type: 'DECLINED' });
     return true;
+  }
+
+  /** S4b: a R04 encerra sem nova oferta (a máquina só aceita na fase de no-show); a candidatura não muda. true = encerrou agora. */
+  private async noInterest(instance: ReguaInstanceRow): Promise<boolean> {
+    if (instance.endedAt) return false;
+    await this.deps.events.execute({ regua: 'R04_ENCUADRE', workerId: instance.workerId, jobPostingId: instance.jobPostingId, event: { type: 'NO_INTEREST' } });
+    return !!(await this.deps.repo.getInstance(instance.id))?.endedAt; // fora da fase de no-show a máquina não faz nada
   }
 
   private async event(instance: ReguaInstanceRow, event: { type: 'YES' } | { type: 'DECLINED' } | { type: 'REASON'; reason: DeclineReason }): Promise<void> {

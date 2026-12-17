@@ -190,6 +190,51 @@ describe('HandleReguaReplyUseCase — escolha de horário (R04)', () => {
   });
 });
 
+describe('HandleReguaReplyUseCase — "não tenho mais interesse" do S4b (R04, DF-11)', () => {
+  it('REGUA_NO_INTEREST pelo SID do S4b encerra a R04 sem nova oferta e sem tocar na candidatura', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S4B', 'SM-s4b', null);
+    expect(await e.reply.execute(msg({ buttonPayload: 'REGUA_NO_INTEREST', originalSid: 'SM-s4b' }))).toBe('CONSUMED');
+    const inst = (await e.repo.getInstance(ref.instanceId))!;
+    expect(inst.endReason).toBe('STOPPED_BY_EVENT');
+    expect(inst.endedAt).not.toBeNull();
+    expect(e.picks).toHaveLength(0);
+    expect(e.declines).toHaveLength(0);
+    expect(e.repo.steps.filter((s) => ['S2', 'S2_RE', 'S4B'].includes(s.stepCode) && s.status === 'SCHEDULED')).toHaveLength(0);
+  });
+
+  it('REGUA_NO_INTEREST num passo que não oferece essa resposta (S2) é conversa: NOT_MINE e a R04 segue aberta', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S2', 'SM-s2', null);
+    expect(await e.reply.execute(msg({ buttonPayload: 'REGUA_NO_INTEREST', originalSid: 'SM-s2' }))).toBe('NOT_MINE');
+    expect((await e.repo.getInstance(ref.instanceId))!.endedAt).toBeNull();
+  });
+
+  it('REGUA_NO_INTEREST com a instância já encerrada: consome sem efeito', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S4B', 'SM-s4b', null);
+    await e.repo.endInstance(ref.instanceId, 'SEQUENCE_FINISHED', T0);
+    expect(await e.reply.execute(msg({ buttonPayload: 'REGUA_NO_INTEREST', originalSid: 'SM-s4b' }))).toBe('CONSUMED');
+    expect((await e.repo.getInstance(ref.instanceId))!.endReason).toBe('SEQUENCE_FINISHED');
+  });
+
+  it('link "Não tenho mais interesse" do e-mail do S4b: encerra a R04 (DONE); 2º clique ALREADY', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S4B', 'SM-s4b', null);
+    expect(await e.reply.declineByStep(ref.stepId)).toBe('DONE');
+    expect((await e.repo.getInstance(ref.instanceId))!.endReason).toBe('STOPPED_BY_EVENT');
+    expect(await e.reply.declineByStep(ref.stepId)).toBe('ALREADY');
+    expect(e.declines).toHaveLength(0);
+  });
+
+  it('link declinar num passo de R04 que não é o S4b segue GONE (nada a declinar)', async () => {
+    const e = setup({ withSlots: true });
+    const ref = await sent(e, 'R04_ENCUADRE', 'S2', 'SM-s2', null);
+    expect(await e.reply.declineByStep(ref.stepId)).toBe('GONE');
+    expect((await e.repo.getInstance(ref.instanceId))!.endedAt).toBeNull();
+  });
+});
+
 describe('HandleReguaReplyUseCase.declineByStep — link do e-mail (DF-21)', () => {
   it('passo da R01 aberta: declina e agenda a R', async () => {
     const e = setup();
