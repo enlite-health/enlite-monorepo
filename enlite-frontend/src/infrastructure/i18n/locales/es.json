@@ -5550,6 +5550,7 @@
             "presence_exception": "Revisión de presencia (excepciones de lugar)",
             "platform_costs": "Costos de la plataforma",
             "luz_prueba": "Luz (prueba)",
+            "mcp_db_query": "Consulta a la base por el conector de BI (solo lectura)",
             "recruitment_activity_per_person": "Actividad del embudo por reclutadora",
             "assistant_scoreboard": "Placar de los agentes",
             "assistant_escalation": "Reporte del asistente",
