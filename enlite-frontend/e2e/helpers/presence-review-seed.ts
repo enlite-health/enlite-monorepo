@@ -57,7 +57,7 @@ export function plusDays(date: string, days: number): string {
 
 /**
  * Turno 09:00–11:00 (Buenos Aires = 12:00Z–14:00Z) fechado, com o CHECK_IN aceito fora do lugar (exceção `GEO_DECLARED`, motivo `GPS_INDOOR`,
- * 180 m, precisão 40 m) PENDENTE e o CHECK_OUT dentro do lugar. 120 minutos na view de horas até alguém recusar.
+ * 180 m, precisão 40 m) PENDENTE e o CHECK_OUT dentro do lugar. Pendente NÃO conta nas horas (spec 126): os 120 minutos só entram na view de horas se alguém aprovar.
  */
 export function seedPendingException(o: { workerId: string; slotId: string; onDate: string; uid: string }): PendingException {
   const occurrenceId = occurrenceIdOf(o.slotId, o.onDate, o.workerId);
