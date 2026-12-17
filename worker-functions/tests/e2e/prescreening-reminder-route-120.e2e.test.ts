@@ -113,9 +113,12 @@ describe('lembrete do pré-screening (Postgres real, Twilio stub)', () => {
     it('DF-7 (T053): lembrete antigo desligado — com elegível, aparelho e aceite, a rota responde 204 e NADA sai (0 WhatsApp, 0 push, 0 linha de trava/log/auditoria)', async () => {
       const w = await seed();
       await addDevice(w);
+      const outboxCount = async () => Number((await pool.query<{ n: string }>(`SELECT count(*) AS n FROM messaging_outbox`)).rows[0].n);
+      const outboxAntes = await outboxCount();
       const res = await post(w);
       expect(res.status).toBe(204);
       expect(res.body).toEqual({});
+      expect(await outboxCount()).toBe(outboxAntes); // 0 linhas novas no outbox (qualquer prestador, qualquer template)
       expect(sends).toHaveLength(0);
       expect(pushes).toHaveLength(0);
       for (const t of ['worker_reminder_state', 'whatsapp_bulk_dispatch_logs', 'worker_message_audit']) {
