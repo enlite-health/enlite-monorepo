@@ -1,0 +1,18 @@
+# Override de nomes e portas do stack do e2e da regua de comunicacao (spec 123). Projeto docker `regua123`.
+# O `-p` NAO isola `container_name`: o docker-compose.yml fixa enlite-postgres/enlite-api/enlite-redis e as portas 5432/8080.
+# Sem este arquivo o stack nasce com esses nomes (e disputa as portas) e, ao trocar o override depois, o compose
+# RECRIA (remove) os containers do proprio projeto. Sempre subir com este override desde a primeira vez.
+# Uso (de worker-functions/):
+#   docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml up -d --build postgres api
+# E2E: DATABASE_URL=postgresql://enlite_admin:enlite_password@localhost:5434/enlite_e2e API_URL=http://localhost:8089 npx jest --config jest.config.e2e.js <teste>
+services:
+  postgres:
+    container_name: regua123-postgres
+    ports: !override
+      - "5434:5432"
+  api:
+    container_name: regua123-api
+    ports: !override
+      - "8089:8080"
+  redis:
+    container_name: regua123-redis
