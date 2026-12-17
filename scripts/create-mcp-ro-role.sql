@@ -3,7 +3,7 @@
 -- Spec 124 (BI por revisao de coluna): este script NAO lista tabela nem coluna. A role le o que
 -- `iam.mcp_ro_column_review` (migration 620) manda: coluna de TEXTO so com decisao='libera'; sem linha =
 -- negada (patients/patient_* inclusive). O fim do script chama `iam.mcp_ro_reconcile_grants()`, que leva os
--- privilegios da role a essa tabela (a mesma funcao roda no boot do runner). A view `patients_ro` saiu:
+-- privilegios da role a essa tabela (a mesma funcao roda no boot do runner). A view de pacientes da versao anterior saiu:
 -- coluna nao clinica de `patients` passa a ser lida direto, texto clinico e negado pelo banco.
 --
 -- USO — numa transacao (-1), como superuser; a funcao e SECURITY DEFINER e exige a migration 620 aplicada.
