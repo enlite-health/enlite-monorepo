@@ -125,6 +125,7 @@ import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaE
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
 import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
+import { createReguaPresenceHandler } from '@shared/events/handlers/ReguaPresenceHandler';
 import { readWorkerMissingFields } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
@@ -1181,6 +1182,8 @@ registerAdmissionInternalJobRoutes(app, { db: admissionDb, externals: admissionE
 registerEnquadreInternalJobRoutes(app, {
   db: admissionDb,
   meet: admissionExternals.meet,
+  // spec 123 T051: presença medida → R04 (present encerra; absent abre o S4b). freeSlots chega na T057; até lá o S4b pula (NO_FREE_SLOTS) e deixa o sinal.
+  regua: createReguaPresenceHandler({ handle: new HandleReguaEventUseCase(reguaEventDeps), freeSlots: async () => [] }),
   import: { tokens: tactiqLinkService, mcp: admissionExternals.tactiq.mcp, vault: admissionExternals.enquadreVault, summary: admissionExternals.enquadreSummary, notices: enquadreImportNotices },
 });
 
