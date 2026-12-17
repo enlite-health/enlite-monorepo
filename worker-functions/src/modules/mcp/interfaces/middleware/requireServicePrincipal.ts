@@ -4,6 +4,9 @@ import { McpAuthError } from '../../domain/McpErrors';
 import { capabilitiesForScopes } from '../../domain/OAuthScopes';
 import { logger } from '../../../../shared/logging/Logger';
 import type { McpAuditEvent } from '../../domain/McpAuditEvent';
+import type { DbQueryAccessGuard } from '../../application/DbQueryAccessGuard';
+
+const DB_QUERY_CAPABILITY = 'db.query.readonly';
 
 interface TokenRepo {
   findByToken(token: string): Promise<ServicePrincipal | null>;
@@ -28,6 +31,8 @@ interface Options {
   oauthVerifier?: OAuthAccessTokenVerifier;
   /** URL RFC 9728 anunciada no WWW-Authenticate dos 401 (descoberta do claude.ai). */
   resourceMetadataUrl?: string;
+  /** Célula `mcp_db_query:read` do staff dono do token OAuth. Ausente => o SQL ad-hoc é removido (fail-closed). */
+  dbQueryGuard?: DbQueryAccessGuard;
 }
 
 export function requireServicePrincipal({
@@ -35,6 +40,7 @@ export function requireServicePrincipal({
   auditor,
   oauthVerifier,
   resourceMetadataUrl,
+  dbQueryGuard,
 }: Options): RequestHandler {
   const setChallenge = (res: Response): void => {
     if (resourceMetadataUrl) {
@@ -61,7 +67,7 @@ export function requireServicePrincipal({
       let principal: ServicePrincipal | null;
       if (oauthVerifier && looksLikeJwt(token)) {
         authMethod = 'auth.oauth';
-        principal = await resolveOAuthPrincipal(oauthVerifier, token);
+        principal = await resolveOAuthPrincipal(oauthVerifier, token, dbQueryGuard);
       } else {
         principal = await repo.findByToken(token);
       }
@@ -115,6 +121,7 @@ function looksLikeJwt(token: string): boolean {
 async function resolveOAuthPrincipal(
   verifier: OAuthAccessTokenVerifier,
   token: string,
+  dbQueryGuard: DbQueryAccessGuard | undefined,
 ): Promise<ServicePrincipal | null> {
   let authInfo: Awaited<ReturnType<OAuthAccessTokenVerifier['verifyAccessToken']>>;
   try {
@@ -123,7 +130,12 @@ async function resolveOAuthPrincipal(
     return null;
   }
   const email = typeof authInfo.extra?.email === 'string' ? authInfo.extra.email : 'unknown';
-  const capabilities = capabilitiesForScopes(authInfo.scopes);
+  let capabilities = capabilitiesForScopes(authInfo.scopes);
+  // SQL ad-hoc só com a célula do staff (decisão por célula, não por authInfo.extra.role).
+  if (capabilities.includes(DB_QUERY_CAPABILITY)) {
+    const allowed = email !== 'unknown' && dbQueryGuard !== undefined && (await dbQueryGuard.canQuery(email));
+    if (!allowed) capabilities = capabilities.filter((c) => c !== DB_QUERY_CAPABILITY);
+  }
   if (capabilities.length === 0) {
     return null;
   }
