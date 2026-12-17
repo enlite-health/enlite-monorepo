@@ -227,6 +227,23 @@ async function run() {
       }
 
       console.log(`\n🎉 Migrations complete — ${ran} applied, ${skipped} skipped.`);
+
+      // spec 124 (DF-8): alinha os GRANTs da role de BI à revisão de coluna a cada boot (tabela/coluna nova).
+      // Falha NÃO derruba o boot (a 620 pode não existir ainda, ou a role faltar): loga e segue.
+      // Transação própria para o SET LOCAL do lock_timeout não vazar para o client devolvido ao pool.
+      const rc = await pool.connect();
+      try {
+        await rc.query('BEGIN');
+        await rc.query("SET LOCAL lock_timeout = '3s'");
+        const { rows: [rec] } = await rc.query('SELECT iam.mcp_ro_reconcile_grants() AS n');
+        await rc.query('COMMIT');
+        console.log(`✅ mcp_ro_reconcile_grants: ${rec.n} mudança(s)`);
+      } catch (err) {
+        await rc.query('ROLLBACK').catch(() => {});
+        console.error('mcp_ro_reconcile_failed', err.message);
+      } finally {
+        rc.release();
+      }
     } finally {
       // `pool.query` (não um client dedicado): o lock foi tomado via `pool.query` acima
       // (main, PR #326) — sem `.connect()` próprio não há sessão fixa para prender o
