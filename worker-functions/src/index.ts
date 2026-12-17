@@ -108,6 +108,10 @@ import { createMessagingRoutes } from '@modules/notification/interfaces/routes/m
 import { correlationMiddleware } from './shared/logging/correlationMiddleware';
 import { dbSessionMiddleware } from './shared/database/dbSessionMiddleware';
 import { publicContextMiddleware, systemContextMiddleware } from './shared/database/systemContextMiddleware';
+import { PgReguaRepository } from '@modules/regua/infrastructure/PgReguaRepository';
+import { PgReguaLinkActions } from '@modules/regua/infrastructure/PgReguaLinkActions';
+import { HmacActionTokens } from '@modules/regua/infrastructure/HmacActionTokens';
+import { createReguaActionHandlers } from '@modules/regua/interfaces/reguaActionRoutes';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
 import { startServer } from './bootstrap/startServer';
@@ -435,6 +439,25 @@ const publicVacancyRateLimit = rateLimit({
 app.get('/api/vacancies/:id', routeClass('public'), publicVacancyRateLimit, publicContextMiddleware('public:/api/vacancies/:id'), (req: Request, res: Response) => {
   publicVacancyController.getById(req, res);
 });
+
+// Régua de comunicação (spec 123 DF-21/SUP-17): link assinado do e-mail. Pública, sem authMiddleware; sem
+// REGUA_LINK_HMAC_SECRET os handlers respondem 503 (falha fechada). O GET não tem efeito; o POST é idempotente.
+const reguaActionRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many requests',
+});
+const reguaRepo = new PgReguaRepository(DatabaseConnection.getInstance().getPool());
+const reguaActionHandlers = createReguaActionHandlers({
+  tokens: process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(process.env.REGUA_LINK_HMAC_SECRET) : null,
+  steps: reguaRepo,
+  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo),
+  clock: { now: () => new Date() },
+});
+app.get('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.show);
+app.post('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.execute);
 
 app.get('/api/jobs', routeClass('public'), publicContextMiddleware('public:/api/jobs'), (req: Request, res: Response) => {
   jobsController.getJobs(req, res);
