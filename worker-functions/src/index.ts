@@ -119,6 +119,10 @@ import { PgReguaFactsReader } from '@modules/regua/infrastructure/PgReguaFactsRe
 import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMessageComposer';
 import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
 import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
+import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
+import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
+import { readWorkerMissingFields } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
 import { startServer } from './bootstrap/startServer';
@@ -1045,6 +1049,22 @@ const reguaFire = new FireStepUseCase({
   isProduction: process.env.NODE_ENV === 'production',
 });
 app.use('/api/internal', systemContextMiddleware('job:regua'), internalAuthMiddleware, createReguaInternalRoutes(reguaFire));
+// spec 123 T043: a postulação (portal, botão, kanban) fecha a R01 e abre a R02 (cadastro incompleto) ou a R03.
+const reguaEventDeps = {
+  repo: reguaRepo,
+  scheduler: new CloudTasksReguaScheduler(cloudTasksClient),
+  clock: { now: () => new Date() },
+  facts: new PgReguaFactsReader(dbPool),
+};
+domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler({
+  open: new OpenReguaUseCase(reguaEventDeps),
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
+  registrationComplete: async (workerId) => {
+    const missing = await readWorkerMissingFields(dbPool, workerId);
+    if (missing === null) throw new Error('worker completeness unavailable'); // não é "incompleto": o evento é retentado
+    return missing.length === 0;
+  },
+}));
 app.use(
   '/api/internal',
   systemContextMiddleware('job:internal'),
