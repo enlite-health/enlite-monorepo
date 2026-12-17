@@ -37,11 +37,51 @@ describe('fonte (Passo 0)', () => {
   });
 });
 
-describe('catálogo R01+R02 igual à fonte, bloco a bloco [E109]', () => {
+// SUP-39: única divergência permitida da fonte — a mensagem completa nos dois idiomas, sem as falhas da cópia.
+// Texto fixado aqui; a forma (linhas/variáveis/botões) igual entre idiomas é do reguaTemplateCatalog.paridade.test.ts.
+const SUP39: Record<string, Partial<Record<Language, FonteView>>> = {
+  'T1/WHATSAPP/NONE': {
+    'pt-BR': {
+      lines: [
+        'Oi, {nome}! Sua candidatura na vaga {codigo_vaga} está quase pronta, só falta:',
+        '👉 {item_pendente}', // a fonte repete esta linha
+        'Entre em https://app.enlite.health > Meu perfil > {secao} e preencha {item_pendente}.',
+        'Assim que salvar, sua candidatura volta para a avaliação.',
+        'Precisa de ajuda? É só responder esta mensagem',
+      ],
+      buttons: [],
+    },
+  },
+  'T1B/WHATSAPP/NONE': {
+    'es-AR': {
+      lines: [
+        '{nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.',
+        '¿Qué tal si seguís desde donde lo dejaste?', // falta na fonte es
+        '👉 {item_pendente}', // falta na fonte es
+        'Entrá en https://app.enlite.health > Mi perfil > {secao} y completá {item_pendente}.',
+        'Apenas guardes, tu postulación vuelve a evaluación.',
+        '¿Necesitás ayuda? Solo tenés que responder este mensaje',
+        'Cuanto antes termines, antes elegís tu horario de encuadre.', // falta na fonte es
+      ],
+      buttons: [],
+    },
+  },
+};
+
+describe('catálogo R01+R02 igual à fonte, bloco a bloco, salvo SUP-39 [E109]', () => {
   it.each(r01r02.map((b) => [b.heading, b] as const))('%s', (_h, b) => {
+    const fix = SUP39[`${b.stepCode}/${b.medium}/${b.variant}`] ?? {};
     const got = Object.fromEntries(LANGS.map((l) => [l, catalogView(b, l)]));
-    const want = Object.fromEntries(LANGS.map((l) => [l, b.langs[l]]));
+    const want = Object.fromEntries(LANGS.map((l) => [l, fix[l] ?? b.langs[l]]));
     expect(got).toEqual(want);
+  });
+
+  it('cada exceção SUP-39 de fato difere da fonte (a lista não guarda exceção morta)', () => {
+    const stale = Object.entries(SUP39).flatMap(([k, langs]) => {
+      const b = r01r02.find((x) => `${x.stepCode}/${x.medium}/${x.variant}` === k)!;
+      return Object.entries(langs).filter(([l, v]) => JSON.stringify(v) === JSON.stringify(b.langs[l as Language])).map(([l]) => `${k}/${l}`);
+    });
+    expect(stale).toEqual([]);
   });
 });
 

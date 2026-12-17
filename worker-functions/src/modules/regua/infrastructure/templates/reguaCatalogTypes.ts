@@ -5,7 +5,7 @@ export type Language = 'pt-BR' | 'es-AR';
 /** Botão quick-reply: `id` é o payload estático da DF-11 (REGUA_*), `title` o rótulo literal da fonte. */
 export type ReguaButton = { id: string; title: string };
 
-/** Texto de um idioma, copiado da `fonte/`: 1 linha por linha da fonte (e-mail: `subject` à parte, sem a linha "Assunto:"). */
+/** Texto de um idioma, da `fonte/`: 1 linha por linha da fonte, salvo SUP-39 (e-mail: `subject` à parte, sem a linha "Assunto:"). */
 export type RawText = { subject?: string; lines: string[]; buttons?: ReguaButton[] };
 
 /** Um bloco `###` da fonte, com os dois idiomas. */

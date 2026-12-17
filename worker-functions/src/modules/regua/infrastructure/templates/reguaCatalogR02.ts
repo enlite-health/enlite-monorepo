@@ -1,5 +1,6 @@
-// Régua 02 · Cadastro pendente. Texto COPIADO de specs/123-regua-de-comunicacao/fonte/regua-de-comunicacao.md — não reescrever.
-// Fidelidade à fonte inclui as suas irregularidades (T1 pt repete `👉 {item_pendente}`; T1b es não tem a linha de ajuda final).
+// Régua 02 · Cadastro pendente. Texto de specs/123-regua-de-comunicacao/fonte/regua-de-comunicacao.md.
+// SUP-39: os dois idiomas têm a mensagem completa da fonte, sem as falhas da cópia (T1 pt repetia `👉 {item_pendente}`;
+// T1b es não tinha 3 linhas). O resto é literal da fonte.
 import type { RawBlock } from './reguaCatalogTypes';
 
 export const R02_BLOCKS: RawBlock[] = [
@@ -8,7 +9,6 @@ export const R02_BLOCKS: RawBlock[] = [
     'pt-BR': {
       lines: [
         'Oi, {nome}! Sua candidatura na vaga {codigo_vaga} está quase pronta, só falta:',
-        '👉 {item_pendente}',
         '👉 {item_pendente}',
         'Entre em https://app.enlite.health > Meu perfil > {secao} e preencha {item_pendente}.',
         'Assim que salvar, sua candidatura volta para a avaliação.',
@@ -122,9 +122,12 @@ export const R02_BLOCKS: RawBlock[] = [
     'es-AR': {
       lines: [
         '{nome}, solo falta {item_pendente} en tu registro para que tus postulaciones sigan.',
+        '¿Qué tal si seguís desde donde lo dejaste?',
+        '👉 {item_pendente}',
         'Entrá en https://app.enlite.health > Mi perfil > {secao} y completá {item_pendente}.',
         'Apenas guardes, tu postulación vuelve a evaluación.',
         '¿Necesitás ayuda? Solo tenés que responder este mensaje',
+        'Cuanto antes termines, antes elegís tu horario de encuadre.',
       ],
     },
   },
