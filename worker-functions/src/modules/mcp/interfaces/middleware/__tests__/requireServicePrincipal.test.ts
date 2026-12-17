@@ -443,4 +443,46 @@ describe('requireServicePrincipal', () => {
       expect.objectContaining({ principal: 'unknown' }),
     );
   });
+
+  // ── SQL ad-hoc por célula (spec 124, CA-1/CA-3) ────────────────────────────
+  async function runOAuth(guard?: { canQuery: jest.Mock }, extra: Record<string, unknown> = { email: 'ana@enlite.health' }) {
+    const middleware = requireServicePrincipal({
+      repo: makeRepo(null),
+      auditor: makeAuditor(),
+      oauthVerifier: makeOAuthVerifier({ scopes: ['worker:read'], extra }),
+      ...(guard ? { dbQueryGuard: guard } : {}),
+    });
+    const req = httpMocks.createRequest({ headers: { authorization: `Bearer ${FAKE_JWT}` } });
+    const next = jest.fn();
+    await middleware(req as unknown as Request, httpMocks.createResponse(), next);
+    expect(next).toHaveBeenCalledTimes(1);
+    return (req as unknown as Record<string, unknown>).servicePrincipal as ServicePrincipal;
+  }
+
+  it('OAuth sem célula mcp_db_query:read -> sem db.query.readonly (demais leituras ficam)', async () => {
+    const guard = { canQuery: jest.fn().mockResolvedValue(false) };
+    const principal = await runOAuth(guard);
+    expect(guard.canQuery).toHaveBeenCalledWith('ana@enlite.health');
+    expect(principal.isCapabilityAllowed('db.query.readonly')).toBe(false);
+    expect(principal.isCapabilityAllowed('worker.profile.get')).toBe(true);
+  });
+
+  it('OAuth com célula mcp_db_query:read -> com db.query.readonly', async () => {
+    const guard = { canQuery: jest.fn().mockResolvedValue(true) };
+    const principal = await runOAuth(guard);
+    expect(principal.isCapabilityAllowed('db.query.readonly')).toBe(true);
+  });
+
+  it('OAuth sem guard configurado ou sem email -> sem db.query.readonly (fail-closed)', async () => {
+    expect((await runOAuth(undefined)).isCapabilityAllowed('db.query.readonly')).toBe(false);
+    const guard = { canQuery: jest.fn().mockResolvedValue(true) };
+    expect((await runOAuth(guard, {})).isCapabilityAllowed('db.query.readonly')).toBe(false);
+    expect(guard.canQuery).not.toHaveBeenCalled();
+  });
+
+  it('OAuth: role no token NÃO decide (role admin + guard nega -> sem SQL)', async () => {
+    const guard = { canQuery: jest.fn().mockResolvedValue(false) };
+    const principal = await runOAuth(guard, { email: 'ana@enlite.health', role: 'admin' });
+    expect(principal.isCapabilityAllowed('db.query.readonly')).toBe(false);
+  });
 });

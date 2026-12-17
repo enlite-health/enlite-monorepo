@@ -23,4 +23,12 @@ describe('DbQueryReadonlyCapability', () => {
     await expect(cap.execute({ sql: 'SELECT' })).rejects.toThrow();
     await expect(cap.execute({ sql: 'SELECT 1 FROM t', maxRows: 500 })).rejects.toThrow();
   });
+
+  it('DF-13: descrição manda listar colunas antes e aponta iam.mcp_ro_column_review', () => {
+    const d = DbQueryReadonlyCapability.DESCRIPTION;
+    expect(d).toContain('information_schema');
+    expect(d).toContain('SELECT *');
+    expect(d).toContain('iam.mcp_ro_column_review');
+    expect(d).toContain("decisao = 'nega'");
+  });
 });
