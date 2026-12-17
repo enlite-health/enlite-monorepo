@@ -9,6 +9,7 @@ import type { OAuthClientInformationFull, OAuthTokens } from '@modelcontextproto
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { OAUTH_TOKEN_TTL_SECONDS, OAuthTokenService } from './OAuthTokenService';
 import { MCP_OAUTH_SCOPE } from '../../domain/OAuthScopes';
+import type { StaffLookup } from '../../interfaces/oauth/consentRoutes';
 
 export interface ConsentPageParams {
   requestContext: string;
@@ -19,6 +20,7 @@ export interface ConsentPageParams {
 interface Deps {
   tokens: OAuthTokenService;
   clientsStore: OAuthRegisteredClientsStore;
+  staffLookup: StaffLookup;
   renderConsentPage: (params: ConsentPageParams) => string;
 }
 
@@ -105,7 +107,10 @@ export class EnliteOAuthProvider implements OAuthServerProvider {
     if (!payload || payload.clientId !== client.client_id) {
       throw new InvalidGrantError('Invalid or expired refresh token');
     }
-    return this.issueTokens(client.client_id, payload.email, payload.role, payload.scope);
+    // Revoga por desligamento: refresh vive dias, então reconfere staff ativo e relê o role agora.
+    const staff = await this.deps.staffLookup.findByEmail(payload.email);
+    if (!staff) throw new InvalidGrantError('staff inativo');
+    return this.issueTokens(client.client_id, staff.email, staff.role, payload.scope);
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
