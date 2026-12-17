@@ -3,7 +3,7 @@
  * a fila e a decisão passam por ele, e o WF só ENRIQUECE a leitura (nome do prestador, nº do caso) — para quem tem a célula
  * `presence_exception:review`. Nenhum tipo desta porta carrega endereço, coordenada, texto clínico nem texto livre.
  */
-export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'EXIT_DECLARED', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
+export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 export const DECISIONS = ['APPROVED', 'REFUSED'] as const;
@@ -16,7 +16,7 @@ export type ResolutionCode = (typeof RESOLUTION_CODES)[number];
 /** Um item da fila como o attendance o entrega: só ids, motivo, instantes e distância/precisão em metros inteiros. */
 export interface ReviewQueueEntry {
   kind: ReviewKind;
-  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED), `declaration_id` (EXIT_DECLARED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
+  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
   id: string;
   occurrenceId: string;
   workerId: string;

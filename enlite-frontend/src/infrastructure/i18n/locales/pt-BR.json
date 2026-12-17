@@ -7412,7 +7412,6 @@
       },
       "kinds": {
         "EXCEPTION_PENDING": "Exceção de local",
-        "EXIT_DECLARED": "Saída declarada",
         "CLOCK_UNVERIFIED": "Hora não verificável",
         "ENTRY_REFUSED_NO_ENTRY": "Entrada recusada sem entrada aceita"
       },

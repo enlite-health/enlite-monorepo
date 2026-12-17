@@ -50,7 +50,7 @@ export class HttpAttendancePresenceAlertReader implements AttendancePresenceAler
     const rows = await this.get(`/internal/v1/presence/closed?since=${encodeURIComponent(since.toISOString())}`);
     return rows.map((r) => {
       if (!isUuid(r.occurrence_id) || !isUuid(r.worker_id) || !isUuid(r.slot_id) || typeof r.on_date !== 'string' || !ISO_DATE.test(r.on_date)
-        || typeof r.closed_at !== 'string' || Number.isNaN(Date.parse(r.closed_at)) || (r.exit_source !== 'APP' && r.exit_source !== 'DECLARED')) {
+        || typeof r.closed_at !== 'string' || Number.isNaN(Date.parse(r.closed_at)) || (r.exit_source !== 'APP' && r.exit_source !== 'DECLARED' && r.exit_source !== 'ADJUSTED')) {
         throw new PresenceUnavailableError('resposta_invalida');
       }
       return { occurrenceId: r.occurrence_id, workerId: r.worker_id, slotId: r.slot_id, onDate: r.on_date, closedAt: r.closed_at, exitSource: r.exit_source };

@@ -7,7 +7,7 @@
 import { FirebaseAuthService } from '@infrastructure/services/FirebaseAuthService';
 import { ApiError } from './ApiError';
 
-export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'EXIT_DECLARED', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
+export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 /** Lista fechada de 5 (§3.5): o painel mostra o texto, o attendance grava o código. */
@@ -17,7 +17,7 @@ export type PresenceDecision = 'APPROVED' | 'REFUSED';
 
 export interface PresenceReviewItem {
   kind: ReviewKind;
-  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED), `declaration_id` (EXIT_DECLARED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
+  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
   id: string;
   occurredAt: string;
   onDate: string | null;

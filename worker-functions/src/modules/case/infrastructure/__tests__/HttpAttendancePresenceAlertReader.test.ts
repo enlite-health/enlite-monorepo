@@ -46,15 +46,17 @@ describe('HttpAttendancePresenceAlertReader', () => {
     expect(seen.path).toBe(`/internal/v1/presence/refused-without-entry?since=${encodeURIComponent(since.toISOString())}`);
   });
 
-  it('GET /presence/closed?since= (ISO) mapeia o instante da saída e a fonte (APP/DECLARED); ordem preservada', async () => {
+  it('GET /presence/closed?since= (ISO) mapeia o instante da saída e a fonte (APP/DECLARED/ADJUSTED); ordem preservada', async () => {
     reply(200, [
       { occurrence_id: OCC, worker_id: WK, slot_id: SLOT, on_date: '2026-11-25', closed_at: '2026-11-25T19:10:00Z', exit_source: 'APP' },
       { occurrence_id: WK, worker_id: WK, slot_id: SLOT, on_date: '2026-11-26', closed_at: '2026-11-26T19:10:00Z', exit_source: 'DECLARED' },
+      { occurrence_id: SLOT, worker_id: WK, slot_id: SLOT, on_date: '2026-11-27', closed_at: '2026-11-27T19:10:00Z', exit_source: 'ADJUSTED' },
     ]);
     const since = new Date('2026-11-24T00:00:00Z');
     expect(await mk().closedSince(since)).toEqual([
       { occurrenceId: OCC, workerId: WK, slotId: SLOT, onDate: '2026-11-25', closedAt: '2026-11-25T19:10:00Z', exitSource: 'APP' },
       { occurrenceId: WK, workerId: WK, slotId: SLOT, onDate: '2026-11-26', closedAt: '2026-11-26T19:10:00Z', exitSource: 'DECLARED' },
+      { occurrenceId: SLOT, workerId: WK, slotId: SLOT, onDate: '2026-11-27', closedAt: '2026-11-27T19:10:00Z', exitSource: 'ADJUSTED' },
     ]);
     expect([seen.method, seen.path, seen.auth]).toEqual(['GET', `/internal/v1/presence/closed?since=${encodeURIComponent(since.toISOString())}`, 'Bearer tok-oidc']);
   });
