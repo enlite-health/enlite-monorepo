@@ -2,7 +2,7 @@
 --
 -- So comentarios de catalogo (sem DDL/DML). Cada texto sai de fonte escrita, citada na linha acima do COMMENT; alvo
 -- cuja fonte nao diz o que a tabela/coluna significa NAO e comentado aqui (fica na lista de achados da spec).
--- Nao sobrescreve comentario existente: os 3 alvos estavam sem comentario (medido apos aplicar 001-620).
+-- Nao sobrescreve comentario existente: os 5 alvos estavam sem comentario (medido apos aplicar 001-620).
 -- ROLLBACK: migrations/pending/ROLLBACK_622_mcp_bi_table_comments.sql (COMMENT ... IS NULL).
 
 SET LOCAL lock_timeout = '5s';
@@ -18,3 +18,7 @@ COMMENT ON TABLE patients IS
 -- fonte: .claude/skills/relatorio-enquadres/SKILL.md:25 · :28 · :29
 COMMENT ON TABLE enquadre_event_participants IS
   'Uma linha = um prestador na lista de um enquadre (enquadre_events). created_at = hora em que a pessoa entrou na lista (reconvocação conta de novo); added_by_uid = quem do time a adicionou. Para contar colocados: só participantes não removidos.';
+
+-- fonte: specs/125-mcp-bi-guia-de-negocio/spec.md §2.2 (linha 39) — sem nomear tabela viva: nenhuma fonte a nomeia.
+COMMENT ON TABLE encuadres_backup_pre_f5 IS 'NÃO usar para contagem.';
+COMMENT ON TABLE encuadres_consolidation_audit IS 'NÃO usar para contagem.';

@@ -21,6 +21,8 @@ const TABELAS_DE_CONCEITO = [
   'job_posting_audit_log',
 ];
 
+const TABELAS_NAO_CONTAR = ['encuadres_backup_pre_f5', 'encuadres_consolidation_audit'];
+
 describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', () => {
   let admin: Pool;
 
@@ -41,5 +43,16 @@ describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', ()
     expect(rows).toHaveLength(TABELAS_DE_CONCEITO.length); // contagem zero/curta = não medi
     const semComentario = rows.filter((r) => !r.comentario || r.comentario.trim() === '').map((r) => r.tabela);
     expect(semComentario).toEqual([]);
+  });
+
+  it('backup e auditoria do encuadre têm comentário que começa com "NÃO usar para contagem"', async () => {
+    const { rows } = await admin.query<{ tabela: string; comentario: string | null }>(
+      `SELECT t AS tabela, obj_description(to_regclass('public.' || t), 'pg_class') AS comentario
+         FROM unnest($1::text[]) AS t`,
+      [TABELAS_NAO_CONTAR],
+    );
+    expect(rows).toHaveLength(TABELAS_NAO_CONTAR.length);
+    const errado = rows.filter((r) => !r.comentario?.startsWith('NÃO usar para contagem')).map((r) => r.tabela);
+    expect(errado).toEqual([]);
   });
 });
