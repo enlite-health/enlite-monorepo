@@ -33,6 +33,9 @@ export class InMemoryReguaRepository implements ReguaRepository {
     return this.instances.filter((x) => !x.endedAt && x.workerId === f.workerId && (!f.regua || x.regua === f.regua)
       && (f.jobPostingId === undefined || x.jobPostingId === f.jobPostingId));
   }
+  async findOpenInstancesByVacancy(regua: ReguaKind, jobPostingId: string) {
+    return this.instances.filter((x) => !x.endedAt && x.regua === regua && x.jobPostingId === jobPostingId);
+  }
   async getInstance(id: string) { return this.instances.find((x) => x.id === id) ?? null; }
   async endInstance(id: string, reason: EndReason, endedAt: Date) {
     const x = this.instances.find((i) => i.id === id)!;

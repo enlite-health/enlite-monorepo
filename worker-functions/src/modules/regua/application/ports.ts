@@ -37,6 +37,8 @@ export interface ReguaRepository {
   /** Abre a instância; devolve null se já há uma aberta para a mesma chave (EXCLUDE do banco). */
   openInstance(input: { regua: ReguaKind; workerId: string; jobPostingId: string | null; startedAt: Date }): Promise<ReguaInstanceRow | null>;
   findOpenInstances(filter: { workerId: string; regua?: ReguaKind; jobPostingId?: string | null }): Promise<ReguaInstanceRow[]>;
+  /** Todas as instâncias abertas da régua para a vaga, de qualquer worker (vaga fechou: avisa cada um). */
+  findOpenInstancesByVacancy(regua: ReguaKind, jobPostingId: string): Promise<ReguaInstanceRow[]>;
   getInstance(instanceId: string): Promise<ReguaInstanceRow | null>;
   endInstance(instanceId: string, reason: EndReason, endedAt: Date): Promise<void>;
   /**

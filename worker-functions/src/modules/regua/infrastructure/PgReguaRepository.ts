@@ -56,6 +56,13 @@ export class PgReguaRepository implements ReguaRepository {
     return rows.map(toInstance);
   }
 
+  async findOpenInstancesByVacancy(regua: ReguaKind, jobPostingId: string): Promise<ReguaInstanceRow[]> {
+    const { rows } = await this.pool.query<InstanceDb>(
+      `SELECT ${INSTANCE_COLS} FROM regua_instances WHERE regua = $1 AND job_posting_id = $2 AND ended_at IS NULL ORDER BY started_at`,
+      [regua, jobPostingId],
+    );
+    return rows.map(toInstance);
+  }
   async getInstance(instanceId: string): Promise<ReguaInstanceRow | null> {
     const { rows } = await this.pool.query<InstanceDb>(`SELECT ${INSTANCE_COLS} FROM regua_instances WHERE id = $1`, [instanceId]);
     return rows[0] ? toInstance(rows[0]) : null;

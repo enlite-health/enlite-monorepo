@@ -57,6 +57,9 @@ export const SWEEP_SAFE_EVENTS = [
   // spec 123 SUP-18: falha transitória do Pub/Sub não pode perder a postulação (a régua não abriria). Idempotente: a
   // instância é única por chave (EXCLUDE do banco) e o passo é upsert.
   'application.created',
+  // spec 123 SUP-18 (T045): idem — sem o sweep a R01 não recebe o C-E (aviso de vaga encerrada). Idempotente: R01 fechada sai
+  // da busca e C-E já disparado é no-op na máquina.
+  'vacancy.closed',
 ] as const;
 
 /**

@@ -17,6 +17,7 @@ function setup(rows: Array<{ id: string; status: string | null; contracted_servi
   mockClient.query.mockReset();
   mockClient.query.mockImplementation(async (sql: string) => {
     if (/^\s*SELECT id, status, contracted_service_id/.test(sql)) return { rows };
+    if (/INSERT INTO domain_events/.test(sql)) return { rows: [{ id: 'evt-1' }] };
     return { rows: [], rowCount: 1 };
   });
   const audit = { logEventSafe: jest.fn(async () => undefined) };
@@ -40,6 +41,12 @@ describe('BajaVacanciesUseCase (spec 084 F1)', () => {
     expect(sqls.some((q) => /\bDELETE\s+FROM\b/i.test(q))).toBe(false); // R2: nunca apaga
     expect(mockClient.query.mock.calls.filter((c) => /UPDATE job_postings/.test(String(c[0]))).every((c) => (c[1] as unknown[])[1] === 'MANUAL')).toBe(true);
     expect(audit.logEventSafe).toHaveBeenCalledTimes(2);
+    // Spec 123 (E028): 1 vacancy.closed(DE_BAJA) por vaga baixada, na mesma transação.
+    const eventos = mockClient.query.mock.calls.filter((c) => /INSERT INTO domain_events/.test(String(c[0])));
+    expect(eventos.map((c) => [(c[1] as unknown[])[0], JSON.parse((c[1] as unknown[])[1] as string)])).toEqual([
+      ['vacancy.closed', expect.objectContaining({ vacancyId: A, status: 'DE_BAJA' })],
+      ['vacancy.closed', expect.objectContaining({ vacancyId: B, status: 'DE_BAJA' })],
+    ]);
     expect(audit.logEventSafe).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({

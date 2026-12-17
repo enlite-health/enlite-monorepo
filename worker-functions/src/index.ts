@@ -122,6 +122,7 @@ import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailS
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
+import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
 import { readWorkerMissingFields } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
@@ -1064,6 +1065,11 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
     if (missing === null) throw new Error('worker completeness unavailable'); // não é "incompleto": o evento é retentado
     return missing.length === 0;
   },
+}));
+// spec 123 T045: vaga fechada/baixada (4 escritores de status) → C-E em toda R01 aberta dela.
+domainEventProcessor.registerHandler('vacancy.closed', createReguaVacancyClosedHandler({
+  repo: reguaRepo,
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
 }));
 app.use(
   '/api/internal',

@@ -268,6 +268,7 @@ describe('InternalController', () => {
         if (eventName === 'worker.registration_completed') return { processed: 1, total: 1 };
         if (eventName === 'vacancy.created') return { processed: 4, total: 5 };
         if (eventName === 'application.created') return { processed: 6, total: 6 };
+        if (eventName === 'vacancy.closed') return { processed: 2, total: 3 };
         throw new Error(`unexpected event in sweep-safe: ${eventName}`);
       });
     });
@@ -288,17 +289,20 @@ describe('InternalController', () => {
       expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('vacancy.created', 5, 100);
       // spec 123 SUP-18: sem o sweep, falha do Pub/Sub perderia a postulação e a régua não abriria.
       expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('application.created', 5, 100);
-      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(4);
+      // spec 123 SUP-18 (T045): idem para o fechamento da vaga — sem o sweep a R01 não receberia o C-E.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('vacancy.closed', 5, 100);
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(5);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
         deleted: 1,
-        processed: 13, // 2 + 1 + 4 + 6
-        total: 15, // 3 + 1 + 5 + 6
+        processed: 15, // 2 + 1 + 4 + 6 + 2
+        total: 18, // 3 + 1 + 5 + 6 + 3
         byEvent: {
           'worker.mirror_requested': { processed: 2, total: 3 },
           'worker.registration_completed': { processed: 1, total: 1 },
           'vacancy.created': { processed: 4, total: 5 },
           'application.created': { processed: 6, total: 6 },
+          'vacancy.closed': { processed: 2, total: 3 },
         },
       });
     });
@@ -309,7 +313,7 @@ describe('InternalController', () => {
 
       const calledEvents = eventProcessor.sweepPendingByEvent.mock.calls.map(c => c[0]);
       expect(calledEvents).not.toContain('funnel_stage.qualified');
-      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created', 'application.created'].sort());
+      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created', 'application.created', 'vacancy.closed'].sort());
     });
 
     it('parses olderThanMinutes/limit from query and forwards to every allowlist event', async () => {
