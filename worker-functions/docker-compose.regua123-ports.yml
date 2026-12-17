@@ -26,3 +26,7 @@ services:
       CORS_ALLOWED_ORIGINS: "http://localhost:5179"
   redis:
     container_name: regua123-redis
+  # O stub do prescreening publicaria 9916 no host, igual ao da stack principal (bind falha). A API o alcanca pela rede interna
+  # (PRESCREENING_SERVICE_URL=http://prescreening-stub:9916), entao nao publica nada.
+  prescreening-stub:
+    ports: !reset []
