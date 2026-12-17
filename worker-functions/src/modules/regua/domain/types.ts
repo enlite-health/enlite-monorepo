@@ -55,6 +55,11 @@ export const STEP_CODES = [
   'P_SIG_24H', 'P_SIG_48H',
   // R04
   'S0', 'S1B', 'S2', 'S2R', 'S3', 'S4_24H', 'S4_15M', 'S4B',
+  // R04: timers de fim (+24 h sem escolha, SUP-2). Não enviam mensagem: ao vencer, encerram a instância.
+  'S2_END', 'S4B_END',
+  // R04: reoferta/reagendamento. (instance_id, step_code, medium) é UNIQUE: repetir S2/S3/S4 com o mesmo código
+  // seria descartado em silêncio. Mesmo texto do passo de origem (SLOT_TAKEN, DF-15; S4b escolhido, fonte nota final).
+  'S2_RE', 'S3_RE', 'S4_24H_RE', 'S4_15M_RE',
 ] as const;
 export type StepCode = (typeof STEP_CODES)[number];
 
@@ -63,6 +68,8 @@ export type StepSpec = {
   medium: Medium;
   variant: Variant;
   dueAt: Date;
+  /** Passo que nasce já pulado (SUP-20: sem agenda do recrutador, sem 3 horários). O adaptador grava SKIPPED + skip_reason. */
+  skipReason?: string;
 };
 
 export type RecruiterSignal = { kind: RecruiterSignalKind };
