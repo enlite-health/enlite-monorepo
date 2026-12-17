@@ -112,6 +112,13 @@ import { PgReguaRepository } from '@modules/regua/infrastructure/PgReguaReposito
 import { PgReguaLinkActions } from '@modules/regua/infrastructure/PgReguaLinkActions';
 import { HmacActionTokens } from '@modules/regua/infrastructure/HmacActionTokens';
 import { createReguaActionHandlers } from '@modules/regua/interfaces/reguaActionRoutes';
+import { createReguaInternalRoutes } from '@modules/regua/interfaces/reguaInternalRoutes';
+import { FireStepUseCase } from '@modules/regua/application/FireStepUseCase';
+import { CloudTasksReguaScheduler } from '@modules/regua/infrastructure/CloudTasksReguaScheduler';
+import { PgReguaFactsReader } from '@modules/regua/infrastructure/PgReguaFactsReader';
+import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMessageComposer';
+import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
+import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
 import { startServer } from './bootstrap/startServer';
@@ -450,8 +457,9 @@ const reguaActionRateLimit = rateLimit({
   message: 'Too many requests',
 });
 const reguaRepo = new PgReguaRepository(DatabaseConnection.getInstance().getPool());
+const reguaTokens = process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(process.env.REGUA_LINK_HMAC_SECRET) : null;
 const reguaActionHandlers = createReguaActionHandlers({
-  tokens: process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(process.env.REGUA_LINK_HMAC_SECRET) : null,
+  tokens: reguaTokens,
   steps: reguaRepo,
   actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo),
   clock: { now: () => new Date() },
@@ -1021,6 +1029,22 @@ const messagingRetentionService = new MessagingRetentionService(dbPool);
 const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
 const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
 app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController, pingVertex));
+// spec 123 T041: alvo da Cloud Task `regua-<stepId>` (fila `regua-steps`). Mesmo guard dos jobs internos (OIDC ou X-Internal-Secret).
+const reguaFire = new FireStepUseCase({
+  repo: reguaRepo,
+  scheduler: new CloudTasksReguaScheduler(cloudTasksClient),
+  clock: { now: () => new Date() },
+  facts: new PgReguaFactsReader(dbPool),
+  composer: new PgReguaMessageComposer(
+    dbPool, tokenService, reguaTokens, { now: () => new Date() }, process.env.REGUA_LINK_PUBLIC_BASE_URL ?? 'https://api.enlite.health',
+  ),
+  outbox: new PgReguaOutbox(dbPool, cloudTasksClient, reportError),
+  email: buildReguaEmailSender(),
+  signer: { sign: (stepId) => (reguaTokens ? reguaTokens.issue(stepId, 'baixa', new Date()) : null) },
+  reportError,
+  isProduction: process.env.NODE_ENV === 'production',
+});
+app.use('/api/internal', systemContextMiddleware('job:regua'), internalAuthMiddleware, createReguaInternalRoutes(reguaFire));
 app.use(
   '/api/internal',
   systemContextMiddleware('job:internal'),
