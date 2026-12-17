@@ -107,6 +107,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "iam.mcp_ro_column_review": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
   "iam.permission_audit_log": {
    "owner": "permission",
    "origem": "classify",

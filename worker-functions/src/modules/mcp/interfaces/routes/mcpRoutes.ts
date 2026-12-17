@@ -9,6 +9,7 @@ import {
 import type { ServicePrincipalSecretManagerRepo } from '../../infrastructure/ServicePrincipalSecretManagerRepo';
 import type { McpAuditLogger } from '../../infrastructure/McpAuditLogger';
 import type { CapabilityRegistry } from '../../application/CapabilityRegistry';
+import type { DbQueryAccessGuard } from '../../application/DbQueryAccessGuard';
 import { routeClass } from '@modules/identity/permissions';
 import { agentCallOf } from '../middleware/agentActorContext';
 
@@ -20,6 +21,7 @@ interface Deps {
   serverVersion: string;
   oauthVerifier?: OAuthAccessTokenVerifier;
   resourceMetadataUrl?: string;
+  dbQueryGuard?: DbQueryAccessGuard;
 }
 
 export function createMcpRoutes(deps: Deps): Router {
@@ -29,6 +31,7 @@ export function createMcpRoutes(deps: Deps): Router {
       repo: deps.principalRepo,
       auditor: deps.auditor,
       ...(deps.oauthVerifier !== undefined ? { oauthVerifier: deps.oauthVerifier } : {}),
+      ...(deps.dbQueryGuard !== undefined ? { dbQueryGuard: deps.dbQueryGuard } : {}),
       ...(deps.resourceMetadataUrl !== undefined
         ? { resourceMetadataUrl: deps.resourceMetadataUrl }
         : {}),

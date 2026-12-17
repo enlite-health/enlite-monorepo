@@ -57,6 +57,7 @@ export function mountOAuthRoutes(
   const provider = new EnliteOAuthProvider({
     tokens,
     clientsStore,
+    staffLookup: deps.staffLookup,
     renderConsentPage: (params) =>
       renderConsentPage(
         { firebaseApiKey: config.firebaseApiKey, firebaseAuthDomain: config.firebaseAuthDomain },
