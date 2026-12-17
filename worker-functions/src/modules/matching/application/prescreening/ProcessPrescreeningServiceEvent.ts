@@ -11,12 +11,18 @@ import { vacancyStatusOf } from '../../interfaces/controllers/vacancyDeBajaGuard
 import { DE_BAJA_STATUS } from '../../domain/VacancyBajaPolicy';
 import {
   matchScoreOf, overwritesScore, toFunnelInput,
-  type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningServiceEvent,
+  type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningEventType, type PrescreeningEventVerdict,
+  type PrescreeningServiceEvent,
 } from '../../domain/prescreeningEventContract';
 import { resolveEventOrder } from '../../domain/prescreeningEventOrder';
 import { detectManualChange, mirrorStatusFor, lastTrailActor } from './prescreeningFunnel';
 import { PrescreeningCardSync, cardOutcomeOf, type IPrescreeningConflictNotifier } from './PrescreeningCardSync';
 import { applyWithdrawnTransition, PRESCREENING_WITHDRAWN_REASON } from './prescreeningWithdrawal';
+
+/** Porta da régua de comunicação (spec 123 T049): recebe o que a régua precisa (tipo, veredito, ids) e decide o que fazer. */
+export type PrescreeningReguaForwarder = (e: {
+  type: PrescreeningEventType; verdict: PrescreeningEventVerdict | null; workerId: string; jobPostingId: string;
+}) => Promise<void>;
 
 /**
  * Consumidor dos eventos do serviço de pré-screening (spec 114, §9.2). Caminho neutro: só ids, não resolve pessoa por
@@ -31,6 +37,7 @@ export class ProcessPrescreeningServiceEvent {
     private readonly prescreeningRepo: TalentumPrescreeningRepository,
     private readonly pubsub: PubSubClient,
     private readonly conflictNotifier: IPrescreeningConflictNotifier,
+    private readonly regua?: PrescreeningReguaForwarder,
   ) {}
 
   async execute(event: PrescreeningServiceEvent): Promise<PrescreeningEventResult> {
@@ -87,6 +94,9 @@ export class ProcessPrescreeningServiceEvent {
       () => this.ensureEncuadreByIds(tx, workerId, event.jobPostingId),
       overwritesScore(event.type),
     );
+    // Régua DENTRO da transação (T049): se ela falhar o recibo é desfeito e o Pub/Sub reentrega; depois do COMMIT a reentrega
+    // viraria DUPLICATE_EVENT e a régua perderia o evento. Idempotente na régua, então um COMMIT que falha depois não duplica.
+    await this.regua?.({ type: event.type, verdict: event.verdict, workerId, jobPostingId: event.jobPostingId });
     // O card nunca devolve JOB_POSTING_EVENT (é desfecho de vaga, só do webhook antigo).
     return record(outcome as PrescreeningEventOutcome);
   }

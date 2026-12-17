@@ -124,6 +124,7 @@ import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualC
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
+import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
 import { readWorkerMissingFields } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
@@ -1129,11 +1130,20 @@ app.use(
   createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
 );
 // spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
+// spec 123 T049: COMPLETED/ANALYZED também seguem para a régua (R03 → OK; R04 abre com S0; veredito → S2/S1b/fim).
+// freeSlots: provedor de horários chega na T057; até lá a R04 pula o S2 (NO_FREE_SLOTS) e deixa o sinal VALIDATE_SHIFTS.
 app.use(
   '/api/internal',
   systemContextMiddleware('job:prescreening-events'),
   internalAuthMiddleware,
-  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier)),
+  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(
+    dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier,
+    createReguaPrescreeningHandler({
+      open: new OpenReguaUseCase(reguaEventDeps),
+      handle: new HandleReguaEventUseCase(reguaEventDeps),
+      freeSlots: async () => [],
+    }),
+  )),
 );
 // spec 114 (T022): carga da cópia das perguntas de UMA vaga no prescreening-service (rota interna; ninguém a chama sozinho).
 app.use(
