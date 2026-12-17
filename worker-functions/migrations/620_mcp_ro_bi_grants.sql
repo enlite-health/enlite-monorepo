@@ -140,7 +140,7 @@ BEGIN
            EXISTS (SELECT 1 FROM iam.mcp_ro_column_review v
                     WHERE v.schema_name = n.nspname AND v.table_name = c.relname
                       AND v.column_name IS NULL AND v.decisao = 'nega') AS whole,
-           EXISTS (SELECT 1 FROM pg_catalog.aclexplode(COALESCE(c.relacl, '{}'::pg_catalog.aclitem[])) x
+           EXISTS (SELECT 1 FROM pg_catalog.aclexplode(COALESCE(c.relacl, pg_catalog.acldefault('r', c.relowner))) x
                     WHERE x.grantee = v_oid AND x.privilege_type = 'SELECT') AS tbl_granted
       FROM pg_catalog.pg_class c
       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
