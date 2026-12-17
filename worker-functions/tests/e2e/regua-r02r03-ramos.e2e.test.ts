@@ -6,7 +6,7 @@
  * e a rota `/api/internal/regua/steps/:id/fire` (a task do Cloud Tasks).
  *   R02-1  T3 +24 h → sinal "Ligar"; sem ligação o F fica no teto T3 + 48 h e não sai antes da hora      [E047, E052, E050, E051]
  *   R02-2  "Ligação feita" → F adiantado para +24 h da ligação; F sai nos 2 meios e a R02 encerra          [E048, E050, E051]
- *   R02-3  cadastro completo fecha a R02 e abre a R03 — LACUNA (nenhum consumidor de worker.registration_completed) → it.failing [E049]
+ *   R02-3  cadastro completo (worker.registration_completed) fecha a R02 e abre a R03 [E049]
  *   R03-1  P-L3 +24 h variante A (só falta o questionário): WhatsApp e e-mail                               [E059, E062]
  *   R03-2  P-L3 variante B (falta documento) com a R02 FECHADA sai no WhatsApp                              [E060]
  *   R03-3  P-L3 variante B com a R02 ABERTA NÃO sai (o e-mail e o resto da R03 saem)                         [E061]
@@ -273,9 +273,8 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
     expect((await only(c, 'R02_PENDING_PROFILE')).end_reason).toBe('SEQUENCE_FINISHED');
   });
 
-  // LACUNA MEDIDA na T067 (6b): NINGUÉM consome `worker.registration_completed` na régua (DF-17 / E049: fecha a R02 e abre a R03 em todas as vagas).
-  // O `it.failing` afirma o comportamento DESEJADO e hoje falha; quando o consumidor existir ele fica vermelho e deve virar `it`.
-  it.failing('E049 [LACUNA] cadastro completo (worker.registration_completed) encerra a R02 por STOPPED_BY_EVENT e abre a R03 da vaga', async () => {
+  // SUP-37 (T067b): DF-17 / E049 — o evento fecha a R02 e abre a R03 em todas as vagas.
+  it('E049 cadastro completo (worker.registration_completed) encerra a R02 por STOPPED_BY_EVENT e abre a R03 da vaga', async () => {
     const { c, r02 } = await openR02();
     await completeProfile(c, 'complete');
     await processEvent('worker.registration_completed', { workerId: c.workerId });

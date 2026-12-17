@@ -13,10 +13,7 @@
  * puxa o `due_at` do passo para o passado e dispara a rota `fire` (nada de sleep). O fuso do worker/vaga é escolhido com hora local
  * entre 10 h e 18 h (DF-10: a janela 8–21 h é do fuso da vaga).
  *
- * LACUNA MEDIDA (achado fora do escopo da T067): NINGUÉM consome `worker.registration_completed` na régua (DF-17 diz que fecha a R02 e
- * abre a R03 em cada vaga; só existe a máquina pura e o `PromoteBlockedApplicationsHandler`). O `it.failing` abaixo afirma o
- * comportamento DESEJADO e hoje falha; quando o consumidor existir ele fica vermelho e deve virar `it`. Para a jornada seguir
- * com código REAL, a R03 abre pelo caminho que existe: a reentrega do `application.created` da vaga com o cadastro já completo.
+ * Cadastro completo (SUP-37, T067b): `worker.registration_completed` fecha a R02 e abre a R03 em cada vaga (6b); a reentrega do `application.created` no 7 é idempotente.
  * Segunda lacuna medida (`it.failing` 5b): o T1 de 1 vaga nunca sai, porque a R02 não tem vaga na instância e o composer lê `{codigo_vaga}` dela.
  *
  * Side-effects: ZERO mensagem real. WhatsApp = linhas em `messaging_outbox` (a Twilio do stack aponta para 127.0.0.1 e o OutboxProcessor
@@ -332,20 +329,20 @@ describe('régua · jornada feliz ponta a ponta (spec 123 T067, CA-3) @integrati
   });
 
   // ---------- 6: cadastro completo ----------
-  it('6 · cadastro completo — a lacuna: worker.registration_completed ainda não leva da R02 para a R03', async () => {
+  it('6 · cadastro completo — o dono da completude passa a dizer que não falta nada', async () => {
     await completeWorkerProfile(pool, workerId, 'validated'); // o cadastro passa a completo (o dono da completude diz que não falta nada)
     journey.push('cadastro completo');
   });
 
-  // Documenta o comportamento DESEJADO (DF-17 / RF-5 / E049). Hoje FALHA porque nenhum handler da régua consome o evento; ver cabeçalho.
-  it.failing('6b · [LACUNA] worker.registration_completed fecha a R02 (STOPPED_BY_EVENT) e abre a R03 da vaga com o P0', async () => {
+  // DF-17 / RF-5 / E049 (SUP-37): o evento fecha a R02 e abre a R03 da vaga.
+  it('6b · worker.registration_completed fecha a R02 (STOPPED_BY_EVENT) e abre a R03 da vaga com o P0', async () => {
     await processEvent('worker.registration_completed', { workerId });
     expect((await instance('R02_PENDING_PROFILE'))[0].end_reason).toBe('STOPPED_BY_EVENT');
     expect(await instance('R03_PRESCREENING')).toHaveLength(1);
   });
 
   // ---------- 7: P0 ----------
-  it('7 · R03 abre (novo application.created da mesma candidatura, já com o cadastro completo) com P0/P-L1/P-L2/P-L3/P-L4/P-E e os 2 timers de sinal (due_at = máquina) e o P0 sai (E054)', async () => {
+  it('7 · R03 (aberta no 6b; a reentrega do application.created da mesma candidatura é no-op) com P0/P-L1/P-L2/P-L3/P-L4/P-E e os 2 timers de sinal (due_at = máquina) e o P0 sai (E054)', async () => {
     const { rows: [orig] } = await pool.query<{ payload: Record<string, unknown> }>(
       `SELECT payload FROM domain_events WHERE event = 'application.created' AND payload->>'workerId' = $1 AND payload->>'vacancyId' = $2 ORDER BY created_at DESC LIMIT 1`, [workerId, jobId],
     );

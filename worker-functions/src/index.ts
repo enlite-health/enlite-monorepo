@@ -130,6 +130,7 @@ import { createReguaSlotsProvider } from './shared/events/handlers/ReguaSlotsPro
 import { PgReguaReplyLocator } from '@modules/regua/infrastructure/PgReguaReplyLocator';
 import { PgInviteDecliner } from '@modules/regua/infrastructure/PgInviteDecliner';
 import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
+import { createReguaRegistrationCompletedHandler } from '@shared/events/handlers/ReguaRegistrationCompletedHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
 import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
 import { createReguaPresenceHandler } from '@shared/events/handlers/ReguaPresenceHandler';
@@ -1038,10 +1039,6 @@ domainEventProcessor.registerHandler(
   createAnaCareMirrorHandler(),
 );
 
-domainEventProcessor.registerHandler(
-  'worker.registration_completed',
-  createPromoteBlockedApplicationsHandler(dbPool),
-);
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);
 const bulkDispatchTalentumScheduler = new BulkDispatchTalentumScheduler(dbPool, messagingService);
@@ -1094,6 +1091,21 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
     return missing.length === 0;
   },
 }));
+// spec 123 SUP-37: cadastro completo fecha a R02 e abre a R03 por vaga. O processador guarda UM handler por evento, então o
+// `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
+const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);
+const reguaOnRegistration = createReguaRegistrationCompletedHandler({
+  open: new OpenReguaUseCase(reguaEventDeps),
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
+  vacancies: reguaRepo,
+});
+domainEventProcessor.registerHandler('worker.registration_completed', async (payload, meta) => {
+  const failures: unknown[] = [];
+  for (const run of [promoteBlockedOnRegistration, reguaOnRegistration]) {
+    try { await run(payload, meta); } catch (err) { failures.push(err); }
+  }
+  if (failures.length > 0) throw failures[0];
+});
 // spec 123 T047: vaga criada → R01 para os ATs no raio (5 km; 10 km se < 50) e sinal manual para o resto; não envia o template antigo.
 domainEventProcessor.registerHandler('vacancy.created', createVacancyAutoInviteHandler(dbPool, {
   open: new OpenReguaUseCase(reguaEventDeps),
