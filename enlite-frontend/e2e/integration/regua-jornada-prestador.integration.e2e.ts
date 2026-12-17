@@ -11,12 +11,11 @@
  *           BFF/serviço/emulador de login que o chat exige; a tela mostra "No pudimos cargar las preguntas" (print no vídeo). O fim do
  *           pré-screening entra como o evento COMPLETED que o serviço publicaria (rota interna, a mesma da T049), não como clique.
  *           (2) o Pub/Sub é só log em NODE_ENV=test: cada `domain_events` pendente é ENTREGUE à API em `/api/internal/events/process`,
- *           o que o push do Pub/Sub faria. (3) a candidatura que EMITE `application.created` entra pela rota `track-channel` (a do portal
- *           antigo/Luz) com o cadastro já completo — a tela atual não a chama (LACUNA L1, abaixo).
+ *           o que o push do Pub/Sub faria. (3) a candidatura nasce no INITIATED do serviço de pré-screening (a tela só navega ao chat, não chama
+ *           `track-channel`); como o chat não é alcançável aqui, o INITIATED entra pela mesma rota interna do COMPLETED.
  *
- * LACUNAS MEDIDAS (travadas aqui com o valor de HOJE; quando forem consertadas a asserção marcada [LACUNA] fica vermelha e vira o comportamento certo):
- *   L1  "Postularse" na tela (spec 118: navega ao chat, sem track-channel) NÃO grava candidatura nem emite `application.created`: a R02/R03 não abre.
- *   L2  `worker.registration_completed` não tem consumidor na régua (mesma lacuna E049 de regua-r02r03-ramos.e2e.test.ts).
+ * LACUNAS L1/L2 FECHADAS (spec 123 SUP-36/SUP-37): a candidatura que o pré-screening cria (INITIATED) emite `application.created` e abre a R02
+ * (cadastro incompleto); o `worker.registration_completed` fecha a R02 e abre a R03 da vaga.
  *
  * Side-effects: ZERO mensagem real. Passos ficam SCHEDULED (Cloud Tasks é log; nada dispara); a Twilio/SendGrid do stack não têm destino.
  * Conferido no fim: `messaging_outbox WHERE status='sent'` = 0. Massa SINTÉTICA, sem PII.
@@ -34,7 +33,6 @@ import '../helpers/regua123-stack-env'; // PRIMEIRO: define os defaults do stack
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { cleanupMinimalVacancy, cleanupWorkerByAuthUid, insertMinimalVacancy, resolveWorkerIdByAuthUid } from '../helpers/eligibility-worker-helper';
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
-import { buildMockToken } from '../helpers/worker-auth-helper';
 import { installGoogleMapsFake } from '../helpers/google-maps-fake';
 import { fillAvailability, fillGeneralInfo, fillServiceAddress, uploadRequiredDocs } from '../helpers/worker-registration-ui-helper';
 import { runSQL } from '../helpers/patient-detail-a-helper';
@@ -107,11 +105,26 @@ test('@integration prestadora pela tela: vê a vaga, entra, clica Postularse e c
     expect(sql(`SELECT status FROM workers WHERE id = '${workerId}'`)).toBe('INCOMPLETE_REGISTER');
     expect(contaInstancias(workerId), 'controle: sem instância antes de agir').toBe(0);
 
-    // ── 3. POSTULARSE pela tela: leva ao chat (spec 118). [LACUNA L1] não grava candidatura nem emite application.created ──
+    // ── 3. POSTULARSE pela tela leva ao chat; o INITIATED do pré-screening CRIA a candidatura e emite application.created → R02 abre (cadastro incompleto) ──
     await clicarPostularse(page, vacancyId);
-    expect(sql(`SELECT count(*) FROM domain_events WHERE event = 'application.created' AND payload->>'workerId' = '${workerId}'`), '[LACUNA L1] a tela não emite application.created').toBe('0');
-    expect(sql(`SELECT count(*) FROM worker_job_applications WHERE worker_id = '${workerId}'`), '[LACUNA L1] a tela não grava candidatura').toBe('0');
-    expect(contaInstancias(workerId), '[LACUNA L1] nenhuma régua abre pela tela').toBe(0);
+    const envia = async (type: 'INITIATED' | 'COMPLETED') => {
+      const ev = {
+        eventId: crypto.randomUUID(), type, sessionId, workerId, jobPostingId: vacancyId, verdict: null, score: null, source: 'worker',
+        occurredAt: new Date().toISOString(),
+      };
+      const post = await request.post(`${API}/api/internal/prescreening/events`, {
+        headers: { 'X-Internal-Secret': SECRET }, data: { message: { data: b64(ev), messageId: '1' }, subscription: 'sub' },
+      });
+      expect(post.status(), `evento ${type} aceito`).toBe(200);
+    };
+    await envia('INITIATED');
+    expect(sql(`SELECT count(*) FROM worker_job_applications WHERE worker_id = '${workerId}'`), 'o INITIATED criou a candidatura').toBe('1');
+    expect(await entregarEventos(request, workerId, 'application.created'), 'application.created da candidatura foi entregue').toBe(1);
+    const r02 = instancias(workerId, 'R02_PENDING_PROFILE');
+    expect(r02, 'R02 abre pela candidatura (cadastro incompleto)').toHaveLength(1);
+    expect(r02[0].fim).toBe('ABERTA');
+    expect(instancias(workerId, 'R03_PRESCREENING'), 'R03 só depois do cadastro completo').toHaveLength(0);
+    expect(passos(r02[0].id).length, 'a R02 agendou passos').toBeGreaterThan(0);
 
     // ── 4. COMPLETA O CADASTRO pelas telas do perfil → REGISTERED e worker.registration_completed enfileirado ─────────
     await fillGeneralInfo(page, 'AT');
@@ -120,32 +133,18 @@ test('@integration prestadora pela tela: vê a vaga, entra, clica Postularse e c
     await uploadRequiredDocs(page, 'AT');
     await expect.poll(() => sql(`SELECT status FROM workers WHERE id = '${workerId}'`), { timeout: 30_000 }).toBe('REGISTERED');
     expect(await entregarEventos(request, workerId, 'worker.registration_completed'), 'o evento do cadastro completo foi entregue').toBe(1);
-    expect(contaInstancias(workerId), '[LACUNA L2] registration_completed não abre régua (sem consumidor)').toBe(0);
 
-    // ── 5. CANDIDATURA que emite application.created (rota do portal/Luz; cadastro completo) → R03 abre com o P0 ───────
-    const apply = await request.post(`${API}/api/worker-applications/track-channel`, {
-      headers: { Authorization: `Bearer ${buildMockToken(authUid, `${authUid}@test.local`)}` },
-      data: { jobPostingId: vacancyId, channel: 'site' },
-    });
-    expect(apply.status(), 'candidatura do cadastro completo é aceita').toBe(200);
-    expect(await entregarEventos(request, workerId, 'application.created'), 'application.created da candidatura foi entregue').toBe(1);
+    // ── 5. CADASTRO COMPLETO fecha a R02 e abre a R03 da vaga pendente, com o P0 ─────────────────────────────────────────
+    expect(instancias(workerId, 'R02_PENDING_PROFILE')[0].fim, 'R02 fecha com o cadastro completo').toBe('STOPPED_BY_EVENT');
     const r03 = instancias(workerId, 'R03_PRESCREENING');
-    expect(r03, 'R03 da vaga aberta pela candidatura (R02 não: o cadastro está completo)').toHaveLength(1);
+    expect(r03, 'R03 da vaga aberta pelo cadastro completo').toHaveLength(1);
     expect(r03[0].fim).toBe('ABERTA');
-    expect(instancias(workerId, 'R02_PENDING_PROFILE')).toHaveLength(0);
     const passosR03 = passos(r03[0].id);
     expect(passosR03.length, 'a R03 agendou passos').toBeGreaterThan(0);
     expect(passosR03.every((p) => p.endsWith(':SCHEDULED')), 'nada disparou (Cloud Tasks é log)').toBe(true);
 
     // ── 6. PRÉ-SCREENING concluído (evento COMPLETED do serviço, não clique — ver cabeçalho) → R03 vira OK, R04 abre com o S0 ──
-    const ev = {
-      eventId: crypto.randomUUID(), type: 'COMPLETED', sessionId, workerId, jobPostingId: vacancyId, verdict: null, score: null, source: 'worker',
-      occurredAt: new Date().toISOString(),
-    };
-    const post = await request.post(`${API}/api/internal/prescreening/events`, {
-      headers: { 'X-Internal-Secret': SECRET }, data: { message: { data: b64(ev), messageId: '1' }, subscription: 'sub' },
-    });
-    expect(post.status()).toBe(200);
+    await envia('COMPLETED');
     const r03Depois = passos(r03[0].id);
     expect(r03Depois.filter((p) => p.startsWith('P_L1:')), 'COMPLETED cancela o lembrete pendente').toEqual(['P_L1:EMAIL:CANCELLED', 'P_L1:WHATSAPP:CANCELLED']);
     expect(r03Depois.filter((p) => p.startsWith('OK:')), 'R03 vira OK nos 2 meios').toEqual(['OK:EMAIL:SCHEDULED', 'OK:WHATSAPP:SCHEDULED']);

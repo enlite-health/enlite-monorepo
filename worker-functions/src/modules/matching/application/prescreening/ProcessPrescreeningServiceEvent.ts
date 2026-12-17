@@ -4,6 +4,8 @@ import { workerSelfActor, actorSourceFromChangedBy } from '@shared/audit/actorSo
 import { txBoundPool } from '@shared/database/txBoundPool';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { PubSubClient } from '@shared/events/PubSubClient';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
+import { APPLICATION_CREATED_EVENT, type ApplicationCreatedPayload } from '@modules/regua/domain/types';
 import { logger } from '@shared/logging';
 import { TalentumPrescreeningRepository } from '../../infrastructure/TalentumPrescreeningRepository';
 import { PrescreeningEventReceiptRepository } from '../../infrastructure/PrescreeningEventReceiptRepository';
@@ -86,6 +88,12 @@ export class ProcessPrescreeningServiceEvent {
     const manual = detectManualChange(toFunnelInput(event), prior?.status ?? null);
     const cardSync = new PrescreeningCardSync(
       this.prescreeningRepo.withPool(tx), tx, this.pubsub, this.conflictNotifier, (effect) => { effects.push(effect); },
+      // SUP-36: a candidatura nasce aqui (a tela leva ao chat e não chama track-channel); a régua só abre por `application.created`.
+      // O chat faz parte do portal, daí `source: 'portal'` (mesmo valor do ApplyToVacancyUseCase). Mesma transação do recibo.
+      async (c, a) => {
+        const payload: ApplicationCreatedPayload = { applicationId: a.applicationId, workerId: a.workerId, vacancyId: a.jobPostingId, source: 'portal' };
+        await enqueueDomainEvent(c, { event: APPLICATION_CREATED_EVENT, payload });
+      },
     );
     const outcome = await cardSync.syncCard(
       { id: event.sessionId, workerId, jobPostingId: event.jobPostingId, externalRef: event.sessionId, status: finalStatus },

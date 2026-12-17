@@ -40,6 +40,9 @@ export function cardOutcomeOf(previousStage: string | null, finalStage: string, 
   return finalStage === requestedStage ? 'CARD_SAME_STAGE' : 'CARD_KEPT_HIGHER_STAGE';
 }
 
+/** Chamado DENTRO da transação do card quando o upsert CRIOU a candidatura (spec 123 SUP-36). Só o caminho do serviço novo o passa. */
+export type OnApplicationCreated = (client: PoolClient, created: { applicationId: string; workerId: string; jobPostingId: string }) => Promise<void>;
+
 /** O que mexe no card do Kanban (WJA + encuadre + eventos) a partir de um evento de pré-screening; comum aos dois caminhos. */
 export class PrescreeningCardSync {
   constructor(
@@ -48,6 +51,7 @@ export class PrescreeningCardSync {
     private readonly pubsub: PubSubClient,
     private readonly conflictNotifier: IPrescreeningConflictNotifier,
     private readonly deferEffect?: (effect: () => Promise<void>) => void,
+    private readonly onApplicationCreated?: OnApplicationCreated,
   ) {}
 
   async syncCard(
@@ -136,10 +140,11 @@ export class PrescreeningCardSync {
       // (mesmo molde de `moveApplicationStage`). A transição NQ não carimba motivo; a expiração sim (TALENTUM_EXPIRED).
       if (funnelStage === 'EXPIRED') await client.query(`SELECT set_config('app.move_reason', $1, true)`, [PRESCREENING_EXPIRED_REASON]);
 
-      const { previousStage, currentStage } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
+      const { previousStage, currentStage, applicationId } = await this.prescreeningRepo.upsertWorkerJobApplicationFromTalentum(
         { workerId, jobPostingId, applicationFunnelStage: effectiveFunnelStage, matchScore, overwriteScore },
         client,
       );
+      if (previousStage === null) await this.onApplicationCreated?.(client, { applicationId, workerId, jobPostingId });
       console.log(`${TAG} WJA: ${previousStage ?? 'NEW'} → ${effectiveFunnelStage} | worker=${workerId} | job=${jobPostingId} | score=${matchScore}`);
 
       // Veredito positivo sobre um REJECTED que foi do próprio Talentum: o upsert acima manteve REJECTED (etapa não regride).

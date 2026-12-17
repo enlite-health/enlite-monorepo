@@ -6,7 +6,7 @@ import type { PrescreeningServiceEvent } from '../../../domain/prescreeningEvent
 // spec 123 T049: o consumidor encaminha COMPLETED/ANALYZED à régua DENTRO da transação do evento — falha da régua desfaz o recibo
 // e o Pub/Sub reentrega (depois do COMMIT a reentrega viraria DUPLICATE_EVENT e a régua perderia o evento).
 const ID = (n: number) => `33333333-3333-4333-8333-3333333333${String(n).padStart(2, '0')}`;
-const SESSION = ID(2), WORKER = ID(3), JOB = ID(4), MERGED_TO = ID(5);
+const SESSION = ID(2), WORKER = ID(3), JOB = ID(4), MERGED_TO = ID(5), WJA = ID(6);
 const STATUS_RANK: Record<string, number> = { INITIATED: 0, IN_PROGRESS: 1, COMPLETED: 2, ANALYZED: 3, PENDING: 3, EXPIRED: 4, QUALIFIED: 5, NOT_QUALIFIED: 5, IN_DOUBT: 5 };
 
 interface World {
@@ -15,6 +15,7 @@ interface World {
   workers: Map<string, string | null>;
   jobs: Map<string, string>;
   wjaStage: string | null;
+  events: Array<{ event: string; payload: Record<string, unknown> }>;
 }
 
 function makeClient(w: World) {
@@ -48,9 +49,14 @@ function makeClient(w: World) {
       w.log.push('UPSERT_WJA');
       const prev = w.wjaStage;
       w.wjaStage = params[2];
-      return ok([{ previous_stage: prev, current_stage: params[2] }]);
+      return ok([{ previous_stage: prev, current_stage: params[2], application_id: WJA }]);
     }
     if (s.startsWith('UPDATE worker_job_applications')) return ok();
+    if (s.startsWith('INSERT INTO domain_events (event, payload, trace_id)')) { // enqueueDomainEvent (os demais trazem o evento literal no SQL)
+      w.log.push(`EVENT:${params[0]}`);
+      w.events.push({ event: params[0], payload: JSON.parse(params[1]) });
+      return ok([{ id: 'de-1' }]);
+    }
     if (s.startsWith('INSERT INTO domain_events')) return ok([{ id: 'de-1' }]);
     throw new Error(`SQL não roteado: ${s.slice(0, 80)}`);
   };
@@ -58,7 +64,7 @@ function makeClient(w: World) {
 }
 
 function setup() {
-  const w: World = { log: [], receipts: [], workers: new Map([[WORKER, null]]), jobs: new Map([[JOB, 'ACTIVE']]), wjaStage: null };
+  const w: World = { log: [], receipts: [], workers: new Map([[WORKER, null]]), jobs: new Map([[JOB, 'ACTIVE']]), wjaStage: null, events: [] };
   const client = makeClient(w);
   const pool = { connect: async () => client, query: client.query } as unknown as Pool;
   const pubsub = { publish: jest.fn(async () => undefined) };
@@ -150,5 +156,48 @@ describe('ProcessPrescreeningServiceEvent → régua (spec 123 T049)', () => {
     const pool = { connect: async () => client, query: client.query } as unknown as Pool;
     const uc = new ProcessPrescreeningServiceEvent(pool, new TalentumPrescreeningRepository(pool), { publish: jest.fn() } as any, { notify: jest.fn() } as any);
     await expect(uc.execute(ev({ type: 'COMPLETED' }))).resolves.toEqual({ outcome: expect.any(String) });
+  });
+});
+
+describe('ProcessPrescreeningServiceEvent → application.created (spec 123 SUP-36, T075b)', () => {
+  const created = (w: World) => w.events.filter((e) => e.event === 'application.created');
+
+  it('o upsert CRIA a candidatura (previousStage nulo): enfileira application.created na MESMA transação, antes do recibo e do COMMIT', async () => {
+    const { w, uc, ev } = setup();
+    await uc.execute(ev({ type: 'INITIATED' }));
+    expect(created(w)).toEqual([{ event: 'application.created', payload: { applicationId: WJA, workerId: WORKER, vacancyId: JOB, source: 'portal' } }]);
+    const at = (m: string) => w.log.findIndex((l) => l.startsWith(m));
+    expect(at('UPSERT_WJA')).toBeLessThan(at('EVENT:application.created'));
+    expect(at('EVENT:application.created')).toBeLessThan(at('RECEIPT'));
+    expect(at('RECEIPT')).toBeLessThan(at('COMMIT'));
+  });
+
+  it('a candidatura já existia (a tela/portal criou antes): não emite de novo', async () => {
+    const { w, uc, ev } = setup();
+    w.wjaStage = 'INITIATED';
+    await uc.execute(ev({ type: 'IN_PROGRESS' }));
+    expect(created(w)).toHaveLength(0);
+  });
+
+  it('segundo evento da sessão (a candidatura já foi criada pelo primeiro): emite uma vez só', async () => {
+    const { w, uc, ev, at } = setup();
+    await uc.execute(ev({ type: 'INITIATED' }));
+    await uc.execute(ev({ type: 'IN_PROGRESS', occurredAt: at(1) }));
+    expect(created(w)).toHaveLength(1);
+  });
+
+  it('reentrega do MESMO eventId (DUPLICATE_EVENT): não emite de novo', async () => {
+    const { w, uc, ev } = setup();
+    const e = ev({ type: 'INITIATED' });
+    await uc.execute(e);
+    await uc.execute(e);
+    expect(created(w)).toHaveLength(1);
+  });
+
+  it('worker fundido: o evento leva o worker canônico', async () => {
+    const { w, uc, ev } = setup();
+    w.workers.set(WORKER, MERGED_TO);
+    await uc.execute(ev({ type: 'INITIATED' }));
+    expect(created(w)[0].payload).toMatchObject({ workerId: MERGED_TO });
   });
 });
