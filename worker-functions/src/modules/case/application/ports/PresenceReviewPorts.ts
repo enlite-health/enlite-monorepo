@@ -24,7 +24,7 @@ export interface ReviewQueueEntry {
   onDate: string | null;
   occurredAt: string;
   reason: string | null;
-  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | null;
+  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | 'PLACE_UNPROVEN' | null;
   distanceM: number | null;
   accuracyM: number | null;
 }

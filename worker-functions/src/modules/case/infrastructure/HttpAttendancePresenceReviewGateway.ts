@@ -99,7 +99,7 @@ function toEntry(raw: unknown): ReviewQueueEntry {
   const r = (raw ?? {}) as Record<string, unknown>;
   const distance = nullableInt(r.distance_m);
   const accuracy = nullableInt(r.accuracy_m);
-  const exceptionKind = r.exception_kind === 'GEO_DECLARED' || r.exception_kind === 'GEO_SERVER_DISAGREES' || r.exception_kind === null ? r.exception_kind : undefined;
+  const exceptionKind = r.exception_kind === 'GEO_DECLARED' || r.exception_kind === 'GEO_SERVER_DISAGREES' || r.exception_kind === 'PLACE_UNPROVEN' || r.exception_kind === null ? r.exception_kind : undefined;
   const slotOk = r.slot_id === null || isUuid(r.slot_id);
   const dateOk = r.on_date === null || (typeof r.on_date === 'string' && ISO_DATE.test(r.on_date));
   if (

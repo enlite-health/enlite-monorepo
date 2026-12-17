@@ -118,6 +118,13 @@ describe('PresenceReviewPage — a fila', () => {
     expect(screen.queryByText('ALGO_NOVO')).not.toBeInTheDocument();
   });
 
+  it('lugar não provado (PLACE_UNPROVEN, sem motivo): texto humano, nunca o código cru', async () => {
+    api.getQueue.mockResolvedValue(page([item({ reason: null, exceptionKind: 'PLACE_UNPROVEN' })]));
+    render(<PresenceReviewPage />);
+    expect(await screen.findByText('No se pudo confirmar el lugar (dirección del paciente sin punto confiable); la prestadora no eligió motivo')).toBeInTheDocument();
+    expect(screen.queryByText('PLACE_UNPROVEN')).not.toBeInTheDocument();
+  });
+
   it('fila vazia diz que não há nada; erro de carga diz que falhou', async () => {
     api.getQueue.mockResolvedValueOnce(page([]));
     const { unmount } = render(<PresenceReviewPage />);

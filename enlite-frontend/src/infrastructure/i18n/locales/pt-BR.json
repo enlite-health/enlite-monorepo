@@ -7434,6 +7434,7 @@
         "PATIENT_ELSEWHERE": "O paciente está em outro lugar (consulta, internação, saída)",
         "OTHER": "Outro motivo",
         "SERVER_DETECTED": "O servidor detectou outra localização; a prestadora não escolheu motivo",
+        "PLACE_UNPROVEN": "Não foi possível confirmar o local (endereço do paciente sem ponto confiável); a prestadora não escolheu motivo",
         "OCCURRENCE_NOT_OWNED": "O turno não é da prestadora",
         "UNKNOWN_OCCURRENCE": "Turno que não existe no itinerário",
         "CLOCK_SUSPECT": "Hora do telefone suspeita",

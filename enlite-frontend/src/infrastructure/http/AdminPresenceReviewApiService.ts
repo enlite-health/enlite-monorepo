@@ -27,7 +27,7 @@ export interface PresenceReviewItem {
   caseNumber: number | null;
   /** Motivo escolhido pela cuidadora (exceção de lugar) ou da 1ª recusa (entrada rechazada); `null` = o servidor detectou / não se aplica. */
   reason: string | null;
-  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | null;
+  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | 'PLACE_UNPROVEN' | null;
   /** Metros inteiros, já arredondados pelo attendance. */
   distanceM: number | null;
   accuracyM: number | null;
