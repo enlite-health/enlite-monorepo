@@ -144,6 +144,41 @@ describe('criarContent — reversível', () => {
   });
 });
 
+describe('criarContent — quick-reply com botões (DF-11)', () => {
+  const botoes = [
+    { id: 'REGUA_APPLY', title: 'Me interesa' },
+    { id: 'REGUA_DECLINE', title: 'No por ahora' },
+  ];
+
+  it('com botões monta twilio/quick-reply com actions {id,title} e o mesmo body', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXq' } });
+    await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, botoes });
+    const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(corpo.types['twilio/quick-reply']).toEqual({ body: conteudo.body, actions: botoes });
+    expect(corpo.types['twilio/text']).toBeUndefined();
+    expect(corpo.variables).toEqual({ '1': 'worker_name' });
+  });
+
+  it('🔒 sem botões (ausente ou lista vazia) continua twilio/text', async () => {
+    for (const extra of [{}, { botoes: [] }]) {
+      const espiao = espiaoFetch({ ok: true, json: { sid: 'HXt' } });
+      await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, ...extra });
+      const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(corpo.types['twilio/text'].body).toBe(conteudo.body);
+      expect(corpo.types['twilio/quick-reply']).toBeUndefined();
+    }
+  });
+
+  it('🔒 11 botões falha ANTES da rede; 10 passam', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXl' } });
+    const w = new TwilioContentWriter(...LIGADO);
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `REGUA_X${i}`, title: `B${i}` }));
+    await expect(w.criarContent({ ...conteudo, botoes: mk(11) })).rejects.toThrow(/10 botões/);
+    expect(espiao).toHaveBeenCalledTimes(0);
+    await expect(w.criarContent({ ...conteudo, botoes: mk(10) })).resolves.toEqual({ sid: 'HXl' });
+  });
+});
+
 describe('submeterParaAprovacao — IRREVERSÍVEL', () => {
   it('POSTa no endpoint de aprovação do WhatsApp com nome e categoria', async () => {
     const espiao = espiaoFetch({ ok: true, json: {} });

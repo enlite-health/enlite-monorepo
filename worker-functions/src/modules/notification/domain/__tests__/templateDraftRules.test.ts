@@ -21,6 +21,7 @@ import {
   LIMITE_VARIAVEIS,
   idiomaTwilio,
   IDIOMAS,
+  LIMITE_BOTOES,
   LIMITE_CORPO,
   PREFIXO_POR_IDIOMA,
   VARIAVEIS_SUPORTADAS,
@@ -55,6 +56,7 @@ describe('constantes', () => {
     expect(CATEGORIAS).toEqual(['MARKETING', 'UTILITY', 'AUTHENTICATION']);
     expect(IDIOMAS).toEqual(['es-AR', 'pt-BR']);
     expect(LIMITE_CORPO).toBe(1024);
+    expect(LIMITE_BOTOES).toBe(10); // F5: quick-reply aceita até 10 botões
     expect(PREFIXO_POR_IDIOMA).toEqual({ 'es-AR': 'ar_', 'pt-BR': 'br_' });
   });
 
