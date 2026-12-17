@@ -56,6 +56,11 @@ export class PgReguaRepository implements ReguaRepository {
     return rows.map(toInstance);
   }
 
+  async getInstance(instanceId: string): Promise<ReguaInstanceRow | null> {
+    const { rows } = await this.pool.query<InstanceDb>(`SELECT ${INSTANCE_COLS} FROM regua_instances WHERE id = $1`, [instanceId]);
+    return rows[0] ? toInstance(rows[0]) : null;
+  }
+
   async endInstance(instanceId: string, reason: EndReason, endedAt: Date): Promise<void> {
     await this.pool.query(
       `UPDATE regua_instances SET ended_at = $3, end_reason = $2 WHERE id = $1 AND ended_at IS NULL`,
@@ -108,6 +113,14 @@ export class PgReguaRepository implements ReguaRepository {
     return rows[0] ? toStep(rows[0]) : null;
   }
 
+  async listSteps(instanceId: string): Promise<ReguaStepRow[]> {
+    const { rows } = await this.pool.query<StepDb>(
+      `SELECT ${STEP_COLS} FROM regua_steps WHERE instance_id = $1 ORDER BY due_at, step_code, medium`,
+      [instanceId],
+    );
+    return rows.map(toStep);
+  }
+
   async markQueued(stepId: string, ref: { outboxId?: string; emailMessageId?: string }): Promise<void> {
     await this.pool.query(
       `UPDATE regua_steps SET status = 'QUEUED', outbox_id = $2, email_message_id = $3
@@ -140,6 +153,14 @@ export class PgReguaRepository implements ReguaRepository {
       `INSERT INTO regua_recruiter_signals (instance_id, kind, opened_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
       [instanceId, kind, openedAt],
     );
+  }
+
+  async signalKinds(instanceId: string): Promise<RecruiterSignalKind[]> {
+    const { rows } = await this.pool.query<{ kind: RecruiterSignalKind }>(
+      `SELECT DISTINCT kind FROM regua_recruiter_signals WHERE instance_id = $1`,
+      [instanceId],
+    );
+    return rows.map((r) => r.kind);
   }
 
   async listWorkerVacancies(workerId: string): Promise<WorkerVacancyRow[]> {
