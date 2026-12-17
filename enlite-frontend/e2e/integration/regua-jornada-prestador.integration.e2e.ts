@@ -3,7 +3,7 @@
  *
  * UMA prestadora INVENTADA percorre a jornada pela TELA no stack real (`regua123`: Vite + API + Postgres, USE_MOCK_AUTH=true):
  * vê a vaga → entra (login) → clica Postularse → completa o cadastro nas telas do perfil. Depois de cada ação o teste LÊ DO BANCO o que
- * a régua gerou. Sem `page.route` neste arquivo (o helper de login só troca o token do Firebase e deixa TODA /api/** passar para a API real).
+ * a régua gerou. Nenhuma /api/** é interceptada ou simulada neste arquivo (o helper de login só troca o token do Firebase e deixa TODA /api/** passar para a API real).
  *
  * O QUE É TELA E O QUE NÃO É (medido nesta task, nada escondido):
  *   TELA  — vaga pública, login, "Postularse" (navega ao chat), cadastro completo (dados gerais, endereço, disponibilidade, documentos).
