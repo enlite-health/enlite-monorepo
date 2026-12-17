@@ -1,0 +1,62 @@
+-- 620 — spec 123 (régua de comunicação, T010): schema da régua. DDL literal da spec §9.2 (gate modelar-dado, 2ª proposta).
+-- regua_instances/regua_steps/regua_recruiter_signals são donas do estado da régua; a entrega é derivada de
+-- messaging_outbox via outbox_id (sem FK: retenção de 90 d). invite_decline_reasons.stage_history_id é uuid
+-- (worker_job_application_stage_history.id é UUID, mig 169): INVITED->REJECTED aceito (F9), forma principal.
+-- btree_gist já existe (mig 526). Runner envolve em transação. Sem GRANT novo (fora do contrato §9.2).
+-- ROLLBACK: migrations/pending/ROLLBACK_620_regua_de_comunicacao.sql
+SET LOCAL lock_timeout = '5s';
+
+-- 2ª proposta, aprovada pelo gate modelar-dado (evidencias/modelar-dado.md)
+CREATE TABLE regua_instances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  regua text NOT NULL CHECK (regua IN ('R01_INVITE','R02_PENDING_PROFILE','R03_PRESCREENING','R04_ENCUADRE')),
+  worker_id uuid NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
+  job_posting_id uuid REFERENCES job_postings(id) ON DELETE CASCADE,  -- NULL = não se aplica (R02 é por AT)
+  started_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz,                                                 -- NULL = aberta
+  end_reason text CHECK (end_reason IN ('SEQUENCE_FINISHED','STOPPED_BY_EVENT')),
+  CHECK ((regua = 'R02_PENDING_PROFILE') = (job_posting_id IS NULL)),
+  CHECK ((ended_at IS NULL) = (end_reason IS NULL)),
+  CHECK (ended_at IS NULL OR ended_at > started_at)
+);
+ALTER TABLE regua_instances ADD CONSTRAINT regua_r02_no_overlap EXCLUDE USING gist
+  (worker_id WITH =, tstzrange(started_at, ended_at) WITH &&) WHERE (regua = 'R02_PENDING_PROFILE');
+ALTER TABLE regua_instances ADD CONSTRAINT regua_vacancy_no_overlap EXCLUDE USING gist
+  (regua WITH =, worker_id WITH =, job_posting_id WITH =, tstzrange(started_at, ended_at) WITH &&)
+  WHERE (job_posting_id IS NOT NULL);
+
+CREATE TABLE regua_steps (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  instance_id uuid NOT NULL REFERENCES regua_instances(id) ON DELETE CASCADE,
+  step_code text NOT NULL,
+  medium text NOT NULL CHECK (medium IN ('WHATSAPP','EMAIL')),
+  variant text NOT NULL CHECK (variant IN ('NONE','A','B','URGENT','MULTI')),
+  due_at timestamptz NOT NULL,
+  status text NOT NULL CHECK (status IN ('SCHEDULED','QUEUED','SKIPPED','CANCELLED')),
+  skip_reason text,                     -- dono das decisões de pulo DA RÉGUA (opt-out, sem e-mail, janela, etc.)
+  outbox_id uuid,                       -- sem FK: outbox tem retenção de 90 d (padrão mig 292); entrega = messaging_outbox
+  email_message_id text,                -- EMAIL: não há outbox de e-mail; o passo é o dono do envio
+  CHECK ((status = 'SKIPPED') = (skip_reason IS NOT NULL)),
+  CHECK ((medium = 'WHATSAPP' AND status = 'QUEUED') = (outbox_id IS NOT NULL)),
+  CHECK ((medium = 'EMAIL' AND status = 'QUEUED') = (email_message_id IS NOT NULL)),
+  UNIQUE (instance_id, step_code, medium)
+);
+
+CREATE TABLE regua_recruiter_signals (  -- tarefa do recrutador (DF-14)
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  instance_id uuid NOT NULL REFERENCES regua_instances(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('CALL_PROFILE','CALL_PRESCREENING','BLOCKED_PRESCREENING','VALIDATE_SHIFTS','MANUAL_OUT_OF_RADIUS')),
+  opened_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by uuid,
+  resolution text CHECK (resolution IN ('CALL_DONE','APPROVED','DISMISSED')),
+  CHECK ((resolved_at IS NULL) = (resolution IS NULL))
+);
+CREATE UNIQUE INDEX regua_signal_one_open ON regua_recruiter_signals (instance_id, kind) WHERE resolved_at IS NULL;
+
+-- motivo do declínio do convite: fato distinto e posterior ao declínio (que mora no WJA REJECTED + stage_history)
+CREATE TABLE invite_decline_reasons (
+  stage_history_id uuid PRIMARY KEY REFERENCES worker_job_application_stage_history(id) ON DELETE CASCADE,
+  reason text NOT NULL CHECK (reason IN ('HORARIO','DISTANCIA','PERFIL_PACIENTE','OUTRO')),
+  answered_at timestamptz NOT NULL DEFAULT now()
+);
