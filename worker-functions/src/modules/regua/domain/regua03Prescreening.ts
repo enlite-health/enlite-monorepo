@@ -39,9 +39,9 @@ const at = (ctx: R03Ctx, minutes: number): Date =>
 const message = (ctx: R03Ctx, stepCode: StepCode, minutes: number, variant: Variant = 'NONE', media: Medium[] = MEDIA): StepSpec[] =>
   media.map((medium) => ({ stepCode, medium, variant, dueAt: at(ctx, minutes) }));
 
-// Passo-sinal: não é mensagem e não respeita a janela de envio. 'WHATSAPP' só preenche a coluna NOT NULL.
+// Passo-sinal: não é mensagem e não respeita a janela de envio (SUP-22: medium TIMER).
 const signalTimer = (ctx: R03Ctx, stepCode: StepCode, minutes: number): StepSpec => ({
-  stepCode, medium: 'WHATSAPP', variant: 'NONE', dueAt: new Date(ctx.now.getTime() + minutes * 60_000),
+  stepCode, medium: 'TIMER', variant: 'NONE', dueAt: new Date(ctx.now.getTime() + minutes * 60_000),
 });
 
 /** P-L3 WhatsApp: A (falta só o questionário) ou B (falta documento). B não sai com a Régua 02 aberta (E061). */

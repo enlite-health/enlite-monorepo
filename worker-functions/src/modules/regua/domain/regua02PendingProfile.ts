@@ -46,8 +46,8 @@ export function start(ctx: R02StartCtx): Plan {
       ...sends('T1', ctx.vacancyCount >= 2 ? 'MULTI' : 'NONE', t1At),
       ...sends('T1B', 'NONE', nextSendableAt(addMin(t1At, T1B_MIN), ctx.tz)),
       ...sends('T2', 'NONE', nextSendableAt(addMin(t1At, T2_MIN), ctx.tz)),
-      // T3 não envia ao AT: o passo só dispara o sinal "Ligar"; o medium é só a chave do passo.
-      { stepCode: 'T3', medium: 'WHATSAPP', variant: 'NONE', dueAt: addMin(t1At, T3_MIN) },
+      // T3 não envia ao AT: o passo só dispara o sinal "Ligar" (SUP-22: medium TIMER).
+      { stepCode: 'T3', medium: 'TIMER', variant: 'NONE', dueAt: addMin(t1At, T3_MIN) },
     ],
     cancel: [],
   };

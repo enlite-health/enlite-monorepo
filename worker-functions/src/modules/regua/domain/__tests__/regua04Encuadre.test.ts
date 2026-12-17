@@ -8,7 +8,7 @@ const T0 = new Date('2026-12-14T15:00:00Z');
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ctx = (over: Partial<R04Ctx> = {}): R04Ctx => ({ now: T0, tz: TZ, hasRecruiterCalendar: true, ...over });
-const st = (phase: R04Phase): R04State => ({ phase });
+const st = (phase: R04Phase, over: Partial<R04State> = {}): R04State => ({ phase, ...over });
 const SLOTS = [
   new Date('2026-12-15T13:00:00Z'),
   new Date('2026-12-15T14:00:00Z'),
@@ -119,6 +119,7 @@ describe('regua04Encuadre — S2, S2r e fim sem escolha', () => {
 
   it('E097 S2 sem escolha em 24 h: o timer de fim fica agendado +24 h depois do S2', () => {
     expect(minutesAfter(find(verdict('QUALIFIED'), 'S2_END'))).toBe(1440);
+    expect(find(verdict('QUALIFIED'), 'S2_END')?.medium).toBe('TIMER'); // SUP-22
   });
 
   it('E097 o timer de 24 h vence sem escolha → fim da candidatura', () => {
@@ -249,6 +250,7 @@ describe('regua04Encuadre — comparecimento, S4b e fim', () => {
 
   it('E095 S4b agenda o timer de 24 h sem resposta', () => {
     expect(minutesAfter(find(att('absent'), 'S4B_END'))).toBe(1440);
+    expect(find(att('absent'), 'S4B_END')?.medium).toBe('TIMER'); // SUP-22
   });
 
   it('E095 S4b sem resposta em 24 h → fim da candidatura', () => {
@@ -285,5 +287,38 @@ describe('regua04Encuadre — comparecimento, S4b e fim', () => {
     const plan = att('present');
     expect(plan.end).toBe('SEQUENCE_FINISHED');
     expect(plan.schedule).toEqual([]);
+  });
+});
+
+describe('regua04Encuadre — horários oferecidos (SUP-24) e reoferta única (SUP-23)', () => {
+  it('SUP-24 S2, S2_RE e S4B levam os 3 horários oferecidos, nos dois meios', () => {
+    const s2 = verdict('QUALIFIED');
+    const s2re = on({ type: 'SLOT_TAKEN', slots: SLOTS }, st('OFFERED'), ctx());
+    const s4b = on({ type: 'ATTENDANCE', attendance: 'absent', slots: SLOTS }, st('CONFIRMED'), ctx());
+    for (const [plan, code] of [[s2, 'S2'], [s2re, 'S2_RE'], [s4b, 'S4B']] as const) {
+      expect(find(plan, code, 'WHATSAPP')?.offeredSlots).toEqual(SLOTS);
+      expect(find(plan, code, 'EMAIL')?.offeredSlots).toEqual(SLOTS);
+    }
+  });
+
+  it('SUP-24 passo que nasce SKIPPED não grava horários (cardinalidade 3 ou nada)', () => {
+    const plan = verdict('QUALIFIED', ctx(), SLOTS.slice(0, 2));
+    expect(find(plan, 'S2', 'WHATSAPP')?.offeredSlots).toBeUndefined();
+  });
+
+  it('SUP-24 passo que não oferece horário não leva offeredSlots (S0, S3, S2R)', () => {
+    const plan = verdict('QUALIFIED');
+    expect(find(plan, 'S2R', 'WHATSAPP')?.offeredSlots).toBeUndefined();
+    expect(find(start(ctx()), 'S0', 'WHATSAPP')?.offeredSlots).toBeUndefined();
+  });
+
+  it('SUP-23 2º SLOT_TAKEN depois do S2_RE → sem mensagem, só o sinal VALIDATE_SHIFTS', () => {
+    const plan = on({ type: 'SLOT_TAKEN', slots: SLOTS }, st('OFFERED', { slotReoffered: true }), ctx());
+    expect(plan).toEqual({ schedule: [], cancel: [], signal: { kind: 'VALIDATE_SHIFTS' } });
+  });
+
+  it('SUP-23 2º no-show depois do reagendamento → fim SEQUENCE_FINISHED, sem nova oferta', () => {
+    const plan = on({ type: 'ATTENDANCE', attendance: 'absent', slots: SLOTS }, st('CONFIRMED', { noShowRescheduled: true }), ctx());
+    expect(plan).toEqual({ schedule: [], cancel: [], end: 'SEQUENCE_FINISHED' });
   });
 });

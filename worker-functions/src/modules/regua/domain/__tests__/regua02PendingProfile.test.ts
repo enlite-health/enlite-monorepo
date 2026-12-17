@@ -48,7 +48,7 @@ describe('Régua 02 — start', () => {
   });
   it('E047: T3 é agendado 24 h depois do T1 (vira o sinal "Ligar", sem mensagem ao AT)', () => {
     const plan = start({ now: NOW, tz: AR, vacancyCount: 1 });
-    expect(byCode(plan.schedule, 'T3')).toEqual([mk('T3', 'WHATSAPP', 'NONE', '2026-12-18T15:00:00Z')]);
+    expect(byCode(plan.schedule, 'T3')).toEqual([mk('T3', 'TIMER', 'NONE', '2026-12-18T15:00:00Z')]);
     expect(plan.signal).toBeUndefined();
   });
   it('start não agenda o F: ele nasce do T3 (SUP-3)', () => {

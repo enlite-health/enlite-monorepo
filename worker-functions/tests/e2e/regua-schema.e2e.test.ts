@@ -117,6 +117,36 @@ describe('Régua — constraints do schema (mig 620)', () => {
     const w = await novoWorker();
     expect(await sqlstate(instancia('R01_INVITE', w, null))).toBe('23514');
   });
+  it('SUP-22: FIRED só com TIMER; TIMER nunca QUEUED nem SKIPPED (23514)', async () => {
+    const w = await novoWorker();
+    const i = await instancia('R02_PENDING_PROFILE', w, null);
+    const passo = (code: string, medium: string, status: string, skip: string | null = null) =>
+      pool.query(
+        `INSERT INTO regua_steps (instance_id, step_code, medium, variant, due_at, status, skip_reason)
+         VALUES ($1, $2, $3, 'NONE', now(), $4, $5)`,
+        [i, code, medium, status, skip],
+      );
+    await passo('T3', 'TIMER', 'SCHEDULED');
+    await passo('P_SIG_24H', 'TIMER', 'FIRED');
+    expect(await sqlstate(passo('S2_END', 'TIMER', 'QUEUED'))).toBe('23514');
+    expect(await sqlstate(passo('S4B_END', 'TIMER', 'SKIPPED', 'X'))).toBe('23514');
+    expect(await sqlstate(passo('T1', 'WHATSAPP', 'FIRED'))).toBe('23514');
+  });
+
+  it('SUP-24: offered_slots tem exatamente 3 horários ou é nulo (23514)', async () => {
+    const w = await novoWorker();
+    const i = await instancia('R04_ENCUADRE', w, jobPostingId);
+    const passo = (code: string, slots: string[] | null) =>
+      pool.query(
+        `INSERT INTO regua_steps (instance_id, step_code, medium, variant, due_at, status, offered_slots)
+         VALUES ($1, $2, 'EMAIL', 'NONE', now(), 'SCHEDULED', $3::timestamptz[])`,
+        [i, code, slots],
+      );
+    await passo('S2', ['2026-12-15T13:00:00Z', '2026-12-15T14:00:00Z', '2026-12-15T15:00:00Z']);
+    await passo('S4B', null);
+    expect(await sqlstate(passo('S2_RE', ['2026-12-15T13:00:00Z', '2026-12-15T14:00:00Z']))).toBe('23514');
+  });
+
   it('concede a app_runtime e app_system só os privilégios que os adapters usam (SUP-19)', async () => {
     const esperado: Record<string, string[]> = {
       regua_instances: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],

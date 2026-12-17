@@ -29,16 +29,20 @@ CREATE TABLE regua_steps (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   instance_id uuid NOT NULL REFERENCES regua_instances(id) ON DELETE CASCADE,
   step_code text NOT NULL,
-  medium text NOT NULL CHECK (medium IN ('WHATSAPP','EMAIL')),
+  medium text NOT NULL CHECK (medium IN ('WHATSAPP','EMAIL','TIMER')),  -- TIMER = passo sem mensagem (SUP-22)
   variant text NOT NULL CHECK (variant IN ('NONE','A','B','URGENT','MULTI')),
   due_at timestamptz NOT NULL,
-  status text NOT NULL CHECK (status IN ('SCHEDULED','QUEUED','SKIPPED','CANCELLED')),
+  status text NOT NULL CHECK (status IN ('SCHEDULED','QUEUED','SKIPPED','CANCELLED','FIRED')),
   skip_reason text,                     -- dono das decisões de pulo DA RÉGUA (opt-out, sem e-mail, janela, etc.)
   outbox_id uuid,                       -- sem FK: outbox tem retenção de 90 d (padrão mig 292); entrega = messaging_outbox
   email_message_id text,                -- EMAIL: não há outbox de e-mail; o passo é o dono do envio
+  offered_slots timestamptz[],          -- S2/S2_RE/S4B: os 3 horários oferecidos; a escolha 1/2/3 lê daqui (SUP-24)
   CHECK ((status = 'SKIPPED') = (skip_reason IS NOT NULL)),
   CHECK ((medium = 'WHATSAPP' AND status = 'QUEUED') = (outbox_id IS NOT NULL)),
   CHECK ((medium = 'EMAIL' AND status = 'QUEUED') = (email_message_id IS NOT NULL)),
+  CHECK (status <> 'FIRED' OR medium = 'TIMER'),                              -- SUP-22: FIRED só com TIMER
+  CHECK (medium <> 'TIMER' OR status IN ('SCHEDULED','CANCELLED','FIRED')),   -- SUP-22: TIMER nunca QUEUED/SKIPPED
+  CHECK (offered_slots IS NULL OR cardinality(offered_slots) = 3),
   UNIQUE (instance_id, step_code, medium)
 );
 

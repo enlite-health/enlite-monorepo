@@ -17,7 +17,13 @@ const VALIDATE_SHIFTS = { kind: 'VALIDATE_SHIFTS' } as const;
 
 /** Derivada pelo chamador dos passos já existentes: onde a candidatura está. */
 export type R04Phase = 'S0' | 'IN_DOUBT' | 'OFFERED' | 'CONFIRMED' | 'NO_SHOW' | 'ENDED';
-export type R04State = { phase: R04Phase };
+export type R04State = {
+  phase: R04Phase;
+  /** O S2_RE já existe na instância (SUP-23): a reoferta é uma só; o 2º SLOT_TAKEN só avisa o recrutador. */
+  slotReoffered?: boolean;
+  /** O S4B já foi oferecido (SUP-23): o 2º no-show encerra sem nova oferta. */
+  noShowRescheduled?: boolean;
+};
 
 export type R04Ctx = {
   now: Date;
@@ -44,8 +50,8 @@ const NOTHING: Plan = { schedule: [], cancel: [] };
 const both = (stepCode: StepCode, dueAt: Date, skipReason?: string): StepSpec[] =>
   MEDIA.map((medium) => ({ stepCode, medium, variant: 'NONE', dueAt, ...(skipReason ? { skipReason } : {}) }));
 
-// Timer de fim: não é mensagem e não respeita a janela de envio. 'WHATSAPP' só preenche a coluna NOT NULL.
-const timer = (stepCode: StepCode, dueAt: Date): StepSpec => ({ stepCode, medium: 'WHATSAPP', variant: 'NONE', dueAt });
+// Timer de fim: não é mensagem e não respeita a janela de envio (SUP-22: medium TIMER).
+const timer = (stepCode: StepCode, dueAt: Date): StepSpec => ({ stepCode, medium: 'TIMER', variant: 'NONE', dueAt });
 
 const plusMinutes = (d: Date, minutes: number): Date => new Date(d.getTime() + minutes * 60_000);
 
@@ -53,7 +59,8 @@ const plusMinutes = (d: Date, minutes: number): Date => new Date(d.getTime() + m
 function offer(ctx: R04Ctx, slots: Date[], code: 'S2' | 'S2_RE' | 'S4B'): Plan {
   const skipReason = !ctx.hasRecruiterCalendar ? 'NO_RECRUITER_CALENDAR' : slots.length < SLOTS_OFFERED ? 'NO_FREE_SLOTS' : undefined;
   const dueAt = nextSendableAt(ctx.now, ctx.tz);
-  const message = both(code, dueAt, skipReason);
+  // SUP-24: os 3 horários ficam gravados no passo; sem os 3 (SKIPPED) a coluna fica nula.
+  const message = both(code, dueAt, skipReason).map((s) => (skipReason ? s : { ...s, offeredSlots: slots.slice(0, SLOTS_OFFERED) }));
   if (skipReason) return { schedule: message, cancel: [], signal: VALIDATE_SHIFTS };
   const endsAt = plusMinutes(dueAt, NO_CHOICE_END_MINUTES);
   if (code === 'S2') {
@@ -84,9 +91,10 @@ function chosen(startsAt: Date, phase: R04Phase, ctx: R04Ctx): Plan {
   };
 }
 
-function attendance(event: Extract<R04Event, { type: 'ATTENDANCE' }>, ctx: R04Ctx): Plan {
+function attendance(event: Extract<R04Event, { type: 'ATTENDANCE' }>, state: R04State, ctx: R04Ctx): Plan {
   if (event.attendance === 'present') return { schedule: [], cancel: [], end: 'SEQUENCE_FINISHED' };
   if (event.attendance !== 'absent') return NOTHING; // SUP-21: vazio ambíguo não é ausência
+  if (state.noShowRescheduled) return { schedule: [], cancel: [], end: 'SEQUENCE_FINISHED' }; // SUP-23: 2º no-show, sem nova oferta
   return { ...offer(ctx, event.slots, 'S4B'), cancel: ['S4_24H', 'S4_15M'] };
 }
 
@@ -103,9 +111,10 @@ export function on(event: R04Event, state: R04State, ctx: R04Ctx): Plan {
     case 'SLOT_CHOSEN':
       return phase === 'OFFERED' || phase === 'NO_SHOW' ? chosen(event.startsAt, phase, ctx) : NOTHING;
     case 'SLOT_TAKEN':
-      return phase === 'OFFERED' || phase === 'NO_SHOW' ? offer(ctx, event.slots, 'S2_RE') : NOTHING;
+      if (phase !== 'OFFERED' && phase !== 'NO_SHOW') return NOTHING;
+      return state.slotReoffered ? { schedule: [], cancel: [], signal: VALIDATE_SHIFTS } : offer(ctx, event.slots, 'S2_RE'); // SUP-23
     case 'ATTENDANCE':
-      return phase === 'CONFIRMED' ? attendance(event, ctx) : NOTHING;
+      return phase === 'CONFIRMED' ? attendance(event, state, ctx) : NOTHING;
     case 'NO_INTEREST':
       return phase === 'NO_SHOW' ? { schedule: [], cancel: ['S4B_END'], end: 'STOPPED_BY_EVENT' } : NOTHING;
     case 'STEP_FIRED':

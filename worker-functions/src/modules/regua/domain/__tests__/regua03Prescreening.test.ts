@@ -87,10 +87,12 @@ describe('regua03Prescreening — start', () => {
 
   it('E067 timer de +24 h agendado para o sinal "Contato do recrutador"', () => {
     expect(minutesAfter(find(start(ctx()), 'P_SIG_24H'))).toBe(1440);
+    expect(find(start(ctx()), 'P_SIG_24H')?.medium).toBe('TIMER'); // SUP-22
   });
 
   it('E068 timer de +48 h agendado para o sinal "Bloqueados"', () => {
     expect(minutesAfter(find(start(ctx()), 'P_SIG_48H'))).toBe(2880);
+    expect(find(start(ctx()), 'P_SIG_48H')?.medium).toBe('TIMER'); // SUP-22
   });
 
   it('DF-10 passo que cai fora de 8–21 h vai para as 8 h seguintes; o sinal não é mensagem e não é empurrado', () => {
