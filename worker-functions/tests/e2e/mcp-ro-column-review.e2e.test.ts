@@ -21,6 +21,7 @@ const VARREDURA_SQL = `
     JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
    WHERE n.nspname IN ('public','iam','attendance','agentes','terminology','blockchain')
      AND c.relkind IN ('r','p','v','m','f')
+     AND c.relname !~ '^e2e_'  -- tabela de fixture criada por helper de teste (ex.: e2e_country_grants), não por migration
      AND a.attnum > 0 AND NOT a.attisdropped
      AND pg_catalog.format_type(a.atttypid, a.atttypmod) ~ '^(text|character varying|character|citext|json|jsonb|xml)(\\(.*\\))?(\\[\\])?$'
      AND NOT EXISTS (

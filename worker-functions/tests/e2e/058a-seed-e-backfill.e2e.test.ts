@@ -134,13 +134,18 @@ describe('058a seed de células e backfill da cobertura (538/539) @integration',
   });
 
   describe('fronteira do enlite_mcp_ro (534 + create-mcp-ro-role.sql)', () => {
-    it('mcp: depois do script oficial, enlite_mcp_ro NÃO lê insurance_provider_contacts (PII cifrada) e LÊ o catálogo (controle positivo)', async () => {
+    it('mcp: depois do script oficial, enlite_mcp_ro LÊ o catálogo (controle positivo) e o acesso a insurance_provider_contacts segue iam.mcp_ro_column_review (sem linha nega = lê)', async () => {
       execFileSync('psql', [DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-v', 'mcp_ro_password=e2e-local-only', '-1', '-q', '-f', SCRIPT_MCP],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-      const r = await pool.query<{ contatos: boolean; provedores: boolean }>(
+      const r = await pool.query<{ contatos: boolean; provedores: boolean; negas: number }>(
         `SELECT has_table_privilege('enlite_mcp_ro', 'insurance_provider_contacts', 'SELECT') AS contatos,
-                has_table_privilege('enlite_mcp_ro', 'insurance_providers', 'SELECT') AS provedores`);
-      expect(r.rows[0]).toEqual({ contatos: false, provedores: true });
+                has_table_privilege('enlite_mcp_ro', 'insurance_providers', 'SELECT') AS provedores,
+                (SELECT count(*)::int FROM iam.mcp_ro_column_review
+                  WHERE schema_name = 'public' AND table_name = 'insurance_provider_contacts' AND decisao = 'nega') AS negas`);
+      expect(r.rows[0].provedores).toBe(true);
+      // Modelo 124 (DF-3/DF-5/DF-6): o que decide é a revisão de coluna; a 620 não nega esta tabela, então a role lê.
+      expect(r.rows[0].negas).toBe(0);
+      expect(r.rows[0].contatos).toBe(r.rows[0].negas === 0);
     });
   });
 
