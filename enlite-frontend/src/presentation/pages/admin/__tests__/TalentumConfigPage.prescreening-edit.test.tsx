@@ -19,7 +19,7 @@ vi.mock('@infrastructure/http/AdminApiService', () => ({
     generateAIContent: vi.fn(),
     updateTalentumDescription: vi.fn(),
     savePrescreeningConfig: vi.fn(),
-    publishToTalentum: vi.fn(),
+    publishVacancy: vi.fn(),
   },
 }));
 
@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.mocked(AdminApiService.getVacancyById).mockResolvedValue({ id: 'v1' } as any);
   save.mockResolvedValue(undefined as any);
   vi.mocked(AdminApiService.updateTalentumDescription).mockResolvedValue({ description: 'Descripción', propagated: false } as any);
-  vi.mocked(AdminApiService.publishToTalentum).mockResolvedValue(undefined as any);
+  vi.mocked(AdminApiService.publishVacancy).mockResolvedValue(undefined as any);
 });
 
 describe('TalentumConfigPage — publish salva o que o operador vê no passo 2', () => {

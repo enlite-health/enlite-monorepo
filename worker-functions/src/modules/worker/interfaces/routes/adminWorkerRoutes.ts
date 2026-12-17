@@ -96,7 +96,6 @@ export function createAdminWorkerRoutes(
     const map = c.map;
     router.post('/workers/map', staffOnly, perm.require('worker_address', 'read'), (req: Request, res: Response) => map.getMapPoints(req, res));
   }
-  router.post('/workers/sync-talentum', staffOnly, perm.require('talentum', 'create'), perm.require('talentum', 'update'), (req: Request, res: Response) => c.aux.syncTalentumWorkers(req, res));
   // export MUST be registered before /:id to avoid param capture
   router.get('/workers/export', staffOnly, perm.require('worker', 'export', { untilEnforced: 'admin' }), (req: Request, res: Response) => c.workers.exportWorkers(req, res));
   // timeline MUST be registered before /:id to avoid param capture

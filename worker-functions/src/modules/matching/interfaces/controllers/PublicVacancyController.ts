@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { normalizeSchedule } from '../../infrastructure/scheduleNormalizer';
+import { resolveScheduleText } from '../../infrastructure/formatScheduleToText';
 import { cicloDeVidaSql } from '../../domain/vacancyLifecycle';
 import { vagaPublicavelSql } from '../../domain/vacancyPublication';
 import { vacancyApplicableSql } from '../../infrastructure/vacancyApplicabilityReader';
@@ -231,7 +232,7 @@ export class PublicVacancyController {
         age_range_max:          row.age_range_max,
         worker_attributes:      row.worker_attributes,
         schedule:               normalizeSchedule(row.schedule),
-        schedule_days_hours:    row.schedule_days_hours,
+        schedule_days_hours:    resolveScheduleText(row.schedule, row.schedule_days_hours),
         salary_text:            row.salary_text,
         talentum_description:   row.talentum_description,
         can_apply:              row.can_apply === true,

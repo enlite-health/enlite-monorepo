@@ -153,7 +153,6 @@ describe('família admin.workers sob a decisão real por célula (HTTP real, ban
         getWorkerDateStats: marca('getWorkerDateStats'),
         listCaseOptions: marca('listCaseOptions'),
         getFilterOptions: marca('getFilterOptions'),
-        syncTalentumWorkers: marca('syncTalentumWorkers'),
       },
       testFlag: { updateTestFlag: marca('updateTestFlag') },
       profile: { updateProfile: marca('updateProfile') },
@@ -337,10 +336,6 @@ describe('família admin.workers sob a decisão real por célula (HTTP real, ban
         status: 200,
         body: { chegou: 'exportWorkers' },
       });
-    });
-
-    it('sincronizar com o Talentum é talentum:write — não worker:write', async () => {
-      expect((await chamar('POST', '/api/admin/workers/sync-talentum', U.recrutadora)).status).toBe(403);
     });
   });
 

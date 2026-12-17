@@ -14,7 +14,6 @@
 
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
-import { postTalentumAndDrain, TALENTUM_WEBHOOK_TEST } from './helpers/talentumWebhook';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ||
@@ -70,79 +69,13 @@ describe('Partner Webhook Auth', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────
-  // Parte 1 — Endpoint de produção (/api/webhooks/talentum/prescreening)
+  // Partes 1 e 2 — Talentum desligada (spec 120): 410 nos dois prefixos, com e sem chave
   // ─────────────────────────────────────────────────────────────────
 
-  describe('POST /api/webhooks/talentum/prescreening (produção)', () => {
-    it('deve retornar 400 com payload inválido', async () => {
-      const res = await api.post('/api/webhooks/talentum/prescreening', {
-        invalid: 'payload',
-      });
-      expect(res.status).toBe(400);
-      expect(res.data.error).toBe('Invalid payload');
-    });
-
-    it('deve retornar 200 com payload válido e salvar environment=production', async () => {
-      // Ack assíncrono (spec 095): o environment da linha em talentum_prescreenings só existe depois do drain da inbox.
-      const res = await postTalentumAndDrain(api, VALID_PAYLOAD);
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ selected: 1, processed: 1, failed: 0 });
-
-      // Verificar que environment=production foi salvo
-      const dbResult = await pool.query(
-        `SELECT environment FROM talentum_prescreenings WHERE talentum_prescreening_id = $1`,
-        ['tp-auth-test-001'],
-      );
-      expect(dbResult.rows[0]?.environment).toBe('production');
-    });
-  });
-
-  // ─────────────────────────────────────────────────────────────────
-  // Parte 2 — Endpoint de teste (/api/webhooks-test/talentum/prescreening)
-  // ─────────────────────────────────────────────────────────────────
-
-  describe('POST /api/webhooks-test/talentum/prescreening (teste)', () => {
-    it('deve retornar 200 e salvar environment=test', async () => {
-      // Constrói payload v2 correto com id único dentro de data (não no top-level)
-      const testPayload = {
-        action: 'PRESCREENING_RESPONSE',
-        subtype: 'INITIATED',
-        data: {
-          prescreening: {
-            id: 'tp-auth-test-002',
-            name: 'Caso Auth Test 2',
-          },
-          profile: {
-            id: 'prof-auth-test-002',
-            firstName: 'Auth',
-            lastName: 'Test2',
-            email: 'auth-test-2@example.com',
-            phoneNumber: '+5491100000001',
-            cuil: '20-99999999-1',
-            registerQuestions: [],
-          },
-          response: {
-            id: 'resp-auth-test-002',
-            state: [],
-          },
-        },
-      };
-
-      const res = await postTalentumAndDrain(api, testPayload, TALENTUM_WEBHOOK_TEST);
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ selected: 1, processed: 1, failed: 0 });
-
-      // Verificar que environment=test foi salvo
-      const dbResult = await pool.query(
-        `SELECT environment FROM talentum_prescreenings WHERE talentum_prescreening_id = $1`,
-        ['tp-auth-test-002'],
-      );
-      expect(dbResult.rows[0]?.environment).toBe('test');
-    });
-
-    it('deve retornar 400 com payload inválido no endpoint de teste', async () => {
-      const res = await api.post('/api/webhooks-test/talentum/prescreening', {});
-      expect(res.status).toBe(400);
+  describe.each(['/api/webhooks/talentum/prescreening', '/api/webhooks-test/talentum/prescreening'])('POST %s', (url) => {
+    it.each([['sem X-Partner-Key', {}], ['com X-Partner-Key', { 'X-Partner-Key': 'qualquer' }]])('%s → 410 TALENTUM_DISABLED', async (_n, headers) => {
+      const res = await api.post(url, VALID_PAYLOAD, { headers });
+      expect([res.status, res.data]).toEqual([410, { success: false, error: 'TALENTUM_DISABLED' }]);
     });
   });
 

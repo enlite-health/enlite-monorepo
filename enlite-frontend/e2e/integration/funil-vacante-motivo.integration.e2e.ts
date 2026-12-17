@@ -62,8 +62,8 @@ const MOCK_TOKEN = tokenFor(MOCK_STAFF);
 
 // Hosts de canal real — critério 11 (DX-4.7): mover para QUICK_RESPONSE_TEAM não pode
 // tocar nenhum deles. Controle positivo: API_HOST (a própria API do teste).
-// Testa só o HOSTNAME (não a URL inteira): a própria API local tem rotas com
-// "talentum" no path (`/api/admin/workers/sync-talentum`) — um match por substring
+// Testa só o HOSTNAME (não a URL inteira): a própria API local pode ter rotas com
+// "talentum" no path — um match por substring
 // na URL inteira acusaria a própria stack de teste como "canal real" (medido: 40
 // falsos positivos, todos no host da própria API).
 const FORBIDDEN_HOSTS_RE = /twilio|whatsapp|facebook|graph\.facebook|periskope|talentum/i;

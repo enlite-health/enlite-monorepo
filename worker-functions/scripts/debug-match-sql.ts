@@ -46,7 +46,7 @@ async function main(): Promise<void> {
          wsa.latitude AS worker_lat,
          wsa.longitude AS worker_lng,
          (
-           SELECT COALESCE(json_agg(json_build_object('case_number', jp2.case_number, 'schedule_text', jp2.schedule_days_hours)), '[]'::json)
+           SELECT COALESCE(json_agg(json_build_object('case_number', jp2.case_number)), '[]'::json)
            FROM encuadres ea JOIN job_postings jp2 ON jp2.id = ea.job_posting_id
            WHERE ea.worker_id = w.id AND ea.resultado = 'SELECCIONADO' AND jp2.is_covered = false
          ) AS active_cases

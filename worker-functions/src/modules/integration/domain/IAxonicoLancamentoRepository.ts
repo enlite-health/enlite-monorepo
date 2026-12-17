@@ -1,7 +1,7 @@
 /**
  * IAxonicoLancamentoRepository — porta de domínio para `axonico_comprobante_lancamento`
  * (migration 445, change `integracao-axonico` F2). Mesmo padrão de nomeação dos irmãos do módulo
- * (`IAxonicoApiClient`, `ITalentumApiClient`, `IAnaCareApiClient`): porta separada da
+ * (`IAxonicoApiClient`, `IAnaCareApiClient`): porta separada da
  * implementação (`infrastructure/AxonicoLancamentoRepository.ts`).
  *
  * Desenho (F2, decisão do coordenador): CADA TENTATIVA de envio é uma linha nova — não existe

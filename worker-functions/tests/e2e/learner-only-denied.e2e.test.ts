@@ -41,7 +41,7 @@ const REACHES: Record<string, string> = {
   'POST /api/workers/me/phone-verification/confirm': 'idem (mesma porta VerifyOwnPhone); 400 = corpo vazio',
   'DELETE /api/users/me': 'user:delete é Cedar (DeleteOwnAccount, policies/account.ts:5): qualquer Person apaga o PRÓPRIO login (resource.uid == token); 400 = sem credencial Identity no stack',
   'GET /v1/me/areas': 'requireAuth por desenho (F1): é como o aluno descobre as próprias áreas — devolve só as dele',
-  'POST /api/webhooks/talentum/prescreening': 'PartnerAuthMiddleware pula a chave com USE_MOCK_AUTH=true (só stack de teste; em prd 401 sem X-Partner-Key); 400 = corpo vazio',
+  'POST /api/webhooks/talentum/prescreening': 'spec 120: Talentum desligada, responde 410 TALENTUM_DISABLED ANTES do partnerAuth (sem chave, qualquer conta alcança o 410; não executa nada)',
   'POST /api/webhooks-test/talentum/prescreening': 'idem (mesmo router montado em /api/webhooks-test)',
   // As 5 abaixo só alcançam no STACK DE TESTE (docker-compose.test.yml não tem os segredos dos webhooks — e não pode ter:
   // `inbound-whatsapp.test.ts` e `admission-049-mensageria` postam sem assinatura e esperam 200). Mesmo caso da Talentum acima.

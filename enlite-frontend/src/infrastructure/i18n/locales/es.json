@@ -1173,7 +1173,7 @@
         "esperandoAgendamiento": {
           "title": "Registros completos esperando agenda",
           "que": "Personas que ya pasaron la selección inicial (triage) y esperan que se les agende la entrevista (encuadre). Es la fila de \"llamar primero\".",
-          "origen": "• El prestador completa el formulario de triage (Talentum) y el sistema lo califica.\n• Mientras nadie agenda la entrevista, la persona aparece acá.\n• Cuenta personas (no candidaturas) en vacantes vivas.",
+          "origen": "• El prestador completa el formulario de triage (Preselección) y el sistema lo califica.\n• Mientras nadie agenda la entrevista, la persona aparece acá.\n• Cuenta personas (no candidaturas) en vacantes vivas.",
           "cambia": "• El triage califica a alguien: sube.\n• Agendar la entrevista, mover la tarjeta o rechazar: baja."
         },
         "profesionalesBloqueados": {
@@ -1252,7 +1252,7 @@
         },
         "stage_PRE_SCREENING": {
           "title": "Pre Screening (columna)",
-          "que": "Prestadores que entraron al formulario de selección (Talentum) y todavía no terminaron de responder.",
+          "que": "Prestadores que entraron al formulario de selección (Preselección) y todavía no terminaron de responder.",
           "origen": "• Al abrir el link del formulario, la candidatura pasa a esta etapa.\n• Cuando la persona termina y el sistema evalúa, sale de acá.",
           "cambia": "• Alguien abre el formulario: sube.\n• Termina el triage: baja.",
           "ojo": "Es la etapa de menor permanencia. Un número estancado acá es gente que abrió el formulario y abandonó a mitad de camino."
@@ -1402,7 +1402,7 @@
       },
       "prioridades": {
         "esperandoAgendamiento": "Registros completos esperando agenda",
-        "esperandoAgendamientoSub": "Calificados por Talentum, sin encuadre agendado · personas distintas en vacantes activas",
+        "esperandoAgendamientoSub": "Calificados en la preselección, sin encuadre agendado · personas distintas en vacantes activas",
         "bloqueadosAlPostularse": "Bloqueados al postularse",
         "bloqueadosAlPostularseSub": "Intentaron postularse y fueron bloqueados (personas únicas)",
         "registrosIncompletos": "Registros incompletos",
@@ -1955,7 +1955,7 @@
         "WORKER_DECLINED": "AT no acepta",
         "OVERQUALIFIED": "Sobrecualificado",
         "DEPENDENCY_MISMATCH": "Nivel de dependencia",
-        "TALENTUM_NOT_QUALIFIED": "Talentum: No calificado",
+        "TALENTUM_NOT_QUALIFIED": "Preselección: No calificado",
         "OTHER": "Otro motivo"
       },
       "moveReasonOptions": {
@@ -2228,7 +2228,6 @@
       "title": "Vacantes - Solicitudes",
       "vacanciesTitle": "Vacantes",
       "new": "Nueva",
-      "syncTalentum": "Sincronizar Talentum",
       "syncing": "Sincronizando...",
       "pagination": "{{start}}–{{end}} de {{total}}",
       "previousPage": "Página anterior",
@@ -2310,11 +2309,8 @@
       },
       "baja": {
         "showToggle": "Mostrar dadas de baja",
-        "talentumManualToggle": "Pausar a mano en Talentum",
         "badge": "Dada de baja",
         "readOnlyHint": "Solo consulta",
-        "talentumManualBadge": "Pausar a mano en Talentum",
-        "talentumManualResumeBadge": "Retomar a mano en Talentum",
         "selectAll": "Seleccionar todas las vacantes sin servicio",
         "selectRow": "Seleccionar vacante",
         "selectedCount": "{{count}} vacantes seleccionadas",
@@ -2332,8 +2328,7 @@
           "VACANCY_HAS_SERVICE": "Una vacante de un servicio contratado no se da de baja a mano: pausá o suspendé al paciente, o desactivá el servicio.",
           "VACANCY_ALREADY_DE_BAJA": "La vacante ya está dada de baja.",
           "VACANCY_NOT_FOUND": "Vacante no encontrada."
-        },
-        "talentumPendingBadge": "Talentum: pausa/retomada pendiente"
+        }
       }
     },
     "draftVacancy": {
@@ -2402,7 +2397,7 @@
       "todoTitle": "Lo que falta",
       "todoCount_one": "{{count}} dato",
       "todoCount_other": "{{count}} datos",
-      "todoThen": "Después de esto queda la configuración de Talentum y publicar.",
+      "todoThen": "Después de esto queda la configuración de Preselección y publicar.",
       "todo": {
         "professionType": "Tipo de profesional",
         "availableFor": "Disponible para",
@@ -2426,13 +2421,13 @@
       "publishedRedirectBanner": "Esta vacante ya fue publicada. Editá horario con el lápiz al lado de \"Días y Horarios\" y el estado tocando el badge — no es necesario abrir el formulario completo.",
       "dismissBanner": "Cerrar aviso",
       "talentumSync": {
-        "otherAccount": "Guardado, pero NO se pudo enviar a Talentum: la vacante fue creada allá por otra cuenta. Editala directamente en Talentum.",
-        "failed": "Guardado, pero NO se pudo enviar a Talentum. Probá de nuevo; si persiste, avisá a soporte."
+        "otherAccount": "Guardado, pero NO se pudo actualizar la publicación: la vacante fue creada por otra cuenta.",
+        "failed": "Guardado, pero NO se pudo actualizar la publicación. Probá de nuevo; si persiste, avisá a soporte."
       },
       "sourceChangeNotice": {
         "title": "El servicio contratado cambió y esta vacante ya está publicada",
         "message": {
-          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
+          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo y su descripción se vuelve a generar sola en unos minutos (revisala), pero los candidatos invitados no se enteran solos.",
           "providers_needed": "La cantidad de profesionales del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "age_range": "El rango etario del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "generic": "El servicio contratado cambió: la publicación y los candidatos invitados no se actualizan solos."
@@ -2521,7 +2516,7 @@
       "tabs": {
         "encuadres": "Reclutamiento",
         "enquadre": "Encuadre",
-        "talentum": "Talentum",
+        "talentum": "Preselección",
         "links": "Links",
         "notes": "Anotaciones"
       },
@@ -2743,8 +2738,8 @@
         }
       },
       "prescreening": {
-        "title": "Configuración Pre-Screening Talentum",
-        "publishedWarning": "Ya publicada en Talentum — los cambios guardados se envían a Talentum automáticamente",
+        "title": "Configuración de Preselección",
+        "publishedWarning": "Ya publicada — los cambios guardados se actualizan automáticamente",
         "addQuestion": "Agregar Pregunta",
         "questionLabel": "Pregunta {{n}}",
         "questionPlaceholder": "¿Cuál es tu experiencia con pacientes TEA?",
@@ -2776,34 +2771,6 @@
           "desiredResponseRequired": "La respuesta esperada es obligatoria",
           "weightRange": "El peso debe estar entre 1 y 10"
         }
-      },
-      "talentumCard": {
-        "title": "Talentum Pre-Screening",
-        "active": "Activo",
-        "inactive": "Inactivo",
-        "description": "Descripción generada",
-        "regenerate": "Regenerar descripción",
-        "generating": "Generando…",
-        "generatingHint": "Generando contenido con IA… puede tardar hasta 1 minuto. No cierres ni recargues la página.",
-        "publishSwitch": "Publicar en Talentum",
-        "noQuestions": "Configurá al menos 1 pregunta antes de publicar",
-        "confirmPublish": "Esto creará un pre-screening en Talentum. ¿Continuar?",
-        "confirmUnpublish": "Esto eliminará el pre-screening de Talentum. Los candidatos ya no podrán responder. ¿Continuar?",
-        "publishing": "Publicando…",
-        "unpublishing": "Despublicando…",
-        "whatsappLink": "Link de preselección web",
-        "copyLink": "Copiar link",
-        "copied": "¡Copiado!",
-        "openWhatsApp": "Abrir link",
-        "slug": "Slug",
-        "publishedAt": "Publicado",
-        "questionsCount": "Preguntas",
-        "publishSuccess": "Vacante publicada en Talentum con éxito",
-        "unpublishSuccess": "Vacante despublicada de Talentum",
-        "publishError": "Error al publicar en Talentum",
-        "unpublishError": "Error al despublicar de Talentum",
-        "generateError": "Error al generar descripción",
-        "noDescription": "Sin descripción generada aún. Hacé clic en \"Regenerar\" para crear una."
       },
       "statusBadge": {
         "SEARCHING": "En búsqueda",
@@ -2872,7 +2839,7 @@
       },
       "descriptionEditor": {
         "title": "Editar descripción",
-        "subtitle": "Editá la descripción de la vacante. Si ya está publicada en Talentum, el cambio se refleja ahí automáticamente.",
+        "subtitle": "Editá la descripción de la vacante.",
         "placeholder": "Escribí la descripción de la vacante...",
         "save": "Guardar descripción",
         "saving": "Guardando...",
@@ -3042,10 +3009,7 @@
         "working": "Dando de baja…",
         "readOnlyBanner": "Vacante dada de baja: solo consulta.",
         "readOnlyDetail": "No se mueven candidatos ni se corre el match. Los candidatos y el historial quedan guardados.",
-        "error": "No se pudo dar de baja la vacante",
-        "talentumManual": "Pausar a mano en Talentum: el Talentum no aceptó pausar este proyecto por API.",
-        "talentumManualResume": "Retomar a mano en Talentum: el Talentum no aceptó retomar este proyecto por API.",
-        "talentumPending": "Talentum: la pausa o la retomada de este proyecto está pendiente (aún no se confirmó). Si persiste, hacelo a mano en Talentum."
+        "error": "No se pudo dar de baja la vacante"
       }
     },
     "vacancyModal": {
@@ -3112,7 +3076,6 @@
     },
     "createVacancy": {
       "pageTitle": "Nueva Vacante",
-      "pageSubtitle": "Completá los pasos para publicar la nueva vacante en Talentum",
       "step0Label": "Datos del Caso",
       "step1Label": "Domicilio",
       "step2Label": "Conflictos",
@@ -3124,8 +3087,6 @@
       "cancel": "Cancelar",
       "processing": "Procesando...",
       "prescreeningMinQuestion": "Agregá al menos 1 pregunta",
-      "publishButton": "Aceptar y enviar a Talentum",
-      "publishing": "Enviando a Talentum...",
       "errorLoadingCase": "Error al cargar el número de caso",
       "addressStep": {
         "title": "Confirmar domicilio del paciente",
@@ -3166,7 +3127,6 @@
       },
       "geminiStep": {
         "title": "Datos del Caso",
-        "description": "Pegá la información del caso tal como se la pasarías a una reclutadora. El sistema analizará el texto y completará automáticamente todos los campos de la vacante, las preguntas de pre-screening y la descripción para Talentum.",
         "workerTypeLabel": "Tipo de Profesional",
         "workerType_AT": "Acompañante Terapéutico (AT)",
         "workerType_CUIDADOR": "Cuidador/a",
@@ -3185,7 +3145,6 @@
       "review": {
         "vacancyData": "Datos de la Vacante",
         "prescreeningTitle": "Preguntas de Pre-Screening",
-        "talentumDescription": "Descripción generada para Talentum",
         "faqTitle": "Preguntas Frecuentes (FAQ)",
         "noFaq": "Sin preguntas frecuentes configuradas",
         "weight": "Peso",
@@ -3195,9 +3154,9 @@
     },
     "talentumConfig": {
       "pageTitle": "Configurar publicación",
-      "pageSubtitle": "Revisá el contenido antes de publicar en Talentum",
+      "pageSubtitle": "Revisá el contenido antes de publicar",
       "backButton": "Volver",
-      "publishButton": "Publicar en Talentum",
+      "publishButton": "Publicar",
       "publishing": "Publicando...",
       "generatingAI": "Generando contenido con IA...",
       "retryGenerate": "Reintentar",
@@ -3223,7 +3182,7 @@
         "saveButton": "Guardar descripción",
         "saving": "Guardando...",
         "saved": "Descripción guardada",
-        "savedAndPropagated": "Guardada y actualizada en Talentum"
+        "savedAndPropagated": "Guardada y actualizada"
       }
     },
     "createVacancyV2": {
@@ -3240,12 +3199,12 @@
       },
       "steps": {
         "vacancyData": "Datos de la vacante",
-        "talentumConfig": "Configuración Talentum",
+        "talentumConfig": "Preselección",
         "vacancyDetail": "Detalle y postulantes"
       },
       "admissionWarning": {
         "title": "Paciente en admisión",
-        "message": "Este paciente está en proceso de admisión. La vacante puede crearse pero revisá antes de publicar en Talentum."
+        "message": "Este paciente está en proceso de admisión. La vacante puede crearse pero revisá antes de publicar."
       },
       "patientSearch": {
         "placeholder": "Buscar paciente por nombre o documento...",
@@ -3356,7 +3315,7 @@
       },
       "platformOptions": {
         "all": "Todas",
-        "talentum": "Talentum",
+        "talentum": "Preselección",
         "planillaOperativa": "Planilla Operativa",
         "anaCare": "Ana Care",
         "enliteApp": "Enlite App"
@@ -5612,7 +5571,7 @@
             "patient": "Paciente en operación (estado, embudo, caso)",
             "recruitment": "Reclutamiento",
             "recruitment_blocked": "Postulaciones bloqueadas",
-            "talentum": "Talentum",
+            "talentum": "Preselección",
             "prescreening": "Preselección",
             "analytics": "Analítica",
             "dedup": "Duplicados",
@@ -5765,11 +5724,11 @@
                 }
               },
               "talentum": {
-                "body": "Es la integración con Talentum, el portal donde se publican las búsquedas. Lo que se toca acá sale hacia afuera de la Enlite, a un portal público.",
+                "body": "Es la preselección, el portal donde se publican las búsquedas. Lo que se toca acá sale hacia afuera de la Enlite, a un portal público.",
                 "action": {
-                  "read": "Ver qué se publicó en Talentum y con qué estado.",
-                  "create": "Publicar una búsqueda en Talentum.",
-                  "update": "Actualizar o dar de baja una búsqueda ya publicada en Talentum."
+                  "read": "Ver qué se publicó y con qué estado.",
+                  "create": "Publicar una búsqueda.",
+                  "update": "Actualizar o dar de baja una búsqueda ya publicada."
                 }
               },
               "test_fixtures": {
@@ -6087,7 +6046,7 @@
           "label": "Vacantes: Revisión de dirección"
         },
         "vacancies.talentum": {
-          "label": "Vacantes: Talentum (paso 2)"
+          "label": "Vacantes: Preselección (paso 2)"
         },
         "vacancies.detail": {
           "label": "Vacantes: Detalles",
@@ -6097,7 +6056,7 @@
             "match": "Matching",
             "invites": "Invitaciones por WhatsApp",
             "prescreening": "Preselección",
-            "talentum": "Publicación en Talentum",
+            "talentum": "Publicación en Preselección",
             "patient": "Paciente (nombre)",
             "enquadreEvent": "Eventos de encuadre",
             "enquadreResult": "Resultado del encuadre",
@@ -6200,7 +6159,7 @@
       },
       "eligibleHint": "Solo templates aprobados por Meta como UTILITY, sin recordatorios, con variables que el sistema completa (nombre como token, número de caso).",
       "stages": {
-        "QUALIFIED": "Calificados (Talentum)",
+        "QUALIFIED": "Calificados (Preselección)",
         "IN_DOUBT": "En duda",
         "INTERVIEWED": "Entrevistados",
         "PRESENTED": "Presentados",
@@ -6909,10 +6868,10 @@
       },
       "pedidoIaActor": "Sol",
       "pedidoIaContext": "Pedidos del Sol",
-      "talentumWebhookText": "Webhook de Talentum: {{quantidade}} {{alarme}}",
-      "talentumWebhookTextSilencio": "Webhook de Talentum: sin eventos en 6 h",
+      "talentumWebhookText": "Webhook de Preselección: {{quantidade}} {{alarme}}",
+      "talentumWebhookTextSilencio": "Webhook de Preselección: sin eventos en 6 h",
       "talentumWebhookActor": "Enlite",
-      "talentumWebhookContext": "Webhook de Talentum",
+      "talentumWebhookContext": "Webhook de Preselección",
       "presenceOpen4h": "Turno sin salida registrada: pasaron más de 4 h del fin previsto ({{fecha}}).",
       "presenceOpen4hWithTime": "Turno sin salida registrada: pasaron más de 4 h del fin previsto ({{fecha}}, {{hora}}).",
       "presenceOpen4hNoDate": "Turno sin salida registrada: pasaron más de 4 h del fin previsto.",
@@ -6931,8 +6890,8 @@
         "inbox_pendente": "eventos sin procesar",
         "veredito_ausente": "postulaciones sin veredicto",
         "silencio": "sin eventos en 6 h",
-        "CONFLITO_HUMANO": "cambio manual en Talentum en conflicto con un movimiento del equipo",
-        "card_divergence": "postulaciones donde el Kanban no coincide con Talentum"
+        "CONFLITO_HUMANO": "cambio manual en Preselección en conflicto con un movimiento del equipo",
+        "card_divergence": "postulaciones donde el Kanban no coincide con Preselección"
       },
       "talentumWebhookAlarmUnknown": "avisos de alarma"
     },
@@ -7119,7 +7078,7 @@
         "versionConflict": "Otra persona ({{updatedBy}}) ya guardó un cambio en este prompt. Recargá para ver la versión actual antes de volver a guardar."
       },
       "preview": {
-        "notice": "SIMULACIÓN — lo que ves abajo es solo una vista previa con el texto que estás editando. No se guardó nada y no se envió nada a Talentum ni a nadie.",
+        "notice": "SIMULACIÓN — lo que ves abajo es solo una vista previa con el texto que estás editando. No se guardó nada y no se envió nada a Preselección ni a nadie.",
         "cta": "Simular con este texto",
         "title": "Simular con un caso real",
         "caseLabel": "Caso",
@@ -7144,7 +7103,7 @@
         "error": "No se pudo generar la simulación. Los textos de los editores se conservaron; probá de nuevo en unos instantes.",
         "errorUnavailable": "El modelo de IA no está disponible en este momento. Los textos de los editores se conservaron; probá de nuevo en unos instantes.",
         "errorNotFound": "El caso elegido ya no existe. Elegí otro.",
-        "notice": "SIMULACIÓN — nada se guardó, no se creó ninguna vacante y no se envió nada a Talentum ni a nadie. Refleja los textos que estaban en los editores al momento de simular.",
+        "notice": "SIMULACIÓN — nada se guardó, no se creó ninguna vacante y no se envió nada a Preselección ni a nadie. Refleja los textos que estaban en los editores al momento de simular.",
         "usedTitle": "Prompts que se ejercitaron",
         "notExercised": "Tu texto de «{{label}}» NO entró en esta simulación: la vacante elegida usa el prompt de «{{used}}». Para probarlo, elegí una vacante de ese tipo.",
         "notExercisedDetail": "No hubo error: la simulación simplemente no usó ese texto.",

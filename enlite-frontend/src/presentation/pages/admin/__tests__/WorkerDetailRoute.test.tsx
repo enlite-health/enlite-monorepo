@@ -164,7 +164,7 @@ describe('WorkersTable — row click navigation', () => {
 
   it('renders platform label from PLATFORM_LABELS when known', () => {
     render(<WorkersTable workers={workers} onRowClick={vi.fn()} />);
-    expect(screen.getByText('Talentum')).toBeInTheDocument();
+    expect(screen.getByText('Preselección')).toBeInTheDocument();
   });
 
   it('falls back to raw platform string when not in PLATFORM_LABELS', () => {

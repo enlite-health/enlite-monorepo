@@ -40,8 +40,6 @@ export interface VacancyListFilters {
   order?: string;
   /** Spec 084 F2: `'true'` mostra as vagas dadas de baja (só consulta). Ausente = escondidas. */
   include_baja?: string;
-  /** Spec 084 F4: `'true'` = só as vagas na lista "pausar/retomar à mão no Talentum". */
-  talentum_manual?: string;
 }
 
 export interface BajaRefusal {

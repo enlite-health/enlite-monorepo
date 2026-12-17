@@ -2,7 +2,6 @@
  * AdminTalentumApiService
  *
  * Handles all Talentum-related API calls:
- *   - Sync from Talentum
  *   - Publish / unpublish to Talentum
  *   - Generate AI content (description + prescreening)
  *   - Social short links
@@ -87,29 +86,16 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: {
 // ---------------------------------------------------------------------------
 
 export const AdminTalentumApiService = {
-  // ========== Sync ==========
-
-  async syncFromTalentum(opts?: { force?: boolean }): Promise<{
-    total: number; updated: number; created: number; skipped: number;
-    errors: Array<{ projectId: string; title: string; error: string }>;
-  }> {
-    const qs = opts?.force ? '?force=true' : '';
-    return request('POST', `/api/admin/vacancies/sync-talentum${qs}`);
-  },
-
   // ========== Publish / Unpublish ==========
 
-  async publishToTalentum(
+  async publishVacancy(
     vacancyId: string,
   ): Promise<{ projectId: string; publicId: string; whatsappUrl: string }> {
     return request<{ projectId: string; publicId: string; whatsappUrl: string }>(
-      'POST', `/api/admin/vacancies/${vacancyId}/publish-talentum`,
+      'POST', `/api/admin/vacancies/${vacancyId}/publish`,
     );
   },
 
-  async unpublishFromTalentum(vacancyId: string): Promise<void> {
-    await request<unknown>('DELETE', `/api/admin/vacancies/${vacancyId}/publish-talentum`);
-  },
 
   // ========== Description (manual edit) ==========
 

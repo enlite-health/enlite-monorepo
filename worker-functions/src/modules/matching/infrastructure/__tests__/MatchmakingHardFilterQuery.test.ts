@@ -32,7 +32,6 @@ function makeJob(realm: DataRealm): JobPosting {
   return {
     id: 'job-1',
     workerProfileSought: null,
-    scheduleDaysHours: null,
     diagnosis: null,
     patientZone: null,
     serviceLat: null,

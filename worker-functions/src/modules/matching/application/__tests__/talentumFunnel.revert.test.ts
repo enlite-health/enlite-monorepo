@@ -38,7 +38,7 @@ describe('revertAutoRejectionOnPositiveVerdict', () => {
   });
 
   it("changed_by 'system:<nome>' (rejeição por script) + evento auto_not_qualified: reverte", async () => {
-    const db = fakeDb({ new_value: 'REJECTED', changed_by: 'system:reconciliar-talentum-sem-worker' }, true);
+    const db = fakeDb({ new_value: 'REJECTED', changed_by: 'system:script-de-rejeicao' }, true);
     expect(await revertAutoRejectionOnPositiveVerdict(db, 'w', 'j', 'QUALIFIED', 'REJECTED', 'p')).toBe(true);
     expect(writes(db)).toHaveLength(3);
   });

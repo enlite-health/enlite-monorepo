@@ -8,7 +8,7 @@
  *
  * Mocks (ÚNICOS, mesmo molde de `full-create-vacancy.integration.e2e.ts` — "Custo de API = zero"
  * e "Teste nunca toca canal real", CLAUDE.md): Firebase Identity Toolkit, `/api/admin/auth/profile`,
- * `/generate-ai-content` (Gemini custaria), `/publish-talentum` (canal real proibido). GET/PUT de vacante, serviço contratado e o foguete são
+ * `/generate-ai-content` (Gemini custaria), `/publish` (canal real proibido). GET/PUT de vacante, serviço contratado e o foguete são
  * o backend REAL — nenhum mock neles, exceto a sabotagem do teste 5 (`page.route` reintroduzindo
  * `schedule` travado no body), que é o único ponto onde a doc pede isso.
  *
@@ -145,7 +145,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

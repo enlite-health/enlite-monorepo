@@ -51,7 +51,6 @@ const ESPERADO_WORKERS: Record<string, string> = {
   'POST /workers/map': 'worker_address:read',
   // PR-8b 8b.4: sync em massa exige create E update (regra-orquestrador 15/09); o scanner só
   // carimba o 1º guard (cellOfRoute) — o 2º é provado em pr8b-ambiguous-routes.test.ts.
-  'POST /workers/sync-talentum': 'talentum:create',
   'GET /workers/export': 'worker:export',
   'GET /workers/:id/timeline': 'worker:read',
   'GET /workers/:id': 'worker:read',
@@ -120,7 +119,6 @@ function routerPrincipal(comMapa = true) {
       getWorkerDateStats: responde('getWorkerDateStats'),
       listCaseOptions: responde('listCaseOptions'),
       getFilterOptions: responde('getFilterOptions'),
-      syncTalentumWorkers: responde('syncTalentumWorkers'),
     },
     testFlag: { updateTestFlag: responde('updateTestFlag') },
     profile: { updateProfile: responde('updateProfile') },
@@ -226,13 +224,13 @@ describe('família admin.workers — as 4 peças declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(monta()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 32 rotas — as 31 do PENDING_DECLARATIONS + o mapa (main, 05/09)', () => {
+  it('a família soma exatamente 31 rotas — as 30 do PENDING_DECLARATIONS + o mapa (main, 05/09)', () => {
     const total =
       Object.keys(ESPERADO_WORKERS).length +
       Object.keys(ESPERADO_DOCS).length +
       Object.keys(ESPERADO_ADICIONAIS).length +
       Object.keys(ESPERADO_CONTEXTO).length;
-    expect(total).toBe(32);
+    expect(total).toBe(31);
   });
 
   it('abrir a FICHA é worker:read (D286 fase 2) — o dossiê NÃO vem junto: sai projetado por container', () => {
@@ -363,7 +361,6 @@ describe('família admin.workers — as 4 peças declaram célula', () => {
       ['get', '/api/admin/workers/case-options', 'listCaseOptions'],
       ['get', '/api/admin/workers/filter-options', 'getFilterOptions'],
       ['post', '/api/admin/workers/map', 'getMapPoints'],
-      ['post', '/api/admin/workers/sync-talentum', 'syncTalentumWorkers'],
       ['get', '/api/admin/workers/export', 'exportWorkers'],
       ['get', '/api/admin/workers/w1/timeline', 'getTimeline'],
       ['get', '/api/admin/workers/w1', 'getWorkerById'],

@@ -160,11 +160,8 @@ export function createAdminVacanciesRoutes(
   );
 
   // ── Talentum (VacancyTalentumController) ─────────────────────────────────────
-  router.post('/vacancies/:id/publish-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.publishToTalentum(req, res),
-  );
-  router.delete('/vacancies/:id/publish-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.unpublishFromTalentum(req, res),
+  router.post('/vacancies/:id/publish', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
+    vacancyTalentumController.publish(req, res),
   );
   router.post('/vacancies/:id/generate-talentum-description', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.generateTalentumDescription(req, res),
@@ -175,14 +172,8 @@ export function createAdminVacanciesRoutes(
   router.post('/vacancies/:id/generate-ai-content', authMiddleware.requireStaff(), perm.require('vacancy', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.generateAIContent(req, res),
   );
-  router.post('/vacancies/sync-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'create'), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.syncFromTalentum(req, res),
-  );
   router.get('/vacancies/:id/prescreening-config', authMiddleware.requireStaff(), perm.require('prescreening', 'read'), (req: Request, res: Response) =>
     vacancyTalentumController.getPrescreeningConfig(req, res),
-  );
-  router.get('/vacancies/:id/talentum-status', authMiddleware.requireStaff(), perm.require('talentum', 'read'), (req: Request, res: Response) =>
-    vacancyTalentumController.getTalentumStatus(req, res),
   );
   router.post('/vacancies/:id/prescreening-config', authMiddleware.requireStaff(), perm.require('prescreening', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.savePrescreeningConfig(req, res),

@@ -24,7 +24,7 @@
  *   - Firebase Identity Toolkit (auth fake JWT)
  *   - /api/admin/auth/profile (evita lookup de usuário)
  *   - /generate-ai-content (Gemini — custo; no cenário 6 retorna 500 p/ simular falha)
- *   - /publish-talentum (não polui prod do Talentum)
+ *   - /publish (não polui prod do Talentum)
  *
  * Tudo o mais bate no backend Docker real (USE_MOCK_AUTH=true).
  */
@@ -216,7 +216,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -839,15 +839,14 @@ test.describe('Retomar rascunho de vaga @integration', () => {
   // Estratégia:
   //   1. Cria draft via DB (is_draft = true, simula sessão interrompida)
   //   2. Navega diretamente à página do Talentum (/admin/vacancies/:id/talentum)
-  //   3. Mock de publish-talentum captura o ID e flipa is_draft no DB
-  //   4. Clica em "Publicar en Talentum" — mock dispara, DB atualiza
+  //   3. Clica em "Publicar" — a rota real vira is_draft/status no DB
   //   5. Volta a /admin/vacancies/new, seleciona o mesmo paciente
   //   6. Confirma que o modal NÃO aparece (nenhuma vaga is_draft = true restante)
   //
   // Mock de prescreening-config (POST) é necessário pois o hook auto-salva antes
   // de chamar publish. Sem o mock, o real backend exigiria presença de perguntas.
 
-  test('9. fluxo completo: draft → publicar via mock → nova visita a /new → modal NÃO aparece', async ({ page }) => {
+  test('9. fluxo completo: draft → publicar → nova visita a /new → modal NÃO aparece', async ({ page }) => {
     test.skip(true, 'D425 item 4 — "Nueva" fora temporariamente; vacante nasce só do serviço contratado');
     test.setTimeout(120_000);
 
@@ -899,32 +898,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
         });
       });
 
-      // Mock publish-talentum — sucesso + atualiza status e is_draft no banco.
-      // Registrado APÓS installInterceptors para ter prioridade (LIFO).
-      await page.route(`**/api/admin/vacancies/${flowDraftId}/publish-talentum`, async (route) => {
-        // Atualiza o DB ANTES de responder para que o re-fetch de vacancy
-        // subsequente (feito pelo hook useTalentumConfig) veja o estado final.
-        // is_draft = false espelha o que PublishVacancyToTalentumUseCase faz
-        // em produção (migration 168) — sem isso, o modal continuaria abrindo
-        // mesmo após "publicar".
-        runSQL(
-          `UPDATE job_postings SET status = 'SEARCHING', is_draft = false WHERE id = '${flowDraftId}'`,
-        );
-
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            success: true,
-            data: {
-              projectId: 'mock-talentum-project-id',
-              publicId: '00000000-0000-0000-0000-000000000099',
-              slug: 'e2e-publish-flow-test',
-              whatsappUrl: 'https://wa.me/fake',
-            },
-          }),
-        });
-      });
+      // Publicar real (sem Talentum desde a spec 120): o backend vira is_draft/status.
 
       // ── Passo 1: Confirma que o draft existe (is_draft = true no DB) ──────
       const initialDraftRow = runSQL(
@@ -954,7 +928,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
       await page.goto(`/admin/vacancies/${flowDraftId}/talentum`);
 
       // Aguarda carregamento — VacancySummaryCard ou heading da página
-      await expect(page.getByRole('button', { name: /publicar en talentum/i }))
+      await expect(page.getByRole('button', { name: /^Publicar$/i }))
         .toBeVisible({ timeout: 20_000 });
 
       // Screenshot do estado pré-publicação
@@ -964,7 +938,7 @@ test.describe('Retomar rascunho de vaga @integration', () => {
       });
 
       // ── Passo 3: Clica no botão "Publicar en Talentum" ────────────────────
-      await page.getByRole('button', { name: /publicar en talentum/i }).click();
+      await page.getByRole('button', { name: /^Publicar$/i }).click();
 
       // Aguarda redirecionamento pós-publish (TalentumConfigPage navega para /admin/vacancies/:id)
       await expect(page).toHaveURL(

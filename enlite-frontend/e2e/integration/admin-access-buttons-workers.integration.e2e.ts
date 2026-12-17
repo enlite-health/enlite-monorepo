@@ -284,8 +284,7 @@ test.describe('Botões da família prestadores — esconder, não desabilitar (D
   test('1. só read: lista carrega; na ficha, editar/toggle-teste/tags/documentos NÃO existem no DOM', async ({ page }) => {
     await loginAs(page, GESTORA);
 
-    // Lista — sem botão de escrita pra essa família (export/sync-talentum
-    // são de OUTRAS células, não gateadas aqui).
+    // Lista — sem botão de escrita pra essa família (export é de OUTRA célula, não gateada aqui).
     await page.goto('/admin/workers');
     await expect(page.getByRole('heading', { name: 'Lista de Prestadores', exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('table, [role="table"]').first()).toBeVisible({ timeout: 15_000 });

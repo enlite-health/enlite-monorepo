@@ -1,18 +1,12 @@
 /**
  * VacancyTalentumController.test.ts
  *
- * Testa o metodo syncFromTalentum (Step 4 do sync).
- *
- * Cenarios:
- *  1. Retorna 200 com relatorio JSON
- *  2. Retorna 502 se falha na comunicacao com Talentum
- *  3. Retorna 500 se falha no Gemini ou DB
- *  4. Formato correto do response
+ * Testa generateAIContent (503 amigavel no Gemini 429) e a recusa de vaga DE_BAJA no publish.
+ * (spec 120 L6: syncFromTalentum, publishToTalentum e getTalentumStatus saíram.)
  */
 
 // ── Mocks ────────────────────────────────────────────────────────
 
-const mockExecute = jest.fn();
 const mockQuery = jest.fn().mockResolvedValue({ rows: [] });
 const mockGenerateDescriptionPreview = jest.fn();
 const mockGenerateFromVacancyData = jest.fn();
@@ -43,19 +37,9 @@ class MockGeminiApiError extends Error {
   }
 }
 
-const mockGetVacancyTalentumStatus = jest.fn();
-jest.mock('../vacancyTalentumStatusHelper', () => ({
-  getVacancyTalentumStatus: (...args: unknown[]) => mockGetVacancyTalentumStatus(...args),
-}));
-
-jest.mock('@modules/integration', () => ({
-  SyncTalentumVacanciesUseCase: jest.fn().mockImplementation(() => ({
-    execute: mockExecute,
-  })),
-  PublishVacancyToTalentumUseCase: jest.fn().mockImplementation(() => ({
-    publish: jest.fn(),
-    unpublish: jest.fn(),
-  })),
+const mockPublish = jest.fn();
+jest.mock('@modules/integration/application/PublishVacancyUseCase', () => ({
+  PublishVacancyUseCase: jest.fn().mockImplementation(() => ({ publish: mockPublish })),
   PublishError: class PublishError extends Error {
     statusCode: number;
     constructor(message: string, statusCode: number) {
@@ -63,6 +47,9 @@ jest.mock('@modules/integration', () => ({
       this.statusCode = statusCode;
     }
   },
+}));
+
+jest.mock('@modules/integration', () => ({
   TalentumDescriptionService: jest.fn().mockImplementation(() => ({
     generateDescription: jest.fn(),
     generateDescriptionPreview: mockGenerateDescriptionPreview,
@@ -77,7 +64,6 @@ jest.mock('@modules/integration', () => ({
 
 import { Request, Response } from 'express';
 import { VacancyTalentumController } from '../VacancyTalentumController';
-import type { SyncReport } from '@modules/integration';
 import { TalentumDescriptionService, GeminiVacancyParserService } from '@modules/integration';
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -124,175 +110,6 @@ function makeMockRes(): { res: Partial<Response>; getStatus: () => number | null
 
 // ── Tests ────────────────────────────────────────────────────────
 
-describe('VacancyTalentumController — syncFromTalentum', () => {
-  let controller: VacancyTalentumController;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController(makeAiServices, noopLoader);
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  // ── Sucesso ──────────────────────────────────────────────────
-
-  describe('sucesso', () => {
-    it('deve retornar 200 com relatorio completo', async () => {
-      const report: SyncReport = {
-        total: 10,
-        updated: 5,
-        created: 3,
-        skipped: 1,
-        linkedByTitle: 0,
-        withoutWebLink: 0,
-        ignoredNotOurs: 0,
-        duplicateTitles: [],
-        errors: [{ projectId: 'p1', title: 'CASO 1', error: 'parse failed' }],
-      };
-      mockExecute.mockResolvedValue(report);
-
-      const req = makeMockReq();
-      const { res, getStatus, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(200);
-      const body = getBody();
-      expect(body.success).toBe(true);
-      expect(body.data).toEqual(report);
-    });
-
-    it('deve retornar 200 com sync vazio', async () => {
-      const emptyReport: SyncReport = {
-        total: 0,
-        updated: 0,
-        created: 0,
-        skipped: 0,
-        linkedByTitle: 0,
-        withoutWebLink: 0,
-        ignoredNotOurs: 0,
-        duplicateTitles: [],
-        errors: [],
-      };
-      mockExecute.mockResolvedValue(emptyReport);
-
-      const req = makeMockReq();
-      const { res, getStatus, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(200);
-      expect(getBody().data.total).toBe(0);
-    });
-  });
-
-  // ── Erro Talentum (502) ──────────────────────────────────────
-
-  describe('erro Talentum → 502', () => {
-    it('deve retornar 502 quando mensagem contem "Talentum"', async () => {
-      mockExecute.mockRejectedValue(new Error('[TalentumApiClient] login failed — HTTP 401'));
-
-      const req = makeMockReq();
-      const { res, getStatus, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(502);
-      expect(getBody().success).toBe(false);
-      expect(getBody().error).toContain('Talentum communication');
-    });
-
-    it('deve retornar 502 quando mensagem contem "tl_auth"', async () => {
-      mockExecute.mockRejectedValue(new Error('tl_auth/tl_refresh cookies were not found'));
-
-      const req = makeMockReq();
-      const { res, getStatus } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(502);
-    });
-  });
-
-  // ── Erro generico (500) ──────────────────────────────────────
-
-  describe('erro generico → 500', () => {
-    it('deve retornar 500 quando erro e do Gemini', async () => {
-      mockExecute.mockRejectedValue(new Error('Gemini API error 500: internal'));
-
-      const req = makeMockReq();
-      const { res, getStatus, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(500);
-      expect(getBody().success).toBe(false);
-      expect(getBody().error).toContain('Failed sync');
-    });
-
-    it('deve retornar 500 quando erro e do DB', async () => {
-      mockExecute.mockRejectedValue(new Error('connection refused'));
-
-      const req = makeMockReq();
-      const { res, getStatus } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getStatus()).toBe(500);
-    });
-
-    it('deve incluir details com mensagem do erro', async () => {
-      mockExecute.mockRejectedValue(new Error('specific error detail'));
-
-      const req = makeMockReq();
-      const { res, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      expect(getBody().details).toBe('specific error detail');
-    });
-  });
-
-  // ── Formato do response ──────────────────────────────────────
-
-  describe('formato do response', () => {
-    it('deve incluir campos total, updated, created, skipped, errors', async () => {
-      const report: SyncReport = {
-        total: 15,
-        updated: 10,
-        created: 3,
-        skipped: 2,
-        linkedByTitle: 0,
-        withoutWebLink: 0,
-        ignoredNotOurs: 0,
-        duplicateTitles: [],
-        errors: [],
-      };
-      mockExecute.mockResolvedValue(report);
-
-      const req = makeMockReq();
-      const { res, getBody } = makeMockRes();
-
-      await controller.syncFromTalentum(req as Request, res as Response);
-
-      const data = getBody().data;
-      expect(data).toHaveProperty('total', 15);
-      expect(data).toHaveProperty('updated', 10);
-      expect(data).toHaveProperty('created', 3);
-      expect(data).toHaveProperty('skipped', 2);
-      expect(data).toHaveProperty('errors');
-      expect(data.errors).toEqual([]);
-    });
-  });
-});
-
-// ── generateAIContent — mapeamento de erro de IA ───────────────────
-//
-// Não-recorrência do incidente de 2026-06-17: um 429 RESOURCE_EXHAUSTED do
-// Vertex (DSQ saturada) vazava o JSON cru da API pro operador. Deve virar
 // 503 retryable com mensagem amigável, sem `details`.
 describe('VacancyTalentumController — generateAIContent', () => {
   let controller: VacancyTalentumController;
@@ -379,123 +196,33 @@ describe('VacancyTalentumController — generateAIContent', () => {
   });
 });
 
-// ── getTalentumStatus — GET /api/admin/vacancies/:id/talentum-status ──────
-describe('VacancyTalentumController — getTalentumStatus', () => {
-  let controller: VacancyTalentumController;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(console, 'error').mockImplementation();
-    controller = new VacancyTalentumController(makeAiServices, noopLoader);
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('vaga não encontrada → 404', async () => {
-    mockGetVacancyTalentumStatus.mockResolvedValueOnce({ kind: 'not_found' });
-
-    const req = { ...makeMockReq(), params: { id: 'missing' } };
-    const { res, getStatus, getBody } = makeMockRes();
-
-    await controller.getTalentumStatus(req as Request, res as Response);
-
-    expect(getStatus()).toBe(404);
-    expect(getBody().success).toBe(false);
-  });
-
-  it('não publicada (talentum_project_id NULL) → 200 { published:false, exists:false }', async () => {
-    mockGetVacancyTalentumStatus.mockResolvedValueOnce({ kind: 'ok', published: false, exists: false });
-
-    const req = { ...makeMockReq(), params: { id: 'vac-1' } };
-    const { res, getStatus, getBody } = makeMockRes();
-
-    await controller.getTalentumStatus(req as Request, res as Response);
-
-    expect(getStatus()).toBe(200);
-    expect(getBody().data).toEqual({ published: false, exists: false });
-  });
-
-  it('publicada e existente no Talentum → 200 { published:true, exists:true, whatsappUrl }', async () => {
-    mockGetVacancyTalentumStatus.mockResolvedValueOnce({
-      kind: 'ok', published: true, exists: true, whatsappUrl: 'https://www.v2.talentum.chat/public/pre-screening/pub-1/chat',
-    });
-
-    const req = { ...makeMockReq(), params: { id: 'vac-1' } };
-    const { res, getStatus, getBody } = makeMockRes();
-
-    await controller.getTalentumStatus(req as Request, res as Response);
-
-    expect(getStatus()).toBe(200);
-    expect(getBody().data).toEqual({ published: true, exists: true, whatsappUrl: 'https://www.v2.talentum.chat/public/pre-screening/pub-1/chat' });
-  });
-
-  it('publicada mas 404 no Talentum (deletada manualmente) → 200 { published:true, exists:false }', async () => {
-    mockGetVacancyTalentumStatus.mockResolvedValueOnce({ kind: 'ok', published: true, exists: false });
-
-    const req = { ...makeMockReq(), params: { id: 'vac-1' } };
-    const { res, getStatus, getBody } = makeMockRes();
-
-    await controller.getTalentumStatus(req as Request, res as Response);
-
-    expect(getStatus()).toBe(200);
-    expect(getBody().data).toEqual({ published: true, exists: false });
-    expect(getBody().data.whatsappUrl).toBeUndefined();
-  });
-
-  it('erro não-404 do Talentum → 502', async () => {
-    mockGetVacancyTalentumStatus.mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500: boom' });
-
-    const req = { ...makeMockReq(), params: { id: 'vac-1' } };
-    const { res, getStatus, getBody } = makeMockRes();
-
-    await controller.getTalentumStatus(req as Request, res as Response);
-
-    expect(getStatus()).toBe(502);
-    expect(getBody().success).toBe(false);
-    expect(getBody().details).toBe('HTTP 500: boom');
-  });
-});
-
-
 describe('VacancyTalentumController — vaga DE_BAJA (spec 084 R2/P7)', () => {
-  const publishSpy = jest.fn();
-  const unpublishSpy = jest.fn();
+  beforeEach(() => jest.clearAllMocks());
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-    const { PublishVacancyToTalentumUseCase } = require('@modules/integration');
-    (PublishVacancyToTalentumUseCase as jest.Mock).mockImplementation(() => ({ publish: publishSpy, unpublish: unpublishSpy }));
+  it('publish em vaga DE_BAJA → 409 com código e es/pt-BR; o use case nem roda', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'DE_BAJA' }] });
+    const { res, getStatus, getBody } = makeMockRes();
+    const req = makeMockReq();
+    req.params = { id: 'jp-1' };
+
+    await new VacancyTalentumController(makeAiServices, noopLoader).publish(req as Request, res as Response);
+
+    expect(getStatus()).toBe(409);
+    expect(getBody()).toMatchObject({
+      code: 'VACANCY_DE_BAJA_TALENTUM_REFUSED',
+      messages: { es: expect.any(String), 'pt-BR': expect.any(String) },
+    });
+    expect(mockPublish).not.toHaveBeenCalled();
   });
-
-  it.each([['publishToTalentum', publishSpy], ['unpublishFromTalentum', unpublishSpy]] as const)(
-    '%s em vaga DE_BAJA → 409 com código e es/pt-BR; o use case (que APAGA o projeto no despublicar) nem roda',
-    async (method, spy) => {
-      mockQuery.mockResolvedValueOnce({ rows: [{ status: 'DE_BAJA' }] });
-      const { res, getStatus, getBody } = makeMockRes();
-      const req = makeMockReq();
-      req.params = { id: 'jp-1' };
-
-      await new VacancyTalentumController(makeAiServices, noopLoader)[method](req as Request, res as Response);
-
-      expect(getStatus()).toBe(409);
-      expect(getBody()).toMatchObject({
-        code: 'VACANCY_DE_BAJA_TALENTUM_REFUSED',
-        messages: { es: expect.any(String), 'pt-BR': expect.any(String) },
-      });
-      expect(spy).not.toHaveBeenCalled();
-    },
-  );
 
   it('controle: vaga SEARCHING publica normalmente (o 409 não é geral)', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ status: 'SEARCHING' }] });
-    publishSpy.mockResolvedValueOnce({ ok: true });
+    mockPublish.mockResolvedValueOnce({ ok: true });
     const { res, getStatus } = makeMockRes();
     const req = makeMockReq();
     req.params = { id: 'jp-1' };
-    await new VacancyTalentumController(makeAiServices, noopLoader).publishToTalentum(req as Request, res as Response);
+    await new VacancyTalentumController(makeAiServices, noopLoader).publish(req as Request, res as Response);
     expect(getStatus()).toBe(200);
-    expect(publishSpy).toHaveBeenCalled();
+    expect(mockPublish).toHaveBeenCalled();
   });
 });

@@ -154,7 +154,7 @@ test.describe('VacancyTalentumCard — estado de geração com IA (visual)', () 
     await expect(page.locator('text=786').first()).toBeVisible({ timeout: 15_000 });
 
     // Vai pra aba Talentum
-    await page.getByRole('button', { name: 'Talentum', exact: true }).click();
+    await page.getByRole('button', { name: 'Preselección', exact: true }).click();
 
     const card = page.getByTestId('talentum-card');
     await expect(card).toBeVisible({ timeout: 10_000 });

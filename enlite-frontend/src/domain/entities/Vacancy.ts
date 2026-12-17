@@ -141,6 +141,8 @@ export interface AdminVacancyDetail {
   talentum_whatsapp_url: string | null;
   talentum_slug: string | null;
   talentum_published_at: string | null;
+  /** Vaga aceita postulação? Vem de getVacancyById (leitor de applicability); substitui talentum_project_id como "publicada". */
+  applicability?: 'APPLICABLE' | 'DE_BAJA' | 'NOT_PUBLISHABLE' | 'NO_QUESTIONNAIRE';
   /** True while the vacancy has not completed the full publication flow
    *  (Talentum). Drafts are hidden from the public listing. Flipped to false
    *  by PublishVacancyToTalentumUseCase. Migration 168. */

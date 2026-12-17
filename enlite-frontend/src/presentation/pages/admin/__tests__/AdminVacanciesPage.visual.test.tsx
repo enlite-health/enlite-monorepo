@@ -200,7 +200,7 @@ describe('AdminVacanciesPage — section container structure', () => {
 // ── GARANTIA 5: Botão "Nueva" usa ícone lucide, não imagem ───────────────
 
 describe('AdminVacanciesPage — icons', () => {
-  it('CRITICAL: "New" button uses lucide Plus icon, not external image', () => {
+  it('CRITICAL: header has no external "Add" image (button "Nueva" left with D425)', () => {
     const { container } = renderPage();
 
     const buttonArea = container.querySelector('.rounded-t-\\[20px\\]');
@@ -209,9 +209,6 @@ describe('AdminVacanciesPage — icons', () => {
     const addImages = buttonArea!.querySelectorAll('img[alt="Add"]');
     expect(addImages).toHaveLength(0);
 
-    // Deve ter um SVG do lucide (Plus)
-    const svgs = buttonArea!.querySelectorAll('svg');
-    expect(svgs.length).toBeGreaterThanOrEqual(1);
   });
 });
 

@@ -47,8 +47,6 @@ export interface VacancyRow {
   statusRaw?: string | null;
   /** Spec 084: a vaga nasceu de um serviço contratado (P1: só vaga SEM serviço recebe baixa à mão). */
   hasService?: boolean;
-  /** Spec 084 R13: `MANUAL_PAUSE` / `MANUAL_RESUME` = o Talentum recusou; a pessoa age à mão. */
-  talentumPauseState?: string | null;
 }
 
 
@@ -202,21 +200,6 @@ export function VacanciesTable({
                       >
                         <Text as="span" size="xs" weight="medium" color="inherit">
                           {t('admin.vacancies.baja.badge')}
-                        </Text>
-                      </span>
-                    )}
-                    {(row.talentumPauseState === 'MANUAL_PAUSE' || row.talentumPauseState === 'MANUAL_RESUME'
-                      || row.talentumPauseState === 'PENDING_PAUSE' || row.talentumPauseState === 'PENDING_RESUME') && (
-                      <span
-                        className="inline-flex items-center bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full"
-                        data-testid={`vacancy-talentum-manual-badge-${row.id}`}
-                      >
-                        <Text as="span" size="xs" weight="medium" color="inherit">
-                          {row.talentumPauseState === 'MANUAL_PAUSE'
-                            ? t('admin.vacancies.baja.talentumManualBadge')
-                            : row.talentumPauseState === 'MANUAL_RESUME'
-                              ? t('admin.vacancies.baja.talentumManualResumeBadge')
-                              : t('admin.vacancies.baja.talentumPendingBadge')}
                         </Text>
                       </span>
                     )}

@@ -22,7 +22,7 @@ describe('talentumSyncWarningKey', () => {
     }
   });
 
-  it('publishedWarning (vaga já publicada) diz que o salvo é ENVIADO ao Talentum, em es e pt-BR (nunca "não reflete")', () => {
+  it('publishedWarning (vaga já publicada) diz que o salvo é ATUALIZADO automaticamente, em es e pt-BR (nunca "não reflete")', () => {
     for (const loc of [es, ptBR]) {
       const text = lookup(loc, 'admin.vacancyDetail.prescreening.publishedWarning') as string;
       expect(text).toMatch(/autom[aá]tica/i);

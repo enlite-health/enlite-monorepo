@@ -12,7 +12,7 @@
  * Same auth/mock strategy as full-create-vacancy.integration.e2e.ts:
  *   - Auth profile mocked, token swapped to mock_* for all API calls
  *   - AI content mocked
- *   - publish-talentum mocked
+ *   - publish mocked
  */
 
 import { tokenFor } from '../helpers/abac-stack-helper';
@@ -76,7 +76,7 @@ const FAKE_ID_TOKEN =
  *   1. Firebase Identity Toolkit → fake JWT (no real Firebase needed)
  *   2. /api/admin/auth/profile → mock admin profile
  *   3. /generate-ai-content → fixture response
- *   4. /publish-talentum → mock success
+ *   4. /publish → mock success
  *   5. All other /api/** → swap token to mock_* for Docker backend
  */
 async function installInterceptors(page: Page): Promise<void> {
@@ -153,7 +153,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -333,7 +333,7 @@ test.describe('ADMISSION patient + inline address creation @integration', () => 
 
     // ── Step 13: Publish (mocked) ─────────────────────────────────────────
 
-    await page.getByRole('button', { name: /Publicar en Talentum/i }).click();
+    await page.getByRole('button', { name: /^Publicar$/i }).click();
 
     await expect(page).toHaveURL(
       new RegExp(`/admin/vacancies/${vacancyId}$`),

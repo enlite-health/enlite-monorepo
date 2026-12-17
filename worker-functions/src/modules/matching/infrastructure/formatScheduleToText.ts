@@ -2,9 +2,8 @@ import { normalizeSchedule } from './scheduleNormalizer';
 
 /**
  * Deriva um texto legível em espanhol a partir do JSONB `job_postings.schedule`
- * (ex: "Lunes 09:00-12:00, Martes 09:00-12:00, ..."). Usado como fallback
- * público para `schedule_days_hours` (coluna legada) quando ela está NULL —
- * caso de vagas novas que nunca vieram do import ClickUp.
+ * (ex: "Lunes 09:00-12:00, Martes 09:00-12:00, ..."). Quem decide entre ele e
+ * a coluna legada `schedule_days_hours` é `resolveScheduleText`, no fim do arquivo.
  *
  * Reusa `normalizeSchedule` (mesma lógica de forma array vs objeto-por-dia
  * já usada pelo frontend) pra não duplicar a normalização do JSONB. Ordena
@@ -45,4 +44,13 @@ export function formatScheduleToText(schedule: unknown): string | null {
   }
 
   return parts.length > 0 ? parts.join(', ') : null;
+}
+
+/**
+ * DONO do texto do horário (`schedule_days_hours` das respostas): o horário EFETIVO (`vacancyEffectiveScheduleSql`)
+ * vence; o texto legado do import ClickUp só vale quando não há horário estruturado — senão editar o horário
+ * não apareceria para quem lê a vaga.
+ */
+export function resolveScheduleText(effectiveSchedule: unknown, legacyText: string | null | undefined): string | null {
+  return formatScheduleToText(effectiveSchedule) ?? (legacyText?.trim() ? legacyText : null);
 }

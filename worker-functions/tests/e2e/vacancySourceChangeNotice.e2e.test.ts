@@ -144,6 +144,23 @@ describe('vacancySourceChangeNotice (e2e, app_runtime, banco real)', () => {
     expect(r.rows[0]).toEqual({ current_user: 'app_runtime', country: 'AR' });
   });
 
+  it('horário mudou → pede a regeração da descrição da vaga publicada; igual ou rascunho → não pede', async () => {
+    const pedidos: Array<[readonly string[], string]> = [];
+    const comGancho = new PatientContractedServiceRepository(
+      { listForService: async () => [] } as never, undefined, undefined, undefined, undefined,
+      (ids, uid) => { pedidos.push([ids, uid]); },
+    );
+    const patch = (ctx: Ctx, schedule: unknown) =>
+      comGancho.update(ctx.serviceId, { schedule: schedule as never, actorUid: UID }, new Date());
+
+    const publicada = await seed([{}]);
+    await patch(publicada, SCHEDULE_A);
+    await patch(await seed([{ draft: true }]), SCHEDULE_X);
+    expect(pedidos).toEqual([]);
+    await patch(publicada, SCHEDULE_X);
+    expect(pedidos).toEqual([[publicada.vacancyIds, UID]]);
+  });
+
   it('muda + publicada viva = 1 aviso (campo schedule, aberto)', async () => {
     const ctx = await seed([{}]);
     await patchSchedule(ctx, SCHEDULE_X);

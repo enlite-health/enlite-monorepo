@@ -2,8 +2,7 @@
  * workerVacancyDeliveryStatusHelper
  *
  * Module-level helper for WorkerVacancyDeliveryStatusController.getDeliveryStatus.
- * Extracted to keep the controller within the 400-line limit (mesmo padrão de
- * vacancyTalentumStatusHelper.ts).
+ * Extracted to keep the controller within the 400-line limit.
  *
  * READ-ONLY: nunca escreve. Usado pelo painel admin e pelo E2E do funil de
  * WhatsApp pra verificar wjaStage + status de entrega sem tocar no banco direto.

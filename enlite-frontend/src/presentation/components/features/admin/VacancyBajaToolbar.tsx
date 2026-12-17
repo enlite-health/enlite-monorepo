@@ -7,22 +7,18 @@ import { useActionGate } from '@presentation/hooks/useCellAccess';
 interface VacancyBajaToolbarProps {
   showBaja: boolean;
   onShowBajaChange: (next: boolean) => void;
-  talentumManual: boolean;
-  onTalentumManualChange: (next: boolean) => void;
   selectedCount: number;
   onBulkBaja: () => void;
   onClearSelection: () => void;
 }
 
 /**
- * Spec 084 F1/F2/F4 — a faixa entre os filtros e a tabela: "Mostrar dadas de baja" (só consulta), a lista manual do Talentum e a
+ * Spec 084 F1/F2 — a faixa entre os filtros e a tabela: "Mostrar dadas de baja" (só consulta) e a
  * baixa em lote. Dar baixa usa a MESMA célula que edita a vaga (`vacancy:update`, P5); sem ela o botão SOME. NÃO existe "reativar".
  */
 export function VacancyBajaToolbar({
   showBaja,
   onShowBajaChange,
-  talentumManual,
-  onTalentumManualChange,
   selectedCount,
   onBulkBaja,
   onClearSelection,
@@ -38,13 +34,6 @@ export function VacancyBajaToolbar({
         checked={showBaja}
         onChange={(e) => onShowBajaChange(e.target.checked)}
         label={t('admin.vacancies.baja.showToggle')}
-      />
-      <Checkbox
-        id="vacancies-talentum-manual"
-        data-testid="vacancies-talentum-manual"
-        checked={talentumManual}
-        onChange={(e) => onTalentumManualChange(e.target.checked)}
-        label={t('admin.vacancies.baja.talentumManualToggle')}
       />
       {canBaja && selectedCount > 0 && (
         <div className="ml-auto flex items-center gap-3" data-testid="vacancy-baja-bulk-bar">

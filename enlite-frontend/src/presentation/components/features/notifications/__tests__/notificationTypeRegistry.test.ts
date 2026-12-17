@@ -477,12 +477,12 @@ describe('TALENTUM_WEBHOOK_ALARM (spec 095, T-095-43)', () => {
   };
 
   it.each([
-    [{ alarme: 'inbox_falha', quantidade: 3, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Talentum: 3 eventos con error'],
-    [{ alarme: 'silencio', quantidade: 1, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook do Talentum: sem eventos em 6 h'],
-    [{ alarme: 'silencio', quantidade: 1, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Talentum: sin eventos en 6 h'],
-    [{ alarme: 'CONFLITO_HUMANO', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook do Talentum: 2 mudança manual no Talentum em conflito com um movimento da equipe'],
-    [{ alarme: 'card_divergence', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Talentum: 2 postulaciones donde el Kanban no coincide con Talentum'],
-    [{ alarme: 'card_divergence', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook do Talentum: 2 candidaturas em que o Kanban diverge da Talentum'],
+    [{ alarme: 'inbox_falha', quantidade: 3, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Preselección: 3 eventos con error'],
+    [{ alarme: 'silencio', quantidade: 1, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook da Pré-seleção: sem eventos em 6 h'],
+    [{ alarme: 'silencio', quantidade: 1, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Preselección: sin eventos en 6 h'],
+    [{ alarme: 'CONFLITO_HUMANO', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook da Pré-seleção: 2 mudança manual na Pré-seleção em conflito com um movimento da equipe'],
+    [{ alarme: 'card_divergence', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'es', 'Webhook de Preselección: 2 postulaciones donde el Kanban no coincide con Preselección'],
+    [{ alarme: 'card_divergence', quantidade: 2, desde: '2026-11-25T10:00:00.000Z' }, 'pt-BR', 'Webhook da Pré-seleção: 2 candidaturas em que o Kanban diverge da Pré-seleção'],
   ] as const)('payload %j em %s -> "%s"', async (payload, lng, esperado) => {
     expect(h().buildText(aviso(payload), await realT(lng))).toBe(esperado);
   });
@@ -499,7 +499,7 @@ describe('TALENTUM_WEBHOOK_ALARM (spec 095, T-095-43)', () => {
       for (const lng of ['es', 'pt-BR'] as const) {
         const tt = await realT(lng);
         expect(() => h().buildText(aviso(p), tt)).not.toThrow();
-        expect(h().buildText(aviso(p), tt)).toMatch(/^Webhook d[eo]l? Talentum: 1 /);
+        expect(h().buildText(aviso(p), tt)).toMatch(/^Webhook d(?:e|a) (?:Preselección|Pré-seleção): 1 /);
       }
     }
   });
