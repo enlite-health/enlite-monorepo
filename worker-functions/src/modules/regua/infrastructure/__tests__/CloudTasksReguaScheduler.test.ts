@@ -2,6 +2,7 @@ import { CloudTasksReguaScheduler } from '../CloudTasksReguaScheduler';
 
 const STEP = '11111111-2222-3333-4444-555555555555';
 const DUE = new Date('2026-12-20T14:30:00.000Z');
+const DUE_S = Math.floor(DUE.getTime() / 1000);
 
 function fakeClient(scheduleImpl?: () => Promise<string | null>) {
   return {
@@ -11,7 +12,7 @@ function fakeClient(scheduleImpl?: () => Promise<string | null>) {
 }
 
 describe('CloudTasksReguaScheduler', () => {
-  it('agenda task regua-<stepId> na fila regua-steps com scheduleTime=due_at e corpo só com o stepId', async () => {
+  it('agenda task regua-<stepId>-<due_at em s> na fila regua-steps com scheduleTime=due_at e corpo só com o stepId', async () => {
     const c = fakeClient();
     await new CloudTasksReguaScheduler(c as never).schedule(STEP, DUE);
     expect(c.schedule).toHaveBeenCalledWith({
@@ -19,8 +20,20 @@ describe('CloudTasksReguaScheduler', () => {
       url: `/api/internal/regua/steps/${STEP}/fire`,
       body: { stepId: STEP },
       scheduleTime: DUE.toISOString(),
-      taskId: `regua-${STEP}`,
+      taskId: `regua-${STEP}-${DUE_S}`,
     });
+  });
+
+  it('reagendar o mesmo passo com outro due_at cria task nova (nome diferente); mesmo due_at repete o nome (SUP-29)', async () => {
+    const c = fakeClient();
+    const s = new CloudTasksReguaScheduler(c as never);
+    const later = new Date(DUE.getTime() + 10 * 3600 * 1000);
+    await s.schedule(STEP, DUE);
+    await s.schedule(STEP, later);
+    await s.schedule(STEP, DUE);
+    const ids = (c.schedule.mock.calls as unknown as { taskId: string }[][]).map((call) => call[0].taskId);
+    expect(ids).toEqual([`regua-${STEP}-${DUE_S}`, `regua-${STEP}-${Math.floor(later.getTime() / 1000)}`, `regua-${STEP}-${DUE_S}`]);
+    expect(ids[0]).not.toBe(ids[1]);
   });
 
   it('task já existente (ALREADY_EXISTS, código 6) é tratada como agendada: não lança', async () => {
@@ -37,10 +50,10 @@ describe('CloudTasksReguaScheduler', () => {
     const c = fakeClient();
     process.env.GCP_PROJECT_ID = 'proj-x';
     const s = new CloudTasksReguaScheduler(c as never);
-    await s.cancel(STEP);
-    expect(c.deleteTask).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/queues/regua-steps/tasks/regua-${STEP}$`)));
+    await s.cancel(STEP, DUE);
+    expect(c.deleteTask).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/queues/regua-steps/tasks/regua-${STEP}-${DUE_S}$`)));
     c.deleteTask.mockRejectedValueOnce(Object.assign(new Error('5 NOT_FOUND'), { code: 5 }));
-    await expect(s.cancel(STEP)).resolves.toBeUndefined();
+    await expect(s.cancel(STEP, DUE)).resolves.toBeUndefined();
     delete process.env.GCP_PROJECT_ID;
   });
 });

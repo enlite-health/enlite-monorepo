@@ -94,7 +94,7 @@ export class FakeScheduler implements ReguaScheduler {
   scheduled: { stepId: string; dueAt: Date }[] = [];
   cancelled: string[] = [];
   async schedule(stepId: string, dueAt: Date) { this.scheduled.push({ stepId, dueAt }); }
-  async cancel(stepId: string) { this.cancelled.push(stepId); }
+  async cancel(stepId: string, _dueAt?: Date) { this.cancelled.push(stepId); }
 }
 
 export class FakeEmailSender implements EmailSender {

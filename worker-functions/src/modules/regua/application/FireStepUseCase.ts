@@ -31,7 +31,7 @@ const isPermanent = (err: unknown): boolean => {
 };
 
 /**
- * Dispara um passo (Cloud Tasks → rota interna). Idempotente: só age em SCHEDULED com a instância aberta.
+ * Dispara um passo (Cloud Tasks → rota interna). Idempotente: só age em SCHEDULED, due_at <= agora e instância aberta.
  * Guarda de envio (DF-18) aplicada aqui nos dois meios; o outbox repete opt-out/is_test para o WhatsApp.
  */
 export class FireStepUseCase {
@@ -40,6 +40,7 @@ export class FireStepUseCase {
   async execute(stepId: string): Promise<FireResult> {
     const step = await this.d.repo.getStep(stepId);
     if (!step || step.status !== 'SCHEDULED') return { outcome: 'IGNORED' };
+    if (step.dueAt.getTime() > this.d.clock.now().getTime()) return { outcome: 'IGNORED' }; // SUP-29: task velha de um passo reagendado
     const instance = await this.d.repo.getInstance(step.instanceId);
     if (!instance || instance.endedAt) {
       await this.d.repo.cancelSteps(step.instanceId, [step.stepCode]);

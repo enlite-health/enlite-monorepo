@@ -38,6 +38,12 @@ function setup(opts: { isProduction?: boolean } = {}) {
 type Env = ReturnType<typeof setup>;
 
 const open = (e: Env, regua: ReguaKind, jobPostingId: string | null = JOB) => e.open.execute({ regua, workerId: W, jobPostingId });
+// SUP-29: o disparo só age com due_at <= agora; o teste faz a task "chegar" na hora do passo.
+const dueId = (e: Env, code: Parameters<Env['repo']['step']>[0], medium: Parameters<Env['repo']['step']>[1]): string => {
+  const s = e.repo.step(code, medium);
+  if (s.dueAt > e.clock.current) e.clock.current = s.dueAt;
+  return s.id;
+};
 const fireAll = async (e: Env, code: Parameters<Env['repo']['step']>[0]) => {
   for (const s of e.repo.steps.filter((x) => x.stepCode === code && x.status === 'SCHEDULED')) await e.fire.execute(s.id);
 };
@@ -201,6 +207,19 @@ describe('FireStepUseCase', () => {
     expect(e.repo.refs.get(id)).toEqual({ outboxId: 'outbox-1' });
   });
 
+  it('disparo antes do due_at (task velha após reagendar) = no-op: 0 envio, passo segue SCHEDULED; depois do due_at = 1 envio (SUP-29)', async () => {
+    const e = setup();
+    await open(e, 'R01_INVITE');
+    const step = e.repo.step('C0', 'WHATSAPP');
+    step.dueAt = new Date(T0.getTime() + 3600 * 1000);
+    expect((await e.fire.execute(step.id)).outcome).toBe('IGNORED');
+    expect(e.outbox.rows).toHaveLength(0);
+    expect(e.repo.step('C0', 'WHATSAPP').status).toBe('SCHEDULED');
+    e.clock.current = new Date(step.dueAt.getTime() + 1000);
+    expect((await e.fire.execute(step.id)).outcome).toBe('SENT');
+    expect(e.outbox.rows).toHaveLength(1);
+  });
+
   it('WhatsApp vai para o outbox com o slug do catálogo; e-mail vai ao sender com o id da mensagem gravado no passo', async () => {
     const e = setup();
     await open(e, 'R01_INVITE');
@@ -216,8 +235,8 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.facts.recipientRow = { ...e.facts.recipientRow!, optedOut: true };
-    await e.fire.execute(e.repo.step('C_L1', 'WHATSAPP').id);
-    await e.fire.execute(e.repo.step('C_L1', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C_L1', 'WHATSAPP'));
+    await e.fire.execute(dueId(e, 'C_L1', 'EMAIL'));
     expect(e.repo.step('C_L1', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'OPT_OUT' });
     expect(e.repo.step('C_L1', 'EMAIL')).toMatchObject({ status: 'SKIPPED', skipReason: 'OPT_OUT' });
     expect(e.outbox.rows).toHaveLength(0);
@@ -232,7 +251,7 @@ describe('FireStepUseCase', () => {
     const e = setup({ isProduction });
     await open(e, 'R01_INVITE');
     e.facts.recipientRow = { ...e.facts.recipientRow!, ...patch };
-    await e.fire.execute(e.repo.step('C0', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C0', 'EMAIL'));
     expect(e.repo.step('C0', 'EMAIL')).toMatchObject({ status: 'SKIPPED', skipReason: reason });
     expect(e.email.sent).toHaveLength(0);
   });
@@ -241,10 +260,10 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.repo.declinedAt = new Date(T0.getTime() - 86_400_000);
-    await e.fire.execute(e.repo.step('C0', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'C0', 'WHATSAPP'));
     expect(e.repo.step('C0', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'DECLINED_RECENTLY' });
     await e.handle.execute({ regua: 'R01_INVITE', workerId: W, jobPostingId: JOB, event: { type: 'DECLINED' } });
-    await e.fire.execute(e.repo.step('R', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'R', 'WHATSAPP'));
     expect(e.repo.step('R', 'WHATSAPP').status).toBe('QUEUED');
   });
 
@@ -252,11 +271,11 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.facts.recipientRow = { ...e.facts.recipientRow!, email: null };
-    await e.fire.execute(e.repo.step('C0', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C0', 'EMAIL'));
     expect(e.repo.step('C0', 'EMAIL')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_EMAIL' });
     e.facts.recipientRow = { ...e.facts.recipientRow!, email: 'worker.qa@example.test' };
     e.signer.secret = false;
-    await e.fire.execute(e.repo.step('C_L1', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C_L1', 'EMAIL'));
     expect(e.repo.step('C_L1', 'EMAIL')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_LINK_SECRET' });
     expect(e.email.sent).toHaveLength(0);
   });
@@ -265,7 +284,7 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.email.failWith = Object.assign(new Error('rejected worker.qa@example.test'), { code: 400 });
-    await e.fire.execute(e.repo.step('C0', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C0', 'EMAIL'));
     expect(e.repo.step('C0', 'EMAIL')).toMatchObject({ status: 'SKIPPED', skipReason: 'EMAIL_FAILED' });
     expect(e.reported).toHaveLength(1);
     expect(e.reported[0].err.message).toBe('400');
@@ -276,7 +295,7 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.email.failWith = Object.assign(new Error('unavailable'), { code: 503 });
-    await expect(e.fire.execute(e.repo.step('C0', 'EMAIL').id)).rejects.toThrow('unavailable');
+    await expect(e.fire.execute(dueId(e, 'C0', 'EMAIL'))).rejects.toThrow('unavailable');
     expect(e.repo.step('C0', 'EMAIL').status).toBe('SCHEDULED');
     expect(e.reported).toHaveLength(0);
   });
@@ -285,7 +304,7 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     await e.repo.endInstance(e.repo.instances[0].id, 'STOPPED_BY_EVENT', T0);
-    const r = await e.fire.execute(e.repo.step('C0', 'WHATSAPP').id);
+    const r = await e.fire.execute(dueId(e, 'C0', 'WHATSAPP'));
     expect(r.outcome).toBe('CANCELLED');
     expect(e.repo.step('C0', 'WHATSAPP').status).toBe('CANCELLED');
     expect(e.outbox.rows).toHaveLength(0);
@@ -317,7 +336,7 @@ describe('FireStepUseCase', () => {
   it('passo TIMER vira FIRED e nunca chama outbox nem sender (SUP-22); o sinal da máquina é aberto', async () => {
     const e = setup();
     await open(e, 'R03_PRESCREENING');
-    const id = e.repo.step('P_SIG_24H', 'TIMER').id;
+    const id = dueId(e, 'P_SIG_24H', 'TIMER');
     const r = await e.fire.execute(id);
     expect(r.outcome).toBe('FIRED');
     expect(e.repo.step('P_SIG_24H', 'TIMER').status).toBe('FIRED');
@@ -330,11 +349,11 @@ describe('FireStepUseCase', () => {
   it('T3 (TIMER da R02) abre CALL_PROFILE e agenda o F; o fim só vem quando o F sai nos dois meios', async () => {
     const e = setup();
     await open(e, 'R02_PENDING_PROFILE', null);
-    await e.fire.execute(e.repo.step('T3', 'TIMER').id);
+    await e.fire.execute(dueId(e, 'T3', 'TIMER'));
     expect(e.repo.signals.map((s) => s.kind)).toEqual(['CALL_PROFILE']);
-    await e.fire.execute(e.repo.step('F', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'F', 'WHATSAPP'));
     expect(e.repo.instances[0].endedAt).toBeNull(); // o F de e-mail ainda vai sair
-    await e.fire.execute(e.repo.step('F', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'F', 'EMAIL'));
     expect(e.repo.instances[0]).toMatchObject({ endReason: 'SEQUENCE_FINISHED' });
     expect(e.email.sent).toHaveLength(1);
   });
@@ -342,9 +361,9 @@ describe('FireStepUseCase', () => {
   it('C-E: a instância só encerra depois do último meio sair, e o e-mail não vira CANCELLED por isso', async () => {
     const e = setup();
     await open(e, 'R01_INVITE');
-    await e.fire.execute(e.repo.step('C_E', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'C_E', 'WHATSAPP'));
     expect(e.repo.instances[0].endedAt).toBeNull();
-    await e.fire.execute(e.repo.step('C_E', 'EMAIL').id);
+    await e.fire.execute(dueId(e, 'C_E', 'EMAIL'));
     expect(e.repo.step('C_E', 'EMAIL').status).toBe('QUEUED');
     expect(e.repo.instances[0]).toMatchObject({ endReason: 'SEQUENCE_FINISHED' });
   });
@@ -353,11 +372,11 @@ describe('FireStepUseCase', () => {
     const e = setup();
     await open(e, 'R01_INVITE');
     e.facts.recipientRow = null;
-    await e.fire.execute(e.repo.step('C0', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'C0', 'WHATSAPP'));
     expect(e.repo.step('C0', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'WORKER_NOT_FOUND' });
     e.facts.recipientRow = { country: 'AR', phoneAr: true, hasLink: true, optedOut: false, isTest: false, email: null };
     e.composer.compose = async () => null;
-    await e.fire.execute(e.repo.step('C_L1', 'WHATSAPP').id);
+    await e.fire.execute(dueId(e, 'C_L1', 'WHATSAPP'));
     expect(e.repo.step('C_L1', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_TEMPLATE' });
   });
 });

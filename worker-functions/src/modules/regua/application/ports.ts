@@ -66,9 +66,9 @@ export interface ReguaRepository {
 }
 
 export interface ReguaScheduler {
-  /** Task nomeada `regua-<stepId>` (dedupe nativo); corpo leva só o stepId (DF-24). */
+  /** Task nomeada `regua-<stepId>-<due_at em s>` (SUP-29); corpo leva só o stepId (DF-24). */
   schedule(stepId: string, dueAt: Date): Promise<void>;
-  cancel(stepId: string): Promise<void>;
+  cancel(stepId: string, dueAt: Date): Promise<void>;
 }
 
 export interface EmailSender {

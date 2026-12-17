@@ -108,7 +108,7 @@ export async function applyPlan(d: ReguaDeps, instance: ReguaInstanceRow, plan: 
   if (plan.cancel.length) {
     const pending = (await d.repo.listSteps(instance.id)).filter((s) => s.status === 'SCHEDULED' && plan.cancel.includes(s.stepCode));
     await d.repo.cancelSteps(instance.id, plan.cancel);
-    for (const s of pending) await d.scheduler.cancel(s.id);
+    for (const s of pending) await d.scheduler.cancel(s.id, s.dueAt);
   }
   if (plan.schedule.length) {
     for (const row of await d.repo.scheduleSteps(instance.id, plan.schedule)) {
