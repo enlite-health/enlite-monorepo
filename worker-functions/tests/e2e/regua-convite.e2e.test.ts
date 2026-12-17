@@ -21,7 +21,10 @@ process.env.DATABASE_URL = DATABASE_URL;
 const INTERNAL_SECRET = process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only';
 const TAG = 'regua123-convite';
 const EMAIL_SUFFIX = '@regua123-convite.e2e';
-const BASE = { lat: -34.6037, lng: -58.3816 }; // ponto de referência; a vaga fica aqui
+// Ponto de referência; a vaga fica aqui. Longe de Buenos Aires DE PROPÓSITO (~960 km): o matchmaking conta TODOS os ATs do banco
+// a 5/30 km, e outras suítes e2e (auto-invite etc.) semeiam ATs em CABA no mesmo banco; no mesmo raio, rodando em paralelo
+// (`--maxWorkers=2`), elas entram na contagem dos 50 (SUP-6) e o cenário vira aleatório.
+const BASE = { lat: -32.8895, lng: -68.8458 }; // Mendoza
 const KM_POR_GRAU = 111.195; // sobre o meridiano, o haversine do matchmaking dá exatamente a distância pedida
 const RUN = Date.now().toString(36);
 
