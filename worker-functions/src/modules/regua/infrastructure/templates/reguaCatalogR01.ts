@@ -205,6 +205,12 @@ export const R01_BLOCKS: RawBlock[] = [
     },
   },
   {
+    // SUP-27: o passo não tem bloco na fonte; reaproveita LITERAL a linha do link do C0 variante A. Sem botões.
+    stepCode: 'C_L2_YES', medium: 'WHATSAPP', variant: 'NONE',
+    'pt-BR': { lines: ['Veja os detalhes e se inscreva em um clique: {link_vaga}'] },
+    'es-AR': { lines: ['Mirá los detalles y postulate en un clic: {link_vaga}'] },
+  },
+  {
     stepCode: 'C_L2', medium: 'EMAIL', variant: 'NONE',
     'pt-BR': {
       subject: 'Você ainda tem interesse na vaga em {localidade}?',

@@ -48,14 +48,23 @@ describe('catálogo R01+R02 igual à fonte, bloco a bloco [E109]', () => {
 describe('cobertura de passos', () => {
   const R01R02 = ['C0', 'C_L1', 'C_L2', 'C_L2_YES', 'C_E', 'R', 'T1', 'T1B', 'T2', 'T3', 'F'] as const;
   const TIMERS = ['T3']; // SUP-22: medium TIMER, sem entrada
-  const SEM_TEXTO_NA_FONTE = ['C_L2_YES']; // a fonte não tem bloco para o passo; texto não se inventa
 
   it('todo StepCode das Réguas 01-02 com mensagem tem entrada WhatsApp ou e-mail nos 2 idiomas', () => {
-    const missing = R01R02.filter((s) => !TIMERS.includes(s) && !SEM_TEXTO_NA_FONTE.includes(s)).filter(
+    const missing = R01R02.filter((s) => !TIMERS.includes(s)).filter(
       (s) => !TEMPLATES.some((t) => t.stepCode === s),
     );
     expect(missing).toEqual([]);
     expect(R01R02.every((s) => (STEP_CODES as readonly string[]).includes(s))).toBe(true);
+  });
+
+  it('SUP-27: C_L2_YES usa literal a linha do link do C0 variante A, sem botões', () => {
+    const c0 = r01r02.find((b) => b.stepCode === 'C0' && b.medium === 'WHATSAPP' && b.variant === 'A')!;
+    for (const l of LANGS) {
+      const linhaLink = c0.langs[l]!.lines.find((x) => x.includes('{link_vaga}'))!;
+      const t = findTemplate({ stepCode: 'C_L2_YES', medium: 'WHATSAPP', language: l, variant: 'NONE' }) as WhatsAppTemplate;
+      expect(t.body).toBe(`${linhaLink}\n\n${WHATSAPP_OPT_OUT_FOOTER[l]}`);
+      expect(t.buttons).toEqual([]);
+    }
   });
 
   it('passo-timer não tem entrada (SUP-22)', () => {
