@@ -9,6 +9,9 @@
  * Onde mora a regra "> 24 h": `src/modules/regua/domain/regua04Encuadre.ts` (`chosen`, `dayBefore > ctx.now`), NÃO no `HandleReguaEventUseCase.ts`
  * (que só repassa o SLOT_CHOSEN à máquina em `reguaMachines.ts`). A sabotagem da T059 se faz nessa linha do domínio: o caso 10 h fica VERMELHO.
  *
+ * Stack: `docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml up -d postgres api` (SEM o override a API usa o Calendar que falha e a rota devolve 500);
+ * `API_URL=http://localhost:8089 DATABASE_URL=postgresql://enlite_admin:enlite_password@localhost:5434/enlite_e2e`.
+ *
  * Side-effects: nada sai (scheduler = dublê em memória; Twilio do outbox = 127.0.0.1; SendGrid = sink; Calendar/Meet = dublê).
  * Massa SINTÉTICA (e-mails @example.test, sobrenome " QA"), sem PII real.
  */
@@ -63,7 +66,10 @@ describe('régua · lembretes do encuadre a partir do evento criado (spec 123 T0
       occurredAt: new Date(Date.UTC(2026, 0, 1, 10, (minute += 1))).toISOString(),
     };
     const res = await api.post('/api/internal/prescreening/events', { message: { data: b64(e), messageId: '1' }, subscription: 'sub' }, SECRET);
-    expect(res.status).toBe(200);
+    if (res.status !== 200) {
+      // 500 aqui = API sem o Calendar/Meet dublê (stack subido sem docker-compose.regua123-ports.yml: ADMISSION_CALENDAR_DOUBLE=unavailable do test.yml)
+      throw new Error(`rota de eventos do pré-screening devolveu ${res.status} (esperado 200); suba a API com -f docker-compose.regua123-ports.yml (ADMISSION_EXTERNALS=fake)`);
+    }
   };
   const instanceOf = async (at: At) => {
     const [i] = await repo.findOpenInstances({ workerId: wid[at], regua: 'R04_ENCUADRE', jobPostingId: jobId });
@@ -84,6 +90,7 @@ describe('régua · lembretes do encuadre a partir do evento criado (spec 123 T0
   }
 
   beforeAll(async () => {
+    process.env.DATABASE_URL ??= DATABASE_URL; // o interviewHostRepository usa o singleton do banco, que só lê o ambiente
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL });
     repo = new PgReguaRepository(pool);
