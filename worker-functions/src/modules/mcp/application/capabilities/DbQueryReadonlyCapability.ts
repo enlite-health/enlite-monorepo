@@ -28,7 +28,10 @@ export class DbQueryReadonlyCapability {
     'Run an ad-hoc read-only SQL query (SELECT/WITH) against the Enlite Postgres ' +
     'database for analytics and exploration. Single statement, max 200 rows. ' +
     'Prefer the worker.* tools for per-worker data (they decrypt PII); use this ' +
-    'for aggregations, joins and questions with no dedicated tool.';
+    'for aggregations, joins and questions with no dedicated tool. ' +
+    'List the columns first (information_schema.columns or pg_attribute): SELECT * ' +
+    'fails on a table that has a denied column. To see what is denied, query ' +
+    "iam.mcp_ro_column_review (decisao = 'nega').";
   static readonly INPUT_SHAPE = ArgsShape;
 
   constructor(private readonly service: ReadonlyDbQueryService) {}
