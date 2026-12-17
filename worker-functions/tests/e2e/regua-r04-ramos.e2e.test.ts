@@ -6,8 +6,7 @@
  * (o botão "Aprovar para encuadre"), `/api/webhooks/twilio/inbound` (REGUA_SLOT_n, REGUA_NO_INTEREST) e `/api/internal/regua/steps/:id/fire` (a task do Cloud Tasks).
  *   R04-1  IN_DOUBT → só o sinal S1b; "Aprovar para encuadre" → S2 com 3 horários e o S2 sai nos 2 meios                  [E075, E076, E078]
  *   R04-2  NOT_QUALIFIED → R04 encerra sem S2, sem sinal e sem mensagem                                                  [E077]
- *   R04-3  QUALIFIED → S2; S2r +4 h úteis sai no WhatsApp; sem escolha em 24 h o S2_END encerra a R04                    [E074, E080, E097]
- *          LACUNA medida: o e-mail do S2r nasce SKIPPED/NO_TEMPLATE (o passo S2R não carrega os 3 horários que o texto pede) → it.failing [E081]
+ *   R04-3  QUALIFIED → S2; S2r +4 h úteis sai no WhatsApp; sem escolha em 24 h o S2_END encerra a R04                    [E074, E080, E081, E097]
  *   R04-4  no-show (Meet sem o AT) → S4b com 3 horários; o AT escolhe o 2 → S3 + S4 de reagendamento, S4B_END cancelado    [E092, E093, E094]
  *   R04-5  S4b sem resposta em 24 h (S4B_END) → R04 encerra                                                              [E095]
  *   R04-6  S4b "Não tenho mais interesse" (REGUA_NO_INTEREST) → R04 encerra, sem nova oferta e sem encuadre              [E096]
@@ -301,17 +300,14 @@ describe('régua 04 · ramos da avaliação e do encuadre (spec 123 T073) @integ
     for (const m of ['WHATSAPP', 'EMAIL']) near((await step(c, 'S2R', m)).due_at, businessDeadline(s2Due, 240, tz)); // SUP-2: +4 h úteis
     near((await step(c, 'S2_END', 'TIMER')).due_at, +s2Due + DAY); // sem escolha em 24 h → fim
     await fire(c, 'S2', /^regua_s2_es_ar$/);
-    await fire(c, 'S2R', /^regua_s2r_es_ar$/, ['WHATSAPP']); // o e-mail do S2r: ver a LACUNA abaixo
+    await fire(c, 'S2R', /^regua_s2r_es_ar$/, ['WHATSAPP']); // o e-mail do S2r: E081 abaixo
     expect((await r04(c)).ended_at).toBeNull(); // o lembrete não encerra
     await advanceAndFire((await step(c, 'S2_END', 'TIMER')).id);
     expect(await r04(c)).toMatchObject({ end_reason: 'SEQUENCE_FINISHED' });
     expect((await r04(c)).ended_at).not.toBeNull();
   });
 
-  // LACUNA MEDIDA na T073 (achado fora do escopo): o texto do e-mail do S2r pede {data_n}/{hora_n}, mas o composer lê `offered_slots` do PRÓPRIO passo e só o S2/S2_RE/S4B
-  // os gravam — o S2R nasce sem eles e o e-mail vira SKIPPED/NO_TEMPLATE. O `it.failing` afirma o comportamento DESEJADO (SUP-2, fonte S2r e-mail) e hoje falha;
-  // quando o S2R carregar os horários ele fica vermelho e deve virar `it`.
-  it.failing('E081 [LACUNA] o e-mail do S2r sai (QUEUED, id do sink) +4 h úteis depois do S2', async () => {
+  it('E081 o e-mail do S2r sai (QUEUED, id do sink) +4 h úteis depois do S2', async () => {
     const c = await evaluated('QUALIFIED');
     await fire(c, 'S2', /^regua_s2_es_ar$/);
     await fire(c, 'S2R', /^regua_s2r_es_ar$/, ['EMAIL']);

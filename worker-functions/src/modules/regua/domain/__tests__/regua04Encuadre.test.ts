@@ -306,9 +306,13 @@ describe('regua04Encuadre — horários oferecidos (SUP-24) e reoferta única (S
     expect(find(plan, 'S2', 'WHATSAPP')?.offeredSlots).toBeUndefined();
   });
 
-  it('SUP-24 passo que não oferece horário não leva offeredSlots (S0, S3, S2R)', () => {
+  it('SUP-38 E081 o S2R leva os mesmos 3 horários do S2, nos dois meios (o e-mail do S2r pede {data_n}/{hora_n})', () => {
     const plan = verdict('QUALIFIED');
-    expect(find(plan, 'S2R', 'WHATSAPP')?.offeredSlots).toBeUndefined();
+    expect(find(plan, 'S2R', 'WHATSAPP')?.offeredSlots).toEqual(SLOTS);
+    expect(find(plan, 'S2R', 'EMAIL')?.offeredSlots).toEqual(SLOTS);
+  });
+
+  it('SUP-24 passo que não oferece horário não leva offeredSlots (S0)', () => {
     expect(find(start(ctx()), 'S0', 'WHATSAPP')?.offeredSlots).toBeUndefined();
   });
 

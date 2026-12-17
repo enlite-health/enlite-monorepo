@@ -59,13 +59,13 @@ const plusMinutes = (d: Date, minutes: number): Date => new Date(d.getTime() + m
 function offer(ctx: R04Ctx, slots: Date[], code: 'S2' | 'S2_RE' | 'S4B'): Plan {
   const skipReason = !ctx.hasRecruiterCalendar ? 'NO_RECRUITER_CALENDAR' : slots.length < SLOTS_OFFERED ? 'NO_FREE_SLOTS' : undefined;
   const dueAt = nextSendableAt(ctx.now, ctx.tz);
-  // SUP-24: os 3 horários ficam gravados no passo; sem os 3 (SKIPPED) a coluna fica nula.
+  // SUP-24: os 3 horários ficam gravados no passo (e no S2R, SUP-38: o e-mail do lembrete repete as datas); sem os 3 (SKIPPED) a coluna fica nula.
   const message = both(code, dueAt, skipReason).map((s) => (skipReason ? s : { ...s, offeredSlots: slots.slice(0, SLOTS_OFFERED) }));
   if (skipReason) return { schedule: message, cancel: [], signal: VALIDATE_SHIFTS };
   const endsAt = plusMinutes(dueAt, NO_CHOICE_END_MINUTES);
   if (code === 'S2') {
     const reminder = businessDeadline(dueAt, S2R_BUSINESS_MINUTES, ctx.tz);
-    return { schedule: [...message, ...both('S2R', reminder), timer('S2_END', endsAt)], cancel: [] };
+    return { schedule: [...message, ...both('S2R', reminder).map((s) => ({ ...s, offeredSlots: slots.slice(0, SLOTS_OFFERED) })), timer('S2_END', endsAt)], cancel: [] };
   }
   // S2_RE reoferece dentro do prazo original do S2; o S4b abre o prazo próprio de 24 h.
   return { schedule: code === 'S4B' ? [...message, timer('S4B_END', endsAt)] : message, cancel: [] };
