@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { getRequiredColumns } from '../../worker/application/workerDocumentPolicy';
+import { missingRequiredColumns } from './PgReguaPendingDocuments';
 import { optedOutExistsSql } from '../../../shared/database/messagingOptOutFilter';
 import type { ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
 
@@ -45,11 +45,6 @@ export class PgReguaFactsReader implements ReguaFactsReader {
 
   /** R03: falta documento obrigatório (mesma política do convite: `getRequiredColumns` da profissão). */
   private async pendingItem(workerId: string): Promise<boolean> {
-    const { rows: [r] } = await this.pool.query<{ profession: string | null; docs: Record<string, unknown> | null }>(
-      `SELECT w.profession, to_jsonb(wd) AS docs FROM workers w LEFT JOIN worker_documents wd ON wd.worker_id = w.id WHERE w.id = $1 LIMIT 1`,
-      [workerId],
-    );
-    if (!r) return false;
-    return getRequiredColumns(r.profession ?? null).some((col) => !r.docs?.[col]);
+    return (await missingRequiredColumns(this.pool, workerId)).length > 0;
   }
 }

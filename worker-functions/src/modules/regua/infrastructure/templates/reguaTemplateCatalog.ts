@@ -92,7 +92,7 @@ function buildWhatsApp(b: RawBlock, language: Language): WhatsAppTemplate {
   const slug = ['regua', b.stepCode.toLowerCase(), b.variant === 'NONE' ? '' : b.variant.toLowerCase(), language.toLowerCase().replace('-', '_')]
     .filter(Boolean)
     .join('_');
-  const vars = [...new Set([...text.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]))];
+  const vars = [...new Set([...text.matchAll(/\{([a-z_0-9]+)\}/g)].map((m) => m[1]))];
   return {
     medium: 'WHATSAPP', stepCode: b.stepCode, variant: b.variant, language, slug, vars,
     body: `${text}\n\n${WHATSAPP_OPT_OUT_FOOTER[language]}`, buttons,
