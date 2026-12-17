@@ -18,6 +18,7 @@ BEGIN
   END IF;
 END $$;
 
+-- Os GRANTs da 620 (SUP-19) somem junto com o DROP das tabelas: nada a revogar à parte.
 DROP TABLE IF EXISTS invite_decline_reasons;
 DROP TABLE IF EXISTS regua_recruiter_signals;
 DROP TABLE IF EXISTS regua_steps;

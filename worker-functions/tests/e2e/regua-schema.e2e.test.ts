@@ -117,4 +117,29 @@ describe('Régua — constraints do schema (mig 620)', () => {
     const w = await novoWorker();
     expect(await sqlstate(instancia('R01_INVITE', w, null))).toBe('23514');
   });
+  it('concede a app_runtime e app_system só os privilégios que os adapters usam (SUP-19)', async () => {
+    const esperado: Record<string, string[]> = {
+      regua_instances: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+      regua_steps: ['SELECT', 'INSERT', 'UPDATE'],
+      regua_recruiter_signals: ['SELECT', 'INSERT', 'UPDATE'],
+      invite_decline_reasons: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    };
+    const todos = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
+    const falhas: string[] = [];
+    let checados = 0;
+    for (const role of ['app_runtime', 'app_system']) {
+      for (const [tabela, privs] of Object.entries(esperado)) {
+        for (const priv of todos) {
+          const { rows } = await pool.query<{ ok: boolean }>(
+            'SELECT has_table_privilege($1, $2, $3) AS ok',
+            [role, tabela, priv],
+          );
+          checados++;
+          if (rows[0].ok !== privs.includes(priv)) falhas.push(`${role}.${tabela}.${priv}=${rows[0].ok}`);
+        }
+      }
+    }
+    expect(checados).toBe(32);
+    expect(falhas).toEqual([]);
+  });
 });

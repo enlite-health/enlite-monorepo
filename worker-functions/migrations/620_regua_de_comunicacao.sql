@@ -2,7 +2,7 @@
 -- regua_instances/regua_steps/regua_recruiter_signals são donas do estado da régua; a entrega é derivada de
 -- messaging_outbox via outbox_id (sem FK: retenção de 90 d). invite_decline_reasons.stage_history_id é uuid
 -- (worker_job_application_stage_history.id é UUID, mig 169): INVITED->REJECTED aceito (F9), forma principal.
--- btree_gist já existe (mig 526). Runner envolve em transação. Sem GRANT novo (fora do contrato §9.2).
+-- btree_gist já existe (mig 526). Runner envolve em transação. GRANT no fim (SUP-19, padrão da 608): em prd o serviço roda como app_runtime/app_system.
 -- ROLLBACK: migrations/pending/ROLLBACK_620_regua_de_comunicacao.sql
 SET LOCAL lock_timeout = '5s';
 
@@ -60,3 +60,11 @@ CREATE TABLE invite_decline_reasons (
   reason text NOT NULL CHECK (reason IN ('HORARIO','DISTANCIA','PERFIL_PACIENTE','OUTRO')),
   answered_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- SUP-19: só o que os adapters usam. REVOKE do default privilege (mig 269 dá arwd a toda tabela nova).
+-- DELETE só onde a retenção da DF-23 apaga (regua_instances, invite_decline_reasons); a cascata cuida dos filhos.
+REVOKE ALL ON regua_instances, regua_steps, regua_recruiter_signals, invite_decline_reasons FROM PUBLIC, app_runtime, app_system;
+GRANT SELECT, INSERT, UPDATE, DELETE ON regua_instances TO app_runtime, app_system;
+GRANT SELECT, INSERT, UPDATE ON regua_steps TO app_runtime, app_system;
+GRANT SELECT, INSERT, UPDATE ON regua_recruiter_signals TO app_runtime, app_system;
+GRANT SELECT, INSERT, UPDATE, DELETE ON invite_decline_reasons TO app_runtime, app_system;
