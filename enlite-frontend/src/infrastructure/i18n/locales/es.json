@@ -5519,7 +5519,11 @@
             "move_to_discharged": "A baja",
             "release_paid_rehearsal": "Liberar ensayo pago",
             "retry_summary": "Reintentar resumen",
-            "revoke": "Revocar"
+            "revoke": "Revocar",
+            "close": "Cerrar",
+            "decide": "Decidir",
+            "reopen": "Reabrir",
+            "request": "Solicitar"
           },
           "category": {
             "Trabalhadores": "Trabajadores",
@@ -5548,6 +5552,8 @@
             "presence_alert": "Aviso de presencia a coordinación",
             "daily_report_pending": "Aviso de informe diario pendiente a coordinación",
             "presence_exception": "Revisión de presencia (excepciones de lugar)",
+            "presence_time": "Ajuste de hora (solicitar y decidir)",
+            "payroll_period": "Cierre del período de la planilla",
             "platform_costs": "Costos de la plataforma",
             "luz_prueba": "Luz (prueba)",
             "recruitment_activity_per_person": "Actividad del embudo por reclutadora",

@@ -107,9 +107,15 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       'patient_status:move_to_suspended',
       // Spec 048: destinatário do aviso do 12º dia (consulta por célula no job) — não controla elemento de tela.
       'patient_therapeutic_project:incomplete_alert',
+      // Spec 126 (F6/F8): consumidas DENTRO da tela `presenceReview` (botões de ajuste de hora e de fechar/reabrir a folha), mas fora de `cells` do registry
+      // de propósito: `cells` abre menu e rota pelo OU, e a tela inteira é guardada só por `presence_exception:review`.
+      'payroll_period:close',
+      'payroll_period:reopen',
       'prescreening:write',
       // Emenda 077 §5.4 (F-g): `presence_alert:receive` decide só quem RECEBE o aviso à coordenação (resolvedor no back); sem tela, sem rota.
       'presence_alert:receive',
+      'presence_time:decide',
+      'presence_time:request',
       'recruitment:read',
       'recruitment:write',
       // Spec 081 (T064) — Master-only, sem tela (consumida só pela rota de atividade e pela Maria).

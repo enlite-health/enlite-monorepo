@@ -1,5 +1,5 @@
 /**
- * presence-time.spec.ts @integration — spec 126 F6 / CA-9: o painel da coordenação lança, aprova e recusa AJUSTE de hora, contra o stack local INTEIRO
+ * presence-time.e2e.ts @integration — spec 126 F6 / CA-9: o painel da coordenação lança, aprova e recusa AJUSTE de hora, contra o stack local INTEIRO
  * (WF + attendance + 2 bancos), engine ABAC LIGADO e staff REAL em grupo (células por SQL). Nenhum `page.route` de dado: o único é o do login (`loginAs`).
  * Tudo pela TELA (click + teclado, nunca `fill()`); nenhuma decisão é gravada por chamada direta de API.
  *
@@ -107,12 +107,14 @@ async function lancarComoA(page: Page, o: { occ: PendingException; ymd: string; 
     await page.getByTestId(testid).click();
     await page.keyboard.type(valor);
   }
-  await page.getByTestId('adjustment-country').selectOption('AR');
+  await page.getByTestId('adjustment-country').click();
+  await page.locator('[role="option"][data-value="AR"] button').click();
   await page.getByTestId('adjustment-date').click();
   await page.keyboard.type(dataTeclas(o.ymd));
   await digitarDataHora(page, 'adjustment-from', o.ymd, '11', o.mm, 'AM');
   await digitarDataHora(page, 'adjustment-to', o.ymd, '12', o.mm, 'PM');
-  await page.getByTestId('adjustment-reason').selectOption(o.motivo);
+  await page.getByTestId('adjustment-reason').click();
+  await page.locator(`[role="option"][data-value="${o.motivo}"] button`).click();
 
   await expect(page.getByTestId('adjustment-hint')).toHaveCount(0); // formulário válido: sem dica de problema
   await page.getByTestId('adjustment-submit').click();

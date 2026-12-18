@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ADJUSTMENT_REASONS, AdminPresenceReviewApiService, type AdjustmentReason } from '@infrastructure/http/AdminPresenceReviewApiService';
+import { Combobox } from '@presentation/components/atoms/Combobox';
 import { adjustmentErrorKey } from './presenceReviewErrors';
 
 /** Teto do trecho ajustado e do texto livre (spec 126 §7): a tela valida, o servidor valida de novo. */
@@ -115,12 +116,16 @@ export function AdjustmentDialog({ countries, onLancado, onCancelar }: Props): J
             {t('adminPresenceTime.dialog.worker')}
             <input data-testid="adjustment-worker" className={FIELD} value={form.workerId} onChange={(e) => set('workerId', e.target.value)} />
           </label>
-          <label className={LABEL}>
+          <div className={LABEL}>
             {t('adminPresenceTime.dialog.country')}
-            <select data-testid="adjustment-country" className={FIELD} value={form.country} onChange={(e) => set('country', e.target.value)}>
-              {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </label>
+            <Combobox
+              data-testid="adjustment-country"
+              aria-label={t('adminPresenceTime.dialog.country')}
+              options={countries.map((c) => ({ value: c, label: c }))}
+              value={form.country}
+              onChange={(v) => set('country', v)}
+            />
+          </div>
           <label className={LABEL}>
             {t('adminPresenceTime.dialog.onDate')}
             <input type="date" data-testid="adjustment-date" className={FIELD} value={form.onDate} onChange={(e) => set('onDate', e.target.value)} />
@@ -135,12 +140,16 @@ export function AdjustmentDialog({ countries, onLancado, onCancelar }: Props): J
               <input type="datetime-local" data-testid="adjustment-to" className={FIELD} value={form.to} onChange={(e) => set('to', e.target.value)} />
             </label>
           </div>
-          <label className={LABEL}>
+          <div className={LABEL}>
             {t('adminPresenceTime.dialog.reason')}
-            <select data-testid="adjustment-reason" className={FIELD} value={form.reason} onChange={(e) => set('reason', e.target.value as AdjustmentReason)}>
-              {ADJUSTMENT_REASONS.map((r) => <option key={r} value={r}>{t(`adminPresenceTime.reasons.${r}`)}</option>)}
-            </select>
-          </label>
+            <Combobox
+              data-testid="adjustment-reason"
+              aria-label={t('adminPresenceTime.dialog.reason')}
+              options={ADJUSTMENT_REASONS.map((r) => ({ value: r, label: t(`adminPresenceTime.reasons.${r}`) }))}
+              value={form.reason}
+              onChange={(v) => set('reason', v as AdjustmentReason)}
+            />
+          </div>
           {form.reason === 'OTHER' && (
             <div className={LABEL}>
               <label htmlFor={`${titleId}-note`}>{t('adminPresenceTime.dialog.note')}</label>

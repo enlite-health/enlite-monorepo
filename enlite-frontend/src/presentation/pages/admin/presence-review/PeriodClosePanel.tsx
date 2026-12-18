@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@presentation/components/atoms/Combobox';
 import { useHasCell } from '@presentation/hooks/useCellAccess';
 import {
   AdminPresenceReviewApiService,
@@ -78,9 +79,13 @@ export function PeriodClosePanel({ countries }: { countries: string[] }): JSX.El
         {countries.length > 1 && (
           <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
             <label htmlFor="period-country">{t('adminPresenceTime.period.country')}</label>
-            <select id="period-country" data-testid="period-country" value={country} onChange={(e) => { setPickedCountry(e.target.value); limpar(); }} className="min-h-[44px] rounded-lg border-2 border-[#262626] px-3 text-[#1A1A1A]">
-              {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <Combobox
+              id="period-country"
+              data-testid="period-country"
+              options={countries.map((c) => ({ value: c, label: c }))}
+              value={country}
+              onChange={(v) => { setPickedCountry(v); limpar(); }}
+            />
           </div>
         )}
         {canClose && (

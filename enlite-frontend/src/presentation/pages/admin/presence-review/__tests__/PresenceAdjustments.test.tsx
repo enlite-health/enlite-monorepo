@@ -193,7 +193,8 @@ describe('ajuste de hora — lançar', () => {
     preencher();
     expect(screen.getByTestId('adjustment-submit')).toBeEnabled();
     expect(screen.queryByTestId('adjustment-note')).not.toBeInTheDocument(); // o texto só existe com OTHER
-    fireEvent.change(screen.getByTestId('adjustment-reason'), { target: { value: 'OTHER' } });
+    fireEvent.click(screen.getByTestId('adjustment-reason'));
+    fireEvent.click(document.querySelector('[role="option"][data-value="OTHER"] button')!);
     expect(screen.getByTestId('adjustment-submit')).toBeDisabled();
     expect(screen.getByTestId('adjustment-hint')).toHaveTextContent('Con "Otro motivo" el detalle es obligatorio.');
     expect(screen.getByTestId('adjustment-health-warning')).toHaveTextContent('No escribas datos de salud.');
