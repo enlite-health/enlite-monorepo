@@ -230,6 +230,15 @@ describe('FireStepUseCase', () => {
     expect(e.outbox.rows).toHaveLength(1);
   });
 
+  it('task que chega mais de 5 s antes do due_at segue ignorada (a folga é só para o corte de milissegundos)', async () => {
+    const e = setup();
+    await open(e, 'R01_INVITE');
+    const step = e.repo.step('C0', 'WHATSAPP');
+    step.dueAt = new Date(e.clock.current.getTime() + 5_001);
+    expect((await e.fire.execute(step.id)).outcome).toBe('IGNORED');
+    expect(e.outbox.rows).toHaveLength(0);
+  });
+
   it('WhatsApp vai para o outbox com o slug do catálogo; e-mail vai ao sender com o id da mensagem gravado no passo', async () => {
     const e = setup();
     await open(e, 'R01_INVITE');

@@ -27,7 +27,8 @@ export type FireStepDeps = ReguaDeps & {
 /**
  * O Cloud Tasks agenda pelo segundo (o CloudTasksClient corta os milissegundos): a task chega até 1 s antes do
  * due_at. Sem folga, o disparo virava IGNORED e o passo ficava SCHEDULED para sempre (prd, 18/12/2026: 201 passos).
- * 5 s cobre o corte + relógio; reagendamento (SUP-29) move o due_at em minutos, então task velha segue ignorada.
+ * 5 s cobre o corte + relógio. Task velha de passo reagendado (SUP-29) segue ignorada quando o due_at andou mais de 5 s;
+ * o único reagendamento menor é o C_L2_YES (YES repetido em segundos): a task velha dispara uma vez e a nova vira IGNORED.
  */
 const TASK_EARLY_TOLERANCE_MS = 5_000;
 
