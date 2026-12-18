@@ -88,7 +88,9 @@ const FABRICAS = [
   'modules/case/interfaces/routes/adminItineraryChangesRoutes',
   'modules/case/interfaces/routes/adminItineraryWriteRoutes',
   'modules/case/interfaces/routes/adminPatientPhotoRoutes',
+  'modules/case/interfaces/routes/adminPayrollPeriodRoutes',
   'modules/case/interfaces/routes/adminPresenceReviewRoutes',
+  'modules/case/interfaces/routes/adminPresenceTimeRoutes',
   'modules/case/interfaces/routes/adminPatientsRoutes',
   'modules/case/interfaces/routes/adminServiceTeamContactRoutes',
   'modules/case/interfaces/routes/adminServiceTeamRoutes',
@@ -221,6 +223,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(464); // -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum)
+    expect(total).toBe(471); // -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum) + 3 (126: adminPayrollPeriodRoutes) + 4 (126: adminPresenceTimeRoutes)
   });
 });
