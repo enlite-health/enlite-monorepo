@@ -30,7 +30,6 @@ import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgRegu
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
 import { HandleReguaEventUseCase } from '../../src/modules/regua/application/HandleReguaEventUseCase';
 import { createReguaPresenceHandler } from '../../src/shared/events/handlers/ReguaPresenceHandler';
-import { closeNoShowParticipation } from '../../src/modules/matching/application/closeNoShowParticipation';
 import { EnquadrePresenceService } from '../../src/modules/matching/application/EnquadrePresenceService';
 import { FakeMeetConference } from '../../src/modules/matching/infrastructure/doubles/FakeMeetConference';
 import { capturingLogger } from '../../src/modules/matching/infrastructure/doubles/admissionTestKit';
@@ -204,7 +203,7 @@ describe('régua 04 · ramos da avaliação e do encuadre (spec 123 T073) @integ
       clock: { now: () => new Date() }, facts: new PgReguaFactsReader(pool),
     });
     const summary = await new EnquadrePresenceService({
-      db: pool, meet, log: capturingLogger().log, regua: createReguaPresenceHandler({ handle, freeSlots: async () => fresh , closeNoShow: (w, j) => closeNoShowParticipation(pool, w, j) }),
+      db: pool, meet, log: capturingLogger().log, regua: createReguaPresenceHandler({ handle, freeSlots: async () => fresh }),
     }).runOnce();
     expect(summary.measured).toBeGreaterThanOrEqual(1);
     const { rows: [p] } = await pool.query<{ attendance: string | null }>(`SELECT attendance FROM enquadre_event_participants WHERE event_id = $1 AND worker_id = $2`, [ev.id, c.workerId]);
@@ -326,7 +325,8 @@ describe('régua 04 · ramos da avaliação e do encuadre (spec 123 T073) @integ
     expect(evs).toHaveLength(2); // o do no-show + o NOVO, no horário 2 da oferta do S4b
     expect(+evs[1].starts_at).toBe(+fresh[1]);
     expect(evs[1].meet_link).toMatch(/^https:\/\/meet\.google\.com\//);
-    // A participação faltada foi encerrada (por isso o índice `uq_enquadre_participant_um_aberto` deixou reservar), sem apagar a ausência.
+    // A escolha do S4b liberou a participação faltada na MESMA transação da reserva (por isso o índice `uq_enquadre_participant_um_aberto` deixou
+    // reservar), sem apagar a ausência: `closed` + `returned`, o carimbo de quem volta a Convocados.
     const { rows: [missed] } = await pool.query(
       `SELECT attendance, release_kind, outcome FROM enquadre_event_participants WHERE event_id = $1 AND worker_id = $2`, [evs[0].id, c.workerId],
     );

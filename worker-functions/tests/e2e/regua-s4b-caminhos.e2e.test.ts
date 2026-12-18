@@ -2,14 +2,15 @@
  * regua-s4b-caminhos.e2e.test.ts @integration — spec 123 R04 (S4b), PR #1083: TODOS os caminhos que tocam a participação no encuadre
  * quando o job de presença grava `attendance='absent'` e a régua reage. Banco REAL + API REAL (stack `regua123`, SUP-33/SUP-34).
  *
- * O que o fix promete (commit acd6a0507): absent + R04 reagindo → a participação faltada fecha (`closed` + resultado pelo estágio, o MESMO
- * carimbo do "encerrar evento" do recrutador), a ausência fica gravada, e a resposta do S4b reserva o novo horário. Sem R04, nada muda.
- * A regra das atas: ao encerrar o evento, quem o recrutador não moveu conta como ausente e volta a "completado" com anotação automática.
- *
- * Cenários (id da matriz do relatório): a1/a2/a3 · b+c+n · d · e · f · g · h · i · j-tomado · j-passado · k+o · l · m · m2 · p.
+ * O que o fix promete: o job de presença NÃO mexe na participação (absent fica gravado e a participação segue aberta, com o recrutador).
+ * Só quando o AT ESCOLHE um novo horário no S4b (resposta 1/2/3 no WhatsApp ou link `agendar` do e-mail, o mesmo `pick()`) a participação
+ * faltada (`attendance='absent'`, mesmo AT, mesma vaga) é liberada — `closed` + `returned` — na MESMA transação da nova reserva. A reserva
+ * falhou → a liberação volta junto (nada pela metade). Participação aberta que não é `absent` nunca é liberada. O AT nunca escolheu → nada
+ * muda: o recrutador encerra o evento como hoje, com a anotação automática (regra das atas).
+ * Cenários (id da matriz do relatório): a1/a2/a3 · a-email · n · c · d · e · f · g · h · i · j-tomado · j-passado · k+o · l · m · m2 · p · q.
  * Onde o código diverge da regra, o teste DOCUMENTA o comportamento atual (comentário "ACHADO") — não conserta produto.
  *
- * Gatilhos pela borda: webhook Twilio (`/api/webhooks/twilio/inbound`), pré-screening (`/api/internal/prescreening/events`), rota `fire`
+ * Gatilhos pela borda: webhook Twilio (`/api/webhooks/twilio/inbound`), link do e-mail (`/regua/acao`), pré-screening (`/api/internal/prescreening/events`), rota `fire`
  * (Cloud Task), e as rotas do recrutador (`/api/admin/vacancies/:id/enquadre-events/...`: criar, convocar, mover, encerrar, disponíveis).
  * A presença roda o MESMO `EnquadrePresenceService.runOnce` do job, EM PROCESSO, com o dublê do Meet (a API da stack não tem Meet real).
  *
@@ -28,7 +29,7 @@ import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgRegu
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
 import { HandleReguaEventUseCase } from '../../src/modules/regua/application/HandleReguaEventUseCase';
 import { createReguaPresenceHandler } from '../../src/shared/events/handlers/ReguaPresenceHandler';
-import { closeNoShowParticipation } from '../../src/modules/matching/application/closeNoShowParticipation';
+import { HmacActionTokens } from '../../src/modules/regua/infrastructure/HmacActionTokens';
 import { EnquadrePresenceService } from '../../src/modules/matching/application/EnquadrePresenceService';
 import { FakeMeetConference } from '../../src/modules/matching/infrastructure/doubles/FakeMeetConference';
 import { capturingLogger } from '../../src/modules/matching/infrastructure/doubles/admissionTestKit';
@@ -64,7 +65,7 @@ type StepRow = { id: string; step_code: string; medium: string; due_at: Date; st
 type Part = { id: string; event_id: string; attendance: string | null; release_kind: string | null; outcome: string | null; released_at: Date | null };
 type W = { workerId: string; phone: string; seq: number };
 type Case = W & { jobId: string; sessionId: string };
-type Close = (workerId: string, jobPostingId: string) => Promise<void>;
+const HMAC_SECRET = process.env.REGUA_LINK_HMAC_SECRET || 'test-only-regua-e2e'; // o mesmo do stack (docker-compose.test.yml)
 
 describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #1083) @integration', () => {
   const api = createApiClient();
@@ -123,6 +124,11 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     await pool.query(`UPDATE messaging_outbox SET twilio_sid = $2 WHERE id = $1`, [s.outbox_id, sid]);
     return (await api.post('/api/webhooks/twilio/inbound', new URLSearchParams({ From: `whatsapp:${c.phone}`, ...fields, OriginalRepliedMessageSid: sid }).toString(), FORM)).status;
   }
+  /** O prestador clica o horário no e-mail do passo (link assinado `agendar`, a mesma rota pública do e-mail real). */
+  async function clickEmail(c: W, code: string, slot: 1 | 2 | 3): Promise<number> {
+    const t = new HmacActionTokens(HMAC_SECRET).issue((await step(c, code, 'EMAIL')).id, 'agendar', new Date());
+    return (await api.post('/regua/acao', new URLSearchParams({ t, slot: String(slot) }).toString(), FORM)).status;
+  }
 
   // ---------- massa ----------
   async function newJob(): Promise<string> {
@@ -171,26 +177,26 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     meet.setRecords(space, [{ name: rec, startTime: new Date(Date.now() - 3 * HOUR), endTime: new Date(Date.now() - 2 * HOUR) }]);
     meet.setParticipants(rec, []);
   }
-  /** Uma rodada do job de presença com o fio de produção (index.ts): `closeNoShow` = closeNoShowParticipation, salvo dublê. */
-  async function presence(fresh: Date[], close?: Close) {
+  /** Uma rodada do job de presença com o fio de produção (index.ts). */
+  async function presence(fresh: Date[]) {
     const handle = new HandleReguaEventUseCase({
       repo: new PgReguaRepository(pool), scheduler: { schedule: async () => undefined, cancel: async () => undefined },
       clock: { now: () => new Date() }, facts: new PgReguaFactsReader(pool),
     });
     const logs = capturingLogger();
-    const regua = createReguaPresenceHandler({ handle, freeSlots: async () => fresh, closeNoShow: close ?? ((w, j) => closeNoShowParticipation(pool, w, j)) });
+    const regua = createReguaPresenceHandler({ handle, freeSlots: async () => fresh });
     const summary = await new EnquadrePresenceService({ db: pool, meet, log: logs.log, regua }).runOnce();
     return { summary, logs, regua };
   }
   /** a: o AT escolhe o 1 do S2, falta; o job abre o S4b com `fresh` (os outros 2 do S2 + o 1º, que o evento faltado liberou ao ir para o passado). */
-  async function noShow(c: Case, close?: Close) {
+  async function noShow(c: Case) {
     await fire(c, 'S2');
     expect(await reply(c, 'S2', { ButtonPayload: 'REGUA_SLOT_1' })).toBe(200);
     const [ev] = await events(c.jobId);
     await endedWithoutAnyone(ev.id);
     const offered = (await step(c, 'S2', 'WHATSAPP')).offered_slots as Date[];
     const fresh = [offered[1], offered[2], offered[0]];
-    const run = await presence(fresh, close);
+    const run = await presence(fresh);
     return { ev, fresh, ...run };
   }
   const createEvent = async (jobId: string, workerIds: string[], dayOffset: number) => {
@@ -254,25 +260,58 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     await DatabaseConnection.getInstance().getPool().end().catch(() => undefined);
   });
 
-  // ─── a: absent + R04 aberta → participação fechada, ausência mantida; 1/2/3 reservam o horário certo e agendam S3/S4 do reagendamento ───
-  it.each([1, 2, 3] as const)('a%s absent + R04 → participação fechada (absent mantido); "%s" reserva o horário %s e agenda S3_RE/S4_RE', async (n) => {
+  /** A participação faltada como o job a deixa: ausência gravada, ainda ABERTA (com o recrutador). */
+  const OPEN_ABSENT = { attendance: 'absent', release_kind: null, outcome: null, released_at: null };
+  /** A participação faltada liberada pela escolha do S4b: ausência mantida, `closed` + `returned` (volta a Convocados). */
+  const RELEASED_ABSENT = { attendance: 'absent', release_kind: 'closed', outcome: 'returned' };
+
+  // ─── a: o job não fecha nada; a escolha 1/2/3 do S4b libera a faltada e reserva o horário certo, na mesma transação ───
+  it.each([1, 2, 3] as const)('a%s absent + S4b: participação aberta até a escolha; "%s" libera a faltada e reserva o horário %s (S3_RE/S4_RE)', async (n) => {
     const c = await qualified();
     const { ev, fresh } = await noShow(c);
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ event_id: ev.id, attendance: 'absent', release_kind: 'closed', outcome: 'returned' })]);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ event_id: ev.id, ...OPEN_ABSENT })]); // antes da escolha: nada muda
     await fire(c, 'S4B');
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ event_id: ev.id, ...OPEN_ABSENT })]);
     expect(await reply(c, 'S4B', { Body: String(n) })).toBe(200);
     const evs = await events(c.jobId);
     expect(evs).toHaveLength(2);
     expect(+evs[1].starts_at).toBe(+fresh[n - 1]);
     const p = await parts(c.workerId, c.jobId);
-    expect(p.map((x) => [x.event_id, x.attendance, x.release_kind])).toEqual([[ev.id, 'absent', 'closed'], [evs[1].id, null, null]]);
+    expect(p.map((x) => [x.event_id, x.attendance, x.release_kind, x.outcome])).toEqual([[ev.id, 'absent', 'closed', 'returned'], [evs[1].id, null, null, null]]);
     expect((await codes(c)).filter((x) => x.endsWith('_RE'))).toEqual(expect.arrayContaining(['S3_RE', 'S4_15M_RE']));
     expect((await stepRows(c, 'S4B_END')).map((s) => s.status)).toEqual(['CANCELLED']);
     expect((await r04(c)).ended_at).toBeNull();
+    expect(await notes(c.workerId, c.jobId)).toEqual([]); // ninguém encerrou o evento: sem anotação
   });
 
-  // ─── b + c + n: dois convocados no MESMO evento: A com R04 (fecha sozinho), B sem R04 (fica aberto); depois o recrutador encerra ───
-  it('b c n: sem R04 a participação fica aberta (B); com R04 fecha (A); "encerrar" depois não falha, não fecha 2×, B recebe a anotação — A NÃO recebe (ACHADO n)', async () => {
+  it('a-email link "agendar" do e-mail do S4b (horário 2): o mesmo pick() libera a faltada e reserva', async () => {
+    const c = await qualified();
+    const { ev, fresh } = await noShow(c);
+    await fire(c, 'S4B');
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ event_id: ev.id, ...OPEN_ABSENT })]);
+    expect(await clickEmail(c, 'S4B', 2)).toBe(200);
+    const evs = await events(c.jobId);
+    expect(evs).toHaveLength(2);
+    expect(+evs[1].starts_at).toBe(+fresh[1]);
+    expect((await parts(c.workerId, c.jobId)).map((x) => [x.event_id, x.attendance, x.release_kind, x.outcome]))
+      .toEqual([[ev.id, 'absent', 'closed', 'returned'], [evs[1].id, null, null, null]]);
+    expect(await codes(c)).toContain('S3_RE');
+  });
+
+  // ─── n: o AT não escolheu; o recrutador encerra o evento como hoje — com a anotação automática ───
+  it('n sem escolha no S4b: o recrutador encerra o evento faltado → 200, participação fecha com returned e a anotação automática', async () => {
+    const c = await qualified();
+    const { ev } = await noShow(c);
+    await fire(c, 'S4B');
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    expect((await api.post(`${base(c.jobId)}/${ev.id}/close`, {}, auth)).status).toBe(200);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(RELEASED_ABSENT)]);
+    expect(await notes(c.workerId, c.jobId)).toEqual([expect.stringMatching(/^No fue marcado en el encuadre del /)]);
+    expect(await stage(c.workerId, c.jobId)).toBe('QUALIFIED');
+  });
+
+  // ─── c: o AT reagendou; depois o recrutador encerra o evento faltado (com outro convocado B, sem R04) ───
+  it('c recrutador encerra o evento faltado DEPOIS do reagendamento de A: 200; A não é reprocessado nem anotado; B fecha com a anotação', async () => {
     const a = await qualified();
     const b = await newWorker([a.jobId]);
     await fire(a, 'S2');
@@ -282,45 +321,51 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     await endedWithoutAnyone(ev.id);
     const offered = (await step(a, 'S2', 'WHATSAPP')).offered_slots as Date[];
     await presence([offered[1], offered[2], offered[0]]);
-
+    expect(await parts(a.workerId, a.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // A: o job não fecha
+    expect(await parts(b.workerId, a.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // B: sem R04, como antes
+    await fire(a, 'S4B');
+    expect(await reply(a, 'S4B', { Body: '2' })).toBe(200);
     const [pa] = await parts(a.workerId, a.jobId);
-    const [pb] = await parts(b.workerId, a.jobId);
-    expect(pa).toMatchObject({ attendance: 'absent', release_kind: 'closed', outcome: 'returned' }); // a
-    expect(pb).toMatchObject({ attendance: 'absent', release_kind: null, outcome: null }); // b: sem R04, com o recrutador, como antes
-    const aClosedAt = pa.released_at;
+    expect(pa).toMatchObject(RELEASED_ABSENT);
 
-    const res = await api.post(`${base(a.jobId)}/${ev.id}/close`, {}, auth); // c: o recrutador encerra o evento
+    const res = await api.post(`${base(a.jobId)}/${ev.id}/close`, {}, auth);
     expect(res.status).toBe(200);
-    const [pa2] = await parts(a.workerId, a.jobId);
-    const [pb2] = await parts(b.workerId, a.jobId);
-    expect(pa2).toMatchObject({ attendance: 'absent', release_kind: 'closed', outcome: 'returned' });
-    expect(+pa2.released_at!).toBe(+aClosedAt!); // não fechou de novo
-    expect(pb2).toMatchObject({ attendance: 'absent', release_kind: 'closed', outcome: 'returned' });
-    expect(await notes(b.workerId, a.jobId)).toEqual([expect.stringMatching(/^No fue marcado en el encuadre del /)]); // a regra das atas, para B
-    // ACHADO n: regra "volta a completado COM anotação automática". A (fechado pelo job) fica SEM a anotação — nem no job, nem no "encerrar".
-    expect(await notes(a.workerId, a.jobId)).toEqual([]);
-    expect(await stage(a.workerId, a.jobId)).toBe('QUALIFIED'); // estágio intocado (coluna Completado)
+    const [pa2, paNew] = await parts(a.workerId, a.jobId);
+    expect(pa2).toMatchObject(RELEASED_ABSENT);
+    expect(+pa2.released_at!).toBe(+pa.released_at!); // A não foi fechado de novo
+    expect(paNew).toMatchObject({ attendance: null, release_kind: null }); // a reserva nova de A segue de pé
+    expect(await notes(a.workerId, a.jobId)).toEqual([]); // A reagendou: sem anotação
+    expect(await parts(b.workerId, a.jobId)).toEqual([expect.objectContaining(RELEASED_ABSENT)]);
+    expect(await notes(b.workerId, a.jobId)).toEqual([expect.stringMatching(/^No fue marcado en el encuadre del /)]);
     const detail = (await api.get(`${base(a.jobId)}/${ev.id}`, auth)).data.data;
     expect(detail.participants.map((p: { workerId: string; column: string; outcome: string }) => [p.workerId === a.workerId ? 'A' : 'B', p.column, p.outcome]).sort())
-      .toEqual([['A', 'CONVOKED', 'returned'], ['B', 'CONVOKED', 'returned']]);
+      .toEqual([['A', 'CONVOKED', 'returned'], ['B', 'CONVOKED', 'returned']]); // o histórico do evento faltado ainda lista A (carimbo closed)
   });
 
-  // ─── d: o recrutador tenta mover o A (fechado pelo job) no evento ainda ABERTO ───
-  it('d mover o AT fechado pelo job para SELECTED/REJECTED no evento aberto: 404 ENQUADRE_PARTICIPANT_NOT_FOUND, e o card continua na tela em Convocados', async () => {
+  // ─── d: card do faltado no evento ainda aberto ───
+  it('d antes da escolha o recrutador move o faltado normalmente (200); depois da escolha o AT está no evento NOVO e a antiga não aceita mover (404)', async () => {
     const c = await qualified();
     const { ev } = await noShow(c);
     const [p] = await parts(c.workerId, c.jobId);
-    const detail = (await api.get(`${base(c.jobId)}/${ev.id}`, auth)).data.data;
-    expect(detail.participants).toEqual([expect.objectContaining({ id: p.id, column: 'CONVOKED', outcome: 'returned' })]); // o card segue no quadro
-    for (const column of ['SELECTED', 'REJECTED']) {
-      const res = await api.put(`${base(c.jobId)}/${ev.id}/participants/${p.id}/move`, { column, ...(column === 'REJECTED' ? { reason: 'OTHER' } : {}) }, auth);
-      expect({ status: res.status, code: res.data?.code }).toEqual({ status: 404, code: 'ENQUADRE_PARTICIPANT_NOT_FOUND' });
-    }
-    expect(await stage(c.workerId, c.jobId)).toBe('QUALIFIED'); // a recusa não mexeu no estágio
+    const mv = await api.put(`${base(c.jobId)}/${ev.id}/participants/${p.id}/move`, { column: 'SELECTED' }, auth);
+    expect(mv.status).toBe(200); // antes da escolha: como hoje
+    expect(await stage(c.workerId, c.jobId)).toBe('SELECTED');
+
+    const c2 = await qualified();
+    const { ev: ev2 } = await noShow(c2);
+    await fire(c2, 'S4B');
+    expect(await reply(c2, 'S4B', { Body: '1' })).toBe(200);
+    const [old, fresh] = await parts(c2.workerId, c2.jobId);
+    expect(old).toMatchObject(RELEASED_ABSENT);
+    const evs = await events(c2.jobId);
+    const detailNew = (await api.get(`${base(c2.jobId)}/${evs[1].id}`, auth)).data.data;
+    expect(detailNew.participants).toEqual([expect.objectContaining({ id: fresh.id, column: 'CONVOKED' })]);
+    const mvOld = await api.put(`${base(c2.jobId)}/${ev2.id}/participants/${old.id}/move`, { column: 'SELECTED' }, auth);
+    expect({ status: mvOld.status, code: mvOld.data?.code }).toEqual({ status: 404, code: 'ENQUADRE_PARTICIPANT_NOT_FOUND' });
   });
 
   // ─── e: o recrutador decide ANTES do job (move para SELECTED) ───
-  it('e recrutador marcou SELECTED antes do job: o job ainda manda o S4b ("não conseguiu entrar") e fecha com outcome=selected (ACHADO: régua ignora a decisão)', async () => {
+  it('e recrutador marcou SELECTED antes do job: participação segue aberta; o job ainda manda o S4b (ACHADO: régua ignora a decisão)', async () => {
     const c = await qualified();
     await fire(c, 'S2');
     expect(await reply(c, 'S2', { ButtonPayload: 'REGUA_SLOT_1' })).toBe(200);
@@ -328,28 +373,27 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     const [p] = await parts(c.workerId, c.jobId);
     const mv = await api.put(`${base(c.jobId)}/${ev.id}/participants/${p.id}/move`, { column: 'SELECTED' }, auth);
     expect(mv.status).toBe(200);
-    expect(await stage(c.workerId, c.jobId)).toBe('SELECTED');
     await endedWithoutAnyone(ev.id);
     await presence([new Date(Date.now() + 30 * HOUR), new Date(Date.now() + 31 * HOUR), new Date(Date.now() + 32 * HOUR)]);
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: 'closed', outcome: 'selected' })]);
-    expect(await stage(c.workerId, c.jobId)).toBe('SELECTED'); // o estágio não é sobrescrito
-    expect((await stepRows(c, 'S4B')).map((s) => s.status)).toEqual(['SCHEDULED', 'SCHEDULED']); // comportamento ATUAL: S4b para quem foi selecionado
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    expect(await stage(c.workerId, c.jobId)).toBe('SELECTED');
+    expect((await stepRows(c, 'S4B')).map((s) => s.status)).toEqual(['SCHEDULED', 'SCHEDULED']); // comportamento ATUAL
   });
 
-  // ─── f: presença corrigida de absent → present depois do fechamento ───
-  it('f não há caminho de produto que corrija a presença; corrigida no banco, nada reage (participação segue fechada, S4b segue de pé)', async () => {
+  // ─── f: presença corrigida de absent → present ───
+  it('f não há caminho de produto que corrija a presença; corrigida no banco, nada reage (participação aberta, S4b de pé)', async () => {
     const c = await qualified();
     const { ev, fresh } = await noShow(c);
     await pool.query(`UPDATE enquadre_event_participants SET attendance = 'present' WHERE event_id = $1 AND worker_id = $2`, [ev.id, c.workerId]);
     const again = await presence(fresh);
-    expect(again.summary.candidates).toBe(0); // o evento já saiu da fila (fila = attendance NULL)
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'present', release_kind: 'closed', outcome: 'returned' })]);
+    expect(again.summary.candidates).toBe(0);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'present', release_kind: null })]);
     expect((await stepRows(c, 'S4B')).map((s) => s.status)).toEqual(['SCHEDULED', 'SCHEDULED']);
     expect((await r04(c)).ended_at).toBeNull();
   });
 
   // ─── g: 2º no-show no encuadre reagendado ───
-  it('g 2º no-show: R04 encerra (SEQUENCE_FINISHED), a 2ª participação fecha com absent, sem 3º S4b', async () => {
+  it('g 2º no-show: R04 encerra (SEQUENCE_FINISHED), a 2ª participação fica aberta com absent (com o recrutador), sem 3º S4b', async () => {
     const c = await qualified();
     const { fresh } = await noShow(c);
     await fire(c, 'S4B');
@@ -359,58 +403,60 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     await endedWithoutAnyone(evs[1].id);
     await presence(fresh);
     expect(await r04(c)).toMatchObject({ end_reason: 'SEQUENCE_FINISHED' });
-    expect((await parts(c.workerId, c.jobId)).map((p) => [p.attendance, p.release_kind, p.outcome])).toEqual([['absent', 'closed', 'returned'], ['absent', 'closed', 'returned']]);
-    expect((await stepRows(c, 'S4B')).length).toBe(2); // só o 1º S4b (WhatsApp + e-mail)
+    expect((await parts(c.workerId, c.jobId)).map((p) => [p.attendance, p.release_kind, p.outcome])).toEqual([['absent', 'closed', 'returned'], ['absent', null, null]]);
+    expect((await stepRows(c, 'S4B')).length).toBe(2);
     expect(await events(c.jobId)).toHaveLength(2);
   });
 
   // ─── h: S4b sem resposta → S4B_END ───
-  it('h sem resposta ao S4b: S4B_END encerra a R04; participação segue fechada e o AT aparece em "disponíveis" (completados sem evento)', async () => {
+  it('h sem resposta ao S4b: S4B_END encerra a R04; a participação segue aberta (com o recrutador), o AT não aparece em "disponíveis"', async () => {
     const c = await qualified();
     await noShow(c);
     await fire(c, 'S4B');
     await advanceAndFire((await step(c, 'S4B_END', 'TIMER')).id);
     expect(await r04(c)).toMatchObject({ end_reason: 'SEQUENCE_FINISHED' });
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: 'closed' })]);
-    expect(await stage(c.workerId, c.jobId)).toBe('QUALIFIED'); // segue na coluna Completado
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    expect(await stage(c.workerId, c.jobId)).toBe('QUALIFIED');
     const avail = await api.get(`${base(c.jobId)}/available-workers`, auth);
     expect(avail.status).toBe(200);
-    expect(JSON.stringify(avail.data.data)).toContain(c.workerId);
+    expect(JSON.stringify(avail.data.data)).not.toContain(c.workerId);
   });
 
   // ─── i: resposta inválida / opt-out ───
-  it('i "5", "4", texto livre e "baja" ao S4b: 200, nada reservado, R04 segue no no-show; "baja" grava a baixa', async () => {
+  it('i "5", "4", texto livre e "baja" ao S4b: 200, nada reservado nem liberado, R04 segue no no-show; "baja" grava a baixa', async () => {
     const c = await qualified();
     await noShow(c);
     await fire(c, 'S4B');
     for (const Body of ['5', '4', 'el martes puedo']) expect(await reply(c, 'S4B', { Body })).toBe(200);
     expect(await events(c.jobId)).toHaveLength(1);
     expect(await codes(c)).not.toContain('S3_RE');
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect((await r04(c)).ended_at).toBeNull();
     expect(await reply(c, 'S4B', { Body: 'baja' })).toBe(200);
     const { rows } = await pool.query(`SELECT 1 FROM messaging_opt_out WHERE worker_id = $1`, [c.workerId]);
     expect(rows).toHaveLength(1);
     expect(await events(c.jobId)).toHaveLength(1);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect((await r04(c)).ended_at).toBeNull(); // comportamento ATUAL: a baixa não encerra a R04; o S4B_END encerra em 24 h
   });
 
   // ─── j: horário escolhido já tomado / no passado ───
-  it('j-tomado horário 2 ocupado por outro evento da recrutadora: nada reservado, S2_RE com 3 novos (DF-15)', async () => {
+  it('j-tomado horário 2 ocupado por outro evento da recrutadora: nada reservado, nada liberado, S2_RE com 3 novos (DF-15)', async () => {
     const c = await qualified();
     const { fresh } = await noShow(c);
     await fire(c, 'S4B');
-    // a recrutadora ocupa o horário 2 pelo painel ("Crear evento" em outra vaga), antes de o AT responder
     const other = await newJob();
     const wall = DateTime.fromJSDate(fresh[1]).setZone('America/Argentina/Buenos_Aires').toFormat("yyyy-LL-dd'T'HH:mm");
     const taken = await api.post(base(other), { hostId, startsAt: wall, durationMinutes: 60, workerIds: [] }, auth);
     expect(taken.status).toBe(201);
     expect(await reply(c, 'S4B', { Body: '2' })).toBe(200);
     expect(await events(c.jobId)).toHaveLength(1);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect(await codes(c)).toContain('S2_RE');
     expect(await codes(c)).not.toContain('S3_RE');
   });
 
-  it('j-passado horário escolhido já no passado: nada reservado, S2_RE com 3 novos', async () => {
+  it('j-passado horário escolhido já no passado: nada reservado, nada liberado, S2_RE com 3 novos', async () => {
     const c = await qualified();
     await fire(c, 'S2');
     expect(await reply(c, 'S2', { ButtonPayload: 'REGUA_SLOT_1' })).toBe(200);
@@ -421,66 +467,62 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     await fire(c, 'S4B');
     expect(await reply(c, 'S4B', { Body: '1' })).toBe(200);
     expect(await events(c.jobId)).toHaveLength(1);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect(await codes(c)).toContain('S2_RE');
   });
 
-  // ─── k + o: closeNoShow falha DEPOIS de a régua aplicar o S4b ───
-  it('k o closeNoShow falha: log só com id+motivo; S4b já agendado; participação ABERTA; job não reentrega; o "2" é engolido (200, nada reservado) — o defeito original volta (ACHADO o)', async () => {
+  // ─── k + o: a reserva falha DEPOIS da liberação, dentro da transação → tudo volta ───
+  it('k o reserva falha no meio da transação (e-mail do AT inválido): 200, nada reservado, a faltada segue ABERTA; corrigido, a mesma escolha reserva', async () => {
     const c = await qualified();
-    const sentinel = `PII-SENTINELA-${RUN}`;
-    const boom: Close = async () => { throw new Error(`falha simulada ${sentinel} ${c.phone}`); };
-    const { ev, fresh, logs } = await noShow(c, boom);
-    expect((await stepRows(c, 'S4B')).map((s) => s.status)).toEqual(['SCHEDULED', 'SCHEDULED']); // k: régua já transicionou
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: null })]);
-    const out = logs.output();
-    expect(out).toContain('enquadre.presence.regua_failed');
-    expect(out).toContain(ev.id);
-    expect(out).not.toContain(sentinel);
-    expect(out).not.toContain(c.phone);
-    expect(out).not.toContain(c.workerId);
-
-    const second = await presence(fresh); // o: a próxima rodada do job (fio de produção, closeNoShow real)
-    expect(second.summary.candidates).toBe(0); // o evento saiu da fila: NUNCA há reentrega pelo job
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ release_kind: null })]);
-
+    await noShow(c);
     await fire(c, 'S4B');
-    expect(await reply(c, 'S4B', { Body: '2' })).toBe(200); // InboundWhatsAppController.ts:163 engole o EnquadreWorkerNotAvailableError
+    const { rows: [w] } = await pool.query<{ email: string }>(`SELECT email FROM workers WHERE id = $1`, [c.workerId]);
+    await pool.query(`UPDATE workers SET email = 'sem-arroba' WHERE id = $1`, [c.workerId]);
+    expect(await reply(c, 'S4B', { Body: '2' })).toBe(200); // InboundWhatsAppController engole o erro (como hoje)
     expect(await events(c.jobId)).toHaveLength(1);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // a liberação voltou junto
     expect(await codes(c)).not.toContain('S3_RE');
-    expect(await codes(c)).not.toContain('S2_RE');
     expect((await r04(c)).ended_at).toBeNull();
 
-    // o (refutação parcial): SE houvesse reentrega ao handler, `applied` voltaria TRUE (instância aberta, plano vazio) e o fechamento rodaria.
-    await second.regua({ attendance: 'absent', workerId: c.workerId, jobPostingId: c.jobId });
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ release_kind: 'closed', outcome: 'returned' })]);
+    await pool.query(`UPDATE workers SET email = $2 WHERE id = $1`, [c.workerId, w.email]);
+    expect(await reply(c, 'S4B', { Body: '2' })).toBe(200);
+    expect(await events(c.jobId)).toHaveLength(2);
+    expect((await parts(c.workerId, c.jobId)).map((p) => [p.attendance, p.release_kind, p.outcome])).toEqual([['absent', 'closed', 'returned'], [null, null, null]]);
   });
 
   // ─── l: AT em dois enquadres de vagas diferentes ───
-  it('l AT em 2 vagas, faltou nas duas na mesma rodada: só a da vaga com R04 fecha; a outra fica com o recrutador', async () => {
+  it('l AT faltou em 2 vagas: o job não fecha nenhuma; a escolha do S4b libera só a da vaga da R04', async () => {
     const c = await qualified();
     const job2 = await newJob();
     await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'COMPLETED', 'talentum')`, [c.workerId, job2]);
     const ev2 = await createEvent(job2, [c.workerId], 1);
     await endedWithoutAnyone(ev2);
     await noShow(c);
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: 'closed' })]);
-    expect(await parts(c.workerId, job2)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: null })]);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    expect(await parts(c.workerId, job2)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    await fire(c, 'S4B');
+    expect(await reply(c, 'S4B', { Body: '1' })).toBe(200);
+    expect((await parts(c.workerId, c.jobId))[0]).toMatchObject(RELEASED_ABSENT);
+    expect(await parts(c.workerId, job2)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
   });
 
   // ─── m: idempotência ───
-  it('m job 2× e reentrega direta ao handler: 1 fechamento (released_at intacto), 1 S4b', async () => {
+  it('m job 2× e reentrega direta ao handler: participação intocada, 1 S4b; 2ª escolha não reserva de novo', async () => {
     const c = await qualified();
     const { fresh, regua } = await noShow(c);
-    const [p1] = await parts(c.workerId, c.jobId);
     expect((await presence(fresh)).summary.candidates).toBe(0);
     await regua({ attendance: 'absent', workerId: c.workerId, jobPostingId: c.jobId });
-    const [p2] = await parts(c.workerId, c.jobId);
-    expect(+p2.released_at!).toBe(+p1.released_at!);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect((await stepRows(c, 'S4B')).length).toBe(2);
+    await fire(c, 'S4B');
+    expect(await reply(c, 'S4B', { Body: '1' })).toBe(200);
+    expect(await clickEmail(c, 'S4B', 1)).toBe(200);
+    expect(await events(c.jobId)).toHaveLength(2);
+    expect(await parts(c.workerId, c.jobId)).toHaveLength(2);
   });
 
-  // ─── m2: o evento faltado (ainda ABERTO, ninguém encerrou) volta à fila depois do reagendamento ───
-  it('m2 recrutador convoca outro AT no evento faltado (ainda aberto) depois do reagendamento: a rodada reentrega o absent antigo e a R04 encerra como "2º no-show" (ACHADO)', async () => {
+  // ─── m2: o evento faltado (ainda ABERTO) volta à fila depois do reagendamento ───
+  it('m2 recrutador convoca outro AT no evento faltado (ainda aberto) depois do reagendamento: documenta o que a próxima rodada faz', async () => {
     const c = await qualified();
     const { ev, fresh } = await noShow(c);
     await fire(c, 'S4B');
@@ -488,23 +530,34 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     expect(await codes(c)).toContain('S3_RE');
     const other = await newWorker([c.jobId]);
     const add = await api.post(`${base(c.jobId)}/${ev.id}/participants`, { workerIds: [other.workerId] }, auth);
-    expect(add.status).toBe(200); // evento faltado segue 'open' (o job não encerra o evento, só a participação)
+    expect(add.status).toBe(200); // evento faltado segue 'open'
     await presence(fresh);
     const inst = await r04(c);
-    // comportamento ATUAL: a R04 do AT reagendado termina antes do novo encuadre acontecer
+    // comportamento ATUAL: a R04 do AT reagendado termina antes do novo encuadre acontecer (ACHADO)
     expect(inst.end_reason).toBe('SEQUENCE_FINISHED');
     expect((await parts(c.workerId, c.jobId))[1]).toMatchObject({ attendance: null, release_kind: null }); // nova participação intacta
   });
 
-  // ─── p: R04 aberta mas FORA da fase CONFIRMED (a máquina não reage; `applied` é true mesmo assim) ───
-  it('p AT com S2 em aberto (não escolheu) e convocado à mão pelo recrutador, faltou: sem S4b, mas a participação FECHA e sem anotação (ACHADO: applied ≠ régua reagiu)', async () => {
+  // ─── p: R04 aberta mas FORA da fase CONFIRMED ───
+  it('p AT com S2 em aberto convocado à mão, faltou: sem S4b e a participação fica INTOCADA (aberta, sem anotação)', async () => {
     const c = await qualified();
     expect(await codes(c)).toContain('S2');
     const evId = await createEvent(c.jobId, [c.workerId], 1);
     await endedWithoutAnyone(evId);
     await presence([new Date(Date.now() + 30 * HOUR), new Date(Date.now() + 31 * HOUR), new Date(Date.now() + 32 * HOUR)]);
-    expect(await codes(c)).not.toContain('S4B'); // a máquina não reagiu (fase OFFERED)
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ attendance: 'absent', release_kind: 'closed', outcome: 'returned' })]);
+    expect(await codes(c)).not.toContain('S4B');
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect(await notes(c.workerId, c.jobId)).toEqual([]);
+  });
+
+  // ─── q: participação aberta que NÃO é absent nunca é liberada ───
+  it('q AT convocado à mão num evento futuro (attendance NULL) escolhe no S2: nada reservado e a participação aberta fica intocada', async () => {
+    const c = await qualified();
+    await fire(c, 'S2');
+    const evId = await createEvent(c.jobId, [c.workerId], 10); // fora da janela dos 3 dias úteis do S2: não colide com o horário escolhido
+    expect(await reply(c, 'S2', { ButtonPayload: 'REGUA_SLOT_1' })).toBe(200);
+    expect((await events(c.jobId)).map((e) => e.id)).toEqual([evId]);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining({ event_id: evId, attendance: null, release_kind: null })]);
+    expect(await codes(c)).not.toContain('S3');
   });
 });

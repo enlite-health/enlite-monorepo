@@ -17,7 +17,6 @@ import { HandleReguaEventUseCase } from '../../src/modules/regua/application/Han
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
 import { createReguaPresenceHandler } from '../../src/shared/events/handlers/ReguaPresenceHandler';
-import { closeNoShowParticipation } from '../../src/modules/matching/application/closeNoShowParticipation';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const RUN = Date.now().toString(36);
@@ -55,7 +54,7 @@ describe('presença do enquadre → régua de comunicação (spec 123 T051) @int
       repo: reguaRepo, scheduler: { schedule: async (id) => void scheduled.push(id), cancel: async () => undefined },
       clock: { now: () => new Date() }, facts: new PgReguaFactsReader(pool),
     });
-    return new EnquadrePresenceService({ db: pool, meet, log: logs.log, regua: createReguaPresenceHandler({ handle, freeSlots: async () => slots , closeNoShow: (w, j) => closeNoShowParticipation(pool, w, j) }) }).runOnce();
+    return new EnquadrePresenceService({ db: pool, meet, log: logs.log, regua: createReguaPresenceHandler({ handle, freeSlots: async () => slots }) }).runOnce();
   };
 
   beforeAll(async () => {

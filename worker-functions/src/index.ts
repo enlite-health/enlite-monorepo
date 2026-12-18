@@ -181,7 +181,6 @@ import { AdmissionPanelController } from '@modules/matching/interfaces/controlle
 import { createAdminAdmissionRoutes } from '@modules/matching/interfaces/routes/adminAdmissionRoutes';
 import { EnquadreEventService } from '@modules/matching/application/EnquadreEventService';
 import { EnquadreEventMutations } from '@modules/matching/application/EnquadreEventMutations';
-import { closeNoShowParticipation } from '@modules/matching/application/closeNoShowParticipation';
 import { EnquadreSummaryDownload } from '@modules/matching/application/EnquadreSummaryDownload';
 import { EnquadreEventController } from '@modules/matching/interfaces/controllers/EnquadreEventController';
 import { createAdminEnquadreEventRoutes } from '@modules/matching/interfaces/routes/adminEnquadreEventRoutes';
@@ -1224,11 +1223,7 @@ registerEnquadreInternalJobRoutes(app, {
   db: admissionDb,
   meet: admissionExternals.meet,
   // spec 123 T051/T057: presença medida → R04 (present encerra; absent abre o S4b com os horários livres do recrutador; sem agenda, pula e deixa o sinal).
-  regua: createReguaPresenceHandler({
-    handle: new HandleReguaEventUseCase(reguaEventDeps),
-    freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
-    closeNoShow: (workerId, jobPostingId) => closeNoShowParticipation(admissionDb, workerId, jobPostingId),
-  }),
+  regua: createReguaPresenceHandler({ handle: new HandleReguaEventUseCase(reguaEventDeps), freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId) }),
   import: { tokens: tactiqLinkService, mcp: admissionExternals.tactiq.mcp, vault: admissionExternals.enquadreVault, summary: admissionExternals.enquadreSummary, notices: enquadreImportNotices },
 });
 
