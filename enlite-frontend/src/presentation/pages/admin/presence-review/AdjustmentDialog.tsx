@@ -120,6 +120,8 @@ export function AdjustmentDialog({ countries, onLancado, onCancelar }: Props): J
           </FormField>
           <FormField label={t('adminPresenceTime.dialog.country')} labelSize="compact">
             <Combobox
+              inputSize="dense"
+              valueClassName="text-primary"
               data-testid="adjustment-country"
               aria-label={t('adminPresenceTime.dialog.country')}
               options={countries.map((c) => ({ value: c, label: c }))}
@@ -140,6 +142,8 @@ export function AdjustmentDialog({ countries, onLancado, onCancelar }: Props): J
           </div>
           <FormField label={t('adminPresenceTime.dialog.reason')} labelSize="compact">
             <Combobox
+              inputSize="dense"
+              valueClassName="text-primary"
               data-testid="adjustment-reason"
               aria-label={t('adminPresenceTime.dialog.reason')}
               options={ADJUSTMENT_REASONS.map((r) => ({ value: r, label: t(`adminPresenceTime.reasons.${r}`) }))}

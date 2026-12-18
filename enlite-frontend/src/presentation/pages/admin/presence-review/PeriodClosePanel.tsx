@@ -63,7 +63,7 @@ export function PeriodClosePanel({ countries }: { countries: string[] }): JSX.El
 
   return (
     <section data-testid="period-panel">
-      <Card rounded="lg" className="space-y-3 border border-gray-600 p-4">
+      <Card rounded="lg" className="space-y-3 border border-gray-600 p-4 shadow-sm">
         <div>
           <Heading level={3} as="h2">{t('adminPresenceTime.period.title')}</Heading>
           <Text size="sm" color="tertiary">{t('adminPresenceTime.period.subtitle')}</Text>
@@ -83,6 +83,8 @@ export function PeriodClosePanel({ countries }: { countries: string[] }): JSX.El
           {countries.length > 1 && (
             <FormField label={t('adminPresenceTime.period.country')} labelSize="compact" htmlFor="period-country">
               <Combobox
+                inputSize="dense"
+                valueClassName="text-primary"
                 id="period-country"
                 data-testid="period-country"
                 options={countries.map((c) => ({ value: c, label: c }))}

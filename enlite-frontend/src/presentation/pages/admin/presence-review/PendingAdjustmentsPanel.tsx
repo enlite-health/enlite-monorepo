@@ -117,6 +117,7 @@ export function PendingAdjustmentsPanel({ actorUid, recarga }: Props): JSX.Eleme
       {countries.length > 1 && (
         <FormField label={t('adminPresenceTime.filterCountry')} labelSize="compact" htmlFor="adjustment-filter-country" className="max-w-xs">
           <Combobox
+            inputSize="compact"
             valueClassName="text-primary"
             id="adjustment-filter-country"
             data-testid="adjustment-filter-country"
@@ -136,7 +137,7 @@ export function PendingAdjustmentsPanel({ actorUid, recarga }: Props): JSX.Eleme
             const proprio = actorUid !== undefined && it.requestedByUid === actorUid;
             return (
               <li key={it.adjustmentId} data-testid="adjustment-row">
-                <Card rounded="md" className="space-y-1 border border-gray-600 p-3">
+                <Card rounded="md" className="space-y-1 border border-gray-600 p-3 shadow-sm">
                   <Text size="sm" weight="semibold" color="primary">{it.onDate} · {fmt(it.adjustedFrom)}–{fmt(it.adjustedTo)}</Text>
                   <div>
                     <Badge tone="neutral">{t(`adminPresenceTime.reasons.${it.reasonCode}`, t('adminPresenceTime.reasons.UNKNOWN'))}</Badge>

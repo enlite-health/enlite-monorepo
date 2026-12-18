@@ -58,7 +58,7 @@ export function PresenceReviewTable({ items, ocupado, onDecidir }: Props): JSX.E
   };
 
   return (
-    <Card rounded="lg" className="overflow-hidden border border-gray-600">
+    <Card rounded="lg" className="overflow-hidden border border-gray-600 p-4 shadow-sm">
       <Table className="min-w-[56rem]" data-testid="presence-table">
         <TableHeader>
           {(['type', 'shift', 'worker', 'patient', 'reason', 'distance', 'action'] as const).map((c) => (

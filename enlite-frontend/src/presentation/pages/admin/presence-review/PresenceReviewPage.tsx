@@ -35,6 +35,10 @@ const FILTRO_VALOR = 'text-primary';
 const FILTRO_PLACEHOLDER = 'text-primary/70';
 // Vermelho de erro AAA sobre branco (red-900, #7F1D1D: 10,4:1).
 const ERRO = 'text-red-900';
+// Aba sublinhada (molde: AdminMapPage.tabClass). O `!` vence o ghost do Button (border-0, h-10/px-4, texto primary), que o Tailwind emite depois.
+const ABA = 'focus:!ring-0 focus-visible:!ring-2 hover:!bg-transparent !h-auto !rounded-b-none !rounded-t-md !px-4 !py-2 !border-b-2 !border-solid';
+const ABA_ATIVA = '!border-primary !text-primary';
+const ABA_INATIVA = '!border-transparent !text-primary/80 hover:!text-primary';
 
 export function PresenceReviewPage(): JSX.Element {
   const { t } = useTranslation();
@@ -154,20 +158,21 @@ export function PresenceReviewPage(): JSX.Element {
         </div>
 
         {(canDecide || canRequest) && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             {canDecide ? (
-              <div role="tablist" className="flex gap-2">
+              <div role="tablist" className="flex gap-1 border-b border-gray-200 sm:flex-1">
                 {(['queue', 'adjustments'] as const).map((id) => (
                   <Button
                     key={id}
-                    variant={aba === id ? 'primary' : 'ghost'}
-                    size="dense"
+                    variant="ghost"
+                    shape="rounded"
                     role="tab"
                     aria-selected={aba === id}
                     data-testid={`presence-tab-${id}`}
+                    className={`${ABA} ${aba === id ? ABA_ATIVA : ABA_INATIVA}`}
                     onClick={() => setAba(id)}
                   >
-                    {t(`adminPresenceTime.tabs.${id}`)}
+                    <Text as="span" size="sm" weight="semibold" color="inherit">{t(`adminPresenceTime.tabs.${id}`)}</Text>
                   </Button>
                 ))}
               </div>
@@ -184,9 +189,10 @@ export function PresenceReviewPage(): JSX.Element {
         {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} recarga={recargaAj} />}
         {aba === 'queue' && (
           <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField label={t('admin.presenceReview.filters.kind')} labelSize="compact" htmlFor="presence-filter-kind">
+            <div className="flex flex-wrap gap-3">
+              <FormField label={t('admin.presenceReview.filters.kind')} labelSize="compact" htmlFor="presence-filter-kind" className="w-full sm:w-64">
                 <Combobox
+                  inputSize="compact"
                   valueClassName={FILTRO_VALOR}
                   placeholderClassName={FILTRO_PLACEHOLDER}
                   id="presence-filter-kind"
@@ -199,8 +205,9 @@ export function PresenceReviewPage(): JSX.Element {
                 />
               </FormField>
               {countries.length > 1 && (
-                <FormField label={t('admin.presenceReview.filters.country')} labelSize="compact" htmlFor="presence-filter-country">
+                <FormField label={t('admin.presenceReview.filters.country')} labelSize="compact" htmlFor="presence-filter-country" className="w-full sm:w-64">
                   <Combobox
+                    inputSize="compact"
                     valueClassName={FILTRO_VALOR}
                     placeholderClassName={FILTRO_PLACEHOLDER}
                     id="presence-filter-country"
