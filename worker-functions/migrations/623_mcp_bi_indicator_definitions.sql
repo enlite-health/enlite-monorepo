@@ -41,7 +41,7 @@ $c$Uma linha = um paciente; o número do caso é o número do paciente, e a vaga
 Indicadores (sempre com deleted_at nulo; status deriva das horas cobertas no itinerário: 0h = SEARCHING, alguma hora mas não o total = REPLACEMENT, total = ACTIVE):
 - "Pacientes activos": contar status = 'ACTIVE'. Não olha vaga nem equipe.
 - "Equipo completo" por paciente: o paciente com todas as horas cobertas é o status = 'ACTIVE' (mesma contagem de "Pacientes activos"). Por caso armado (titulares + suplentes), ver job_postings: duas definições oficiais, responder as duas, nomeadas.
-fonte dos três primeiros: indicadores/03-pacientes-activos.md:55-61 e docs/referencia/fluxo-paciente-vacante-itinerario.md:96-98,104-108.$c$;
+fonte: indicadores/03-pacientes-activos.md:55-61 e docs/referencia/fluxo-paciente-vacante-itinerario.md:96-98.$c$;
 
 -- fonte: 04-vacantes-abiertas.md:15-26, :42-46; 01-equipos-armados.md:11-20, :52-61, :66-73 (SQL de reprodução); fluxo:98; esperado linhas P7 e P8 (ordem das regras e baldes conferida contra o SQL rodado em 18/12).
 COMMENT ON TABLE job_postings IS
