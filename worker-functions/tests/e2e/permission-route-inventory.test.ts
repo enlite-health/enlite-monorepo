@@ -542,6 +542,15 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         // emenda 077 §6 (fila de revisão de presença, `adminPresenceReviewRoutes.ts`): família admin.patients, célula presence_exception:review (Master recebe pelo sync D338).
         'GET /api/admin/presence/review-queue → presence_exception:review',
         'POST /api/admin/presence/exceptions/:eventId/decision → presence_exception:review',
+        // spec 126 F5 (ajuste de hora da coordenação, `adminPresenceTimeRoutes.ts`): família admin.patients, células presence_time:request (lança) e presence_time:decide (lê pendentes e decide).
+        'GET /api/admin/presence-time/pending → presence_time:decide',
+        'POST /api/admin/presence-time/adjustments → presence_time:request',
+        'POST /api/admin/presence-time/adjustments/:id/decision → presence_time:decide',
+        'GET /api/admin/presence-time/mirror/:occurrence → presence_time:decide',
+        // spec 126 F8 (fechar e reabrir o período da folha, `adminPayrollPeriodRoutes.ts`): família admin.patients, payroll_period:close fecha; payroll_period:reopen pede e aprova a reabertura.
+        'POST /api/admin/presence-time/period/close → payroll_period:close',
+        'POST /api/admin/presence-time/period/reopen/request → payroll_period:reopen',
+        'POST /api/admin/presence-time/period/reopen/approve → payroll_period:reopen',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

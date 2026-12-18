@@ -1,0 +1,31 @@
+import { z } from 'zod';
+import { ADJUSTMENT_DECISIONS, ADJUSTMENT_REASONS } from '../../application/ports/PresenceTimePorts';
+
+/** A borda do ajuste de hora (spec 126 F5): só FORMA. A regra (janela, 16 h, sobreposição, `note` em OTHER) é do attendance. `requested_by_uid` NUNCA vem do corpo. */
+const isoWithZone = z.string().datetime({ offset: true });
+
+export const presenceTimePendingQuerySchema = z.object({ country: z.string().regex(/^[A-Z]{2}$/).optional() }).strict();
+
+export const presenceTimeRequestBodySchema = z
+  .object({
+    adjustment_id: z.string().uuid(),
+    occurrence_id: z.string().uuid(),
+    slot_id: z.string().uuid(),
+    on_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    worker_id: z.string().uuid(),
+    country: z.string().regex(/^[A-Z]{2}$/),
+    adjusted_from: isoWithZone,
+    adjusted_to: isoWithZone,
+    reason_code: z.enum(ADJUSTMENT_REASONS),
+    note: z.string().max(280).nullable().optional(),
+  })
+  .strict();
+
+export const presenceTimeDecisionParamsSchema = z.object({ id: z.string().uuid() });
+
+export const presenceTimeMirrorParamsSchema = z.object({ occurrence: z.string().uuid() });
+
+export const presenceTimeDecisionBodySchema = z.object({ state: z.enum(ADJUSTMENT_DECISIONS) }).strict(); // `decided_by_uid` é o uid do ator autenticado
+
+/** Fechar/reabrir o período (spec 126 F8): só país e o dia 1 do mês. O uid NUNCA vem do corpo (`.strict()` recusa `actor_uid`). */
+export const payrollPeriodBodySchema = z.object({ country: z.string().regex(/^[A-Z]{2}$/), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/) }).strict();

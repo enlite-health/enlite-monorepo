@@ -6,6 +6,7 @@ const mockReportError = jest.fn();
 jest.mock('@shared/logging', () => ({ logger: { info: jest.fn(), warn: jest.fn() }, reportError: (...a: unknown[]) => mockReportError(...a) }));
 
 import { CoordinationAlertUseCase } from '../CoordinationAlertUseCase';
+import { coordinationAlertConfigFromEnv } from '../coordinationAlertConfig';
 import type {
   AlertRecipient, AlertToDeliver, AlertTransaction, AttendancePresenceAlertReader, CoordinationAlertChannel, CoordinationAlertKind,
   CoordinationAlertStore, DeliveryChannelCode, DeliveryOutcome, DeliveryStatus, OpenPresenceRecord, RefusedWithoutEntryRecord, ShiftFacts,
@@ -20,7 +21,8 @@ const WORKER = '33333333-3333-4333-8333-333333333333';
 const SERVICE = '44444444-4444-4444-8444-444444444444';
 const PATIENT = '55555555-5555-4555-8555-555555555555';
 const ENDS_AT = '2026-11-25T19:00:00Z'; // 16:00 local (AR)
-const CFG = { presenceOpenAfterMin: 240, refusedCheckInAfterMin: 60, lookbackDays: 3 };
+// Os limites vêm do DEFAULT do código (sem env): é ele que o teste de fim + 2 h prende.
+const CFG = coordinationAlertConfigFromEnv({});
 const at = (iso: string) => new Date(iso);
 const plusMin = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000);
 
@@ -83,22 +85,35 @@ function build(opts: { open?: OpenPresenceRecord[]; refused?: RefusedWithoutEntr
   const uc = new CoordinationAlertUseCase(attendance, directory, recipients, store, inApp.ch, email.ch, CFG);
   return { uc, store, attendance, directory, recipients, inApp, email };
 }
-const open = (over: Partial<OpenPresenceRecord> = {}): OpenPresenceRecord => ({ occurrenceId: OCC, workerId: WORKER, slotId: SLOT, onDate: '2026-11-25', ...over });
+const open = (over: Partial<OpenPresenceRecord> = {}): OpenPresenceRecord => ({ occurrenceId: OCC, workerId: WORKER, slotId: SLOT, onDate: '2026-11-25', status: 'OPEN', ...over });
 const refusedAt = (iso: string): RefusedWithoutEntryRecord => ({ occurrenceId: OCC, workerId: WORKER, firstRefusedAt: iso });
 
 describe('CoordinationAlertUseCase', () => {
   beforeEach(() => jest.clearAllMocks());
 
   describe('PRESENCE_OPEN_4H', () => {
-    it('3 h 59 depois do fim previsto → 0 alertas', async () => {
-      const t = build({ open: [open()] });
-      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 239) });
+    it('o limite padrão é 120 min (fim + 2 h)', () => {
+      expect(CFG.presenceOpenAfterMin).toBe(120);
+    });
+
+    it.each(['OPEN', 'OPEN_WITHOUT_CHECK_IN'] as const)('%s: 1 h 59 depois do fim previsto → 0 alertas', async (status) => {
+      const t = build({ open: [open({ status })] });
+      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 119) });
       expect([r.alerted, t.store.alerts.size, t.inApp.calls.length]).toEqual([0, 0, 0]);
     });
 
-    it('4 h depois do fim previsto → 1 alerta PRESENCE_OPEN_4H, in-app na transação (tx do alerta) e e-mail depois', async () => {
+    it.each(['OPEN', 'OPEN_WITHOUT_CHECK_IN'] as const)('%s: 2 h 01 depois do fim previsto → 1 alerta, e a 2ª execução não duplica', async (status) => {
+      const t = build({ open: [open({ status })] });
+      const first = await t.uc.execute({ now: plusMin(ENDS_AT, 121) });
+      expect([first.alerted, first.alertedPresenceOpen, first.emailsSent]).toEqual([1, 1, 1]);
+      const again = await t.uc.execute({ now: plusMin(ENDS_AT, 136) });
+      expect([again.alerted, again.alreadyAlerted]).toEqual([0, 1]);
+      expect([t.store.alerts.size, t.inApp.calls.length, t.email.calls.length]).toEqual([1, 1, 1]);
+    });
+
+    it('2 h depois do fim previsto → 1 alerta PRESENCE_OPEN_4H, in-app na transação (tx do alerta) e e-mail depois', async () => {
       const t = build({ open: [open()] });
-      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 240) });
+      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 120) });
       expect([r.alerted, r.alertedPresenceOpen, r.inAppDelivered, r.emailsSent, r.failures]).toEqual([1, 1, 1, 1, 0]);
       expect([...t.store.alerts.values()].map((a) => a.kind)).toEqual(['PRESENCE_OPEN_4H']);
       expect(t.inApp.calls[0].tx).toEqual({ fakeClient: true }); // a MESMA transação do alerta
@@ -108,9 +123,9 @@ describe('CoordinationAlertUseCase', () => {
 
     it('2ª execução → continua 1 alerta e nenhuma 2ª entrega (UNIQUE por turno)', async () => {
       const t = build({ open: [open()] });
-      const now = plusMin(ENDS_AT, 250);
+      const now = plusMin(ENDS_AT, 130);
       await t.uc.execute({ now });
-      const again = await t.uc.execute({ now: plusMin(ENDS_AT, 265) });
+      const again = await t.uc.execute({ now: plusMin(ENDS_AT, 145) });
       expect([again.alerted, again.alreadyAlerted]).toEqual([0, 1]);
       expect(t.store.alerts.size).toBe(1);
       expect(t.inApp.calls).toHaveLength(1);
@@ -147,6 +162,12 @@ describe('CoordinationAlertUseCase', () => {
       expect([r.alerted, t.store.alerts.size]).toEqual([0, 0]);
     });
 
+    it('recusa + só saída sem entrada (OPEN_WITHOUT_CHECK_IN) → a recusa continua alertando (não é entrada aceita)', async () => {
+      const t = build({ refused: [refusedAt(refusedFirst)], open: [open({ status: 'OPEN_WITHOUT_CHECK_IN' })] });
+      const r = await t.uc.execute({ now: plusMin(refusedFirst, 70) }); // fim previsto longe: só a recusa dispara
+      expect([r.alerted, r.alertedRefusedNoEntry]).toEqual([1, 1]);
+    });
+
     it('recusa de ocorrência fora do itinerário → não alerta', async () => {
       const t = build({ refused: [refusedAt(refusedFirst)], shifts: [] });
       expect((await t.uc.execute({ now: plusMin(refusedFirst, 120) })).alerted).toBe(0);
@@ -156,28 +177,28 @@ describe('CoordinationAlertUseCase', () => {
   describe('entrega', () => {
     it('e-mail falha → a notificação in-app FICA, a entrega vira FAILED com código curto e o alerta existe', async () => {
       const t = build({ open: [open()], email: () => ({ status: 'FAILED', errorCode: 'EMAIL_ERROR' }) });
-      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 240) });
+      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 120) });
       expect([r.alerted, r.inAppDelivered, r.emailsFailed, r.failures]).toEqual([1, 1, 1, 0]);
       expect(t.store.deliveries.map((d) => [d.channel, d.status, d.errorCode])).toEqual([['IN_APP', 'SENT', undefined], ['EMAIL', 'FAILED', 'EMAIL_ERROR']]);
     });
 
     it('zero destinatários → failures = 1, reportError, e NADA gravado (a próxima execução tenta de novo)', async () => {
       const t = build({ open: [open()], recipients: [] });
-      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 240) });
+      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 120) });
       expect([r.failures, r.alerted, t.store.alerts.size]).toEqual([1, 0, 0]);
       expect(mockReportError).toHaveBeenCalledTimes(1);
     });
 
     it('destinatário de outro país não recebe (mesmo escopo de país do "Sin cubrir")', async () => {
       const t = build({ open: [open()], recipients: [{ uid: 'br', email: 'b@example.test', countries: ['BR'] }] });
-      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 240) });
+      const r = await t.uc.execute({ now: plusMin(ENDS_AT, 120) });
       expect([r.failures, r.alerted]).toEqual([1, 0]);
     });
 
     it('falha na transação (in-app) → o alerta é desfeito (rollback), conta failure e a próxima execução refaz', async () => {
       const t = build({ open: [open()] });
       (t.inApp.ch as { deliver: unknown }).deliver = jest.fn().mockRejectedValueOnce(new Error('db')).mockResolvedValue({ status: 'SENT', notificationEventId: 'e' });
-      const now = plusMin(ENDS_AT, 240);
+      const now = plusMin(ENDS_AT, 120);
       const first = await t.uc.execute({ now });
       expect([first.failures, t.store.alerts.size]).toEqual([1, 0]);
       expect((await t.uc.execute({ now })).alerted).toBe(1);
@@ -191,7 +212,7 @@ describe('CoordinationAlertUseCase', () => {
 
     it('a lista de candidatos e as chamadas não carregam nome: o alerta entregue só tem ids, horários e país', async () => {
       const t = build({ open: [open()] });
-      await t.uc.execute({ now: plusMin(ENDS_AT, 240) });
+      await t.uc.execute({ now: plusMin(ENDS_AT, 120) });
       expect(Object.keys(t.inApp.calls[0].alert.shift).sort()).toEqual(
         ['country', 'endTime', 'endsAt', 'isTest', 'occurrenceId', 'onDate', 'patientId', 'serviceId', 'slotId', 'startTime', 'startsAt', 'workerId'],
       );

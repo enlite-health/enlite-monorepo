@@ -55,6 +55,10 @@ import {
   mountDailyReportPendingAlertsInternal,
   PresenceReviewController,
   createAdminPresenceReviewRoutes,
+  PresenceTimeController,
+  createAdminPresenceTimeRoutes,
+  PayrollPeriodController,
+  createAdminPayrollPeriodRoutes,
   createPresenceAlertsInternalRoutes,
   createAdminPatientsRoutes,
   createAdminInsuranceRoutes,
@@ -915,6 +919,11 @@ app.use('/api/admin', createAdminDailyReportRoutes(buildAdminDailyReportControll
 
 // ========== Fila de revisão de presença da coordenação (emenda 077 §6) — célula presence_exception:review ==========
 app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewController(), authMiddleware, permissionMiddleware));
+
+// ========== Ajuste de hora da coordenação (spec 126 F5) — células presence_time:request e presence_time:decide ==========
+app.use('/api/admin', createAdminPresenceTimeRoutes(new PresenceTimeController(), authMiddleware, permissionMiddleware));
+// Fechar e reabrir o período da folha (spec 126 F8/T805) — células payroll_period:close e payroll_period:reopen
+app.use('/api/admin', createAdminPayrollPeriodRoutes(new PayrollPeriodController(), authMiddleware, permissionMiddleware));
 
 // ========== Quadro C — time do serviço contratado (cadeia Fase 10) ==========
 app.use('/api/admin', createAdminServiceTeamRoutes(new AdminServiceTeamController(), authMiddleware, permissionMiddleware));

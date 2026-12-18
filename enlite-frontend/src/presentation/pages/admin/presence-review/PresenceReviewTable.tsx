@@ -33,6 +33,7 @@ export function PresenceReviewTable({ items, ocupado, onDecidir }: Props): JSX.E
 
   const reasonLabel = (i: PresenceReviewItem): string => {
     if (i.reason) return (KNOWN_REASONS as readonly string[]).includes(i.reason) ? t(`admin.presenceReview.reasons.${i.reason}`) : t('admin.presenceReview.reasons.UNKNOWN');
+    if (i.exceptionKind === 'PLACE_UNPROVEN') return t('admin.presenceReview.reasons.PLACE_UNPROVEN');
     return i.exceptionKind === 'GEO_SERVER_DISAGREES' ? t('admin.presenceReview.reasons.SERVER_DETECTED') : DASH;
   };
 

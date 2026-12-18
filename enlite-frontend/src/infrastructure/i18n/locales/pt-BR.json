@@ -5486,7 +5486,11 @@
             "move_to_discharged": "Para baixa",
             "release_paid_rehearsal": "Liberar ensaio pago",
             "retry_summary": "Reprocessar resumo",
-            "revoke": "Revogar"
+            "revoke": "Revogar",
+            "close": "Fechar",
+            "decide": "Decidir",
+            "reopen": "Reabrir",
+            "request": "Solicitar"
           },
           "category": {
             "Trabalhadores": "Trabalhadores",
@@ -5515,6 +5519,8 @@
             "presence_alert": "Aviso de presença à coordenação",
             "daily_report_pending": "Aviso de relatório diário pendente à coordenação",
             "presence_exception": "Revisão de presença (exceções de local)",
+            "presence_time": "Ajuste de hora (solicitar e decidir)",
+            "payroll_period": "Fechamento do período da folha",
             "platform_costs": "Custos da plataforma",
             "luz_prueba": "Luz (prova)",
             "mcp_db_query": "Consulta ao banco pelo conector de BI (somente leitura)",
@@ -7428,7 +7434,6 @@
       },
       "kinds": {
         "EXCEPTION_PENDING": "Exceção de local",
-        "EXIT_DECLARED": "Saída declarada",
         "CLOCK_UNVERIFIED": "Hora não verificável",
         "ENTRY_REFUSED_NO_ENTRY": "Entrada recusada sem entrada aceita"
       },
@@ -7450,6 +7455,7 @@
         "PATIENT_ELSEWHERE": "O paciente está em outro lugar (consulta, internação, saída)",
         "OTHER": "Outro motivo",
         "SERVER_DETECTED": "O servidor detectou outra localização; a prestadora não escolheu motivo",
+        "PLACE_UNPROVEN": "Não foi possível confirmar o local (endereço do paciente sem ponto confiável); a prestadora não escolheu motivo",
         "OCCURRENCE_NOT_OWNED": "O turno não é da prestadora",
         "UNKNOWN_OCCURRENCE": "Turno que não existe no itinerário",
         "CLOCK_SUSPECT": "Hora do telefone suspeita",
@@ -8208,6 +8214,131 @@
       },
       "retry": "Tentar de novo",
       "logout": "Sair"
+    }
+  },
+  "adminPresenceTime": {
+    "period": {
+      "title": "Fechamento do período",
+      "subtitle": "Fechar congela a foto das horas do mês. Com pendências não é possível fechar.",
+      "month": "Mês",
+      "country": "País",
+      "close": "Fechar período",
+      "closing": "Processando…",
+      "closed": "Período fechado. Linhas congeladas: {{lines}}.",
+      "reopenTitle": "Reabertura (duas pessoas)",
+      "reopenHint": "Uma pessoa pede a reabertura e outra, diferente, a aprova.",
+      "reopenRequest": "Pedir reabertura",
+      "reopenApprove": "Aprovar reabertura",
+      "reopenWaiting": "Reabertura pedida. Falta a aprovação de outra pessoa.",
+      "reopenOwnApproval": "A aprovação é feita por outra pessoa, não por quem pediu a reabertura.",
+      "reopened": "Período reaberto.",
+      "pendingTitle": "Há pendências que impedem o fechamento",
+      "pendingHint": "Resolva cada pendência e tente de novo.",
+      "pendingCount": "{{count}} pendências",
+      "retry": "Já resolvi, tentar de novo",
+      "kinds": {
+        "PLACE_PENDING": "Local não comprovado",
+        "ADJUSTMENT_UNDECIDED": "Ajuste sem decisão",
+        "OCCURRENCE_OPEN": "Turno aberto",
+        "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turno aberto sem entrada"
+      }
+    },
+    "tabs": {
+      "queue": "Fila de revisão",
+      "adjustments": "Ajustes pendentes"
+    },
+    "actions": {
+      "launch": "Lançar ajuste",
+      "mirror": "Ver espelho",
+      "approve": "Aprovar",
+      "refuse": "Recusar"
+    },
+    "launched": "Ajuste lançado. Fica pendente até que outra pessoa o aprove.",
+    "loading": "Carregando…",
+    "empty": "Não há ajustes pendentes.",
+    "noAccess": "Sua conta não tem permissão para ver os ajustes pendentes.",
+    "filterCountry": "País",
+    "ownAdjustment": "Foi você que lançou: outra pessoa precisa decidir.",
+    "reasons": {
+      "FORGOT_CHECK_IN": "Esqueceu de marcar a entrada",
+      "FORGOT_CHECK_OUT": "Esqueceu de marcar a saída",
+      "DEVICE_FAILURE": "Falha do celular",
+      "WRONG_SHIFT": "Turno errado",
+      "OTHER": "Outro motivo",
+      "EXTRA_TIME": "Tempo extra",
+      "UNKNOWN": "Outro motivo"
+    },
+    "dialog": {
+      "title": "Lançar ajuste de hora",
+      "help": "O ajuste fica pendente: outra pessoa da coordenação precisa aprová-lo para a hora contar.",
+      "occurrence": "Turno (identificador da ocorrência)",
+      "slot": "Identificador do horário",
+      "worker": "Identificador da prestadora",
+      "country": "País",
+      "onDate": "Data do turno",
+      "from": "De",
+      "to": "Até",
+      "reason": "Motivo",
+      "note": "Detalhe (obrigatório com \"Outro motivo\")",
+      "healthWarning": "Não escreva dado de saúde.",
+      "submit": "Lançar",
+      "cancel": "Cancelar"
+    },
+    "validation": {
+      "invalidId": "Os identificadores do turno, do horário e da prestadora precisam ser válidos.",
+      "missingCountry": "Escolha o país.",
+      "missingDate": "Escolha a data do turno.",
+      "missingTime": "Preencha de e até.",
+      "inverted": "A hora de fim precisa ser posterior à de início.",
+      "tooLong": "O ajuste não pode passar de 16 horas.",
+      "noteRequired": "Com \"Outro motivo\" o detalhe é obrigatório."
+    },
+    "mirror": {
+      "counted": "Conta: {{h}} h {{m}} min",
+      "nothing": "Nada conta ainda neste turno.",
+      "counts": "conta",
+      "notCounts": "não conta",
+      "incomplete": {
+        "NO_START": "Falta o início do turno.",
+        "NO_END": "Falta o fim do turno."
+      },
+      "types": {
+        "MEASURED": "Medido",
+        "EXTENSION": "Extensão",
+        "ADJUSTMENT": "Ajuste"
+      },
+      "states": {
+        "COUNTED": "contado",
+        "PENDING": "pendente",
+        "REFUSED": "recusado",
+        "OPEN": "aberto"
+      }
+    },
+    "errors": {
+      "load": "Não foi possível carregar os ajustes. Tente de novo.",
+      "generic": "Não foi possível concluir a operação. Tente de novo.",
+      "unavailable": "O serviço de presença não está disponível agora. Tente de novo em alguns minutos.",
+      "ADJUSTMENT_INVERTED": "A hora de fim precisa ser posterior à de início.",
+      "ADJUSTMENT_TOO_LONG": "O ajuste não pode passar de 16 horas.",
+      "ADJUSTMENT_IN_FUTURE": "O ajuste não pode estar no futuro.",
+      "NOTE_REQUIRED": "Com \"Outro motivo\" o detalhe é obrigatório.",
+      "NOTE_TOO_LONG": "O detalhe passa de 280 caracteres.",
+      "ADJUSTMENT_OUT_OF_RANGE": "O ajuste fica fora do turno permitido.",
+      "ADJUSTMENT_TOO_OLD": "O turno é antigo demais para ajustar.",
+      "ADJUSTMENT_OVERLAP": "O ajuste se sobrepõe a outro do mesmo turno.",
+      "OCCURRENCE_NOT_OWNED": "O turno não é dessa prestadora.",
+      "UNKNOWN_OCCURRENCE": "Esse turno não existe no itinerário.",
+      "ADJUSTMENT_ID_CONFLICT": "Esse envio já tinha sido registrado com outros dados. Abra o formulário de novo.",
+      "ADJUSTMENT_NOT_FOUND": "Não encontramos esse ajuste. A lista foi atualizada.",
+      "ADJUSTMENT_ALREADY_DECIDED": "Esse ajuste já tem uma decisão. A lista foi atualizada.",
+      "ADJUSTMENT_SAME_ACTOR": "Você não pode decidir um ajuste que lançou.",
+      "PERIOD_CLOSED": "O período já está fechado.",
+      "PERIOD_NOT_OPEN": "O período não está aberto.",
+      "PERIOD_NOT_CLOSED": "O período não está fechado.",
+      "REOPEN_SAME_ACTOR": "A reabertura é aprovada por outra pessoa, não por quem a pediu.",
+      "REOPEN_NOT_REQUESTED": "Ninguém pediu a reabertura deste período ainda.",
+      "PRAZO_AJUSTE": "Passou o prazo para ajustar esse turno.",
+      "OCCURRENCE_NOT_FOUND": "Esse turno não tem marcações nem ajustes."
     }
   }
 }

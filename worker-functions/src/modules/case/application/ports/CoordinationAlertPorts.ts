@@ -23,8 +23,9 @@ export interface ShiftFacts {
   isTest: boolean;
 }
 
-/** Ocorrência `OPEN` no attendance (check-in aceito, sem saída). */
+/** Ocorrência aberta no attendance: `OPEN` (check-in aceito, sem saída) ou `OPEN_WITHOUT_CHECK_IN` (só saída aceita, sem entrada). */
 export interface OpenPresenceRecord {
+  status: 'OPEN' | 'OPEN_WITHOUT_CHECK_IN';
   occurrenceId: string;
   workerId: string;
   slotId: string;
@@ -52,7 +53,7 @@ export interface ClosedPresenceRecord {
   onDate: string;
   /** ISO-8601: o instante da SAÍDA (nunca o fim da guarda no lugar dele). */
   closedAt: string;
-  exitSource: 'APP' | 'DECLARED';
+  exitSource: 'APP' | 'DECLARED' | 'ADJUSTED';
 }
 
 /** Dono: o attendance. `GET /internal/v1/presence/closed?since=` (por `closed_at` crescente). Lança `PresenceUnavailableError` se estiver fora do ar. */

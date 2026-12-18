@@ -20,6 +20,13 @@ describe('HttpAttendancePresenceReviewGateway (emenda 077 §4.6)', () => {
     expect(page).toEqual({ nextCursor: 'abc', items: [expect.objectContaining({ id: UUID_A, workerId: UUID_B, onDate: '2026-11-25', exceptionKind: 'GEO_DECLARED', distanceM: 180, accuracyM: 40 })] });
   });
 
+  it('queue: exception_kind PLACE_UNPROVEN (lugar não provado, sem motivo) passa; kind fora da lista fechada → resposta_invalida', async () => {
+    const ok = jest.fn().mockResolvedValue(json(200, { items: [item({ reason: null, exception_kind: 'PLACE_UNPROVEN' })], next_cursor: null }));
+    expect((await build(ok).queue({ country: 'AR' })).items[0]).toMatchObject({ exceptionKind: 'PLACE_UNPROVEN', reason: null });
+    const bad = jest.fn().mockResolvedValue(json(200, { items: [item({ exception_kind: 'OUTRA' })], next_cursor: null }));
+    await expect(build(bad).queue({ country: 'AR' })).rejects.toMatchObject({ reason: 'resposta_invalida' });
+  });
+
   it('queue: ATTENDANCE_AUTH=none (fora de produção) não pede token; sem URL → sem_url', async () => {
     const f = jest.fn().mockResolvedValue(json(200, { items: [], next_cursor: null }));
     const idToken = jest.fn();

@@ -4806,6 +4806,55 @@
    "path": "/api/internal/regua/steps/:id/fire",
    "declaracao": "worker-functions/src/modules/regua/interfaces/reguaInternalRoutes.ts:12",
    "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/pending",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/adjustments",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:22",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/adjustments/:id/decision",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:23",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/mirror/:occurrence",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:24",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/close",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/reopen/request",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/reopen/approve",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:22",
+   "owner": "patient"
   }
  ]
 }

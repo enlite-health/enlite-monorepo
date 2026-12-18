@@ -5,7 +5,7 @@
  *
  *  feliz        — coordenação (célula `presence_exception:review`) aprova uma exceção de lugar pendente com código e ela SAI da fila (relida do attendance);
  *                 o attendance gravou APPROVED com o uid dela.
- *  alternativo 1 — rechaza com código e a ocorrência SAI das horas do mês, lido pela API de horas (−120 min, −1 turno); a aprovada do feliz segue contando.
+ *  alternativo 1 — rechaza com código e a ocorrência FICA fora das horas do mês, lido pela API de horas (PENDING não conta, spec 126: o mês não muda); só a aprovada do feliz entra (+120 min, +1 turno).
  *  alternativo 2 — usuária sem a célula: sem item no menu, a URL mostra "Sin acceso" e as 2 rotas respondem 403 (nenhuma decisão gravada).
  *
  * ⚠️ Escrito para a F9 e NÃO executado (nem local, nem no CI): precisa do stack de `docker compose -p presenca806` com WF + attendance + 2 bancos.
@@ -34,7 +34,7 @@ let seed: ItinerarySeed;
 let aprovada: PendingException; // feliz
 let recusada: PendingException; // alternativo 1
 let intocada: PendingException; // alternativo 2 (a rota recusa: segue pendente)
-let minutosAntes: { workedMinutes: number; shifts: number };
+let antesAprovada: { workedMinutes: number; shifts: number }; // as 3 exceções PENDENTES já semeadas: nenhuma conta ainda
 
 const api = (u: MockUser, method: 'GET' | 'POST', path: string, body?: unknown) =>
   fetch(`${ABAC_API_URL}${path}`, { method, headers: { Authorization: `Bearer ${tokenFor(u)}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -57,7 +57,7 @@ test.describe('revisión de presencia 077 — a coordenación decide, sin célul
     grantCell(grupos.coord, 'presence_exception', 'review');
     // O contrato de acesso tem cache no backend: espera a célula chegar ANTES de abrir a tela.
     await pollAuthz(request, COORD, (b) => b?.permissions?.includes('presence_exception:review'));
-    minutosAntes = await readMonthHours(recusada.onDate.slice(0, 7), w);
+    antesAprovada = await readMonthHours(aprovada.onDate.slice(0, 7), w);
   });
 
   test.afterAll(() => {
@@ -91,11 +91,15 @@ test.describe('revisión de presencia 077 — a coordenación decide, sin célul
     await expect(page.getByTestId('presence-row').filter({ hasText: label(aprovada.onDate) })).toHaveCount(0); // relida do attendance
     await expect(page.getByTestId('presence-row').filter({ hasText: label(recusada.onDate) })).toHaveCount(1); // as outras seguem
     expect(decisionOf(seed.titularWorkerId, aprovada.eventId)).toBe(`APPROVED|INDOOR_CONFIRMED|${COORD.uid}`);
+    // só a APPROVED entra nas horas: +120 min e +1 turno, apesar de haver 3 exceções no mês (as 2 PENDENTES restantes não contam)
+    const apos = await readMonthHours(aprovada.onDate.slice(0, 7), seed.titularWorkerId);
+    expect(apos.workedMinutes).toBe(antesAprovada.workedMinutes + 120);
+    expect(apos.shifts).toBe(antesAprovada.shifts + 1);
   });
 
-  test('alternativo 1: rechazar com código — a ocorrência sai das horas do mês (lido pela API de horas)', async ({ page }) => {
+  test('alternativo 1: rechazar com código — a ocorrência segue fora das horas do mês (lido pela API de horas)', async ({ page }) => {
     const mes = recusada.onDate.slice(0, 7);
-    expect(minutosAntes.workedMinutes).toBeGreaterThanOrEqual(120); // controle positivo: a ocorrência contava antes
+    const antes = await readMonthHours(mes, seed.titularWorkerId); // PENDENTE: fora das horas (o controle positivo é a aprovada do feliz, +120)
     await loginAs(page, COORD);
     await page.locator(`a[href="${REVISION}"]`).first().click();
 
@@ -109,8 +113,8 @@ test.describe('revisión de presencia 077 — a coordenación decide, sin célul
 
     expect(decisionOf(seed.titularWorkerId, recusada.eventId)).toBe(`REFUSED|NOT_AT_PATIENT|${COORD.uid}`);
     const depois = await readMonthHours(mes, seed.titularWorkerId);
-    expect(depois.workedMinutes).toBe(minutosAntes.workedMinutes - 120);
-    expect(depois.shifts).toBe(minutosAntes.shifts - 1);
+    expect(depois.workedMinutes).toBe(antes.workedMinutes);
+    expect(depois.shifts).toBe(antes.shifts);
   });
 
   test('alternativo 2: sem a célula vê "Sin acceso" e as rotas respondem 403 (nada é gravado)', async ({ page }) => {

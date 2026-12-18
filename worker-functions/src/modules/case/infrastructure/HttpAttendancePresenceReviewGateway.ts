@@ -9,16 +9,12 @@ import {
   type ReviewQueueEntry,
   type ReviewQueuePageResult,
 } from '../application/ports/PresenceReviewPorts';
-import { attendanceAuth, googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
+import { callAttendance, isUuid, type UpstreamPolicy } from './AttendanceHttp';
+import { googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
 
-/** A fila é lida por uma pessoa no painel: aguenta mais que o lookup do informe (2 s), menos que o job (10 s). */
-const DEFAULT_TIMEOUT_MS = 5_000;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS: ReadonlySet<string> = new Set(REVIEW_KINDS);
 const UPSTREAM_CODES: ReadonlySet<string> = new Set(['EXCEPTION_ALREADY_DECIDED', 'EXCEPTION_NOT_FOUND', 'INVALID_CURSOR']);
-const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const nullableInt = (v: unknown): number | null | undefined => (v === null ? null : typeof v === 'number' && Number.isInteger(v) ? v : undefined);
 
 /**
@@ -57,29 +53,8 @@ export class HttpAttendancePresenceReviewGateway implements PresenceReviewGatewa
     return { eventId: body.event_id, decision: body.decision, resolutionCode: body.resolution_code };
   }
 
-  private async call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
-    const base = this.opts.baseUrl?.replace(/\/+$/, '');
-    if (!base) throw new PresenceUnavailableError('sem_url');
-    const auth = await attendanceAuth(this.opts, this.idToken, base);
-
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-    try {
-      const res = await (this.opts.fetchImpl ?? fetch)(`${base}${pathAndQuery}`, {
-        method,
-        headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...auth },
-        ...(json ? { body: JSON.stringify(json) } : {}),
-        signal: ctl.signal,
-      });
-      if (res.status === 400 || res.status === 404 || res.status === 409) throw await upstreamError(res);
-      if (!res.ok) throw new PresenceUnavailableError(`http_${res.status}`);
-      return await res.json();
-    } catch (err) {
-      if (err instanceof PresenceUnavailableError || err instanceof PresenceReviewUpstreamError) throw err;
-      throw new PresenceUnavailableError(ctl.signal.aborted ? 'timeout' : 'rede');
-    } finally {
-      clearTimeout(timer);
-    }
+  private call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
+    return callAttendance(this.opts, this.idToken, POLICY, method, pathAndQuery, json);
   }
 }
 
@@ -99,7 +74,7 @@ function toEntry(raw: unknown): ReviewQueueEntry {
   const r = (raw ?? {}) as Record<string, unknown>;
   const distance = nullableInt(r.distance_m);
   const accuracy = nullableInt(r.accuracy_m);
-  const exceptionKind = r.exception_kind === 'GEO_DECLARED' || r.exception_kind === 'GEO_SERVER_DISAGREES' || r.exception_kind === null ? r.exception_kind : undefined;
+  const exceptionKind = r.exception_kind === 'GEO_DECLARED' || r.exception_kind === 'GEO_SERVER_DISAGREES' || r.exception_kind === 'PLACE_UNPROVEN' || r.exception_kind === null ? r.exception_kind : undefined;
   const slotOk = r.slot_id === null || isUuid(r.slot_id);
   const dateOk = r.on_date === null || (typeof r.on_date === 'string' && ISO_DATE.test(r.on_date));
   if (
@@ -123,3 +98,5 @@ function toEntry(raw: unknown): ReviewQueueEntry {
     accuracyM: accuracy,
   };
 }
+
+const POLICY: UpstreamPolicy = { statuses: [400, 404, 409], errorClass: PresenceReviewUpstreamError, build: upstreamError };

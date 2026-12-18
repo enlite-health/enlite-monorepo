@@ -467,6 +467,10 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'daily_report_pending:receive',
       // Emenda 077 §6: descrição em CELL_DESCRIPTION; a rota real é adminPresenceReviewRoutes (fora do fixture de 2 rotas).
       'presence_exception:review',
+      // Spec 126 F5: descrição em CELL_DESCRIPTION; a rota real é adminPresenceTimeRoutes (fora do fixture de 2 rotas).
+      'presence_time:request', 'presence_time:decide',
+      // Spec 126 F8: descrição em CELL_DESCRIPTION; a rota real é adminPayrollPeriodRoutes (fora do fixture de 2 rotas).
+      'payroll_period:close', 'payroll_period:reopen',
       // Spec 080 (assistentes no app): 13 células com descrição em CELL_DESCRIPTION; as rotas reais vivem no
       // assistants-service (não neste fixture de 2 rotas), então saem aqui como complemento.
       'assistant_maria:chat', 'assistant_lucero:chat', 'assistant_candela:chat',
