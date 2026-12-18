@@ -97,7 +97,7 @@ describe('L1 · presença — 3 rotas (caracterização pela borda, attendance =
       expect(d.nextCursor).toBeNull();
       expect(d.items).toEqual([
         {
-          kind: 'CLOCK_UNVERIFIED', id: 'evt-sintetico-1', occurredAt: '2026-12-01T12:00:00.000Z', reason: 'motivo-sintetico', exceptionKind: null,
+          kind: 'CLOCK_UNVERIFIED', id: 'evt-sintetico-1', occurrenceId: it1.occurrence_id, workerId: it1.worker_id, slotId: null, occurredAt: '2026-12-01T12:00:00.000Z', reason: 'motivo-sintetico', exceptionKind: null,
           distanceM: null, accuracyM: null, workerName: null, caseNumber: null, startTime: null, endTime: null, onDate: hoje,
         },
       ]);
