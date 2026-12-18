@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Text } from '@presentation/components/atoms/Text';
 import { Hand, MapPin, Phone, Star } from 'lucide-react';
 import { formatPhoneDisplay } from '@presentation/utils/recruitmentHelpers';
+import { ACQUISITION_CHANNEL_STYLE, TALENTUM_STATUS_STYLE } from './kanbanCardStyles';
 import { KanbanCardNotesButton } from './KanbanCardNotesButton';
 import { KanbanCardGrades } from './KanbanCardGrades';
 import { MoveToMenu } from './MoveToMenu';
@@ -10,6 +11,7 @@ import { KanbanCardStageMessage } from './KanbanCardStageMessage';
 import { KanbanCardBlocked, type PromoteStatus } from './KanbanCardBlocked';
 import { KanbanCardResend, type ResendStatus } from './KanbanCardResend';
 import { KanbanCardPresentationInvite, type PresentationInviteState } from './KanbanCardPresentationInvite';
+import { KanbanCardReguaSignals, type KanbanCardReguaSignalsProps } from './KanbanCardReguaSignals';
 import { formatInstant, formatCalendarDate, formatClockTime } from '@presentation/utils/dateTimeFormat';
 
 interface KanbanCardProps {
@@ -94,26 +96,9 @@ interface KanbanCardProps {
   enquadreOrigin?: { eventCode: string } | null;
   /** Spec 116 D-17: vaga do funil; com workerId habilita o botão "Notas por pregunta". Ausente = sem botão. */
   vacancyId?: string;
+  /** Spec 123 (DF-14): sinais abertos do recrutador na régua — chip + ações; não move coluna. Ausente/vazio = nada. */
+  reguaSignals?: KanbanCardReguaSignalsProps;
 }
-
-const ACQUISITION_CHANNEL_STYLE: Record<string, { bg: string; text: string }> = {
-  facebook: { bg: 'bg-blue-100', text: 'text-blue-700' },
-  instagram: { bg: 'bg-pink-100', text: 'text-pink-700' },
-  whatsapp: { bg: 'bg-green-100', text: 'text-green-700' },
-  linkedin: { bg: 'bg-sky-100', text: 'text-sky-700' },
-  site: { bg: 'bg-slate-200', text: 'text-slate-700' },
-};
-
-const TALENTUM_STATUS_STYLE: Record<string, { bg: string; text: string }> = {
-  INITIATED: { bg: 'bg-slate-100', text: 'text-slate-600' },
-  PRE_SCREENING: { bg: 'bg-indigo-50', text: 'text-indigo-700' },
-  IN_PROGRESS: { bg: 'bg-amber-50', text: 'text-amber-700' },
-  COMPLETED: { bg: 'bg-blue-50', text: 'text-blue-700' },
-  PENDING: { bg: 'bg-violet-50', text: 'text-violet-700' },
-  QUALIFIED: { bg: 'bg-green-50', text: 'text-green-700' },
-  IN_DOUBT: { bg: 'bg-orange-50', text: 'text-orange-700' },
-  NOT_QUALIFIED: { bg: 'bg-red-50', text: 'text-red-600' },
-};
 
 /** Estágio → chave da etiqueta do enquadre de origem. Só estes dois estágios a mostram. */
 const ORIGIN_KEY: Record<string, string | undefined> = { SELECTED: 'originSelected', QUICK_RESPONSE_TEAM: 'originQuickResponse' };
@@ -172,6 +157,7 @@ export function KanbanCard({
   resendBlockedReason,
   presentationInvite,
   vacancyId,
+  reguaSignals,
 }: KanbanCardProps) {
   const { t } = useTranslation();
   const talentumStyle = talentumStatus ? TALENTUM_STATUS_STYLE[talentumStatus] : null;
@@ -308,6 +294,8 @@ export function KanbanCard({
           </span>
         </div>
       )}
+
+      {reguaSignals && reguaSignals.signals.length > 0 && <KanbanCardReguaSignals {...reguaSignals} />}
 
       {convocation && (
         <div className="mt-2">

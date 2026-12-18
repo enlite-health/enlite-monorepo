@@ -10,6 +10,8 @@ import {
 import { RecordBlockedAttemptUseCase } from './RecordBlockedAttemptUseCase';
 import { CreateManualWjaWithEncuadreUseCase } from './CreateManualWjaWithEncuadreUseCase';
 import { vacancyPrescreeningUrl } from '@shared/utils/vacancyUrls';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
+import { APPLICATION_CREATED_EVENT, type ApplicationCreatedPayload } from '@modules/regua/domain/types';
 import { readVacancyApplicability, toApplyApplicability } from '../infrastructure/vacancyApplicabilityReader';
 
 export interface ApplyToVacancyParams {
@@ -129,14 +131,21 @@ export class ApplyToVacancyUseCase {
     // (a Luz na conversa × o próprio prestador no app) — ver actorContext.
     const { wjaId } = await withActorContext(
       db,
-      (client) =>
-        this.createManualWjaWithEncuadreUseCase.execute(client, {
+      async (client) => {
+        const created = await this.createManualWjaWithEncuadreUseCase.execute(client, {
           workerId,
           jobPostingId,
           acquisitionChannel,
           workerName,
           workerPhone,
-        }),
+        });
+        // Spec 123 (DF-17): a postulação fecha a Régua 01 e abre a 02/03. Na mesma transação: sem candidatura, sem evento.
+        if (created.wjaId) {
+          const payload: ApplicationCreatedPayload = { applicationId: created.wjaId, workerId, vacancyId: jobPostingId, source: 'portal' };
+          await enqueueDomainEvent(client, { event: APPLICATION_CREATED_EVENT, payload });
+        }
+        return created;
+      },
       actor,
     );
 

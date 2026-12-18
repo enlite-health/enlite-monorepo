@@ -473,6 +473,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.invite_decline_reasons": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
   "public.itinerary_daily_run": {
    "owner": "patient",
    "origem": "classify",
@@ -822,6 +827,21 @@
   "public.rate_limit_counters": {
    "owner": "auth",
    "origem": "classify",
+   "extracted": false
+  },
+  "public.regua_instances": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_recruiter_signals": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_steps": {
+   "owner": "notification",
+   "origem": "D958",
    "extracted": false
   },
   "public.resource_access_log": {
@@ -4758,6 +4778,34 @@
    "path": "/api/internal/prescreening/reminders",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:486",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:487",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/regua-signals/:signalId/resolve",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaSignalRoutes.ts:21",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/regua/steps/:id/fire",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaInternalRoutes.ts:12",
+   "owner": "notification"
   }
  ]
 }

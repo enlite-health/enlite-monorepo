@@ -78,6 +78,7 @@
     "luz_prueba:chat",
     "match:execute",
     "match:read",
+    "mcp_db_query:read",
     "messaging:create",
     "messaging:read",
     "messaging:send",

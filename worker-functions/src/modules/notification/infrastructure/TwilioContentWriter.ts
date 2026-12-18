@@ -1,4 +1,6 @@
 import { logger } from '@shared/logging';
+import { LIMITE_BOTOES } from '../domain/templateDraftRules';
+import { amostraDaVariavel } from '../domain/templateSamples';
 
 /**
  * TwilioContentWriter — o único lugar do sistema que ESCREVE na Twilio.
@@ -28,12 +30,19 @@ import { logger } from '@shared/logging';
  */
 const TWILIO_BASE = 'https://content.twilio.com';
 
+export interface BotaoQuickReply {
+  id: string;
+  title: string;
+}
+
 export interface ConteudoParaCriar {
   friendlyName: string;
   language: string;
   body: string;
-  /** Nomes das variáveis, na ordem: {{1}} vira variables['1']. */
+  /** Nomes das variáveis, na ordem: {{1}} vira variables['1'] (com a amostra do nome, ver templateSamples). */
   variaveis: string[];
+  /** Botões quick-reply (payload `REGUA_*`, DF-11). Ausente ou vazio = twilio/text. */
+  botoes?: BotaoQuickReply[];
 }
 
 export interface ContentCriado {
@@ -88,6 +97,28 @@ export class TwilioContentWriter {
   }
 
   /**
+   * Lista os Contents da conta (GET paginado). Serve à idempotência: quem cria em lote
+   * consulta antes, para reusar o sid em vez de criar um duplicado.
+   * Erro HTTP falha alto — devolver `[]` num 401 faria o chamador criar tudo de novo.
+   */
+  async listarContents(): Promise<{ sid: string; friendlyName: string }[]> {
+    const auth = this.assertDisponivel();
+    const achados: { sid: string; friendlyName: string }[] = [];
+    let url: string | null = `${TWILIO_BASE}/v1/Content?PageSize=50`;
+    while (url) {
+      const res: Response = await fetch(url, { method: 'GET', headers: { Authorization: auth } });
+      if (!res.ok) {
+        const texto = await res.text().catch(() => '');
+        throw new Error(`Twilio ${res.status} ao listar Contents: ${texto}`);
+      }
+      const json = (await res.json()) as { contents?: { sid: string; friendly_name: string }[]; meta?: { next_page_url?: string | null } };
+      for (const c of json.contents ?? []) achados.push({ sid: c.sid, friendlyName: c.friendly_name });
+      url = json.meta?.next_page_url ?? null;
+    }
+    return achados;
+  }
+
+  /**
    * Cria o Content na Twilio. REVERSÍVEL — ainda não foi para a Meta.
    *
    * As variáveis viram `{"1": "nome"}`: a Twilio numera por posição, e é dessa
@@ -95,8 +126,14 @@ export class TwilioContentWriter {
    */
   async criarContent(c: ConteudoParaCriar): Promise<ContentCriado> {
     const auth = this.assertDisponivel();
+    const botoes = c.botoes ?? [];
+    if (botoes.length > LIMITE_BOTOES) {
+      throw new Error(`Quick-reply aceita no máximo ${LIMITE_BOTOES} botões (recebeu ${botoes.length})`);
+    }
     const variables: Record<string, string> = {};
-    c.variaveis.forEach((nome, i) => { variables[String(i + 1)] = nome; });
+    // SUP-40: amostra realista por nome (a Meta recusa exemplo que não parece dado). Nome fora do mapa (rascunhos da tela)
+    // segue indo como o próprio nome; o script da régua reprova esse caso OFFLINE antes de chegar aqui.
+    c.variaveis.forEach((nome, i) => { variables[String(i + 1)] = amostraDaVariavel(nome, c.language) ?? nome; });
 
     const res = await fetch(`${TWILIO_BASE}/v1/Content`, {
       method: 'POST',
@@ -105,7 +142,9 @@ export class TwilioContentWriter {
         friendly_name: c.friendlyName,
         language: c.language,
         variables,
-        types: { 'twilio/text': { body: c.body } },
+        types: botoes.length > 0
+          ? { 'twilio/quick-reply': { body: c.body, actions: botoes } }
+          : { 'twilio/text': { body: c.body } },
       }),
     });
 

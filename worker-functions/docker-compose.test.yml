@@ -120,6 +120,8 @@ services:
       E2E_OTP_CODE: "123456"
       USE_CERBOS: "false"
       INTERNAL_TOKEN_SECRET: test-secret-for-e2e-only
+      # Spec 123 (SUP-17): segredo do link do e-mail da régua; sem ele /regua/acao responde 503.
+      REGUA_LINK_HMAC_SECRET: test-only-regua-e2e
       # Spec 018 PR-4 (foto do paciente) — conserto #1/#2 da 2ª revisão: a API dockerizada (usada
       # pelo job de integração do FRONTEND, `_frontend-integration.yml`, contra o dev server do
       # Vite) precisa destas envs para a rota de foto não devolver 503

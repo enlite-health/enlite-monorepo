@@ -7,6 +7,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { createWebhookRoutes, PartnerAuthMiddleware, GoogleApiKeyValidator, WebhookPartnerRepository } from '@modules/integration';
 import { PeriskopeInboundRouter } from '@modules/notification/application/PeriskopeInboundRouter';
 import { TriggerWorkerHandoverUseCase } from '@modules/notification/application/TriggerWorkerHandoverUseCase';
+import type { ReguaReplyInput, ReguaReplyOutcome } from '@modules/regua/application/replyPorts';
 import { InboundWhatsAppController } from '@modules/notification/interfaces/controllers/InboundWhatsAppController';
 import { PeriskopeWebhookController } from '@modules/notification/interfaces/controllers/PeriskopeWebhookController';
 import { PeriskopeTicketService } from '@modules/notification/infrastructure/PeriskopeTicketService';
@@ -34,6 +35,8 @@ export interface StartServerHooks {
    * pronto (ex.: catálogo de permissões, task 3.7). Sem hook, nada muda.
    */
   beforeListen?: () => Promise<void>;
+  /** Resposta do prestador à régua (spec 123 DF-11): ausente = o inbound segue como antes. */
+  reguaReply?: { execute(input: ReguaReplyInput): Promise<ReguaReplyOutcome> };
 }
 
 export async function startServer(
@@ -74,6 +77,7 @@ export async function startServer(
     DatabaseConnection.getInstance().getPool(),
     triggerHandoverUseCase,
     buildChatwootClient() ?? undefined,
+    hooks.reguaReply,
   );
 
   // ── Periskope inbound webhook (migração Chatwoot → Periskope) ──

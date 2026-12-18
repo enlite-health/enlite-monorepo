@@ -26,7 +26,7 @@ import { EnquadreEventTrailRepository } from '@modules/matching/infrastructure/E
 import type { MeetConferencePort } from '@modules/matching/application/ports/MeetConferencePort';
 import type { PostCallNaming } from '@modules/matching/application/ports/PostCallPorts';
 import type { ImportBlockNoticePort } from '@modules/matching/application/ports/ImportPorts';
-import { EnquadrePresenceService } from '@modules/matching/application/EnquadrePresenceService';
+import { EnquadrePresenceService, type ReguaPresence } from '@modules/matching/application/EnquadrePresenceService';
 
 export const ENQUADRE_POST_CALL_NAMING: PostCallNaming = { prefix: 'enquadre', idKey: 'eventId' };
 
@@ -53,6 +53,8 @@ export interface EnquadreInternalJobDeps {
   meet: MeetConferencePort;
   /** Para teste: substitui a medição de presença (padrão: `EnquadrePresenceService` sobre `meet` e `db`). */
   presence?: Pick<EnquadrePresenceService, 'runOnce'>;
+  /** Avisa a régua de comunicação da presença medida (spec 123 T051). Ausente = a presença só grava. */
+  regua?: (e: ReguaPresence) => Promise<void>;
   /** Ausente = só o job de fim de call (a importação não é registrada). */
   import?: EnquadreImportDeps;
 }
@@ -105,7 +107,7 @@ export function registerEnquadreInternalJobRoutes(app: Express, deps: EnquadreIn
             naming: ENQUADRE_POST_CALL_NAMING,
             db,
           }),
-          deps.presence ?? new EnquadrePresenceService({ meet, db }),
+          deps.presence ?? new EnquadrePresenceService({ meet, db, regua: deps.regua }),
         ),
       ),
     ),

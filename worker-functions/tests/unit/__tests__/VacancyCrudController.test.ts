@@ -1181,7 +1181,8 @@ describe('VacancyCrudController', () => {
         mockClientQuery
           .mockResolvedValueOnce({})  // BEGIN
           .mockResolvedValueOnce({ rows: [{ id: 'uuid-123', status: 'SEARCHING' }] }) // SELECT before
-          .mockResolvedValueOnce({ rows: [{ id: 'uuid-123' }] }) // UPDATE SET status=CLOSED
+          .mockResolvedValueOnce({ rows: [{ id: 'uuid-123', status_before: 'SEARCHING' }] }) // UPDATE SET status=CLOSED (RETURNING status_before)
+          .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events vacancy.closed (spec 123; o helper lê rows[0].id)
           .mockResolvedValue({ rows: [] }); // audit queries + COMMIT
       } else {
         mockClientQuery
@@ -1232,6 +1233,16 @@ describe('VacancyCrudController', () => {
         (c: unknown[]) => typeof c[0] === 'string' && (c[0] as string).includes('job_posting_audit_log'),
       );
       expect(auditInsert).toBeDefined();
+    });
+
+    it('emits vacancy.closed in the same transaction when the vacancy was not CLOSED (spec 123 E028)', async () => {
+      mockClientForDelete(true);
+      await controller.deleteVacancy(mockReq({}, { id: 'uuid-123' }) as never, mockRes() as never);
+
+      const sqls = mockClientQuery.mock.calls.map((c: unknown[]) => String(c[0]));
+      const insert = sqls.findIndex((q) => q.includes('INSERT INTO domain_events'));
+      expect(insert).toBeGreaterThan(sqls.indexOf('BEGIN'));
+      expect(insert).toBeLessThan(sqls.indexOf('COMMIT'));
     });
 
     it('returns 404 when vacancy not found', async () => {

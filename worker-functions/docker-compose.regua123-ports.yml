@@ -1,0 +1,32 @@
+# Override de nomes e portas do stack do e2e da regua de comunicacao (spec 123). Projeto docker `regua123`.
+# O `-p` NAO isola `container_name`: o docker-compose.yml fixa enlite-postgres/enlite-api/enlite-redis e as portas 5432/8080.
+# Sem este arquivo o stack nasce com esses nomes (e disputa as portas) e, ao trocar o override depois, o compose
+# RECRIA (remove) os containers do proprio projeto. Sempre subir com este override desde a primeira vez.
+# Uso (de worker-functions/):
+#   docker compose -p regua123 -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml up -d --build postgres api
+# E2E: DATABASE_URL=postgresql://enlite_admin:enlite_password@localhost:5434/enlite_e2e API_URL=http://localhost:8089 npx jest --config jest.config.e2e.js <teste>
+services:
+  postgres:
+    container_name: regua123-postgres
+    ports: !override
+      - "5434:5432"
+  api:
+    container_name: regua123-api
+    ports: !override
+      - "8089:8080"
+    environment:
+      # T057 (escolha de horário do encuadre): o Calendar/Meet da API é o DUBLÊ que responde (a fábrica dá a precedência a `fake` sobre o
+      # `ADMISSION_CALENDAR_DOUBLE=unavailable` do docker-compose.test.yml). Mesmo trio de docker-compose.group-simulation.yml. Nada sai da máquina;
+      # a trava de convidados só aceita e-mail @example.test.
+      ADMISSION_EXTERNALS: "fake"
+      ENQUADRE_CALENDAR_ID_AR: "cal-enq-ar-regua123@example.test"
+      ENQUADRE_GUEST_POLICY: "allowlist:example.test"
+      # e2e de tela (T065): o Vite do CI sobe em :5179 (a :5173 default de CORS e de outra sessao); sem a origem o navegador bloqueia
+      # /api/admin/auth/profile e o login mostra "Failed to fetch".
+      CORS_ALLOWED_ORIGINS: "http://localhost:5179"
+  redis:
+    container_name: regua123-redis
+  # O stub do prescreening publicaria 9916 no host, igual ao da stack principal (bind falha). A API o alcanca pela rede interna
+  # (PRESCREENING_SERVICE_URL=http://prescreening-stub:9916), entao nao publica nada.
+  prescreening-stub:
+    ports: !reset []

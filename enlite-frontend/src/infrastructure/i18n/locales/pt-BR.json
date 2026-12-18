@@ -1856,6 +1856,21 @@
       }
     },
     "kanban": {
+      "reguaSignal": {
+        "kind": {
+          "CALL_PROFILE": "Ligar: completar perfil",
+          "CALL_PRESCREENING": "Ligar: pré-seleção",
+          "BLOCKED_PRESCREENING": "Pré-seleção bloqueada",
+          "VALIDATE_SHIFTS": "Validar horários",
+          "MANUAL_OUT_OF_RADIUS": "Fora do raio: revisar"
+        },
+        "action": {
+          "CALL_DONE": "Ligação feita",
+          "APPROVED": "Aprovar para encuadre",
+          "DISMISSED": "Encerrar"
+        },
+        "error": "Não foi possível atualizar a tarefa. Tente de novo."
+      },
       "columns": {
         "COMPATIBLE": "Compatíveis",
         "INVITED": "Convidados",
@@ -5508,6 +5523,7 @@
             "payroll_period": "Fechamento do período da folha",
             "platform_costs": "Custos da plataforma",
             "luz_prueba": "Luz (prova)",
+            "mcp_db_query": "Consulta ao banco pelo conector de BI (somente leitura)",
             "recruitment_activity_per_person": "Atividade do funil por recrutadora",
             "assistant_scoreboard": "Placar dos agentes",
             "assistant_escalation": "Relatório do assistente",

@@ -13,6 +13,7 @@ function fakePool(rows: InboxRow[], counters: CounterRow[] = []) {
   const query = jest.fn(async (sql: string) => {
     const q = sql.replace(/\s+/g, ' ');
     if (q.includes('cleanup_expired_tokens()')) return { rows: [{ cleanup_expired_tokens: '1501' }] };
+    if (q.includes('fn_purge_regua_retention()')) return { rows: [{ instances_deleted: '7', reasons_deleted: '3' }] };
     if (q.includes('archive_old_messages()')) return { rows: [{ outbox_deleted: '226', bulk_deleted: '40' }] };
     const days = Number(/interval '(\d+) days'/.exec(q)?.[1]);
     if (q.startsWith('UPDATE talentum_webhook_inbox SET payload_enc = NULL')) {
@@ -56,6 +57,8 @@ describe('MessagingRetentionService', () => {
       talentumInboxPayloadsCleared: 0,
       talentumInboxDeleted: 0,
       rateLimitCountersDeleted: 0,
+      reguaInstancesDeleted: 7,
+      reguaDeclineReasonsDeleted: 3,
     });
     const calls = pool.query.mock.calls.map((c) => c[0] as string);
     expect(calls[0]).toContain('cleanup_expired_tokens()');
@@ -63,6 +66,7 @@ describe('MessagingRetentionService', () => {
     expect(calls[2]).toContain('UPDATE talentum_webhook_inbox');
     expect(calls[3]).toContain('DELETE FROM talentum_webhook_inbox');
     expect(calls[4]).toContain('DELETE FROM rate_limit_counters');
+    expect(calls[5]).toContain('fn_purge_regua_retention()'); // DF-23 (spec 123): régua na mesma janela do outbox
   });
 
   it('rate_limit_counters: apaga só a janela VENCIDA; a viva (inclusive otp-phone-*) fica', async () => {

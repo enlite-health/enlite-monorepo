@@ -2,6 +2,8 @@ import type { PoolClient } from 'pg';
 import { interviewDatetimeSql } from '../domain/interviewSchedule';
 import { emitFunnelStageEvent, isFunnelStage } from './FunnelStageEventEmitter';
 import { COMPLETED_COLUMN_STAGES } from '../domain/kanbanColumn';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
+import { APPLICATION_CREATED_EVENT, type ApplicationCreatedPayload } from '@modules/regua/domain/types';
 import {
   requiredMoveReason,
   isAllowedMoveReason,
@@ -124,7 +126,7 @@ export async function moveApplicationStage(
     await client.query(`SELECT set_config('app.move_reason', $1, true)`, [reasonCategory]);
   }
 
-  await client.query(
+  const upsert = await client.query<{ id: string }>(
     `INSERT INTO worker_job_applications (
        worker_id, job_posting_id, application_funnel_stage, source,
        interview_datetime, interview_meet_link)
@@ -136,7 +138,8 @@ export async function moveApplicationStage(
        application_funnel_stage = $3,
        interview_datetime = ${datetimeUpdateSql},
        interview_meet_link = COALESCE($6, worker_job_applications.interview_meet_link),
-       updated_at = NOW()`,
+       updated_at = NOW()
+     RETURNING id`,
     [
       workerId,
       jobPostingId,
@@ -146,6 +149,13 @@ export async function moveApplicationStage(
       interviewMeetLink ?? null,
     ],
   );
+
+  // Spec 123 (DF-17): arrastar quem não tinha candidatura É uma postulação (linha nova fora de INVITED, que é convite).
+  const createdId = upsert.rows[0]?.id;
+  if (previousStage === null && targetStage !== 'INVITED' && createdId) {
+    const payload: ApplicationCreatedPayload = { applicationId: createdId, workerId, vacancyId: jobPostingId, source: 'kanban' };
+    await enqueueDomainEvent(client, { event: APPLICATION_CREATED_EVENT, payload });
+  }
 
   // Sincronizar encuadre.resultado para estados terminais
   if (encuadreId === null) {

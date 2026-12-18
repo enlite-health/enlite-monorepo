@@ -12,6 +12,8 @@ export interface PresenceDueEvent {
 
 export interface PresenceConvocadoRow {
   id: string;
+  worker_id: string;
+  job_posting_id: string;
   first_name_encrypted: string | null;
   last_name_encrypted: string | null;
 }
@@ -45,7 +47,7 @@ export class EnquadrePresenceRepository {
 
   async listConvocados(eventId: string, ex: Ex = this.db): Promise<PresenceConvocadoRow[]> {
     const { rows } = await ex.query<PresenceConvocadoRow>(
-      `SELECT p.id, w.first_name_encrypted, w.last_name_encrypted
+      `SELECT p.id, p.worker_id, p.job_posting_id, w.first_name_encrypted, w.last_name_encrypted
          FROM enquadre_event_participants p
          JOIN workers w ON w.id = p.worker_id
         WHERE p.event_id = $1 AND ${SHOWN}

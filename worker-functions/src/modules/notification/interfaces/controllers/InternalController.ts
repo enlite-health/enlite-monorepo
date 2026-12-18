@@ -49,7 +49,17 @@ const SweepSafeQuerySchema = z.object({
  * whatsapp-paced com rate limit 0.5 msg/s. Reprocessar um evento já
  * entregue NÃO re-envia mensagem.
  */
-export const SWEEP_SAFE_EVENTS = ['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created'] as const;
+export const SWEEP_SAFE_EVENTS = [
+  'worker.mirror_requested',
+  'worker.registration_completed',
+  'vacancy.created',
+  // spec 123 SUP-18: falha transitória do Pub/Sub não pode perder a postulação (a régua não abriria). Idempotente: a
+  // instância é única por chave (EXCLUDE do banco) e o passo é upsert.
+  'application.created',
+  // spec 123 SUP-18 (T045): idem — sem o sweep a R01 não recebe o C-E (aviso de vaga encerrada). Idempotente: R01 fechada sai
+  // da busca e C-E já disparado é no-op na máquina.
+  'vacancy.closed',
+] as const;
 
 /**
  * Controller for internal endpoints triggered by Pub/Sub push, Cloud Tasks, and Cloud Scheduler.

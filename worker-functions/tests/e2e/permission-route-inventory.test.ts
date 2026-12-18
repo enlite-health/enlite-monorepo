@@ -267,6 +267,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/vacancies/:id/notes → vacancy:update',
         'POST /api/admin/vacancies/:id/prescreening-config → prescreening:update',
         'POST /api/admin/vacancies/:id/publish → talentum:update',
+        'POST /api/admin/vacancies/:id/regua-signals/:signalId/resolve → funnel:update',
         'POST /api/admin/vacancies/:id/resolve-address-review → vacancy:update',
         'POST /api/admin/vacancies/:id/social-links → vacancy:create',
         // F3 (vaga-le-do-servico): "marcar como atendido" o aviso de vaga publicada — a MESMA célula do PUT da vaga.

@@ -16,6 +16,11 @@ export const VACANCY_STATUS_VALUES = [
 ] as const;
 export type VacancyStatusValue = (typeof VACANCY_STATUS_VALUES)[number];
 
+/** Os status em que a vaga PASSOU a estar fora do ar (fechada/baixada): o gatilho do `vacancy.closed` da régua (spec 123). */
+export const VACANCY_CLOSING_STATUSES = ['CLOSED', 'DE_BAJA'] as const satisfies readonly VacancyStatusValue[];
+export const isVacancyClosingStatus = (s: unknown): s is (typeof VACANCY_CLOSING_STATUSES)[number] =>
+  (VACANCY_CLOSING_STATUSES as readonly unknown[]).includes(s);
+
 export const CICLOS_DE_VIDA = ['rascunho', 'baja'] as const;
 export type CicloDeVida = (typeof CICLOS_DE_VIDA)[number];
 
