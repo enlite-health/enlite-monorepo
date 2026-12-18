@@ -105,6 +105,16 @@ describe('AdminPresenceReviewApiService — fechar e reabrir o período (spec 12
     expect(c.body).toEqual({ country: 'AR', period: '2026-11-01' });
   });
 
+  it('estado do período: GET em /period/state?country=&period= com o token (spec 126 F10)', async () => {
+    const data = { country: 'AR', period: '2026-11-01', state: 'CLOSED', closedAt: null, lineCount: 3, reopenRequestedAt: null, reopenRequestedByName: null, isRequester: false };
+    const f = stubFetch(200, { success: true, data });
+    expect(await Api.getPeriodState('AR', '2026-11-01')).toEqual(data);
+    const c = lastCall(f);
+    expect(c.url).toMatch(/\/api\/admin\/presence-time\/period\/state\?country=AR&period=2026-11-01$/);
+    expect(c.method).toBe('GET');
+    expect(c.headers.Authorization).toBe('Bearer token-de-teste');
+  });
+
   it('409 PERIOD_HAS_PENDING vira PeriodPendingError com as contagens e os ids por espécie (corpo LITERAL do WF)', async () => {
     stubFetch(409, { success: false, code: 'PERIOD_HAS_PENDING', counts: { OCCURRENCE_OPEN: 2 }, ids: { OCCURRENCE_OPEN: [OCC, ADJ] } });
     const err = await Api.closePeriod('AR', '2026-11-01').catch((e: unknown) => e);

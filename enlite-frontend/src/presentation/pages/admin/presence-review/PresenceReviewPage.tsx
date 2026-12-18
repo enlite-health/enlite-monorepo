@@ -26,8 +26,8 @@ import {
 import { PresenceReviewTable } from './PresenceReviewTable';
 import { ResolutionDialog } from './ResolutionDialog';
 import { AdjustmentDialog } from './AdjustmentDialog';
-import { PendingAdjustmentsPanel } from './PendingAdjustmentsPanel';
-import { PeriodClosePanel } from './PeriodClosePanel';
+import { PendingAdjustmentsPanel, usePendingAdjustments } from './PendingAdjustmentsPanel';
+import { PeriodClosePanel, type PendingTarget } from './PeriodClosePanel';
 import { isForbidden, presenceReviewErrorKey } from './presenceReviewErrors';
 
 // Tinta AAA (>= 7:1 sobre branco) dos filtros: o gatilho padrao do Combobox (gray-800, #737373) da 4,74:1.
@@ -40,6 +40,8 @@ const ABA = 'focus:!ring-0 focus-visible:!ring-2 hover:!bg-transparent !h-auto !
 const ABA_ATIVA = '!border-primary !text-primary';
 const ABA_INATIVA = '!border-transparent !text-primary/80 hover:!text-primary';
 
+type Aba = 'queue' | 'adjustments' | 'period';
+
 export function PresenceReviewPage(): JSX.Element {
   const { t } = useTranslation();
   const access = useCellAccess('presence_exception');
@@ -48,14 +50,19 @@ export function PresenceReviewPage(): JSX.Element {
   // Ajuste de hora (spec 126): célula ausente = componente ausente (nem tenta a API). `request` lança; `decide` vê os pendentes e aprova/recusa.
   const canRequest = useHasCell('presence_time', 'request');
   const canDecide = useHasCell('presence_time', 'decide');
+  const canClosePeriod = useHasCell('payroll_period', 'close');
+  const canReopenPeriod = useHasCell('payroll_period', 'reopen');
+  const canPeriod = canClosePeriod || canReopenPeriod;
   const actorUid = useAdminAuthStore((s) => s.authz?.uid);
   const actorCountries = useAdminAuthStore((s) => s.authz?.countries);
-  const [aba, setAba] = useState<'queue' | 'adjustments'>('queue');
-  const [lancando, setLancando] = useState(false);
+  const [aba, setAba] = useState<Aba>('queue');
+  // `true` = "Ajuste sin fila" (identificadores manuais); um item = o ajuste nasce da linha, com os ids do item.
+  const [lancando, setLancando] = useState<PresenceReviewItem | true | null>(null);
   const [lancado, setLancado] = useState(false);
   const [recargaAj, setRecargaAj] = useState(0);
 
   const [items, setItems] = useState<PresenceReviewItem[]>([]);
+  const [filaPais, setFilaPais] = useState('');
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [country, setCountry] = useState('');
   const [countries, setCountries] = useState<string[]>([]);
@@ -69,6 +76,20 @@ export function PresenceReviewPage(): JSX.Element {
   // Com o engine do front LIGADO, sem a célula a tela nem tenta; com ele desligado, quem decide é a API (403 → "Sin acceso").
   const semAcesso = access.status === 'ready' && enforcement === 'on' && !hasCell;
   const pronto = access.status === 'ready' && !semAcesso;
+  const ajustes = usePendingAdjustments(pronto && canDecide, recargaAj);
+  const abas: Aba[] = ['queue', ...(canDecide ? (['adjustments'] as const) : []), ...(canPeriod ? (['period'] as const) : [])];
+  const contagem: Record<Aba, number | undefined> = { queue: items.length, adjustments: ajustes.items.length, period: undefined };
+
+  // Link de pendência do fechamento: troca de aba com o filtro certo (país do período junto).
+  const irPendencia = (alvo: PendingTarget, pais: string): void => {
+    if (alvo.tab === 'queue') {
+      setKind(alvo.kind);
+      setCountry(pais);
+    } else {
+      ajustes.setCountry(pais);
+    }
+    setAba(alvo.tab);
+  };
 
   useEffect(() => {
     if (!pronto) return;
@@ -80,6 +101,7 @@ export function PresenceReviewPage(): JSX.Element {
         setItems(page.items);
         setNextCursor(page.nextCursor);
         setCountries(page.countries);
+        setFilaPais(page.country);
         setCarga('ready');
       })
       .catch((err) => vivo && setCarga(isForbidden(err) ? 'forbidden' : 'error'));
@@ -157,36 +179,34 @@ export function PresenceReviewPage(): JSX.Element {
           <Text size="sm" color="tertiary">{t('admin.presenceReview.subtitle')}</Text>
         </div>
 
-        {(canDecide || canRequest) && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            {canDecide ? (
-              <div role="tablist" className="flex gap-1 border-b border-gray-200 sm:flex-1">
-                {(['queue', 'adjustments'] as const).map((id) => (
-                  <Button
-                    key={id}
-                    variant="ghost"
-                    shape="rounded"
-                    role="tab"
-                    aria-selected={aba === id}
-                    data-testid={`presence-tab-${id}`}
-                    className={`${ABA} ${aba === id ? ABA_ATIVA : ABA_INATIVA}`}
-                    onClick={() => setAba(id)}
-                  >
-                    <Text as="span" size="sm" weight="semibold" color="inherit">{t(`adminPresenceTime.tabs.${id}`)}</Text>
-                  </Button>
-                ))}
-              </div>
-            ) : <span />}
-            {canRequest && (
-              <Button variant="primary" size="dense" data-testid="adjustment-open" onClick={() => { setLancado(false); setLancando(true); }}>
-                {t('adminPresenceTime.actions.launch')}
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          {abas.length > 1 ? (
+            <div role="tablist" className="flex gap-1 border-b border-gray-200 sm:flex-1">
+              {abas.map((id) => (
+                <Button
+                  key={id}
+                  variant="ghost"
+                  shape="rounded"
+                  role="tab"
+                  aria-selected={aba === id}
+                  data-testid={`presence-tab-${id}`}
+                  className={`${ABA} ${aba === id ? ABA_ATIVA : ABA_INATIVA}`}
+                  onClick={() => setAba(id)}
+                >
+                  <Text as="span" size="sm" weight="semibold" color="inherit">{t(`adminPresenceTime.tabs.${id}`, { count: contagem[id] })}</Text>
+                </Button>
+              ))}
+            </div>
+          ) : <span />}
+          {canRequest && (
+            <Button variant="outline" size="dense" data-testid="adjustment-open" onClick={() => { setLancado(false); setLancando(true); }}>
+              {t('adminPresenceTime.actions.launchWithoutQueue')}
+            </Button>
+          )}
+        </div>
         {lancado && <Text role="status" data-testid="adjustment-launched" size="sm" weight="medium" color="primary">{t('adminPresenceTime.launched')}</Text>}
 
-        {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} recarga={recargaAj} />}
+        {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} state={ajustes} />}
         {aba === 'queue' && (
           <>
             <div className="flex flex-wrap gap-3">
@@ -228,7 +248,12 @@ export function PresenceReviewPage(): JSX.Element {
               <Text data-testid="presence-empty" size="sm" color="tertiary">{t('admin.presenceReview.empty')}</Text>
             )}
             {carga === 'ready' && items.length > 0 && (
-              <PresenceReviewTable items={items} ocupado={ocupado} onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }} />
+              <PresenceReviewTable
+                items={items}
+                ocupado={ocupado}
+                onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }}
+                onAjuste={canRequest ? (item) => { setLancado(false); setLancando(item); } : undefined}
+              />
             )}
             {carga === 'ready' && nextCursor && (
               <Button variant="outline" size="dense" data-testid="presence-load-more" disabled={ocupado} onClick={() => void carregarMais()}>
@@ -238,7 +263,7 @@ export function PresenceReviewPage(): JSX.Element {
           </>
         )}
 
-        <PeriodClosePanel countries={actorCountries ?? []} />
+        {canPeriod && aba === 'period' && <PeriodClosePanel countries={actorCountries ?? []} onIrPendencia={irPendencia} />}
 
         {modal && (
           <ResolutionDialog decision={modal.decision} enviando={ocupado} erroKey={modalErro} onConfirmar={(c) => void confirmar(c)} onCancelar={() => setModal(null)} />
@@ -246,8 +271,10 @@ export function PresenceReviewPage(): JSX.Element {
         {lancando && (
           <AdjustmentDialog
             countries={actorCountries ?? []}
-            onLancado={() => { setLancando(false); setLancado(true); setRecargaAj((n) => n + 1); }}
-            onCancelar={() => setLancando(false)}
+            item={lancando === true ? undefined : lancando}
+            itemCountry={filaPais}
+            onLancado={() => { setLancando(null); setLancado(true); setRecargaAj((n) => n + 1); }}
+            onCancelar={() => setLancando(null)}
           />
         )}
       </div>

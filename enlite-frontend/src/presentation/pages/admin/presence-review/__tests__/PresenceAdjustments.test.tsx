@@ -11,7 +11,7 @@ import { PresenceReviewPage } from '../PresenceReviewPage';
 import { ApiError } from '@infrastructure/http/ApiError';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import type { AuthzContract } from '@domain/entities/Authz';
-import type { PendingAdjustment, TimeMirror } from '@infrastructure/http/AdminPresenceReviewApiService';
+import type { PendingAdjustment, PresenceReviewItem, TimeMirror } from '@infrastructure/http/AdminPresenceReviewApiService';
 
 const h = vi.hoisted(() => ({ t: (k: string): string => k }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (h.t as (k: string, o?: unknown) => string)(k, o), i18n: { language: 'es' } }) }));
@@ -55,7 +55,8 @@ const DECIDE = 'presence_time:decide';
 
 const pend = (over: Partial<PendingAdjustment> = {}): PendingAdjustment => ({
   adjustmentId: ID1, occurrenceId: ID2, workerId: ID3, country: 'AR', onDate: '2026-11-25', adjustedFrom: '2026-11-25T11:00:00.000Z', adjustedTo: '2026-11-25T15:00:00.000Z',
-  reasonCode: 'FORGOT_CHECK_OUT', note: null, requestedByUid: OTHER_ACTOR, receivedAt: '2026-11-26T10:00:00.000Z', ...over,
+  reasonCode: 'FORGOT_CHECK_OUT', note: null, requestedByUid: OTHER_ACTOR, receivedAt: '2026-11-26T10:00:00.000Z',
+  workerName: 'Fulana Prueba', caseNumber: 1234, startTime: '08:00', endTime: '16:00', requestedByName: null, ...over,
 });
 const MIRROR: TimeMirror = {
   occurrenceId: ID2, asOf: '2026-11-26T10:00:00.000Z', countedSeconds: 14400, incomplete: 'NONE',
@@ -97,7 +98,9 @@ describe('ajuste de hora — guarda de célula', () => {
     render(<PresenceReviewPage />);
     expect(await screen.findByTestId('presence-tab-adjustments')).toBeInTheDocument();
     expect(screen.queryByTestId('adjustment-open')).not.toBeInTheDocument();
-    expect(api.getPendingAdjustments).not.toHaveBeenCalled(); // a aba só lê quando aberta
+    // a aba mostra a contagem antes de abrir: a lista é lida já na entrada
+    await waitFor(() => expect(screen.getByTestId('presence-tab-adjustments')).toHaveTextContent('Ajustes por aprobar (0)'));
+    expect(api.getPendingAdjustments).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -241,3 +244,96 @@ describe('ajuste de hora — lançar', () => {
     expect(screen.getByTestId('adjustment-dialog')).toBeInTheDocument();
   });
 });
+
+const fila = (over: Partial<PresenceReviewItem> = {}): PresenceReviewItem => ({
+  kind: 'EXCEPTION_PENDING', id: 'ev-1', occurrenceId: ID2, workerId: ID3, slotId: ID1, occurredAt: '2026-11-25T14:00:00.000Z', onDate: '2026-11-25', startTime: '08:00',
+  endTime: '16:00', workerName: 'Fulana Prueba', caseNumber: 1234, reason: 'GPS_INDOOR', exceptionKind: 'GEO_DECLARED', distanceM: 180, accuracyM: 35, ...over,
+});
+const FILA: PresenceReviewItem[] = [
+  fila(),
+  fila({ kind: 'CLOCK_UNVERIFIED', id: 'ev-2', reason: 'CLOCK_SUSPECT', exceptionKind: null, startTime: '22:00', endTime: '06:00' }),
+  fila({ kind: 'ENTRY_REFUSED_NO_ENTRY', id: 'occ-9', slotId: null, onDate: null, startTime: null, endTime: null, reason: 'OUT_OF_WINDOW', exceptionKind: null }),
+];
+
+describe('ajuste nasce da linha (spec 126 F10)', () => {
+  beforeEach(() => {
+    postura([REVIEW, REQUEST]);
+    api.getQueue.mockResolvedValue({ country: 'AR', countries: ['AR'], items: FILA, nextCursor: null });
+  });
+
+  it('🔴 Ajuste nas linhas com turno (lugar e hora); sem turno = texto "Sin turno", sem botão; aba mostra a contagem da fila', async () => {
+    render(<PresenceReviewPage />);
+    const rows = await screen.findAllByTestId('presence-row');
+    expect(within(rows[0]).getByTestId('presence-adjust')).toHaveTextContent('Ajuste');
+    expect(within(rows[1]).getByTestId('presence-adjust')).toBeInTheDocument();
+    expect(within(rows[2]).queryByTestId('presence-adjust')).toBeNull();
+    expect(within(rows[2]).getByTestId('presence-no-slot')).toHaveTextContent('Sin turno: no admite ajuste');
+    expect(screen.getByTestId('adjustment-open')).toHaveTextContent('Ajuste sin fila');
+  });
+
+  it('🔴 o diálogo da linha leva os ids DO ITEM (nunca pede identificador), mostra turno/prestador/caso só leitura e pede só Desde/Hasta/Motivo/Nota', async () => {
+    api.requestAdjustment.mockResolvedValue({ adjustmentId: ID1, state: 'PENDING' });
+    render(<PresenceReviewPage />);
+    fireEvent.click(within((await screen.findAllByTestId('presence-row'))[0]).getByTestId('presence-adjust'));
+    const dlg = await screen.findByTestId('adjustment-dialog');
+    for (const tid of ['adjustment-occurrence', 'adjustment-slot', 'adjustment-worker', 'adjustment-date', 'adjustment-country']) expect(within(dlg).queryByTestId(tid)).toBeNull();
+    const ctx = within(dlg).getByTestId('adjustment-row-context');
+    expect(ctx).toHaveTextContent('Turno 25/11/2026 · 08:00–16:00');
+    expect(ctx).toHaveTextContent('Prestador/a Fulana Prueba');
+    expect(ctx.querySelectorAll('input, textarea, button')).toHaveLength(0);
+    expect(within(dlg).getByTestId('adjustment-pending-notice')).toHaveTextContent('Queda pendiente: otra persona de coordinación lo aprueba.');
+    expect(within(dlg).getByTestId('adjustment-from')).toHaveValue('08:00');
+    expect(within(dlg).getByTestId('adjustment-note-counter')).toHaveTextContent('0/280');
+    expect(within(dlg).getByTestId('adjustment-health-warning')).toBeInTheDocument();
+    fireEvent.change(within(dlg).getByTestId('adjustment-to'), { target: { value: '12:00' } });
+    fireEvent.click(within(dlg).getByTestId('adjustment-submit'));
+    await waitFor(() => expect(api.requestAdjustment).toHaveBeenCalledTimes(1));
+    const body = api.requestAdjustment.mock.calls[0][0] as Record<string, unknown>;
+    expect(body).toMatchObject({ occurrenceId: ID2, slotId: ID1, workerId: ID3, onDate: '2026-11-25', country: 'AR', reason: 'FORGOT_CHECK_IN', note: null });
+    expect(new Date(body.adjustedTo as string).getTime() - new Date(body.adjustedFrom as string).getTime()).toBe(4 * 3_600_000);
+    expect(await screen.findByTestId('adjustment-launched')).toBeInTheDocument();
+  });
+
+  it('turno que vira a meia-noite (22:00–06:00) manda 8 h; nota opcional em qualquer motivo vai aparada', async () => {
+    api.requestAdjustment.mockResolvedValue({ adjustmentId: ID1, state: 'PENDING' });
+    render(<PresenceReviewPage />);
+    fireEvent.click(within((await screen.findAllByTestId('presence-row'))[1]).getByTestId('presence-adjust'));
+    await userEvent.type(await screen.findByTestId('adjustment-note'), '  sin batería ');
+    fireEvent.click(screen.getByTestId('adjustment-submit'));
+    await waitFor(() => expect(api.requestAdjustment).toHaveBeenCalledTimes(1));
+    const body = api.requestAdjustment.mock.calls[0][0] as Record<string, unknown>;
+    expect(new Date(body.adjustedTo as string).getTime() - new Date(body.adjustedFrom as string).getTime()).toBe(8 * 3_600_000);
+    expect(body).toMatchObject({ note: 'sin batería', occurrenceId: ID2 });
+  });
+
+  it('com `presence_time:decide`, o diálogo da linha resume o espelho da ocorrência do item', async () => {
+    postura([REVIEW, REQUEST, DECIDE]);
+    api.getTimeMirror.mockResolvedValue(MIRROR);
+    render(<PresenceReviewPage />);
+    fireEvent.click(within((await screen.findAllByTestId('presence-row'))[0]).getByTestId('presence-adjust'));
+    expect(await screen.findByTestId('adjustment-row-mirror')).toHaveTextContent('Espejo · Medido');
+    expect(api.getTimeMirror).toHaveBeenCalledWith(ID2);
+  });
+});
+
+describe('ajustes por aprobar — tabela (spec 126 F10)', () => {
+  beforeEach(() => postura([REVIEW, DECIDE]));
+
+  it('🔴 "Lanzó": "Vos" trava aprovar/recusar com o aviso; nome de quem lançou quando há, senão "Otra persona"; aba com a contagem', async () => {
+    api.getPendingAdjustments.mockResolvedValue({
+      country: 'AR', countries: ['AR'],
+      items: [pend({ adjustmentId: ID1, requestedByUid: ME }), pend({ adjustmentId: ID2, requestedByName: 'Mengano Ejemplo' }), pend({ adjustmentId: ID3 })],
+    });
+    await abrirAbaAjustes();
+    const rows = await screen.findAllByTestId('adjustment-row');
+    expect(screen.getByTestId('presence-tab-adjustments')).toHaveTextContent('Ajustes por aprobar (3)');
+    expect(within(rows[0]).getByTestId('adjustment-launched-by')).toHaveTextContent('Vos');
+    expect(within(rows[0]).getByTestId('adjustment-approve')).toBeDisabled();
+    expect(within(rows[0]).getByTestId('adjustment-own-notice')).toHaveTextContent('Lo lanzaste vos: otra persona aprueba');
+    expect(within(rows[1]).getByTestId('adjustment-launched-by')).toHaveTextContent('Mengano Ejemplo');
+    expect(within(rows[2]).getByTestId('adjustment-launched-by')).toHaveTextContent('Otra persona');
+    expect(rows[1]).toHaveTextContent('Fulana Prueba');
+    expect(rows[1]).toHaveTextContent('25/11/2026 · 08:00–16:00');
+  });
+});
+

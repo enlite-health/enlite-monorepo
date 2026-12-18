@@ -98,7 +98,9 @@ async function abrirAjustes(page: Page): Promise<void> {
   await expect(page.getByTestId('adjustments-panel')).toBeVisible();
 }
 
-const linha = (page: Page, ymd: string, mm: string) => page.getByTestId('adjustment-row').filter({ hasText: ymd }).filter({ hasText: `11:${mm}` });
+// F10: a linha mostra o turno como dd/mm/aaaa (mesmo rótulo da fila) e o trecho como HH:MM–HH:MM.
+const linha = (page: Page, ymd: string, mm: string) =>
+  page.getByTestId('adjustment-row').filter({ hasText: ymd.split('-').reverse().join('/') }).filter({ hasText: `11:${mm}` });
 
 test.describe('ajuste de hora 126 — A lança, outra pessoa decide, sem célula não entra @integration', () => {
   test.describe.configure({ mode: 'serial' });
