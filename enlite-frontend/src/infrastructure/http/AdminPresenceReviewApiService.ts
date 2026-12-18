@@ -1,7 +1,8 @@
 /**
  * A API da fila de revisão de presença da coordenação (emenda 077 §6) — `/api/admin/presence/*`.
  *
- * Ambas as rotas exigem a célula `presence_exception:review`; mostrar a tela ou não é da página, nunca daqui. O WF resolve nome do prestador e nº do caso
+ * As rotas da fila exigem a célula `presence_exception:review`; as do ajuste de hora (`/api/admin/presence-time/*`, spec 126) exigem `presence_time:request`
+ * (lançar) ou `presence_time:decide` (pendentes, decidir, espelho). Mostrar a tela ou não é da página, nunca daqui. O WF resolve nome do prestador e nº do caso
  * SÓ na leitura; o ESTADO (pendente/decidido) é do attendance — a tela não o recalcula, relê. Envelope `{success:true,data}` ou `{success:false,code}`.
  */
 import { FirebaseAuthService } from '@infrastructure/services/FirebaseAuthService';
@@ -40,6 +41,72 @@ export interface PresenceReviewPage {
   nextCursor: string | null;
 }
 
+/** Lista fechada do motivo do ajuste (spec 126); `OTHER` exige texto curto. O servidor valida de novo. */
+export const ADJUSTMENT_REASONS = ['FORGOT_CHECK_IN', 'FORGOT_CHECK_OUT', 'DEVICE_FAILURE', 'WRONG_SHIFT', 'OTHER', 'EXTRA_TIME'] as const;
+export type AdjustmentReason = (typeof ADJUSTMENT_REASONS)[number];
+export type AdjustmentDecision = 'APPROVED' | 'REFUSED';
+
+export interface AdjustmentRequest {
+  /** Chave de idempotência gerada na tela (uuid): repetir o mesmo envio não duplica. */
+  adjustmentId: string;
+  occurrenceId: string;
+  slotId: string;
+  /** `YYYY-MM-DD` do turno. */
+  onDate: string;
+  workerId: string;
+  country: string;
+  /** Instantes ISO-8601 COM fuso. */
+  adjustedFrom: string;
+  adjustedTo: string;
+  reason: AdjustmentReason;
+  /** Só com `OTHER` (até 280 caracteres); texto de saúde é proibido, o aviso é da tela. */
+  note: string | null;
+}
+
+export interface AdjustmentReceipt {
+  adjustmentId: string;
+  state: 'PENDING' | AdjustmentDecision;
+}
+
+/** Ajuste pendente, como o WF devolve (camelCase). `note` só aqui, para quem decide; `requestedByUid` deixa a tela travar o aprovar do próprio solicitante. */
+export interface PendingAdjustment {
+  adjustmentId: string;
+  occurrenceId: string;
+  workerId: string;
+  country: string;
+  onDate: string;
+  adjustedFrom: string;
+  adjustedTo: string;
+  reasonCode: string;
+  note: string | null;
+  requestedByUid: string;
+  receivedAt: string;
+}
+
+export interface PendingAdjustmentsPage {
+  country: string;
+  countries: string[];
+  items: PendingAdjustment[];
+}
+
+export interface TimeMirrorLine {
+  type: 'MEASURED' | 'EXTENSION' | 'ADJUSTMENT';
+  from: string;
+  /** `null` = trecho ainda aberto. */
+  to: string | null;
+  state: 'COUNTED' | 'PENDING' | 'REFUSED' | 'OPEN';
+  counts: boolean;
+}
+
+/** Espelho do tempo da ocorrência como a prestadora o vê; nunca leva `note`. `lines: []` = determinado, nada conta. */
+export interface TimeMirror {
+  occurrenceId: string;
+  asOf: string;
+  countedSeconds: number;
+  incomplete: 'NONE' | 'NO_START' | 'NO_END';
+  lines: TimeMirrorLine[];
+}
+
 export class AdminPresenceReviewApiService {
   private static readonly authService = new FirebaseAuthService();
 
@@ -72,5 +139,37 @@ export class AdminPresenceReviewApiService {
 
   static decide(eventId: string, decision: PresenceDecision, resolutionCode: ResolutionCode): Promise<{ eventId: string; decision: PresenceDecision; resolutionCode: string }> {
     return AdminPresenceReviewApiService.request('POST', `/api/admin/presence/exceptions/${encodeURIComponent(eventId)}/decision`, { decision, resolution_code: resolutionCode });
+  }
+
+  /** Ajustes pendentes do país (sem `country`, o 1º do escopo do ator). Célula `presence_time:decide`. */
+  static getPendingAdjustments(country?: string): Promise<PendingAdjustmentsPage> {
+    const q = country ? `?${new URLSearchParams({ country })}` : '';
+    return AdminPresenceReviewApiService.request<PendingAdjustmentsPage>('GET', `/api/admin/presence-time/pending${q}`);
+  }
+
+  /** Lança o ajuste (nasce PENDING). Célula `presence_time:request`. O uid do solicitante é o do token — nunca vai no corpo. */
+  static requestAdjustment(input: AdjustmentRequest): Promise<AdjustmentReceipt> {
+    return AdminPresenceReviewApiService.request<AdjustmentReceipt>('POST', '/api/admin/presence-time/adjustments', {
+      adjustment_id: input.adjustmentId,
+      occurrence_id: input.occurrenceId,
+      slot_id: input.slotId,
+      on_date: input.onDate,
+      worker_id: input.workerId,
+      country: input.country,
+      adjusted_from: input.adjustedFrom,
+      adjusted_to: input.adjustedTo,
+      reason_code: input.reason,
+      note: input.note,
+    });
+  }
+
+  /** Aprova ou recusa. Célula `presence_time:decide`; o servidor recusa (409) quem decide o próprio ajuste. */
+  static decideAdjustment(adjustmentId: string, state: AdjustmentDecision): Promise<AdjustmentReceipt> {
+    return AdminPresenceReviewApiService.request<AdjustmentReceipt>('POST', `/api/admin/presence-time/adjustments/${encodeURIComponent(adjustmentId)}/decision`, { state });
+  }
+
+  /** Espelho da ocorrência (medido, extensão, ajuste). Célula `presence_time:decide`; ocorrência sem marcação nem ajuste = 404 `OCCURRENCE_NOT_FOUND`. */
+  static getTimeMirror(occurrenceId: string): Promise<TimeMirror> {
+    return AdminPresenceReviewApiService.request<TimeMirror>('GET', `/api/admin/presence-time/mirror/${encodeURIComponent(occurrenceId)}`);
   }
 }
