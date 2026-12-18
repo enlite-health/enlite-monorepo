@@ -9,7 +9,7 @@ vi.mock('@infrastructure/services/FirebaseAuthService', () => ({
 }));
 
 import { ApiError } from '../ApiError';
-import { ADJUSTMENT_REASONS, AdminPresenceReviewApiService as Api, REVIEW_KINDS } from '../AdminPresenceReviewApiService';
+import { ADJUSTMENT_REASONS, AdminPresenceReviewApiService as Api, PeriodPendingError, REVIEW_KINDS } from '../AdminPresenceReviewApiService';
 
 const ADJ = '5b0f1f0e-3a1c-4f55-9a43-0d2d4a3a9c11';
 const OCC = 'a1b2c3d4-0000-4000-8000-000000000001';
@@ -87,5 +87,36 @@ describe('AdminPresenceReviewApiService — ajuste de hora (spec 126)', () => {
   it('a lista de motivos é a do servidor (6, com OTHER e EXTRA_TIME) e a fila tem só os 3 tipos atuais', () => {
     expect([...ADJUSTMENT_REASONS]).toEqual(['FORGOT_CHECK_IN', 'FORGOT_CHECK_OUT', 'DEVICE_FAILURE', 'WRONG_SHIFT', 'OTHER', 'EXTRA_TIME']);
     expect([...REVIEW_KINDS]).toEqual(['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY']);
+  });
+});
+
+describe('AdminPresenceReviewApiService — fechar e reabrir o período (spec 126 F8)', () => {
+  it.each([
+    ['closePeriod', '/api/admin/presence-time/period/close', () => Api.closePeriod('AR', '2026-11-01')],
+    ['requestPeriodReopen', '/api/admin/presence-time/period/reopen/request', () => Api.requestPeriodReopen('AR', '2026-11-01')],
+    ['approvePeriodReopen', '/api/admin/presence-time/period/reopen/approve', () => Api.approvePeriodReopen('AR', '2026-11-01')],
+  ] as const)('%s: POST em %s com {country, period} e o token — nunca uid no corpo', async (_n, path, call) => {
+    const f = stubFetch(200, { success: true, data: { country: 'AR', period: '2026-11-01', state: 'CLOSED', lines: 3 } });
+    expect(await call()).toMatchObject({ state: 'CLOSED', lines: 3 });
+    const c = lastCall(f);
+    expect(c.url).toMatch(new RegExp(`${path}$`));
+    expect(c.method).toBe('POST');
+    expect(c.headers.Authorization).toBe('Bearer token-de-teste');
+    expect(c.body).toEqual({ country: 'AR', period: '2026-11-01' });
+  });
+
+  it('409 PERIOD_HAS_PENDING vira PeriodPendingError com as contagens e os ids por espécie (corpo LITERAL do WF)', async () => {
+    stubFetch(409, { success: false, code: 'PERIOD_HAS_PENDING', counts: { OCCURRENCE_OPEN: 2 }, ids: { OCCURRENCE_OPEN: [OCC, ADJ] } });
+    const err = await Api.closePeriod('AR', '2026-11-01').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PeriodPendingError);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 409, code: 'PERIOD_HAS_PENDING', counts: { OCCURRENCE_OPEN: 2 }, ids: { OCCURRENCE_OPEN: [OCC, ADJ] } });
+  });
+
+  it('outro 409 (REOPEN_SAME_ACTOR) segue como ApiError com o code, não como pendência', async () => {
+    stubFetch(409, { success: false, code: 'REOPEN_SAME_ACTOR' });
+    const err = await Api.approvePeriodReopen('AR', '2026-11-01').catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(PeriodPendingError);
+    expect(err).toMatchObject({ status: 409, code: 'REOPEN_SAME_ACTOR' });
   });
 });

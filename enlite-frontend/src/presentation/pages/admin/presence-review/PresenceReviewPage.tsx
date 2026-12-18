@@ -21,6 +21,7 @@ import { PresenceReviewTable } from './PresenceReviewTable';
 import { ResolutionDialog } from './ResolutionDialog';
 import { AdjustmentDialog } from './AdjustmentDialog';
 import { PendingAdjustmentsPanel } from './PendingAdjustmentsPanel';
+import { PeriodClosePanel } from './PeriodClosePanel';
 import { isForbidden, presenceReviewErrorKey } from './presenceReviewErrors';
 
 // Tinta AAA (>= 7:1 sobre branco) dos filtros: o gatilho padrao do Combobox (#737373) da 4,74:1.
@@ -212,6 +213,8 @@ export function PresenceReviewPage(): JSX.Element {
           )}
         </>
       )}
+
+      <PeriodClosePanel countries={actorCountries ?? []} />
 
       {modal && (
         <ResolutionDialog decision={modal.decision} enviando={ocupado} erroKey={modalErro} onConfirmar={(c) => void confirmar(c)} onCancelar={() => setModal(null)} />

@@ -107,6 +107,25 @@ export interface TimeMirror {
   lines: TimeMirrorLine[];
 }
 
+/** Espécies de pendência que impedem o fechar (contrato do WF/attendance, spec 126 F8). */
+export const PERIOD_PENDING_KINDS = ['PLACE_PENDING', 'ADJUSTMENT_UNDECIDED', 'OCCURRENCE_OPEN', 'OCCURRENCE_OPEN_WITHOUT_CHECK_IN'] as const;
+export type PeriodPendingKind = (typeof PERIOD_PENDING_KINDS)[number];
+
+export interface PeriodReceipt {
+  country: string;
+  period: string;
+  state: 'CLOSED' | 'REOPENING' | 'OPEN';
+  /** Só no fechar: quantas linhas a foto congelou. */
+  lines?: number;
+}
+
+/** 409 `PERIOD_HAS_PENDING`: SÓ contagens e ids por espécie (o servidor nunca manda texto, uid ou nome). */
+export class PeriodPendingError extends ApiError {
+  constructor(readonly counts: Partial<Record<PeriodPendingKind, number>>, readonly ids: Partial<Record<PeriodPendingKind, string[]>>) {
+    super({ success: false, error: 'PERIOD_HAS_PENDING', code: 'PERIOD_HAS_PENDING' }, 409);
+  }
+}
+
 export class AdminPresenceReviewApiService {
   private static readonly authService = new FirebaseAuthService();
 
@@ -121,7 +140,8 @@ export class AdminPresenceReviewApiService {
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    const json = (await response.json().catch(() => ({}))) as { success?: boolean; data?: T; code?: string; error?: string };
+    const json = (await response.json().catch(() => ({}))) as { success?: boolean; data?: T; code?: string; error?: string; counts?: PeriodPendingError['counts']; ids?: PeriodPendingError['ids'] };
+    if (response.status === 409 && json.code === 'PERIOD_HAS_PENDING') throw new PeriodPendingError(json.counts ?? {}, json.ids ?? {});
     if (!response.ok || json.success === false) {
       throw new ApiError({ success: false, error: json.error ?? json.code ?? `HTTP ${response.status}`, code: json.code }, response.status);
     }
@@ -171,5 +191,20 @@ export class AdminPresenceReviewApiService {
   /** Espelho da ocorrência (medido, extensão, ajuste). Célula `presence_time:decide`; ocorrência sem marcação nem ajuste = 404 `OCCURRENCE_NOT_FOUND`. */
   static getTimeMirror(occurrenceId: string): Promise<TimeMirror> {
     return AdminPresenceReviewApiService.request<TimeMirror>('GET', `/api/admin/presence-time/mirror/${encodeURIComponent(occurrenceId)}`);
+  }
+
+  /** Fecha o período (`YYYY-MM-01`). Célula `payroll_period:close`; com pendência, 409 `PeriodPendingError`. O uid é o do token — nunca vai no corpo. */
+  static closePeriod(country: string, period: string): Promise<PeriodReceipt> {
+    return AdminPresenceReviewApiService.request<PeriodReceipt>('POST', '/api/admin/presence-time/period/close', { country, period });
+  }
+
+  /** 1ª etapa da reabertura. Célula `payroll_period:reopen`. */
+  static requestPeriodReopen(country: string, period: string): Promise<PeriodReceipt> {
+    return AdminPresenceReviewApiService.request<PeriodReceipt>('POST', '/api/admin/presence-time/period/reopen/request', { country, period });
+  }
+
+  /** 2ª etapa: o servidor recusa (409 `REOPEN_SAME_ACTOR`) quem pediu. Célula `payroll_period:reopen`. */
+  static approvePeriodReopen(country: string, period: string): Promise<PeriodReceipt> {
+    return AdminPresenceReviewApiService.request<PeriodReceipt>('POST', '/api/admin/presence-time/period/reopen/approve', { country, period });
   }
 }

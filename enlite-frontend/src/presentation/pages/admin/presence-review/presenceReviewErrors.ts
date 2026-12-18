@@ -28,3 +28,14 @@ export function adjustmentErrorKey(err: unknown): string {
   }
   return 'adminPresenceTime.errors.generic';
 }
+
+/** Códigos do fechar/reabrir o período (spec 126 F8) com texto próprio; qualquer outro cai no genérico. */
+const PERIOD_CODES = ['PERIOD_NOT_OPEN', 'PERIOD_NOT_CLOSED', 'REOPEN_SAME_ACTOR', 'REOPEN_NOT_REQUESTED', 'PERIOD_CLOSED'];
+
+export function periodErrorKey(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code && PERIOD_CODES.includes(err.code)) return `adminPresenceTime.errors.${err.code}`;
+    if (err.status === 503 || err.code === 'UPSTREAM_UNAVAILABLE') return 'adminPresenceTime.errors.unavailable';
+  }
+  return 'adminPresenceTime.errors.generic';
+}

@@ -8243,6 +8243,32 @@
     }
   },
   "adminPresenceTime": {
+    "period": {
+      "title": "Cierre del período",
+      "subtitle": "Cerrar congela la foto de las horas del mes. Con pendientes no se puede cerrar.",
+      "month": "Mes",
+      "country": "País",
+      "close": "Cerrar período",
+      "closing": "Procesando…",
+      "closed": "Período cerrado. Líneas congeladas: {{lines}}.",
+      "reopenTitle": "Reapertura (dos personas)",
+      "reopenHint": "Una persona pide la reapertura y otra distinta la aprueba.",
+      "reopenRequest": "Pedir reapertura",
+      "reopenApprove": "Aprobar reapertura",
+      "reopenWaiting": "Reapertura pedida. Falta la aprobación de otra persona.",
+      "reopenOwnApproval": "La aprobación la hace otra persona, no quien pidió la reapertura.",
+      "reopened": "Período reabierto.",
+      "pendingTitle": "Hay pendientes que impiden cerrar",
+      "pendingHint": "Resolvé cada pendiente y volvé a intentar.",
+      "pendingCount": "{{count}} pendientes",
+      "retry": "Ya los resolví, volver a intentar",
+      "kinds": {
+        "PLACE_PENDING": "Lugar sin comprobar",
+        "ADJUSTMENT_UNDECIDED": "Ajuste sin decisión",
+        "OCCURRENCE_OPEN": "Turno abierto",
+        "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turno abierto sin entrada"
+      }
+    },
     "tabs": {
       "queue": "Fila de revisión",
       "adjustments": "Ajustes pendientes"
@@ -8333,6 +8359,10 @@
       "ADJUSTMENT_ALREADY_DECIDED": "Ese ajuste ya tiene una decisión. La lista se actualizó.",
       "ADJUSTMENT_SAME_ACTOR": "No podés decidir un ajuste que lanzaste vos.",
       "PERIOD_CLOSED": "El período ya está cerrado.",
+      "PERIOD_NOT_OPEN": "El período no está abierto.",
+      "PERIOD_NOT_CLOSED": "El período no está cerrado.",
+      "REOPEN_SAME_ACTOR": "La reapertura la aprueba otra persona, no quien la pidió.",
+      "REOPEN_NOT_REQUESTED": "Nadie pidió la reapertura de este período todavía.",
       "PRAZO_AJUSTE": "Pasó el plazo para ajustar ese turno.",
       "OCCURRENCE_NOT_FOUND": "Ese turno no tiene marcaciones ni ajustes."
     }
