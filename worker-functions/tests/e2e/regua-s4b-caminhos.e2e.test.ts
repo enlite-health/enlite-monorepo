@@ -523,7 +523,7 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
   });
 
   // ─── m2: o evento faltado (ainda ABERTO) volta à fila depois do reagendamento ───
-  it('m2 recrutador convoca outro AT no evento faltado (ainda aberto) depois do reagendamento: documenta o que a próxima rodada faz', async () => {
+  it('m2 recrutador convoca outro AT no evento faltado (ainda aberto) depois do reagendamento: a rodada nova não reentrega a ausência antiga; a R04 segue esperando o encuadre novo', async () => {
     const c = await qualified();
     const { ev, fresh } = await noShow(c);
     await fire(c, 'S4B');
@@ -532,10 +532,11 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     const other = await newWorker([c.jobId]);
     const add = await api.post(`${base(c.jobId)}/${ev.id}/participants`, { workerIds: [other.workerId] }, auth);
     expect(add.status).toBe(200); // evento faltado segue 'open'
+    const stepsBefore = (await stepRows(c)).map((s) => [s.step_code, s.medium, s.status]);
     await presence(fresh);
-    const inst = await r04(c);
-    // comportamento ATUAL: a R04 do AT reagendado termina antes do novo encuadre acontecer (ACHADO)
-    expect(inst.end_reason).toBe('SEQUENCE_FINISHED');
+    expect(await parts(other.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // o convocado novo foi medido
+    expect(await r04(c)).toMatchObject({ ended_at: null, end_reason: null }); // regra: medida velha do evento anterior não avança a R04
+    expect((await stepRows(c)).map((s) => [s.step_code, s.medium, s.status])).toEqual(stepsBefore);
     expect((await parts(c.workerId, c.jobId))[1]).toMatchObject({ attendance: null, release_kind: null }); // nova participação intacta
   });
 

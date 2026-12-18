@@ -65,16 +65,18 @@ export class EnquadrePresenceRepository {
     return rows;
   }
 
-  /** Grava o veredito por convocado, uma vez (`attendance IS NULL`): reexecução não reescreve a medida. */
-  async save(eventId: string, verdicts: ReadonlyMap<string, PresenceVerdict>, ex: Ex = this.db): Promise<void> {
+  /** Grava o veredito por convocado, uma vez (`attendance IS NULL`): reexecução não reescreve a medida. Devolve os ids gravados AGORA. */
+  async save(eventId: string, verdicts: ReadonlyMap<string, PresenceVerdict>, ex: Ex = this.db): Promise<Set<string>> {
     const ids = [...verdicts.keys()];
-    if (ids.length === 0) return;
-    await ex.query(
+    if (ids.length === 0) return new Set();
+    const { rows } = await ex.query<{ id: string }>(
       `UPDATE enquadre_event_participants p
           SET attendance = v.attendance, match_method = v.match_method
          FROM unnest($2::uuid[], $3::text[], $4::text[]) AS v(id, attendance, match_method)
-        WHERE p.id = v.id AND p.event_id = $1 AND p.attendance IS NULL`,
+        WHERE p.id = v.id AND p.event_id = $1 AND p.attendance IS NULL
+        RETURNING p.id`,
       [eventId, ids, ids.map((i) => verdicts.get(i)!.attendance), ids.map((i) => verdicts.get(i)!.matchMethod)],
     );
+    return new Set(rows.map((r) => r.id));
   }
 }

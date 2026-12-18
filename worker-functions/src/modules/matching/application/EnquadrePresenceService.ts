@@ -91,8 +91,8 @@ export class EnquadrePresenceService {
 
     const { convocados, owners } = await this.convocadosOf(ev.id);
     const result = decidePresence(convocados, participants);
-    await withActorContext(this.db, (client) => this.repo.save(ev.id, result.byConvocado, client));
-    await this.notifyRegua(ev.id, result.byConvocado, owners);
+    const written = await withActorContext(this.db, (client) => this.repo.save(ev.id, result.byConvocado, client));
+    await this.notifyRegua(ev.id, result.byConvocado, owners, written);
 
     const groups = new Map<string, { kind: string; reason: string; count: number }>();
     for (const o of result.ownerless) {
@@ -110,11 +110,17 @@ export class EnquadrePresenceService {
     return true;
   }
 
-  /** Depois de gravar: cada convocado medido vai à régua. A falha só vira log (motivo, nunca a mensagem); o resto segue. */
-  private async notifyRegua(eventId: string, byConvocado: ReadonlyMap<string, { attendance: EnquadreAttendance }>, owners: Map<string, { workerId: string; jobPostingId: string }>): Promise<void> {
+  /**
+   * Depois de gravar: vai à régua só a medida gravada NESTA rodada. Convocado já medido (o evento voltou à fila porque entrou outro)
+   * não é reentregue: a medida antiga já foi entregue e a R04 dele pode estar num encuadre novo. A falha só vira log; o resto segue.
+   */
+  private async notifyRegua(
+    eventId: string, byConvocado: ReadonlyMap<string, { attendance: EnquadreAttendance }>, owners: Map<string, { workerId: string; jobPostingId: string }>,
+    written: ReadonlySet<string>,
+  ): Promise<void> {
     if (!this.deps.regua) return;
     for (const [id, verdict] of byConvocado) {
-      const owner = owners.get(id);
+      const owner = written.has(id) ? owners.get(id) : undefined;
       if (!owner) continue;
       try {
         await this.deps.regua({ attendance: verdict.attendance, ...owner });
