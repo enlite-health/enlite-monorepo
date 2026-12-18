@@ -35,8 +35,15 @@ const reason = async (p: Promise<unknown>): Promise<string> => {
 describe('HttpAttendancePresenceAlertReader', () => {
   it('GET /presence/open?on_date_from= com Bearer; mapeia o array de topo', async () => {
     reply(200, [{ occurrence_id: OCC, worker_id: WK, slot_id: SLOT, on_date: '2026-11-25', check_in_at: '2026-11-25T11:00:00Z' }]);
-    expect(await mk().openPresence('2026-11-22')).toEqual([{ occurrenceId: OCC, workerId: WK, slotId: SLOT, onDate: '2026-11-25' }]);
-    expect([seen.method, seen.path, seen.auth]).toEqual(['GET', '/internal/v1/presence/open?on_date_from=2026-11-22', 'Bearer tok-oidc']);
+    expect(await mk().openPresence('2026-11-22')).toEqual([{ status: 'OPEN', occurrenceId: OCC, workerId: WK, slotId: SLOT, onDate: '2026-11-25' }]);
+    expect([seen.method, seen.path, seen.auth]).toEqual(['GET', '/internal/v1/presence/open?on_date_from=2026-11-22&include_without_check_in=true', 'Bearer tok-oidc']);
+  });
+
+  it('open: status OPEN_WITHOUT_CHECK_IN (check_in_at null) é mapeado; status desconhecido → resposta_invalida', async () => {
+    reply(200, [{ status: 'OPEN_WITHOUT_CHECK_IN', occurrence_id: OCC, worker_id: WK, slot_id: SLOT, on_date: '2026-11-25', check_in_at: null }]);
+    expect(await mk().openPresence('2026-11-22')).toEqual([{ status: 'OPEN_WITHOUT_CHECK_IN', occurrenceId: OCC, workerId: WK, slotId: SLOT, onDate: '2026-11-25' }]);
+    reply(200, [{ status: 'CLOSED', occurrence_id: OCC, worker_id: WK, slot_id: SLOT, on_date: '2026-11-25' }]);
+    expect(await reason(mk().openPresence('2026-11-22'))).toBe('resposta_invalida');
   });
 
   it('GET /presence/refused-without-entry?since= (ISO) mapeia o instante da 1ª recusa', async () => {

@@ -23,8 +23,9 @@ export interface ShiftFacts {
   isTest: boolean;
 }
 
-/** Ocorrência `OPEN` no attendance (check-in aceito, sem saída). */
+/** Ocorrência aberta no attendance: `OPEN` (check-in aceito, sem saída) ou `OPEN_WITHOUT_CHECK_IN` (só saída aceita, sem entrada). */
 export interface OpenPresenceRecord {
+  status: 'OPEN' | 'OPEN_WITHOUT_CHECK_IN';
   occurrenceId: string;
   workerId: string;
   slotId: string;
