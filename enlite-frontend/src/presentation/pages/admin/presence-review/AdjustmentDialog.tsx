@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ADJUSTMENT_REASONS, AdminPresenceReviewApiService, type AdjustmentReason } from '@infrastructure/http/AdminPresenceReviewApiService';
+import { Button } from '@presentation/components/atoms/Button';
 import { Combobox } from '@presentation/components/atoms/Combobox';
+import { Heading } from '@presentation/components/atoms/Heading';
+import { Input } from '@presentation/components/atoms/Input';
+import { Text } from '@presentation/components/atoms/Text';
+import { Textarea } from '@presentation/components/atoms/Textarea';
+import { FormField } from '@presentation/components/molecules/FormField';
 import { adjustmentErrorKey } from './presenceReviewErrors';
 
 /** Teto do trecho ajustado e do texto livre (spec 126 §7): a tela valida, o servidor valida de novo. */
@@ -42,9 +48,6 @@ interface Props {
   onLancado: () => void;
   onCancelar: () => void;
 }
-
-const FIELD = 'min-h-[44px] w-full rounded-lg border-2 border-[#595959] bg-white px-3 text-sm text-[#1A1A1A]';
-const LABEL = 'flex flex-col gap-1 text-sm font-medium text-[#262626]';
 
 /**
  * "Lançar ajuste" (spec 126 §7.4): a coordenação corrige a hora de uma ocorrência. Só abre para quem tem `presence_time:request` (a página decide).
@@ -98,90 +101,81 @@ export function AdjustmentDialog({ countries, onLancado, onCancelar }: Props): J
     }
   };
 
+  const id = (k: string): string => `${titleId}-${k}`;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="adjustment-dialog" className="max-h-full w-full max-w-lg overflow-y-auto rounded-[20px] bg-white p-5 shadow-xl">
-        <h2 id={titleId} className="text-lg font-semibold text-[#1A1A1A]">{t('adminPresenceTime.dialog.title')}</h2>
-        <p className="mt-1 text-sm text-[#404040]">{t('adminPresenceTime.dialog.help')}</p>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="adjustment-dialog" className="max-h-full w-full max-w-lg overflow-y-auto rounded-card bg-white p-5 shadow-large">
+        <Heading level={3} as="h2" id={titleId}>{t('adminPresenceTime.dialog.title')}</Heading>
+        <Text size="sm" color="tertiary" className="mt-1">{t('adminPresenceTime.dialog.help')}</Text>
         <div className="mt-3 space-y-3">
-          <label className={LABEL}>
-            {t('adminPresenceTime.dialog.occurrence')}
-            <input ref={firstRef} data-testid="adjustment-occurrence" className={FIELD} value={form.occurrenceId} onChange={(e) => set('occurrenceId', e.target.value)} />
-          </label>
-          <label className={LABEL}>
-            {t('adminPresenceTime.dialog.slot')}
-            <input data-testid="adjustment-slot" className={FIELD} value={form.slotId} onChange={(e) => set('slotId', e.target.value)} />
-          </label>
-          <label className={LABEL}>
-            {t('adminPresenceTime.dialog.worker')}
-            <input data-testid="adjustment-worker" className={FIELD} value={form.workerId} onChange={(e) => set('workerId', e.target.value)} />
-          </label>
-          <div className={LABEL}>
-            {t('adminPresenceTime.dialog.country')}
+          <FormField label={t('adminPresenceTime.dialog.occurrence')} labelSize="compact" htmlFor={id('occurrence')}>
+            <Input ref={firstRef} id={id('occurrence')} inputSize="dense" data-testid="adjustment-occurrence" value={form.occurrenceId} onChange={(e) => set('occurrenceId', e.target.value)} />
+          </FormField>
+          <FormField label={t('adminPresenceTime.dialog.slot')} labelSize="compact" htmlFor={id('slot')}>
+            <Input id={id('slot')} inputSize="dense" data-testid="adjustment-slot" value={form.slotId} onChange={(e) => set('slotId', e.target.value)} />
+          </FormField>
+          <FormField label={t('adminPresenceTime.dialog.worker')} labelSize="compact" htmlFor={id('worker')}>
+            <Input id={id('worker')} inputSize="dense" data-testid="adjustment-worker" value={form.workerId} onChange={(e) => set('workerId', e.target.value)} />
+          </FormField>
+          <FormField label={t('adminPresenceTime.dialog.country')} labelSize="compact">
             <Combobox
+              inputSize="dense"
+              valueClassName="text-primary"
               data-testid="adjustment-country"
               aria-label={t('adminPresenceTime.dialog.country')}
               options={countries.map((c) => ({ value: c, label: c }))}
               value={form.country}
               onChange={(v) => set('country', v)}
             />
-          </div>
-          <label className={LABEL}>
-            {t('adminPresenceTime.dialog.onDate')}
-            <input type="date" data-testid="adjustment-date" className={FIELD} value={form.onDate} onChange={(e) => set('onDate', e.target.value)} />
-          </label>
+          </FormField>
+          <FormField label={t('adminPresenceTime.dialog.onDate')} labelSize="compact" htmlFor={id('date')}>
+            <Input id={id('date')} type="date" inputSize="dense" data-testid="adjustment-date" value={form.onDate} onChange={(e) => set('onDate', e.target.value)} />
+          </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className={LABEL}>
-              {t('adminPresenceTime.dialog.from')}
-              <input type="datetime-local" data-testid="adjustment-from" className={FIELD} value={form.from} onChange={(e) => set('from', e.target.value)} />
-            </label>
-            <label className={LABEL}>
-              {t('adminPresenceTime.dialog.to')}
-              <input type="datetime-local" data-testid="adjustment-to" className={FIELD} value={form.to} onChange={(e) => set('to', e.target.value)} />
-            </label>
+            <FormField label={t('adminPresenceTime.dialog.from')} labelSize="compact" htmlFor={id('from')}>
+              <Input id={id('from')} type="datetime-local" inputSize="dense" data-testid="adjustment-from" value={form.from} onChange={(e) => set('from', e.target.value)} />
+            </FormField>
+            <FormField label={t('adminPresenceTime.dialog.to')} labelSize="compact" htmlFor={id('to')}>
+              <Input id={id('to')} type="datetime-local" inputSize="dense" data-testid="adjustment-to" value={form.to} onChange={(e) => set('to', e.target.value)} />
+            </FormField>
           </div>
-          <div className={LABEL}>
-            {t('adminPresenceTime.dialog.reason')}
+          <FormField label={t('adminPresenceTime.dialog.reason')} labelSize="compact">
             <Combobox
+              inputSize="dense"
+              valueClassName="text-primary"
               data-testid="adjustment-reason"
               aria-label={t('adminPresenceTime.dialog.reason')}
               options={ADJUSTMENT_REASONS.map((r) => ({ value: r, label: t(`adminPresenceTime.reasons.${r}`) }))}
               value={form.reason}
               onChange={(v) => set('reason', v as AdjustmentReason)}
             />
-          </div>
+          </FormField>
           {form.reason === 'OTHER' && (
-            <div className={LABEL}>
-              <label htmlFor={`${titleId}-note`}>{t('adminPresenceTime.dialog.note')}</label>
-              <textarea
-                id={`${titleId}-note`}
+            <FormField label={t('adminPresenceTime.dialog.note')} labelSize="compact" htmlFor={id('note')}>
+              <Textarea
+                id={id('note')}
                 data-testid="adjustment-note"
-                className={`${FIELD} py-2`}
+                inputSize="dense"
                 rows={3}
                 maxLength={NOTE_MAX}
                 value={form.note}
                 onChange={(e) => set('note', e.target.value)}
               />
-              <span data-testid="adjustment-note-counter" className="text-xs text-[#404040]">{form.note.length}/{NOTE_MAX}</span>
-              <p data-testid="adjustment-health-warning" className="text-xs font-medium text-[#7A0C0C]">{t('adminPresenceTime.dialog.healthWarning')}</p>
-            </div>
+              <Text as="span" size="xs" color="tertiary" data-testid="adjustment-note-counter">{form.note.length}/{NOTE_MAX}</Text>
+              <Text size="xs" weight="medium" color="inherit" className="text-red-900" data-testid="adjustment-health-warning">{t('adminPresenceTime.dialog.healthWarning')}</Text>
+            </FormField>
           )}
         </div>
-        {problema && <p data-testid="adjustment-hint" className="mt-2 text-xs text-[#404040]">{t(`adminPresenceTime.validation.${problema}`)}</p>}
-        {erroKey && <p role="alert" data-testid="adjustment-error" className="mt-2 text-sm font-medium text-[#7A0C0C]">{t(erroKey)}</p>}
+        {problema && <Text size="xs" color="tertiary" className="mt-2" data-testid="adjustment-hint">{t(`adminPresenceTime.validation.${problema}`)}</Text>}
+        {erroKey && <Text role="alert" data-testid="adjustment-error" size="sm" weight="medium" color="inherit" className="mt-2 text-red-900">{t(erroKey)}</Text>}
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" data-testid="adjustment-cancel" onClick={onCancelar} className="min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-4 text-sm font-semibold text-[#262626]">
+          <Button variant="outline" size="dense" data-testid="adjustment-cancel" onClick={onCancelar}>
             {t('adminPresenceTime.dialog.cancel')}
-          </button>
-          <button
-            type="button"
-            data-testid="adjustment-submit"
-            disabled={problema !== null || enviando}
-            onClick={() => void enviar()}
-            className="min-h-[44px] rounded-lg bg-[#262626] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          </Button>
+          <Button variant="primary" size="dense" data-testid="adjustment-submit" disabled={problema !== null || enviando} onClick={() => void enviar()}>
             {t('adminPresenceTime.dialog.submit')}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

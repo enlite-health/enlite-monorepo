@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '@presentation/components/atoms/Badge';
+import { Button } from '@presentation/components/atoms/Button';
 import { Combobox } from '@presentation/components/atoms/Combobox';
+import { Text } from '@presentation/components/atoms/Text';
+import { FormField } from '@presentation/components/molecules/FormField';
+import { InlineLoadingState } from '@presentation/components/molecules/InlineLoadingState/InlineLoadingState';
+import { Card } from '@presentation/components/organisms/Card';
 import {
   AdminPresenceReviewApiService,
   type AdjustmentDecision,
@@ -10,7 +16,8 @@ import {
 import { adjustmentErrorKey, isForbidden } from './presenceReviewErrors';
 
 const fmt = (iso: string): string => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const BTN = 'min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-4 text-sm font-semibold text-[#262626] disabled:cursor-not-allowed disabled:opacity-60';
+// Vermelho de erro AAA sobre branco (red-900, #7F1D1D: 10,4:1).
+const ERRO = 'text-red-900';
 
 /**
  * O espelho da ocorrência como a prestadora o vê: medido, extensão e ajuste, só LEITURA. Nenhuma linha — a medida muito menos — tem botão, link ou campo:
@@ -21,16 +28,18 @@ export function TimeMirrorView({ mirror }: { mirror: TimeMirror }): JSX.Element 
   const h = Math.floor(mirror.countedSeconds / 3600);
   const m = Math.floor((mirror.countedSeconds % 3600) / 60);
   return (
-    <div data-testid="adjustment-mirror" className="mt-2 rounded-lg bg-[#F5F5F5] p-3 text-sm text-[#1A1A1A]">
-      <p data-testid="adjustment-mirror-total" className="font-semibold">{t('adminPresenceTime.mirror.counted', { h, m })}</p>
-      {mirror.incomplete !== 'NONE' && <p className="text-[#404040]">{t(`adminPresenceTime.mirror.incomplete.${mirror.incomplete}`)}</p>}
-      {mirror.lines.length === 0 && <p className="text-[#404040]">{t('adminPresenceTime.mirror.nothing')}</p>}
+    <div data-testid="adjustment-mirror" className="mt-2 space-y-1 rounded-input bg-gray-200 p-3">
+      <Text data-testid="adjustment-mirror-total" size="sm" weight="semibold" color="primary">{t('adminPresenceTime.mirror.counted', { h, m })}</Text>
+      {mirror.incomplete !== 'NONE' && <Text size="sm" color="tertiary">{t(`adminPresenceTime.mirror.incomplete.${mirror.incomplete}`)}</Text>}
+      {mirror.lines.length === 0 && <Text size="sm" color="tertiary">{t('adminPresenceTime.mirror.nothing')}</Text>}
       <ul className="mt-1 space-y-1">
         {mirror.lines.map((l, i) => (
           <li key={`${l.type}-${l.from}-${i}`} data-testid="adjustment-mirror-line" data-type={l.type}>
-            {t(`adminPresenceTime.mirror.types.${l.type}`)} · {fmt(l.from)}–{l.to ? fmt(l.to) : '…'} · {t(`adminPresenceTime.mirror.states.${l.state}`)}
-            {' · '}
-            {t(l.counts ? 'adminPresenceTime.mirror.counts' : 'adminPresenceTime.mirror.notCounts')}
+            <Text as="span" size="sm" color="primary">
+              {t(`adminPresenceTime.mirror.types.${l.type}`)} · {fmt(l.from)}–{l.to ? fmt(l.to) : '…'} · {t(`adminPresenceTime.mirror.states.${l.state}`)}
+              {' · '}
+              {t(l.counts ? 'adminPresenceTime.mirror.counts' : 'adminPresenceTime.mirror.notCounts')}
+            </Text>
           </li>
         ))}
       </ul>
@@ -101,55 +110,59 @@ export function PendingAdjustmentsPanel({ actorUid, recarga }: Props): JSX.Eleme
   };
 
   if (carga === 'forbidden') {
-    return <p data-testid="adjustment-no-access" role="alert" className="text-sm font-medium text-[#7A0C0C]">{t('adminPresenceTime.noAccess')}</p>;
+    return <Text role="alert" data-testid="adjustment-no-access" size="sm" weight="medium" color="inherit" className={ERRO}>{t('adminPresenceTime.noAccess')}</Text>;
   }
   return (
     <div data-testid="adjustments-panel" className="space-y-3">
       {countries.length > 1 && (
-        <div className="flex max-w-xs flex-col gap-1 text-sm font-medium text-[#262626]">
-          <label htmlFor="adjustment-filter-country">{t('adminPresenceTime.filterCountry')}</label>
+        <FormField label={t('adminPresenceTime.filterCountry')} labelSize="compact" htmlFor="adjustment-filter-country" className="max-w-xs">
           <Combobox
-            valueClassName="text-[#262626]"
+            inputSize="compact"
+            valueClassName="text-primary"
             id="adjustment-filter-country"
             data-testid="adjustment-filter-country"
             options={countries.map((c) => ({ value: c, label: c }))}
             value={country || countries[0]}
             onChange={setCountry}
           />
-        </div>
+        </FormField>
       )}
-      {carga === 'loading' && <p className="text-sm text-[#404040]">{t('adminPresenceTime.loading')}</p>}
-      {carga === 'error' && <div role="alert" data-testid="adjustment-load-error" className="text-sm font-medium text-[#7A0C0C]">{t('adminPresenceTime.errors.load')}</div>}
-      {erroKey && <div role="alert" data-testid="adjustment-decision-error" className="text-sm font-medium text-[#7A0C0C]">{t(erroKey)}</div>}
-      {carga === 'ready' && items.length === 0 && <p data-testid="adjustment-empty" className="text-sm text-[#404040]">{t('adminPresenceTime.empty')}</p>}
+      {carga === 'loading' && <InlineLoadingState label={t('adminPresenceTime.loading')} />}
+      {carga === 'error' && <Text as="div" role="alert" data-testid="adjustment-load-error" size="sm" weight="medium" color="inherit" className={ERRO}>{t('adminPresenceTime.errors.load')}</Text>}
+      {erroKey && <Text as="div" role="alert" data-testid="adjustment-decision-error" size="sm" weight="medium" color="inherit" className={ERRO}>{t(erroKey)}</Text>}
+      {carga === 'ready' && items.length === 0 && <Text data-testid="adjustment-empty" size="sm" color="tertiary">{t('adminPresenceTime.empty')}</Text>}
       {carga === 'ready' && items.length > 0 && (
         <ul className="space-y-3">
           {items.map((it) => {
             const proprio = actorUid !== undefined && it.requestedByUid === actorUid;
             return (
-              <li key={it.adjustmentId} data-testid="adjustment-row" className="rounded-[14px] border-2 border-[#D4D4D4] bg-white p-3 text-sm text-[#1A1A1A]">
-                <p className="font-semibold">{it.onDate} · {fmt(it.adjustedFrom)}–{fmt(it.adjustedTo)}</p>
-                <p>{t(`adminPresenceTime.reasons.${it.reasonCode}`, t('adminPresenceTime.reasons.UNKNOWN'))}</p>
-                {it.note && <p data-testid="adjustment-row-note" className="text-[#404040]">{it.note}</p>}
-                {proprio && <p data-testid="adjustment-own-notice" className="text-xs text-[#404040]">{t('adminPresenceTime.ownAdjustment')}</p>}
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                  <button type="button" data-testid="adjustment-mirror-toggle" className={BTN} onClick={() => void verEspelho(it.occurrenceId)}>
-                    {t('adminPresenceTime.actions.mirror')}
-                  </button>
-                  <button type="button" data-testid="adjustment-approve" className={BTN} disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'APPROVED')}>
-                    {t('adminPresenceTime.actions.approve')}
-                  </button>
-                  <button type="button" data-testid="adjustment-refuse" className={BTN} disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'REFUSED')}>
-                    {t('adminPresenceTime.actions.refuse')}
-                  </button>
-                </div>
-                {aberto?.occurrenceId === it.occurrenceId && (
-                  <>
-                    {aberto.mirror === null && aberto.erroKey === null && <p className="mt-2 text-xs text-[#404040]">{t('adminPresenceTime.loading')}</p>}
-                    {aberto.erroKey && <p role="alert" data-testid="adjustment-mirror-error" className="mt-2 text-sm font-medium text-[#7A0C0C]">{t(aberto.erroKey)}</p>}
-                    {aberto.mirror && <TimeMirrorView mirror={aberto.mirror} />}
-                  </>
-                )}
+              <li key={it.adjustmentId} data-testid="adjustment-row">
+                <Card rounded="md" className="space-y-1 border border-gray-600 p-3 shadow-sm">
+                  <Text size="sm" weight="semibold" color="primary">{it.onDate} · {fmt(it.adjustedFrom)}–{fmt(it.adjustedTo)}</Text>
+                  <div>
+                    <Badge tone="neutral">{t(`adminPresenceTime.reasons.${it.reasonCode}`, t('adminPresenceTime.reasons.UNKNOWN'))}</Badge>
+                  </div>
+                  {it.note && <Text data-testid="adjustment-row-note" size="sm" color="tertiary">{it.note}</Text>}
+                  {proprio && <Text data-testid="adjustment-own-notice" size="xs" color="tertiary">{t('adminPresenceTime.ownAdjustment')}</Text>}
+                  <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                    <Button variant="outline" size="dense" data-testid="adjustment-mirror-toggle" onClick={() => void verEspelho(it.occurrenceId)}>
+                      {t('adminPresenceTime.actions.mirror')}
+                    </Button>
+                    <Button variant="outline" size="dense" data-testid="adjustment-approve" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'APPROVED')}>
+                      {t('adminPresenceTime.actions.approve')}
+                    </Button>
+                    <Button variant="outline" size="dense" data-testid="adjustment-refuse" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'REFUSED')}>
+                      {t('adminPresenceTime.actions.refuse')}
+                    </Button>
+                  </div>
+                  {aberto?.occurrenceId === it.occurrenceId && (
+                    <>
+                      {aberto.mirror === null && aberto.erroKey === null && <InlineLoadingState label={t('adminPresenceTime.loading')} />}
+                      {aberto.erroKey && <Text role="alert" data-testid="adjustment-mirror-error" size="sm" weight="medium" color="inherit" className={`mt-2 ${ERRO}`}>{t(aberto.erroKey)}</Text>}
+                      {aberto.mirror && <TimeMirrorView mirror={aberto.mirror} />}
+                    </>
+                  )}
+                </Card>
               </li>
             );
           })}
