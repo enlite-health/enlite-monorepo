@@ -8,7 +8,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCellAccess, useHasCell } from '@presentation/hooks/useCellAccess';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
+import { Button } from '@presentation/components/atoms/Button';
 import { Combobox } from '@presentation/components/atoms/Combobox';
+import { Heading } from '@presentation/components/atoms/Heading';
+import { PageContainer } from '@presentation/components/atoms/PageContainer';
+import { Text } from '@presentation/components/atoms/Text';
+import { FormField } from '@presentation/components/molecules/FormField';
+import { InlineLoadingState } from '@presentation/components/molecules/InlineLoadingState/InlineLoadingState';
 import {
   AdminPresenceReviewApiService,
   REVIEW_KINDS,
@@ -24,9 +30,11 @@ import { PendingAdjustmentsPanel } from './PendingAdjustmentsPanel';
 import { PeriodClosePanel } from './PeriodClosePanel';
 import { isForbidden, presenceReviewErrorKey } from './presenceReviewErrors';
 
-// Tinta AAA (>= 7:1 sobre branco) dos filtros: o gatilho padrao do Combobox (#737373) da 4,74:1.
-const FILTRO_VALOR = 'text-[#262626]';
-const FILTRO_PLACEHOLDER = 'text-[#404040]';
+// Tinta AAA (>= 7:1 sobre branco) dos filtros: o gatilho padrao do Combobox (gray-800, #737373) da 4,74:1.
+const FILTRO_VALOR = 'text-primary';
+const FILTRO_PLACEHOLDER = 'text-primary/70';
+// Vermelho de erro AAA sobre branco (red-900, #7F1D1D: 10,4:1).
+const ERRO = 'text-red-900';
 
 export function PresenceReviewPage(): JSX.Element {
   const { t } = useTranslation();
@@ -113,119 +121,129 @@ export function PresenceReviewPage(): JSX.Element {
   };
 
   if (access.status === 'idle' || access.status === 'loading') {
-    return <p className="text-sm text-[#404040]">{t('admin.presenceReview.loading')}</p>;
+    return (
+      <PageContainer>
+        <InlineLoadingState label={t('admin.presenceReview.loading')} />
+      </PageContainer>
+    );
   }
   if (access.status === 'error') {
-    return <div role="alert" className="text-sm font-medium text-[#7A0C0C]">{t('admin.presenceReview.authzError')}</div>;
+    return (
+      <PageContainer>
+        <Text as="div" role="alert" size="sm" weight="medium" color="inherit" className={ERRO}>{t('admin.presenceReview.authzError')}</Text>
+      </PageContainer>
+    );
   }
   if (semAcesso || carga === 'forbidden') {
     return (
-      <div data-testid="presence-no-access" role="alert" className="mx-auto w-full max-w-4xl space-y-1">
-        <h1 className="text-2xl font-semibold text-[#1A1A1A]">{t('admin.presenceReview.noAccess.title')}</h1>
-        <p className="text-sm text-[#404040]">{t('admin.presenceReview.noAccess.message')}</p>
-      </div>
+      <PageContainer>
+        <div data-testid="presence-no-access" role="alert" className="space-y-1">
+          <Heading level={1}>{t('admin.presenceReview.noAccess.title')}</Heading>
+          <Text size="sm" color="tertiary">{t('admin.presenceReview.noAccess.message')}</Text>
+        </div>
+      </PageContainer>
     );
   }
 
   return (
-    <div data-testid="presence-review-page" className="mx-auto w-full max-w-6xl space-y-4 overflow-x-hidden">
-      <div>
-        <h1 className="text-2xl font-semibold text-[#1A1A1A]">{t('admin.presenceReview.title')}</h1>
-        <p className="text-sm text-[#404040]">{t('admin.presenceReview.subtitle')}</p>
-      </div>
-
-      {(canDecide || canRequest) && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          {canDecide ? (
-            <div role="tablist" className="flex gap-2">
-              {(['queue', 'adjustments'] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={aba === id}
-                  data-testid={`presence-tab-${id}`}
-                  onClick={() => setAba(id)}
-                  className={`min-h-[44px] rounded-lg border-2 border-[#262626] px-4 text-sm font-semibold ${aba === id ? 'bg-[#262626] text-white' : 'bg-white text-[#262626]'}`}
-                >
-                  {t(`adminPresenceTime.tabs.${id}`)}
-                </button>
-              ))}
-            </div>
-          ) : <span />}
-          {canRequest && (
-            <button type="button" data-testid="adjustment-open" onClick={() => { setLancado(false); setLancando(true); }} className="min-h-[44px] rounded-lg bg-[#262626] px-4 text-sm font-semibold text-white">
-              {t('adminPresenceTime.actions.launch')}
-            </button>
-          )}
+    <PageContainer>
+      <div data-testid="presence-review-page" className="space-y-4">
+        <div>
+          <Heading level={1}>{t('admin.presenceReview.title')}</Heading>
+          <Text size="sm" color="tertiary">{t('admin.presenceReview.subtitle')}</Text>
         </div>
-      )}
-      {lancado && <p role="status" data-testid="adjustment-launched" className="text-sm font-medium text-[#1A1A1A]">{t('adminPresenceTime.launched')}</p>}
 
-      {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} recarga={recargaAj} />}
-      {aba === 'queue' && (
-        <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-              <label htmlFor="presence-filter-kind">{t('admin.presenceReview.filters.kind')}</label>
-              <Combobox
-                valueClassName={FILTRO_VALOR}
-                placeholderClassName={FILTRO_PLACEHOLDER}
-                id="presence-filter-kind"
-                data-testid="presence-filter-kind"
-                options={REVIEW_KINDS.map((k) => ({ value: k, label: t(`admin.presenceReview.kinds.${k}`) }))}
-                value={kind}
-                onChange={(v) => setKind(v as ReviewKind | '')}
-                placeholder={t('admin.presenceReview.filters.allKinds')}
-                clearLabel={t('admin.presenceReview.filters.allKinds')}
-              />
-            </div>
-            {countries.length > 1 && (
-              <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-                <label htmlFor="presence-filter-country">{t('admin.presenceReview.filters.country')}</label>
+        {(canDecide || canRequest) && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {canDecide ? (
+              <div role="tablist" className="flex gap-2">
+                {(['queue', 'adjustments'] as const).map((id) => (
+                  <Button
+                    key={id}
+                    variant={aba === id ? 'primary' : 'ghost'}
+                    size="dense"
+                    role="tab"
+                    aria-selected={aba === id}
+                    data-testid={`presence-tab-${id}`}
+                    onClick={() => setAba(id)}
+                  >
+                    {t(`adminPresenceTime.tabs.${id}`)}
+                  </Button>
+                ))}
+              </div>
+            ) : <span />}
+            {canRequest && (
+              <Button variant="primary" size="dense" data-testid="adjustment-open" onClick={() => { setLancado(false); setLancando(true); }}>
+                {t('adminPresenceTime.actions.launch')}
+              </Button>
+            )}
+          </div>
+        )}
+        {lancado && <Text role="status" data-testid="adjustment-launched" size="sm" weight="medium" color="primary">{t('adminPresenceTime.launched')}</Text>}
+
+        {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} recarga={recargaAj} />}
+        {aba === 'queue' && (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label={t('admin.presenceReview.filters.kind')} labelSize="compact" htmlFor="presence-filter-kind">
                 <Combobox
                   valueClassName={FILTRO_VALOR}
                   placeholderClassName={FILTRO_PLACEHOLDER}
-                  id="presence-filter-country"
-                  data-testid="presence-filter-country"
-                  options={countries.map((c) => ({ value: c, label: c }))}
-                  value={country || countries[0]}
-                  onChange={setCountry}
+                  id="presence-filter-kind"
+                  data-testid="presence-filter-kind"
+                  options={REVIEW_KINDS.map((k) => ({ value: k, label: t(`admin.presenceReview.kinds.${k}`) }))}
+                  value={kind}
+                  onChange={(v) => setKind(v as ReviewKind | '')}
+                  placeholder={t('admin.presenceReview.filters.allKinds')}
+                  clearLabel={t('admin.presenceReview.filters.allKinds')}
                 />
-              </div>
+              </FormField>
+              {countries.length > 1 && (
+                <FormField label={t('admin.presenceReview.filters.country')} labelSize="compact" htmlFor="presence-filter-country">
+                  <Combobox
+                    valueClassName={FILTRO_VALOR}
+                    placeholderClassName={FILTRO_PLACEHOLDER}
+                    id="presence-filter-country"
+                    data-testid="presence-filter-country"
+                    options={countries.map((c) => ({ value: c, label: c }))}
+                    value={country || countries[0]}
+                    onChange={setCountry}
+                  />
+                </FormField>
+              )}
+            </div>
+
+            {carga === 'loading' && <InlineLoadingState label={t('admin.presenceReview.loading')} />}
+            {carga === 'error' && (
+              <Text as="div" role="alert" data-testid="presence-error" size="sm" weight="medium" color="inherit" className={ERRO}>{t('admin.presenceReview.errors.load')}</Text>
             )}
-          </div>
+            {carga === 'ready' && items.length === 0 && (
+              <Text data-testid="presence-empty" size="sm" color="tertiary">{t('admin.presenceReview.empty')}</Text>
+            )}
+            {carga === 'ready' && items.length > 0 && (
+              <PresenceReviewTable items={items} ocupado={ocupado} onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }} />
+            )}
+            {carga === 'ready' && nextCursor && (
+              <Button variant="outline" size="dense" data-testid="presence-load-more" disabled={ocupado} onClick={() => void carregarMais()}>
+                {t('admin.presenceReview.loadMore')}
+              </Button>
+            )}
+          </>
+        )}
 
-          {carga === 'loading' && <p className="text-sm text-[#404040]">{t('admin.presenceReview.loading')}</p>}
-          {carga === 'error' && (
-            <div role="alert" data-testid="presence-error" className="text-sm font-medium text-[#7A0C0C]">{t('admin.presenceReview.errors.load')}</div>
-          )}
-          {carga === 'ready' && items.length === 0 && (
-            <p data-testid="presence-empty" className="text-sm text-[#404040]">{t('admin.presenceReview.empty')}</p>
-          )}
-          {carga === 'ready' && items.length > 0 && (
-            <PresenceReviewTable items={items} ocupado={ocupado} onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }} />
-          )}
-          {carga === 'ready' && nextCursor && (
-            <button type="button" data-testid="presence-load-more" disabled={ocupado} onClick={() => void carregarMais()} className="min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-4 text-sm font-semibold text-[#262626] disabled:opacity-60">
-              {t('admin.presenceReview.loadMore')}
-            </button>
-          )}
-        </>
-      )}
+        <PeriodClosePanel countries={actorCountries ?? []} />
 
-      <PeriodClosePanel countries={actorCountries ?? []} />
-
-      {modal && (
-        <ResolutionDialog decision={modal.decision} enviando={ocupado} erroKey={modalErro} onConfirmar={(c) => void confirmar(c)} onCancelar={() => setModal(null)} />
-      )}
-      {lancando && (
-        <AdjustmentDialog
-          countries={actorCountries ?? []}
-          onLancado={() => { setLancando(false); setLancado(true); setRecargaAj((n) => n + 1); }}
-          onCancelar={() => setLancando(false)}
-        />
-      )}
-    </div>
+        {modal && (
+          <ResolutionDialog decision={modal.decision} enviando={ocupado} erroKey={modalErro} onConfirmar={(c) => void confirmar(c)} onCancelar={() => setModal(null)} />
+        )}
+        {lancando && (
+          <AdjustmentDialog
+            countries={actorCountries ?? []}
+            onLancado={() => { setLancando(false); setLancado(true); setRecargaAj((n) => n + 1); }}
+            onCancelar={() => setLancando(false)}
+          />
+        )}
+      </div>
+    </PageContainer>
   );
 }

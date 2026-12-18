@@ -7,7 +7,13 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@presentation/components/atoms/Button';
 import { Combobox } from '@presentation/components/atoms/Combobox';
+import { Heading } from '@presentation/components/atoms/Heading';
+import { Input } from '@presentation/components/atoms/Input';
+import { Text } from '@presentation/components/atoms/Text';
+import { FormField } from '@presentation/components/molecules/FormField';
+import { Card } from '@presentation/components/organisms/Card';
 import { useHasCell } from '@presentation/hooks/useCellAccess';
 import {
   AdminPresenceReviewApiService,
@@ -19,8 +25,6 @@ import { periodErrorKey } from './presenceReviewErrors';
 
 type Pending = Pick<PeriodPendingError, 'counts' | 'ids'>;
 type Done = { kind: 'closed'; lines: number } | { kind: 'waiting' } | { kind: 'reopened' };
-
-const BTN = 'min-h-[44px] rounded-lg bg-[#262626] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50';
 
 export function PeriodClosePanel({ countries }: { countries: string[] }): JSX.Element | null {
   const { t } = useTranslation();
@@ -58,80 +62,80 @@ export function PeriodClosePanel({ countries }: { countries: string[] }): JSX.El
   };
 
   return (
-    <section data-testid="period-panel" className="space-y-3 rounded-lg border-2 border-[#262626] bg-white p-4">
-      <div>
-        <h2 className="text-lg font-semibold text-[#1A1A1A]">{t('adminPresenceTime.period.title')}</h2>
-        <p className="text-sm text-[#404040]">{t('adminPresenceTime.period.subtitle')}</p>
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-          <label htmlFor="period-month">{t('adminPresenceTime.period.month')}</label>
-          <input
-            id="period-month"
-            data-testid="period-month"
-            type="month"
-            value={month}
-            onChange={(e) => { setMonth(e.target.value); limpar(); }}
-            className="min-h-[44px] rounded-lg border-2 border-[#262626] px-3 text-[#1A1A1A]"
-          />
+    <section data-testid="period-panel">
+      <Card rounded="lg" className="space-y-3 border border-gray-600 p-4">
+        <div>
+          <Heading level={3} as="h2">{t('adminPresenceTime.period.title')}</Heading>
+          <Text size="sm" color="tertiary">{t('adminPresenceTime.period.subtitle')}</Text>
         </div>
-        {countries.length > 1 && (
-          <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-            <label htmlFor="period-country">{t('adminPresenceTime.period.country')}</label>
-            <Combobox
-              id="period-country"
-              data-testid="period-country"
-              options={countries.map((c) => ({ value: c, label: c }))}
-              value={country}
-              onChange={(v) => { setPickedCountry(v); limpar(); }}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <FormField label={t('adminPresenceTime.period.month')} labelSize="compact" htmlFor="period-month" className="sm:w-48">
+            <Input
+              id="period-month"
+              data-testid="period-month"
+              type="month"
+              inputSize="dense"
+              value={month}
+              onChange={(e) => { setMonth(e.target.value); limpar(); }}
             />
+          </FormField>
+          {countries.length > 1 && (
+            <FormField label={t('adminPresenceTime.period.country')} labelSize="compact" htmlFor="period-country">
+              <Combobox
+                id="period-country"
+                data-testid="period-country"
+                options={countries.map((c) => ({ value: c, label: c }))}
+                value={country}
+                onChange={(v) => { setPickedCountry(v); limpar(); }}
+              />
+            </FormField>
+          )}
+          {canClose && (
+            <Button variant="primary" size="dense" data-testid="period-close" disabled={!ready || total > 0} onClick={() => void run(() => AdminPresenceReviewApiService.closePeriod(country, period), (r) => setDone({ kind: 'closed', lines: r.lines ?? 0 }))}>
+              {busy ? t('adminPresenceTime.period.closing') : t('adminPresenceTime.period.close')}
+            </Button>
+          )}
+        </div>
+
+        {pending && (
+          <div data-testid="period-pending" role="alert" className="space-y-2 rounded-input border border-red-900 p-3">
+            <Text size="sm" weight="semibold" color="inherit" className="text-red-900">{t('adminPresenceTime.period.pendingTitle')}</Text>
+            <Text size="sm" color="tertiary">{t('adminPresenceTime.period.pendingHint')}</Text>
+            <ul className="space-y-2">
+              {PERIOD_PENDING_KINDS.filter((k) => (pending.counts[k] ?? 0) > 0).map((k) => (
+                <li key={k} data-testid={`period-pending-${k}`}>
+                  <Text as="span" size="sm" weight="semibold" color="primary">{t(`adminPresenceTime.period.kinds.${k}`)}</Text>{' '}
+                  <Text as="span" size="sm" color="primary" data-testid="period-pending-count">{t('adminPresenceTime.period.pendingCount', { count: pending.counts[k] })}</Text>
+                  <Text as="span" size="xs" color="tertiary" className="mt-1 block break-all">{(pending.ids[k] ?? []).join(' · ')}</Text>
+                </li>
+              ))}
+            </ul>
+            <Button variant="primary" size="dense" data-testid="period-pending-retry" onClick={() => setPending(null)}>{t('adminPresenceTime.period.retry')}</Button>
           </div>
         )}
-        {canClose && (
-          <button type="button" data-testid="period-close" disabled={!ready || total > 0} onClick={() => void run(() => AdminPresenceReviewApiService.closePeriod(country, period), (r) => setDone({ kind: 'closed', lines: r.lines ?? 0 }))} className={BTN}>
-            {busy ? t('adminPresenceTime.period.closing') : t('adminPresenceTime.period.close')}
-          </button>
-        )}
-      </div>
 
-      {pending && (
-        <div data-testid="period-pending" role="alert" className="space-y-2 rounded-lg border-2 border-[#7A0C0C] p-3">
-          <p className="text-sm font-semibold text-[#7A0C0C]">{t('adminPresenceTime.period.pendingTitle')}</p>
-          <p className="text-sm text-[#404040]">{t('adminPresenceTime.period.pendingHint')}</p>
-          <ul className="space-y-2">
-            {PERIOD_PENDING_KINDS.filter((k) => (pending.counts[k] ?? 0) > 0).map((k) => (
-              <li key={k} data-testid={`period-pending-${k}`} className="text-sm text-[#262626]">
-                <span className="font-semibold">{t(`adminPresenceTime.period.kinds.${k}`)}</span>{' '}
-                <span data-testid="period-pending-count">{t('adminPresenceTime.period.pendingCount', { count: pending.counts[k] })}</span>
-                <span className="mt-1 block break-all text-xs text-[#404040]">{(pending.ids[k] ?? []).join(' · ')}</span>
-              </li>
-            ))}
-          </ul>
-          <button type="button" data-testid="period-pending-retry" onClick={() => setPending(null)} className={BTN}>{t('adminPresenceTime.period.retry')}</button>
-        </div>
-      )}
-
-      {canReopen && (
-        <div className="space-y-2 border-t border-[#D4D4D4] pt-3">
-          <p className="text-sm font-semibold text-[#262626]">{t('adminPresenceTime.period.reopenTitle')}</p>
-          <p className="text-sm text-[#404040]">{t('adminPresenceTime.period.reopenHint')}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" data-testid="period-reopen-request" disabled={!ready} onClick={() => void run(() => AdminPresenceReviewApiService.requestPeriodReopen(country, period), () => { setRequestedKey(`${country}|${period}`); setDone({ kind: 'waiting' }); })} className={BTN}>
-              {t('adminPresenceTime.period.reopenRequest')}
-            </button>
-            <button type="button" data-testid="period-reopen-approve" disabled={!ready || ownRequest} onClick={() => void run(() => AdminPresenceReviewApiService.approvePeriodReopen(country, period), () => setDone({ kind: 'reopened' }))} className={BTN}>
-              {t('adminPresenceTime.period.reopenApprove')}
-            </button>
+        {canReopen && (
+          <div className="space-y-2 border-t border-gray-600 pt-3">
+            <Text size="sm" weight="semibold" color="primary">{t('adminPresenceTime.period.reopenTitle')}</Text>
+            <Text size="sm" color="tertiary">{t('adminPresenceTime.period.reopenHint')}</Text>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" size="dense" data-testid="period-reopen-request" disabled={!ready} onClick={() => void run(() => AdminPresenceReviewApiService.requestPeriodReopen(country, period), () => { setRequestedKey(`${country}|${period}`); setDone({ kind: 'waiting' }); })}>
+                {t('adminPresenceTime.period.reopenRequest')}
+              </Button>
+              <Button variant="primary" size="dense" data-testid="period-reopen-approve" disabled={!ready || ownRequest} onClick={() => void run(() => AdminPresenceReviewApiService.approvePeriodReopen(country, period), () => setDone({ kind: 'reopened' }))}>
+                {t('adminPresenceTime.period.reopenApprove')}
+              </Button>
+            </div>
+            {ownRequest && <Text size="sm" color="tertiary">{t('adminPresenceTime.period.reopenOwnApproval')}</Text>}
           </div>
-          {ownRequest && <p className="text-sm text-[#404040]">{t('adminPresenceTime.period.reopenOwnApproval')}</p>}
-        </div>
-      )}
+        )}
 
-      {done?.kind === 'closed' && <p role="status" data-testid="period-closed" className="text-sm font-medium text-[#1A1A1A]">{t('adminPresenceTime.period.closed', { lines: done.lines })}</p>}
-      {done?.kind === 'waiting' && <p role="status" data-testid="period-reopen-waiting" className="text-sm font-medium text-[#1A1A1A]">{t('adminPresenceTime.period.reopenWaiting')}</p>}
-      {done?.kind === 'reopened' && <p role="status" data-testid="period-reopened" className="text-sm font-medium text-[#1A1A1A]">{t('adminPresenceTime.period.reopened')}</p>}
-      {errorKey && <p role="alert" data-testid="period-error" className="text-sm font-medium text-[#7A0C0C]">{t(errorKey)}</p>}
+        {done?.kind === 'closed' && <Text role="status" data-testid="period-closed" size="sm" weight="medium" color="primary">{t('adminPresenceTime.period.closed', { lines: done.lines })}</Text>}
+        {done?.kind === 'waiting' && <Text role="status" data-testid="period-reopen-waiting" size="sm" weight="medium" color="primary">{t('adminPresenceTime.period.reopenWaiting')}</Text>}
+        {done?.kind === 'reopened' && <Text role="status" data-testid="period-reopened" size="sm" weight="medium" color="primary">{t('adminPresenceTime.period.reopened')}</Text>}
+        {errorKey && <Text role="alert" data-testid="period-error" size="sm" weight="medium" color="inherit" className="text-red-900">{t(errorKey)}</Text>}
+      </Card>
     </section>
   );
 }

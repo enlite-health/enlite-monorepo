@@ -1,4 +1,15 @@
 import { useTranslation } from 'react-i18next';
+import { Badge } from '@presentation/components/atoms/Badge';
+import { Button } from '@presentation/components/atoms/Button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@presentation/components/atoms/Table';
+import { Card } from '@presentation/components/organisms/Card';
 import { formatCaseNumber } from '@domain/value-objects/caseNumberFormat';
 import type { PresenceDecision, PresenceReviewItem } from '@infrastructure/http/AdminPresenceReviewApiService';
 
@@ -16,7 +27,8 @@ interface Props {
 }
 
 const DASH = '—';
-const CELL = 'px-3 py-3 align-top text-sm text-[#1A1A1A]';
+// Tinta `primary` (#180149): 17,2:1 sobre branco; o cinza do cabeçalho do atom (gray-800) dá 4,7:1.
+const CELL = 'align-top text-primary';
 
 function shiftLabel(i: PresenceReviewItem): string {
   if (!i.onDate) return DASH;
@@ -46,45 +58,45 @@ export function PresenceReviewTable({ items, ocupado, onDecidir }: Props): JSX.E
   };
 
   return (
-    <div className="overflow-x-auto rounded-lg border-2 border-[#595959]">
-      <table className="w-full min-w-[56rem] border-collapse text-left" data-testid="presence-table">
-        <thead className="bg-[#F2F2F2]">
-          <tr>
-            {(['type', 'shift', 'worker', 'patient', 'reason', 'distance', 'action'] as const).map((c) => (
-              <th key={c} scope="col" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[#262626]">{t(`admin.presenceReview.columns.${c}`)}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
+    <Card rounded="lg" className="overflow-hidden border border-gray-600">
+      <Table className="min-w-[56rem]" data-testid="presence-table">
+        <TableHeader>
+          {(['type', 'shift', 'worker', 'patient', 'reason', 'distance', 'action'] as const).map((c) => (
+            <TableHead key={c} scope="col" className="whitespace-nowrap text-primary">{t(`admin.presenceReview.columns.${c}`)}</TableHead>
+          ))}
+        </TableHeader>
+        <TableBody>
           {items.map((i) => {
             const caseLabel = formatCaseNumber(i.caseNumber);
             return (
-              <tr key={`${i.kind}:${i.id}`} data-testid="presence-row" data-kind={i.kind} className="border-t border-[#595959]">
-                <td className={`${CELL} font-medium`}>{t(`admin.presenceReview.kinds.${i.kind}`)}</td>
-                <td className={CELL}>{shiftLabel(i)}</td>
-                <td className={CELL}>{i.workerName ?? DASH}</td>
-                <td className={CELL}>{caseLabel ? t('admin.presenceReview.caseLabel', { number: caseLabel }) : DASH}</td>
-                <td className={CELL}>{reasonLabel(i)}</td>
-                <td className={CELL}>{distanceLabel(i)}</td>
-                <td className={CELL}>
+              <TableRow key={`${i.kind}:${i.id}`} data-testid="presence-row" data-kind={i.kind} className="bg-white">
+                <TableCell unwrapped className={CELL}>
+                  <Badge tone={i.kind === 'EXCEPTION_PENDING' ? 'warning' : 'neutral'}>{t(`admin.presenceReview.kinds.${i.kind}`)}</Badge>
+                </TableCell>
+                <TableCell className={CELL}>{shiftLabel(i)}</TableCell>
+                <TableCell className={CELL}>{i.workerName ?? DASH}</TableCell>
+                <TableCell className={CELL}>{caseLabel ? t('admin.presenceReview.caseLabel', { number: caseLabel }) : DASH}</TableCell>
+                <TableCell className={CELL}>{reasonLabel(i)}</TableCell>
+                <TableCell className={CELL}>{distanceLabel(i)}</TableCell>
+                <TableCell unwrapped className={CELL}>
                   {i.kind === 'EXCEPTION_PENDING' ? (
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={ocupado} data-testid="presence-approve" onClick={() => onDecidir(i, 'APPROVED')} className="min-h-[44px] rounded-lg bg-[#262626] px-3 text-sm font-semibold text-white disabled:opacity-60">
+                      <Button variant="primary" size="sm" disabled={ocupado} data-testid="presence-approve" onClick={() => onDecidir(i, 'APPROVED')}>
                         {t('admin.presenceReview.actions.approve')}
-                      </button>
-                      <button type="button" disabled={ocupado} data-testid="presence-reject" onClick={() => onDecidir(i, 'REFUSED')} className="min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-3 text-sm font-semibold text-[#262626] disabled:opacity-60">
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={ocupado} data-testid="presence-reject" onClick={() => onDecidir(i, 'REFUSED')}>
                         {t('admin.presenceReview.actions.reject')}
-                      </button>
+                      </Button>
                     </div>
                   ) : (
-                    <span data-testid="presence-monthly-check" className="text-[#404040]">{t('admin.presenceReview.monthlyCheck')}</span>
+                    <span data-testid="presence-monthly-check"><Badge tone="brand">{t('admin.presenceReview.monthlyCheck')}</Badge></span>
                   )}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </Card>
   );
 }
