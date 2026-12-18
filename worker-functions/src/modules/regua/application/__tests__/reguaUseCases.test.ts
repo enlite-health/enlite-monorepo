@@ -374,7 +374,7 @@ describe('FireStepUseCase', () => {
     e.facts.recipientRow = null;
     await e.fire.execute(dueId(e, 'C0', 'WHATSAPP'));
     expect(e.repo.step('C0', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'WORKER_NOT_FOUND' });
-    e.facts.recipientRow = { country: 'AR', phoneAr: true, hasLink: true, optedOut: false, isTest: false, email: null };
+    e.facts.recipientRow = { country: 'AR', hasLink: true, optedOut: false, isTest: false, email: null };
     e.composer.compose = async () => null;
     await e.fire.execute(dueId(e, 'C_L1', 'WHATSAPP'));
     expect(e.repo.step('C_L1', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_TEMPLATE' });

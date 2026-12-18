@@ -2,17 +2,17 @@
 export const REGUA_COUNTRY = 'AR';
 export const DECLINE_COOLDOWN_DAYS = 30; // SUP-4
 
-export type ContactBasisDenial = 'COUNTRY_BLOCKED' | 'COUNTRY_MISMATCH' | 'SIN_VINCULO';
+export type ContactBasisDenial = 'COUNTRY_BLOCKED' | 'SIN_VINCULO';
 export type CanReceiveDenial = ContactBasisDenial | 'OPT_OUT' | 'DECLINED_RECENTLY' | 'IS_TEST';
 
 /**
- * lex C2: 'AR' no banco é DEFAULT — o país vale por dois sinais (coluna + telefone +54).
+ * O país vale pela coluna `country`. A exigência de telefone +54 (lex C2, dois sinais) caiu por decisão do Gabriel
+ * em 17/12/2026: cadastro AR com telefone de fora (ex.: +55) recebe.
  * lex C1: só quem ela mesma entregou o dado e aceitou o aviso (não ficha importada).
  * Regra extraída de InvitePresentationMeetingUseCase (ordem preservada).
  */
-export function contactBasisDenial(w: { country: string | null; phoneAr: boolean; hasLink: boolean }): ContactBasisDenial | null {
+export function contactBasisDenial(w: { country: string | null; hasLink: boolean }): ContactBasisDenial | null {
   if (w.country !== REGUA_COUNTRY) return 'COUNTRY_BLOCKED';
-  if (!w.phoneAr) return 'COUNTRY_MISMATCH';
   if (!w.hasLink) return 'SIN_VINCULO';
   return null;
 }
@@ -20,7 +20,6 @@ export function contactBasisDenial(w: { country: string | null; phoneAr: boolean
 export type CanReceiveInput = {
   optedOut: boolean;
   country: string | null;
-  phoneAr: boolean;
   hasLink: boolean;
   lastDeclinedAt: Date | null;
   isTest: boolean;

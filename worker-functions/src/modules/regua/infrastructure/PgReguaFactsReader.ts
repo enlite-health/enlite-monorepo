@@ -10,12 +10,11 @@ export class PgReguaFactsReader implements ReguaFactsReader {
   constructor(private readonly pool: Pool) {}
 
   async recipient(workerId: string): Promise<ReguaRecipient | null> {
-    // Mesmas colunas do convite de apresentação (InvitePresentationMeetingUseCase): país por 2 sinais, vínculo por consentimento.
+    // País pela coluna `country` (sem exigir telefone +54, decisão de 17/12/2026); vínculo por consentimento.
     const { rows: [w] } = await this.pool.query<{
-      country: string | null; phone_ar: boolean; has_link: boolean; opted_out: boolean; is_test: boolean; email: string | null;
+      country: string | null; has_link: boolean; opted_out: boolean; is_test: boolean; email: string | null;
     }>(
       `SELECT w.country, ${optedOutExistsSql('w.id')} AS opted_out, COALESCE(w.is_test, false) AS is_test,
-              (regexp_replace(COALESCE(w.phone, ''), '[^0-9+]', '', 'g') ~ '^\\+?54') AS phone_ar,
               ((w.lgpd_consent_at IS NOT NULL OR w.terms_accepted_at IS NOT NULL OR w.privacy_accepted_at IS NOT NULL)
                 AND COALESCE(w.email, '') NOT ILIKE '%@enlite.import' AND COALESCE(w.auth_uid, '') NOT LIKE 'base1import%') AS has_link,
               CASE WHEN COALESCE(w.email, '') = '' OR w.email ILIKE '%@enlite.import' OR COALESCE(w.auth_uid, '') LIKE 'base1import%'
@@ -24,7 +23,7 @@ export class PgReguaFactsReader implements ReguaFactsReader {
       [workerId],
     );
     if (!w) return null;
-    return { country: w.country, phoneAr: w.phone_ar, hasLink: w.has_link, optedOut: w.opted_out, isTest: w.is_test, email: w.email };
+    return { country: w.country, hasLink: w.has_link, optedOut: w.opted_out, isTest: w.is_test, email: w.email };
   }
 
   async contextFacts(workerId: string, jobPostingId: string | null): Promise<ReguaContextFacts> {
