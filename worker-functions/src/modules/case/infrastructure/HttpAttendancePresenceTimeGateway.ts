@@ -6,6 +6,8 @@ import {
   type PendingAdjustment,
   type PresenceTimeGateway,
   type RequestAdjustmentInput,
+  type TimeMirror,
+  type TimeMirrorLine,
 } from '../application/ports/PresenceTimePorts';
 import { attendanceAuth, googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
 
@@ -19,13 +21,13 @@ const isInstant = (v: unknown): v is string => typeof v === 'string' && !Number.
 const UPSTREAM_TIME_CODES: ReadonlySet<string> = new Set([
   'ADJUSTMENT_INVERTED', 'ADJUSTMENT_TOO_LONG', 'ADJUSTMENT_IN_FUTURE', 'NOTE_REQUIRED', 'NOTE_TOO_LONG', 'ADJUSTMENT_OUT_OF_RANGE', 'ADJUSTMENT_TOO_OLD',
   'ADJUSTMENT_OVERLAP', 'OCCURRENCE_NOT_OWNED', 'UNKNOWN_OCCURRENCE', 'ADJUSTMENT_ID_CONFLICT', 'ADJUSTMENT_NOT_FOUND', 'ADJUSTMENT_ALREADY_DECIDED',
-  'ADJUSTMENT_SAME_ACTOR', 'PERIOD_CLOSED', 'PRAZO_AJUSTE',
+  'ADJUSTMENT_SAME_ACTOR', 'PERIOD_CLOSED', 'PRAZO_AJUSTE', 'OCCURRENCE_NOT_FOUND',
 ]);
 const FALLBACK = { 400: 'BAD_REQUEST', 404: 'ADJUSTMENT_NOT_FOUND', 409: 'ADJUSTMENT_ID_CONFLICT', 422: 'ADJUSTMENT_REFUSED' } as const;
 
 /**
  * Cliente do attendance para o ajuste de hora (spec 126 F4/F5): `GET /internal/v1/presence/time/pending`, `POST .../time/adjustments` e
- * `POST .../time/adjustments/{id}/decision`. MESMA auth e mesma base dos outros leitores do attendance. Falha de rede/contrato →
+ * `POST .../time/adjustments/{id}/decision` e `GET .../time/mirror/{occurrence}`. MESMA auth e mesma base dos outros leitores do attendance. Falha de rede/contrato →
  * `PresenceUnavailableError` (código curto); 400/404/409/422 → `PresenceTimeUpstreamError`. Nunca loga corpo, `note` nem token.
  */
 export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
@@ -63,6 +65,10 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
       decided_by_uid: input.decidedByUid,
       countries: input.countries,
     }));
+  }
+
+  async mirror(occurrenceId: string): Promise<TimeMirror> {
+    return toMirror(await this.call('GET', `/internal/v1/presence/time/mirror/${encodeURIComponent(occurrenceId)}`));
   }
 
   private async call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
@@ -119,4 +125,28 @@ function toPending(raw: unknown): PendingAdjustment {
     adjustmentId: r.adjustment_id, occurrenceId: r.occurrence_id, workerId: r.worker_id, country: r.country, onDate: r.on_date, adjustedFrom: r.adjusted_from,
     adjustedTo: r.adjusted_to, reasonCode: r.reason_code, note: r.note as string | null, requestedByUid: r.requested_by_uid, receivedAt: r.received_at,
   };
+}
+
+const LINE_TYPES: ReadonlySet<unknown> = new Set(['MEASURED', 'EXTENSION', 'ADJUSTMENT']);
+const LINE_STATES: ReadonlySet<unknown> = new Set(['COUNTED', 'PENDING', 'REFUSED', 'OPEN']);
+const INCOMPLETE: ReadonlySet<unknown> = new Set(['NONE', 'NO_START', 'NO_END']);
+
+/** Copia campo a campo (nunca repassa o corpo cru): qualquer `note` que o attendance mandasse por engano não sai daqui. */
+function toMirror(raw: unknown): TimeMirror {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isUuid(r.occurrence_id) || !isInstant(r.as_of) || !Number.isInteger(r.counted_seconds) || (r.counted_seconds as number) < 0 || !INCOMPLETE.has(r.incomplete) || !Array.isArray(r.lines)) {
+    throw new PresenceUnavailableError('resposta_invalida');
+  }
+  return {
+    occurrenceId: r.occurrence_id, asOf: r.as_of, countedSeconds: r.counted_seconds as number, incomplete: r.incomplete as TimeMirror['incomplete'],
+    lines: r.lines.map(toMirrorLine),
+  };
+}
+
+function toMirrorLine(raw: unknown): TimeMirrorLine {
+  const l = (raw ?? {}) as Record<string, unknown>;
+  if (!LINE_TYPES.has(l.type) || !isInstant(l.from) || (l.to !== null && !isInstant(l.to)) || !LINE_STATES.has(l.state) || typeof l.counts !== 'boolean') {
+    throw new PresenceUnavailableError('resposta_invalida');
+  }
+  return { type: l.type as TimeMirrorLine['type'], from: l.from, to: l.to as string | null, state: l.state as TimeMirrorLine['state'], counts: l.counts };
 }

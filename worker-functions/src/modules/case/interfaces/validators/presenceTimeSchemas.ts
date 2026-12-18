@@ -23,4 +23,6 @@ export const presenceTimeRequestBodySchema = z
 
 export const presenceTimeDecisionParamsSchema = z.object({ id: z.string().uuid() });
 
+export const presenceTimeMirrorParamsSchema = z.object({ occurrence: z.string().uuid() });
+
 export const presenceTimeDecisionBodySchema = z.object({ state: z.enum(ADJUSTMENT_DECISIONS) }).strict(); // `decided_by_uid` é o uid do ator autenticado

@@ -8,7 +8,7 @@ import { PresenceTimeUseCase } from '../../application/PresenceTimeUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
 import { PresenceTimeScopeError, PresenceTimeUpstreamError } from '../../application/ports/PresenceTimePorts';
 import { HttpAttendancePresenceTimeGateway } from '../../infrastructure/HttpAttendancePresenceTimeGateway';
-import { presenceTimeDecisionBodySchema, presenceTimeDecisionParamsSchema, presenceTimePendingQuerySchema, presenceTimeRequestBodySchema } from '../validators/presenceTimeSchemas';
+import { presenceTimeDecisionBodySchema, presenceTimeDecisionParamsSchema, presenceTimeMirrorParamsSchema, presenceTimePendingQuerySchema, presenceTimeRequestBodySchema } from '../validators/presenceTimeSchemas';
 
 /** Composição real (adapters de produção). O pool só abre na 1ª chamada. */
 export function buildPresenceTimeUseCase(pool?: Pool): PresenceTimeUseCase {
@@ -89,6 +89,24 @@ export class PresenceTimeController {
       res.status(200).json({ success: true, data: result });
     } catch (err: unknown) {
       this.handleError(err, res, 'decide');
+    }
+  }
+
+  /** GET /api/admin/presence-time/mirror/:occurrence — o espelho (sem `note`); a guarda é a célula `presence_time:decide` da rota. */
+  async mirror(req: Request, res: Response): Promise<void> {
+    const params = presenceTimeMirrorParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ success: false, code: 'INVALID_OCCURRENCE' });
+      return;
+    }
+    const actorUid = this.requireActor(req, res);
+    if (actorUid === null) return;
+    try {
+      const result = await this.useCase.mirror({ actorUid, occurrenceId: params.data.occurrence });
+      logger.info({ msg: '[presence/time] mirror', lines: result.lines.length });
+      res.status(200).json({ success: true, data: result });
+    } catch (err: unknown) {
+      this.handleError(err, res, 'mirror');
     }
   }
 

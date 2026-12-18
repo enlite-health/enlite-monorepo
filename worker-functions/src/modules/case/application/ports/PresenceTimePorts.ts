@@ -50,11 +50,28 @@ export interface PendingAdjustment {
   receivedAt: string;
 }
 
+/** Espelho do tempo de uma ocorrência (medido, extensão, ajuste) como o prestador vê. Nunca leva `note`. `counted` = a união (nada soma em dobro). */
+export interface TimeMirrorLine {
+  type: 'MEASURED' | 'EXTENSION' | 'ADJUSTMENT';
+  from: string;
+  to: string | null;
+  state: 'COUNTED' | 'PENDING' | 'REFUSED' | 'OPEN';
+  counts: boolean;
+}
+export interface TimeMirror {
+  occurrenceId: string;
+  asOf: string;
+  countedSeconds: number;
+  incomplete: 'NONE' | 'NO_START' | 'NO_END';
+  lines: TimeMirrorLine[];
+}
+
 /** Dono: o attendance. Falha de rede/contrato lança `PresenceUnavailableError`; resposta 400/404/409/422 do attendance, `PresenceTimeUpstreamError`. */
 export interface PresenceTimeGateway {
   pending(query: { country: string }): Promise<PendingAdjustment[]>;
   request(input: RequestAdjustmentInput): Promise<AdjustmentReceipt>;
   decide(input: DecideAdjustmentInput): Promise<AdjustmentReceipt>;
+  mirror(occurrenceId: string): Promise<TimeMirror>;
 }
 
 /** 4xx do attendance repassado. `code` é de conjunto fechado (`UPSTREAM_TIME_CODES`), nunca corpo cru. */

@@ -15,7 +15,7 @@ import { PresenceTimeController } from '../PresenceTimeController';
 import { createAdminPresenceTimeRoutes } from '../../routes/adminPresenceTimeRoutes';
 import { PresenceTimeUseCase } from '../../../application/PresenceTimeUseCase';
 import { PresenceUnavailableError } from '../../../application/ports/PresenceReaderPort';
-import { PresenceTimeUpstreamError, type PendingAdjustment, type PresenceTimeGateway } from '../../../application/ports/PresenceTimePorts';
+import { PresenceTimeUpstreamError, type PendingAdjustment, type PresenceTimeGateway, type TimeMirror } from '../../../application/ports/PresenceTimePorts';
 
 jest.mock('@shared/logging', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -42,6 +42,11 @@ const pendingItem = (): PendingAdjustment => ({
   adjustedTo: '2026-11-25T15:00:00.000Z', reasonCode: 'OTHER', note: NOTE, requestedByUid: SOLICITANTE, receivedAt: '2026-11-25T16:00:00.000Z',
 });
 
+const MIRROR: TimeMirror = {
+  occurrenceId: 'a1b2c3d4-0000-4000-8000-000000000001', asOf: '2026-11-25T16:00:00.000Z', countedSeconds: 14400, incomplete: 'NONE',
+  lines: [{ type: 'MEASURED', from: '2026-11-25T11:00:00.000Z', to: '2026-11-25T15:00:00.000Z', state: 'COUNTED', counts: true }],
+};
+
 /** Attendance falso com a regra real: o ajuste nasce PENDING e quem decide tem de ser OUTRO uid (422 ADJUSTMENT_SAME_ACTOR). */
 function fakeAttendance(over: Partial<PresenceTimeGateway> = {}): PresenceTimeGateway & { requests: unknown[]; decisions: unknown[] } {
   const requests: unknown[] = [];
@@ -50,6 +55,7 @@ function fakeAttendance(over: Partial<PresenceTimeGateway> = {}): PresenceTimeGa
   return {
     requests, decisions,
     pending: jest.fn().mockResolvedValue([pendingItem()]),
+    mirror: jest.fn().mockResolvedValue(MIRROR),
     request: jest.fn().mockImplementation(async (i: { requestedByUid: string; adjustmentId: string }) => { requests.push(i); requester = i.requestedByUid; return { adjustmentId: i.adjustmentId, state: 'PENDING' }; }),
     decide: jest.fn().mockImplementation(async (i: { decidedByUid: string; adjustmentId: string; state: 'APPROVED' | 'REFUSED' }) => {
       if (i.decidedByUid === requester) throw new PresenceTimeUpstreamError(422, 'ADJUSTMENT_SAME_ACTOR');
@@ -85,9 +91,10 @@ function harness(opts: { cells: string[]; uid?: string; countries?: string[]; ga
 const URL_REQ = '/api/admin/presence-time/adjustments';
 const URL_DEC = `/api/admin/presence-time/adjustments/${ADJ}/decision`;
 const URL_PEND = '/api/admin/presence-time/pending';
+const URL_MIR = `/api/admin/presence-time/mirror/${MIRROR.occurrenceId}`;
 
 describe('PresenceTimeController — as células declaradas', () => {
-  it('as 3 rotas declaram presence_time:request / presence_time:decide LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
+  it('as 4 rotas declaram presence_time:request / presence_time:decide LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
     const { router } = harness({ cells: [REQUEST] });
     const rotas = scanExpressRouter(router);
     expect(undeclaredRoutes(rotas, () => true)).toEqual([]);
@@ -95,6 +102,7 @@ describe('PresenceTimeController — as células declaradas', () => {
       `GET /presence-time/pending ${DECIDE}`,
       `POST /presence-time/adjustments ${REQUEST}`,
       `POST /presence-time/adjustments/:id/decision ${DECIDE}`,
+      `GET /presence-time/mirror/:occurrence ${DECIDE}`,
     ]);
   });
 });
@@ -205,6 +213,37 @@ describe('PresenceTimeController — com as duas células', () => {
     await request(mk(new PresenceTimeUpstreamError(409, 'ADJUSTMENT_ID_CONFLICT'))).post(URL_REQ).send(body).expect(409);
     await request(mk(new PresenceTimeUpstreamError(409, 'ADJUSTMENT_ALREADY_DECIDED'))).post(URL_DEC).send({ state: 'APPROVED' }).expect(409);
     const r503 = await request(mk(new PresenceUnavailableError('timeout'))).post(URL_REQ).send(body).expect(503);
+    expect(r503.body).toEqual({ success: false, code: 'UPSTREAM_UNAVAILABLE' });
+  });
+});
+
+describe('PresenceTimeController — o espelho (GET /presence-time/mirror/:occurrence)', () => {
+  it('sem token → 401; sem a célula presence_time:decide → 403 (só `request` não vê o espelho); o attendance nunca é chamado', async () => {
+    const semToken = { requireStaff: () => (_q: unknown, res: express.Response) => { res.status(401).json({ success: false }); } } as unknown as AuthMiddleware;
+    const a = harness({ cells: [REQUEST, DECIDE], auth: semToken });
+    await request(a.app).get(URL_MIR).expect(401);
+    const b = harness({ cells: [REQUEST] });
+    await request(b.app).get(URL_MIR).expect(403);
+    const c = harness({ cells: ['patient_itinerary:update'] });
+    await request(c.app).get(URL_MIR).expect(403);
+    for (const h of [a, b, c]) expect(h.gateway.mirror).not.toHaveBeenCalled();
+  });
+
+  it('com presence_time:decide → 200 com o espelho, sem `note`; ator sem país → 403; occurrence que não é uuid → 400', async () => {
+    const { app, gateway } = harness({ cells: [DECIDE], uid: APROVADOR });
+    const r = await request(app).get(URL_MIR).expect(200);
+    expect(r.body).toEqual({ success: true, data: MIRROR });
+    expect(JSON.stringify(r.body)).not.toContain('note');
+    expect(gateway.mirror).toHaveBeenCalledWith(MIRROR.occurrenceId);
+    await request(app).get('/api/admin/presence-time/mirror/nao-e-uuid').expect(400);
+    await request(harness({ cells: [DECIDE], countries: [] }).app).get(URL_MIR).expect(403);
+  });
+
+  it('ocorrência desconhecida (404 do attendance) chega com o code; attendance fora do ar → 503 sem corpo', async () => {
+    const mk = (err: unknown) => harness({ cells: [DECIDE], gateway: fakeAttendance({ mirror: jest.fn().mockRejectedValue(err) }) }).app;
+    const r404 = await request(mk(new PresenceTimeUpstreamError(404, 'OCCURRENCE_NOT_FOUND'))).get(URL_MIR).expect(404);
+    expect(r404.body).toEqual({ success: false, code: 'OCCURRENCE_NOT_FOUND' });
+    const r503 = await request(mk(new PresenceUnavailableError('timeout'))).get(URL_MIR).expect(503);
     expect(r503.body).toEqual({ success: false, code: 'UPSTREAM_UNAVAILABLE' });
   });
 });

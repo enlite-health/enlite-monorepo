@@ -70,4 +70,39 @@ describe('HttpAttendancePresenceTimeGateway (spec 126 F5)', () => {
     await expect(build(jest.fn().mockResolvedValue(json(200, { adjustment_id: UUID_A, state: 'X' }))).request(input)).rejects.toMatchObject({ reason: 'resposta_invalida' });
     await expect(new HttpAttendancePresenceTimeGateway({ idToken: async () => ({}), fetchImpl: jest.fn() as never }).pending({ country: 'AR' })).rejects.toMatchObject({ reason: 'sem_url' });
   });
+
+  describe('mirror (GET .../time/mirror/{occurrence})', () => {
+    const mirror = (over: Record<string, unknown> = {}) => ({
+      occurrence_id: UUID_A, as_of: '2026-11-25T16:00:00Z', counted_seconds: 14400, incomplete: 'NONE',
+      lines: [{ type: 'MEASURED', from: '2026-11-25T11:00:00Z', to: '2026-11-25T15:00:00Z', state: 'COUNTED', counts: true }], ...over,
+    });
+
+    it('GET com o ID token; devolve camelCase e COPIA campo a campo: um `note` que o attendance mandasse por engano não sai', async () => {
+      const f = jest.fn().mockResolvedValue(json(200, mirror({ note: 'texto-que-nao-pode-sair', lines: [{ type: 'ADJUSTMENT', from: '2026-11-25T15:00:00Z', to: null, state: 'PENDING', counts: false, note: 'outro-texto' }] })));
+      const out = await build(f).mirror(UUID_A);
+      expect(f).toHaveBeenCalledWith(`http://att/internal/v1/presence/time/mirror/${UUID_A}`, expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer tok' } }));
+      expect(out).toEqual({ occurrenceId: UUID_A, asOf: '2026-11-25T16:00:00Z', countedSeconds: 14400, incomplete: 'NONE', lines: [{ type: 'ADJUSTMENT', from: '2026-11-25T15:00:00Z', to: null, state: 'PENDING', counts: false }] });
+      expect(JSON.stringify(out)).not.toContain('note');
+    });
+
+    it('`lines: []` é um espelho válido (determinado, nada conta)', async () => {
+      expect((await build(jest.fn().mockResolvedValue(json(200, mirror({ lines: [], counted_seconds: 0 })))).mirror(UUID_A)).lines).toEqual([]);
+    });
+
+    it.each([
+      ['occurrence_id que não é uuid', mirror({ occurrence_id: 'x' })],
+      ['counted_seconds negativo', mirror({ counted_seconds: -1 })],
+      ['incomplete desconhecido', mirror({ incomplete: 'X' })],
+      ['linha com estado desconhecido', mirror({ lines: [{ type: 'MEASURED', from: '2026-11-25T11:00:00Z', to: null, state: 'X', counts: true }] })],
+      ['lines que não é array', mirror({ lines: null })],
+    ])('fora do contrato (%s) → resposta_invalida', async (_n, body) => {
+      await expect(build(jest.fn().mockResolvedValue(json(200, body))).mirror(UUID_A)).rejects.toMatchObject({ reason: 'resposta_invalida' });
+    });
+
+    it('404 OCCURRENCE_NOT_FOUND → PresenceTimeUpstreamError com o code', async () => {
+      const err = await build(jest.fn().mockResolvedValue(json(404, { code: 'OCCURRENCE_NOT_FOUND', message: 'x' }))).mirror(UUID_A).catch((e) => e);
+      expect(err).toBeInstanceOf(PresenceTimeUpstreamError);
+      expect(err).toMatchObject({ status: 404, code: 'OCCURRENCE_NOT_FOUND' });
+    });
+  });
 });

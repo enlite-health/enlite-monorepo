@@ -545,6 +545,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/presence-time/pending → presence_time:decide',
         'POST /api/admin/presence-time/adjustments → presence_time:request',
         'POST /api/admin/presence-time/adjustments/:id/decision → presence_time:decide',
+        'GET /api/admin/presence-time/mirror/:occurrence → presence_time:decide',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

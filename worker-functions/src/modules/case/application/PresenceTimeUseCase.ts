@@ -1,4 +1,4 @@
-import { PresenceTimeScopeError, type AdjustmentDecision, type AdjustmentReceipt, type PendingAdjustment, type PresenceTimeGateway, type RequestAdjustmentInput } from './ports/PresenceTimePorts';
+import { PresenceTimeScopeError, type AdjustmentDecision, type AdjustmentReceipt, type PendingAdjustment, type PresenceTimeGateway, type RequestAdjustmentInput, type TimeMirror } from './ports/PresenceTimePorts';
 import type { ActorCountries } from './PresenceReviewUseCase';
 
 export type RequestAdjustmentCommand = Omit<RequestAdjustmentInput, 'requestedByUid'> & { actorUid: string };
@@ -27,6 +27,12 @@ export class PresenceTimeUseCase {
   async decide(input: { actorUid: string; adjustmentId: string; state: AdjustmentDecision }): Promise<AdjustmentReceipt> {
     const countries = await this.scope(input.actorUid);
     return this.gateway.decide({ adjustmentId: input.adjustmentId, state: input.state, decidedByUid: input.actorUid, countries });
+  }
+
+  /** Só horários, sem texto nem nome; o ator precisa ter ao menos um país concedido (a célula é da rota). */
+  async mirror(input: { actorUid: string; occurrenceId: string }): Promise<TimeMirror> {
+    await this.scope(input.actorUid);
+    return this.gateway.mirror(input.occurrenceId);
   }
 
   private async scope(uid: string): Promise<string[]> {
