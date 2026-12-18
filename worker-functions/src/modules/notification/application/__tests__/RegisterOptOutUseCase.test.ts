@@ -25,6 +25,9 @@ describe('RegisterOptOutUseCase', () => {
       'user_request',
       'whatsapp_inbound',
     ]);
+    // spec 123: a baixa encerra as réguas abertas do worker e cancela os passos pendentes (prova real no e2e regua-s4b-caminhos, cenário i)
+    expect(query.mock.calls[2][0]).toMatch(/UPDATE regua_instances[\s\S]*end_reason = 'STOPPED_BY_EVENT'[\s\S]*UPDATE regua_steps SET status = 'CANCELLED'/);
+    expect(query.mock.calls[2][1]).toEqual(['w1']);
   });
 
   it('resolve por workerId → SELECT phone + INSERT (canal Luz)', async () => {

@@ -208,10 +208,7 @@ describe('régua 04 · ramos da avaliação e do encuadre (spec 123 T073) @integ
     expect(summary.measured).toBeGreaterThanOrEqual(1);
     const { rows: [p] } = await pool.query<{ attendance: string | null }>(`SELECT attendance FROM enquadre_event_participants WHERE event_id = $1 AND worker_id = $2`, [ev.id, c.workerId]);
     expect(p.attendance).toBe('absent');
-    // O recrutador encerra o encuadre faltado (a participação deixa de estar ativa). Sem isso o índice `uq_enquadre_participant_um_aberto` recusa a 2ª reserva do mesmo AT na vaga:
-    // medido na T073 — a escolha do S4b dá EnquadreWorkerNotAvailableError e nada é reservado (achado fora do escopo, ver o relatório).
-    await pool.query(`UPDATE enquadre_event_participants SET released_at = now(), release_kind = 'closed', outcome = 'returned' WHERE event_id = $1 AND worker_id = $2`, [ev.id, c.workerId]);
-    await pool.query(`UPDATE enquadre_events SET status = 'closed', closed_at = now(), closed_by_uid = $2 WHERE id = $1`, [ev.id, hostUid]);
+    // Sem o recrutador encerrar o encuadre faltado: a reserva do S4b tem de passar sozinha (E092 abaixo).
     return fresh;
   }
 
@@ -328,6 +325,12 @@ describe('régua 04 · ramos da avaliação e do encuadre (spec 123 T073) @integ
     expect(evs).toHaveLength(2); // o do no-show + o NOVO, no horário 2 da oferta do S4b
     expect(+evs[1].starts_at).toBe(+fresh[1]);
     expect(evs[1].meet_link).toMatch(/^https:\/\/meet\.google\.com\//);
+    // A escolha do S4b liberou a participação faltada na MESMA transação da reserva (por isso o índice `uq_enquadre_participant_um_aberto` deixou
+    // reservar), sem apagar a ausência: `closed` + `returned`, o carimbo de quem volta a Convocados.
+    const { rows: [missed] } = await pool.query(
+      `SELECT attendance, release_kind, outcome FROM enquadre_event_participants WHERE event_id = $1 AND worker_id = $2`, [evs[0].id, c.workerId],
+    );
+    expect(missed).toEqual({ attendance: 'absent', release_kind: 'closed', outcome: 'returned' });
     expect((await stepRows(c, 'S3_RE')).map((s) => s.medium)).toEqual(['EMAIL', 'WHATSAPP']);
     expect(await statusOf(c, 'S4B_END')).toEqual(['TIMER:CANCELLED']);
     expect((await stepRows(c, 'S4_15M_RE')).map((s) => s.medium)).toEqual(['EMAIL', 'WHATSAPP']);

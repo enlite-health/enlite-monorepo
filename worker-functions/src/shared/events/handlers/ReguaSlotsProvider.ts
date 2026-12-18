@@ -103,6 +103,7 @@ export function createReguaSlotsProvider({ db, enquadre, clock }: ReguaSlotsProv
           jobPostingId,
           { hostId: r.hostId, startsAt: start.toFormat(WALL_CLOCK), durationMinutes: DURATION_MINUTES, workerIds: [workerId] },
           { uid: r.assigneeUid, cells: null },
+          { releaseNoShow: true }, // o S4b reagenda quem faltou: a participação faltada sai na mesma transação da reserva
         );
       } catch (err) {
         if (err instanceof EnquadreSlotInPastError) return 'TAKEN';

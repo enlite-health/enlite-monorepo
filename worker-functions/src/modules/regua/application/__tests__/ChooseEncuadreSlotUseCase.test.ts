@@ -13,23 +13,27 @@ const at = (day: number, hour: number): Date => new Date(Date.UTC(2026, 11, day,
 const OFFERED = [at(21, 13), at(21, 15), at(22, 13)];
 const NEW_OFFER = [at(22, 15), at(23, 13), at(23, 15)];
 
+class EmailRejected extends Error {}
+
 function setup() {
   const repo = new InMemoryReguaRepository();
   const base = { repo, scheduler: new FakeScheduler(), clock: new FakeClock(T0), facts: new FakeFacts() };
   const events = new HandleReguaEventUseCase(base);
   const booked: { jobPostingId: string; workerId: string; startsAt: Date }[] = [];
   const gateway = {
-    result: 'BOOKED' as 'BOOKED' | 'TAKEN',
+    result: 'BOOKED' as 'BOOKED' | 'TAKEN' | 'THROW',
     free: NEW_OFFER,
     async freeSlots() { return this.free; },
     async book(i: { jobPostingId: string; workerId: string; startsAt: Date }) {
+      if (this.result === 'THROW') throw new EmailRejected('rejeitado: at.ficticio@example.test');
       if (this.result === 'BOOKED') booked.push(i);
       return this.result;
     },
   };
   const slots: EncuadreSlots = gateway; // a porta é a única fronteira que o caso de uso enxerga
-  const choose = new ChooseEncuadreSlotUseCase({ repo, slots, events });
-  return { repo, booked, gateway, choose, events, open: new OpenReguaUseCase(base) };
+  const reported: [Error, Record<string, string>][] = [];
+  const choose = new ChooseEncuadreSlotUseCase({ repo, slots, events, reportError: (err, ctx) => void reported.push([err, ctx]) });
+  return { repo, booked, gateway, choose, events, reported, open: new OpenReguaUseCase(base) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -63,6 +67,32 @@ describe('ChooseEncuadreSlotUseCase — escolha do horário (R04)', () => {
     const reoffer = e.repo.steps.filter((s) => s.stepCode === 'S2_RE');
     expect(reoffer.map((s) => s.medium).sort()).toEqual(['EMAIL', 'WHATSAPP']);
     expect(reoffer[0].offeredSlots).toEqual(NEW_OFFER);
+  });
+
+  it('link do e-mail com a reserva QUEBRANDO: FAILED, nada reservado, cai no S2_RE (saída do horário tomado); log só com o nome da classe', async () => {
+    const e = setup();
+    const instance = await offered(e);
+    e.gateway.result = 'THROW';
+    expect(await e.choose.pickOrReoffer(instance, 2)).toBe('FAILED');
+    expect(e.booked).toEqual([]);
+    expect(e.repo.has('S3')).toBe(false);
+    expect(e.repo.steps.filter((s) => s.stepCode === 'S2_RE')[0].offeredSlots).toEqual(NEW_OFFER);
+    expect(e.reported.map(([err, ctx]) => [err.name, err.message, ctx])).toEqual([
+      ['ReguaSlotBookFailed', 'EmailRejected', { source: 'ChooseEncuadreSlotUseCase:book', instanceId: instance.id }],
+    ]);
+  });
+
+  it('WhatsApp (pick) com a reserva quebrando: o mesmo do link do e-mail — nada reservado, cai no S2_RE, log só com o nome da classe', async () => {
+    const e = setup();
+    const instance = await offered(e);
+    e.gateway.result = 'THROW';
+    expect(await e.choose.pick(instance, 2)).toBe(true);
+    expect(e.booked).toEqual([]);
+    expect(e.repo.has('S3')).toBe(false);
+    expect(e.repo.steps.filter((s) => s.stepCode === 'S2_RE')[0].offeredSlots).toEqual(NEW_OFFER);
+    expect(e.reported.map(([err, ctx]) => [err.name, err.message, ctx])).toEqual([
+      ['ReguaSlotBookFailed', 'EmailRejected', { source: 'ChooseEncuadreSlotUseCase:book', instanceId: instance.id }],
+    ]);
   });
 
   it('2º horário tomado na reoferta (SUP-23): sem nova mensagem, abre VALIDATE_SHIFTS', async () => {
@@ -113,11 +143,12 @@ describe('ChooseEncuadreSlotUseCase — escolha do horário (R04)', () => {
     expect(await e.repo.signalKinds(instance.id)).toContain('VALIDATE_SHIFTS');
   });
 
-  it('falha ao criar o evento: o erro sobe e nada é agendado', async () => {
+  it('falha ao criar o evento: nada reservado, S3 não agenda, cai no S2_RE', async () => {
     const e = setup();
     const instance = await offered(e);
     e.gateway.book = async () => { throw new Error('calendar indisponivel'); };
-    await expect(e.choose.pick(instance, 2)).rejects.toThrow('calendar indisponivel');
+    expect(await e.choose.pick(instance, 2)).toBe(true);
     expect(e.repo.has('S3')).toBe(false);
+    expect(e.repo.has('S2_RE')).toBe(true);
   });
 });

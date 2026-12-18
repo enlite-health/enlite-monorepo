@@ -30,6 +30,8 @@ export interface InviteDecliner {
 export interface SlotChoice {
   /** true = havia oferta aberta e a escolha foi tratada (reservou ou reofereceu); false = nada a escolher (já confirmou, encerrou, sem oferta). */
   pick(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<boolean>;
+  /** Link do e-mail: reserva que QUEBRA cai na saída do horário tomado (3 novos ou o sinal). FAILED = nada reservado. */
+  pickOrReoffer(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<'DONE' | 'NOTHING' | 'FAILED'>;
 }
 
 /** Agenda do recrutador da vaga (DF-15): quem oferece os 3 horários e quem cria o evento com Meet. */

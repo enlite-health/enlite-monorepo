@@ -35,7 +35,10 @@ function setup(opts: { withSlots?: boolean } = {}) {
     async decline(workerId: string, jobPostingId: string) { declines.push([workerId, jobPostingId]); return this.result; },
   };
   const picks: [string, number][] = [];
-  const slots = opts.withSlots ? { async pick(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); return true; } } : undefined;
+  const slots = opts.withSlots ? {
+    async pick(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); return true; },
+    async pickOrReoffer(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); return 'DONE' as const; },
+  } : undefined;
   const reply = new HandleReguaReplyUseCase({ repo, locator, events: new HandleReguaEventUseCase(base), decliner, slots });
   return { repo, scheduler, locator, locatorCalls, bySid, declines, decliner, picks, reply, open: new OpenReguaUseCase(base) };
 }

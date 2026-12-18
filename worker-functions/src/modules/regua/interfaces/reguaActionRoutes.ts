@@ -1,4 +1,5 @@
 import type { Request, RequestHandler, Response } from 'express';
+import { reportError } from '@shared/logging';
 import type { LinkAction } from '../domain/actionToken';
 import type { DeclineReason } from '../domain/regua01Invite';
 import type { ActionTokens, ReguaLinkActions } from '../application/actionPorts';
@@ -20,6 +21,7 @@ const T = {
     reasons: { HORARIO: 'El horario', DISTANCIA: 'La distancia', PERFIL_PACIENTE: 'El perfil del paciente', OUTRO: 'Otro motivo' },
     bad: 'El enlace no es válido.', expired: 'El enlace venció.', gone: 'No encontramos este enlace.',
     off: 'Este servicio no está disponible por ahora.', soon: 'Esta opción todavía no está disponible.', invalid: 'Falta elegir una opción válida.',
+    failed: 'No pudimos completar tu pedido en este momento.',
   },
   pt: {
     confirm: 'Confirmar', done: 'Pronto, ficou registrado.', already: 'Já estava registrado.',
@@ -28,6 +30,7 @@ const T = {
     reasons: { HORARIO: 'O horário', DISTANCIA: 'A distância', PERFIL_PACIENTE: 'O perfil do paciente', OUTRO: 'Outro motivo' },
     bad: 'O link não é válido.', expired: 'O link expirou.', gone: 'Não encontramos este link.',
     off: 'Este serviço está indisponível no momento.', soon: 'Esta opção ainda não está disponível.', invalid: 'Falta escolher uma opção válida.',
+    failed: 'Não conseguimos concluir seu pedido agora.',
   },
 } as const;
 
@@ -85,8 +88,17 @@ export function createReguaActionHandlers(deps: Deps): { show: RequestHandler; e
     const out = await deps.actions.run(stepId, action, { reason: action === 'motivo' ? reason : undefined, slot: action === 'agendar' ? (slot as 1 | 2 | 3) : undefined });
     if (out === 'GONE') return msg(res, 404, l, t.gone);
     if (out === 'UNAVAILABLE') return msg(res, 501, l, t.soon);
+    if (out === 'FAILED') return msg(res, 200, l, t.failed);
     return msg(res, 200, l, out === 'ALREADY' ? t.already : t.done);
   }
-  const wrap = (mode: 'show' | 'execute'): RequestHandler => (req, res, next) => { handle(req, res, mode).catch(next); };
+  // O prestador nunca vê 500: erro vira a página neutra. Log só o nome da classe (a mensagem pode ecoar e-mail/telefone).
+  const wrap = (mode: 'show' | 'execute'): RequestHandler => (req, res) => {
+    handle(req, res, mode).catch((err: unknown) => {
+      const failure = new Error((err as object | null)?.constructor?.name ?? 'unknown');
+      failure.name = 'ReguaActionFailed';
+      reportError(failure, { source: 'reguaActionRoutes', mode });
+      if (!res.headersSent) msg(res, 200, lang(req), T[lang(req)].failed);
+    });
+  };
   return { show: wrap('show'), execute: wrap('execute') };
 }

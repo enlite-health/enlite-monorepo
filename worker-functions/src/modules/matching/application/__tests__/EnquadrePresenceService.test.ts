@@ -18,7 +18,7 @@ const HOST = 'host.ficticio@example.test';
 
 const signedin = (displayName: string, id = displayName): MeetParticipant => ({ kind: 'signedin', displayName, identityKey: `users/${id}` });
 
-function setup(convocados: Array<[string, string, string]>, participants: MeetParticipant[], opts: { fail?: (m: FakeMeetConference) => void; regua?: (e: ReguaPresence) => Promise<void> } = {}) {
+function setup(convocados: Array<[string, string, string, string?]>, participants: MeetParticipant[], opts: { fail?: (m: FakeMeetConference) => void; regua?: (e: ReguaPresence) => Promise<void>; alreadyMeasured?: string[] } = {}) {
   const meet = new FakeMeetConference();
   meet.setRecords('abc-defg-hij', [{ name: RECORD, startTime: new Date('2026-10-14T12:00:00Z'), endTime: new Date('2026-10-14T12:30:00Z') }]);
   meet.setParticipants(RECORD, participants);
@@ -26,8 +26,12 @@ function setup(convocados: Array<[string, string, string]>, participants: MeetPa
   const saved: Array<Map<string, PresenceVerdict>> = [];
   const repo = {
     listDueEvents: async () => [{ id: EVENT_ID, host_email: HOST, meet_space_name: SPACE }],
-    listConvocados: async (): Promise<PresenceConvocadoRow[]> => convocados.map(([id, first, last]) => ({ id, worker_id: `w-${id}`, job_posting_id: 'v-1', first_name_encrypted: first, last_name_encrypted: last })),
-    save: async (_e: string, v: ReadonlyMap<string, PresenceVerdict>) => void saved.push(new Map(v)),
+    listConvocados: async (): Promise<PresenceConvocadoRow[]> => convocados.map(([id, first, last, stage]) => ({ id, worker_id: `w-${id}`, job_posting_id: 'v-1', first_name_encrypted: first, last_name_encrypted: last, event_status: 'open', current_stage: stage ?? 'QUALIFIED', outcome: null })),
+    // Como o UPDATE ... WHERE attendance IS NULL RETURNING: quem já tinha medida não é regravado.
+    save: async (_e: string, v: ReadonlyMap<string, PresenceVerdict>) => {
+      saved.push(new Map(v));
+      return new Set([...v.keys()].filter((id) => !opts.alreadyMeasured?.includes(id)));
+    },
   } as unknown as EnquadrePresenceRepository;
   const notified: ReguaPresence[] = [];
   const regua = async (e: ReguaPresence) => { notified.push(e); await opts.regua?.(e); };
@@ -128,6 +132,19 @@ describe('presença do enquadre', () => {
         { attendance: 'present', workerId: 'w-c1', jobPostingId: 'v-1' },
         { attendance: 'absent', workerId: 'w-c2', jobPostingId: 'v-1' },
       ]);
+    });
+
+    it('resultado já decidido pelo recrutador (SELECTED/REJECTED no card): a ausência é gravada mas NÃO vai à régua', async () => {
+      const { service, notified, saved } = setup([['c1', 'Ficticio', '01', 'SELECTED'], ['c2', 'Ficticio', '02', 'REJECTED'], ['c3', 'Ficticio', '03']], []);
+      await service.runOnce();
+      expect([...saved[0].values()].map((v) => v.attendance)).toEqual(['absent', 'absent', 'absent']);
+      expect(notified).toEqual([{ attendance: 'absent', workerId: 'w-c3', jobPostingId: 'v-1' }]);
+    });
+
+    it('evento que volta à fila (entrou outro convocado): só a medida gravada NESTA rodada vai à régua; a antiga não é reentregue', async () => {
+      const { service, notified } = setup([['c1', 'Ficticio', '01'], ['c2', 'Ficticio', '02']], [], { alreadyMeasured: ['c1'] });
+      await service.runOnce();
+      expect(notified).toEqual([{ attendance: 'absent', workerId: 'w-c2', jobPostingId: 'v-1' }]);
     });
 
     it('SUP-21: unidentified chega como unidentified (a máquina não abre S4b); o Meet fora do ar não notifica ninguém', async () => {
