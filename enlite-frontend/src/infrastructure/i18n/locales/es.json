@@ -8241,5 +8241,100 @@
       "retry": "Reintentar",
       "logout": "Cerrar sesión"
     }
+  },
+  "adminPresenceTime": {
+    "tabs": {
+      "queue": "Fila de revisión",
+      "adjustments": "Ajustes pendientes"
+    },
+    "actions": {
+      "launch": "Lanzar ajuste",
+      "mirror": "Ver espejo",
+      "approve": "Aprobar",
+      "refuse": "Rechazar"
+    },
+    "launched": "Ajuste lanzado. Queda pendiente hasta que otra persona lo apruebe.",
+    "loading": "Cargando…",
+    "empty": "No hay ajustes pendientes.",
+    "noAccess": "Tu cuenta no tiene permiso para ver los ajustes pendientes.",
+    "filterCountry": "País",
+    "ownAdjustment": "Lo lanzaste vos: lo tiene que decidir otra persona.",
+    "reasons": {
+      "FORGOT_CHECK_IN": "Olvidó marcar la entrada",
+      "FORGOT_CHECK_OUT": "Olvidó marcar la salida",
+      "DEVICE_FAILURE": "Falla del teléfono",
+      "WRONG_SHIFT": "Turno equivocado",
+      "OTHER": "Otro motivo",
+      "EXTRA_TIME": "Tiempo extra",
+      "UNKNOWN": "Otro motivo"
+    },
+    "dialog": {
+      "title": "Lanzar ajuste de hora",
+      "help": "El ajuste queda pendiente: otra persona de coordinación tiene que aprobarlo para que la hora cuente.",
+      "occurrence": "Turno (identificador de la ocurrencia)",
+      "slot": "Identificador del horario",
+      "worker": "Identificador de la prestadora",
+      "country": "País",
+      "onDate": "Fecha del turno",
+      "from": "Desde",
+      "to": "Hasta",
+      "reason": "Motivo",
+      "note": "Detalle (obligatorio con \"Otro motivo\")",
+      "healthWarning": "No escribas datos de salud.",
+      "submit": "Lanzar",
+      "cancel": "Cancelar"
+    },
+    "validation": {
+      "invalidId": "Los identificadores del turno, del horario y de la prestadora tienen que ser válidos.",
+      "missingCountry": "Elegí el país.",
+      "missingDate": "Elegí la fecha del turno.",
+      "missingTime": "Completá desde y hasta.",
+      "inverted": "La hora de fin tiene que ser posterior a la de inicio.",
+      "tooLong": "El ajuste no puede pasar de 16 horas.",
+      "noteRequired": "Con \"Otro motivo\" el detalle es obligatorio."
+    },
+    "mirror": {
+      "counted": "Cuenta: {{h}} h {{m}} min",
+      "nothing": "Nada cuenta todavía en este turno.",
+      "counts": "cuenta",
+      "notCounts": "no cuenta",
+      "incomplete": {
+        "NO_START": "Falta el inicio del turno.",
+        "NO_END": "Falta el fin del turno."
+      },
+      "types": {
+        "MEASURED": "Medido",
+        "EXTENSION": "Extensión",
+        "ADJUSTMENT": "Ajuste"
+      },
+      "states": {
+        "COUNTED": "contado",
+        "PENDING": "pendiente",
+        "REFUSED": "rechazado",
+        "OPEN": "abierto"
+      }
+    },
+    "errors": {
+      "load": "No se pudieron cargar los ajustes. Probá de nuevo.",
+      "generic": "No se pudo completar la operación. Probá de nuevo.",
+      "unavailable": "El servicio de presencia no está disponible ahora. Probá de nuevo en unos minutos.",
+      "ADJUSTMENT_INVERTED": "La hora de fin tiene que ser posterior a la de inicio.",
+      "ADJUSTMENT_TOO_LONG": "El ajuste no puede pasar de 16 horas.",
+      "ADJUSTMENT_IN_FUTURE": "El ajuste no puede estar en el futuro.",
+      "NOTE_REQUIRED": "Con \"Otro motivo\" el detalle es obligatorio.",
+      "NOTE_TOO_LONG": "El detalle pasa de 280 caracteres.",
+      "ADJUSTMENT_OUT_OF_RANGE": "El ajuste queda fuera del turno permitido.",
+      "ADJUSTMENT_TOO_OLD": "El turno es demasiado viejo para ajustarlo.",
+      "ADJUSTMENT_OVERLAP": "El ajuste se superpone con otro del mismo turno.",
+      "OCCURRENCE_NOT_OWNED": "El turno no es de esa prestadora.",
+      "UNKNOWN_OCCURRENCE": "Ese turno no existe en el itinerario.",
+      "ADJUSTMENT_ID_CONFLICT": "Ese envío ya se había registrado con otros datos. Abrí el formulario de nuevo.",
+      "ADJUSTMENT_NOT_FOUND": "No encontramos ese ajuste. La lista se actualizó.",
+      "ADJUSTMENT_ALREADY_DECIDED": "Ese ajuste ya tiene una decisión. La lista se actualizó.",
+      "ADJUSTMENT_SAME_ACTOR": "No podés decidir un ajuste que lanzaste vos.",
+      "PERIOD_CLOSED": "El período ya está cerrado.",
+      "PRAZO_AJUSTE": "Pasó el plazo para ajustar ese turno.",
+      "OCCURRENCE_NOT_FOUND": "Ese turno no tiene marcaciones ni ajustes."
+    }
   }
 }

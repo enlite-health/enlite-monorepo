@@ -19,6 +19,8 @@ import {
 } from '@infrastructure/http/AdminPresenceReviewApiService';
 import { PresenceReviewTable } from './PresenceReviewTable';
 import { ResolutionDialog } from './ResolutionDialog';
+import { AdjustmentDialog } from './AdjustmentDialog';
+import { PendingAdjustmentsPanel } from './PendingAdjustmentsPanel';
 import { isForbidden, presenceReviewErrorKey } from './presenceReviewErrors';
 
 // Tinta AAA (>= 7:1 sobre branco) dos filtros: o gatilho padrao do Combobox (#737373) da 4,74:1.
@@ -30,6 +32,15 @@ export function PresenceReviewPage(): JSX.Element {
   const access = useCellAccess('presence_exception');
   const hasCell = useHasCell('presence_exception', 'review');
   const enforcement = useAdminAuthStore((s) => s.authz?.enforcement);
+  // Ajuste de hora (spec 126): célula ausente = componente ausente (nem tenta a API). `request` lança; `decide` vê os pendentes e aprova/recusa.
+  const canRequest = useHasCell('presence_time', 'request');
+  const canDecide = useHasCell('presence_time', 'decide');
+  const actorUid = useAdminAuthStore((s) => s.authz?.uid);
+  const actorCountries = useAdminAuthStore((s) => s.authz?.countries);
+  const [aba, setAba] = useState<'queue' | 'adjustments'>('queue');
+  const [lancando, setLancando] = useState(false);
+  const [lancado, setLancado] = useState(false);
+  const [recargaAj, setRecargaAj] = useState(0);
 
   const [items, setItems] = useState<PresenceReviewItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -122,55 +133,95 @@ export function PresenceReviewPage(): JSX.Element {
         <p className="text-sm text-[#404040]">{t('admin.presenceReview.subtitle')}</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-          <label htmlFor="presence-filter-kind">{t('admin.presenceReview.filters.kind')}</label>
-          <Combobox
-            valueClassName={FILTRO_VALOR}
-            placeholderClassName={FILTRO_PLACEHOLDER}
-            id="presence-filter-kind"
-            data-testid="presence-filter-kind"
-            options={REVIEW_KINDS.map((k) => ({ value: k, label: t(`admin.presenceReview.kinds.${k}`) }))}
-            value={kind}
-            onChange={(v) => setKind(v as ReviewKind | '')}
-            placeholder={t('admin.presenceReview.filters.allKinds')}
-            clearLabel={t('admin.presenceReview.filters.allKinds')}
-          />
+      {(canDecide || canRequest) && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          {canDecide ? (
+            <div role="tablist" className="flex gap-2">
+              {(['queue', 'adjustments'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={aba === id}
+                  data-testid={`presence-tab-${id}`}
+                  onClick={() => setAba(id)}
+                  className={`min-h-[44px] rounded-lg border-2 border-[#262626] px-4 text-sm font-semibold ${aba === id ? 'bg-[#262626] text-white' : 'bg-white text-[#262626]'}`}
+                >
+                  {t(`adminPresenceTime.tabs.${id}`)}
+                </button>
+              ))}
+            </div>
+          ) : <span />}
+          {canRequest && (
+            <button type="button" data-testid="adjustment-open" onClick={() => { setLancado(false); setLancando(true); }} className="min-h-[44px] rounded-lg bg-[#262626] px-4 text-sm font-semibold text-white">
+              {t('adminPresenceTime.actions.launch')}
+            </button>
+          )}
         </div>
-        {countries.length > 1 && (
-          <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
-            <label htmlFor="presence-filter-country">{t('admin.presenceReview.filters.country')}</label>
-            <Combobox
-              valueClassName={FILTRO_VALOR}
-              placeholderClassName={FILTRO_PLACEHOLDER}
-              id="presence-filter-country"
-              data-testid="presence-filter-country"
-              options={countries.map((c) => ({ value: c, label: c }))}
-              value={country || countries[0]}
-              onChange={setCountry}
-            />
-          </div>
-        )}
-      </div>
+      )}
+      {lancado && <p role="status" data-testid="adjustment-launched" className="text-sm font-medium text-[#1A1A1A]">{t('adminPresenceTime.launched')}</p>}
 
-      {carga === 'loading' && <p className="text-sm text-[#404040]">{t('admin.presenceReview.loading')}</p>}
-      {carga === 'error' && (
-        <div role="alert" data-testid="presence-error" className="text-sm font-medium text-[#7A0C0C]">{t('admin.presenceReview.errors.load')}</div>
-      )}
-      {carga === 'ready' && items.length === 0 && (
-        <p data-testid="presence-empty" className="text-sm text-[#404040]">{t('admin.presenceReview.empty')}</p>
-      )}
-      {carga === 'ready' && items.length > 0 && (
-        <PresenceReviewTable items={items} ocupado={ocupado} onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }} />
-      )}
-      {carga === 'ready' && nextCursor && (
-        <button type="button" data-testid="presence-load-more" disabled={ocupado} onClick={() => void carregarMais()} className="min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-4 text-sm font-semibold text-[#262626] disabled:opacity-60">
-          {t('admin.presenceReview.loadMore')}
-        </button>
+      {canDecide && aba === 'adjustments' && <PendingAdjustmentsPanel actorUid={actorUid} recarga={recargaAj} />}
+      {aba === 'queue' && (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
+              <label htmlFor="presence-filter-kind">{t('admin.presenceReview.filters.kind')}</label>
+              <Combobox
+                valueClassName={FILTRO_VALOR}
+                placeholderClassName={FILTRO_PLACEHOLDER}
+                id="presence-filter-kind"
+                data-testid="presence-filter-kind"
+                options={REVIEW_KINDS.map((k) => ({ value: k, label: t(`admin.presenceReview.kinds.${k}`) }))}
+                value={kind}
+                onChange={(v) => setKind(v as ReviewKind | '')}
+                placeholder={t('admin.presenceReview.filters.allKinds')}
+                clearLabel={t('admin.presenceReview.filters.allKinds')}
+              />
+            </div>
+            {countries.length > 1 && (
+              <div className="flex flex-col gap-1 text-sm font-medium text-[#262626]">
+                <label htmlFor="presence-filter-country">{t('admin.presenceReview.filters.country')}</label>
+                <Combobox
+                  valueClassName={FILTRO_VALOR}
+                  placeholderClassName={FILTRO_PLACEHOLDER}
+                  id="presence-filter-country"
+                  data-testid="presence-filter-country"
+                  options={countries.map((c) => ({ value: c, label: c }))}
+                  value={country || countries[0]}
+                  onChange={setCountry}
+                />
+              </div>
+            )}
+          </div>
+
+          {carga === 'loading' && <p className="text-sm text-[#404040]">{t('admin.presenceReview.loading')}</p>}
+          {carga === 'error' && (
+            <div role="alert" data-testid="presence-error" className="text-sm font-medium text-[#7A0C0C]">{t('admin.presenceReview.errors.load')}</div>
+          )}
+          {carga === 'ready' && items.length === 0 && (
+            <p data-testid="presence-empty" className="text-sm text-[#404040]">{t('admin.presenceReview.empty')}</p>
+          )}
+          {carga === 'ready' && items.length > 0 && (
+            <PresenceReviewTable items={items} ocupado={ocupado} onDecidir={(item, decision) => { setModalErro(null); setModal({ item, decision }); }} />
+          )}
+          {carga === 'ready' && nextCursor && (
+            <button type="button" data-testid="presence-load-more" disabled={ocupado} onClick={() => void carregarMais()} className="min-h-[44px] rounded-lg border-2 border-[#262626] bg-white px-4 text-sm font-semibold text-[#262626] disabled:opacity-60">
+              {t('admin.presenceReview.loadMore')}
+            </button>
+          )}
+        </>
       )}
 
       {modal && (
         <ResolutionDialog decision={modal.decision} enviando={ocupado} erroKey={modalErro} onConfirmar={(c) => void confirmar(c)} onCancelar={() => setModal(null)} />
+      )}
+      {lancando && (
+        <AdjustmentDialog
+          countries={actorCountries ?? []}
+          onLancado={() => { setLancando(false); setLancado(true); setRecargaAj((n) => n + 1); }}
+          onCancelar={() => setLancando(false)}
+        />
       )}
     </div>
   );
