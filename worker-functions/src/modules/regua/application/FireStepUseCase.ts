@@ -24,6 +24,14 @@ export type FireStepDeps = ReguaDeps & {
   isProduction: boolean;
 };
 
+/**
+ * O Cloud Tasks agenda pelo segundo (o CloudTasksClient corta os milissegundos): a task chega até 1 s antes do
+ * due_at. Sem folga, o disparo virava IGNORED e o passo ficava SCHEDULED para sempre (prd, 18/12/2026: 201 passos).
+ * 5 s cobre o corte + relógio. Task velha de passo reagendado (SUP-29) segue ignorada quando o due_at andou mais de 5 s;
+ * o único reagendamento menor é o C_L2_YES (YES repetido em segundos): a task velha dispara uma vez e a nova vira IGNORED.
+ */
+const TASK_EARLY_TOLERANCE_MS = 5_000;
+
 /** 4xx do SendGrid (menos 408/429) = o provedor recusou a mensagem; o resto (5xx, rede) a task re-tenta. */
 const isPermanent = (err: unknown): boolean => {
   const code = (err as { code?: unknown } | null)?.code;
@@ -40,7 +48,7 @@ export class FireStepUseCase {
   async execute(stepId: string): Promise<FireResult> {
     const step = await this.d.repo.getStep(stepId);
     if (!step || step.status !== 'SCHEDULED') return { outcome: 'IGNORED' };
-    if (step.dueAt.getTime() > this.d.clock.now().getTime()) return { outcome: 'IGNORED' }; // SUP-29: task velha de um passo reagendado
+    if (step.dueAt.getTime() - TASK_EARLY_TOLERANCE_MS > this.d.clock.now().getTime()) return { outcome: 'IGNORED' }; // SUP-29: task velha de um passo reagendado
     const instance = await this.d.repo.getInstance(step.instanceId);
     if (!instance || instance.endedAt) {
       await this.d.repo.cancelSteps(step.instanceId, [step.stepCode]);
