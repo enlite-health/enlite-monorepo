@@ -8,12 +8,18 @@ import { PresenceTimeUseCase } from '../../application/PresenceTimeUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
 import { PresenceTimeScopeError, PresenceTimeUpstreamError } from '../../application/ports/PresenceTimePorts';
 import { HttpAttendancePresenceTimeGateway } from '../../infrastructure/HttpAttendancePresenceTimeGateway';
+import { ItineraryShiftDirectory } from '../../infrastructure/ItineraryShiftDirectory';
+import { PgPresenceReviewEnricher } from '../../infrastructure/PgPresenceReviewEnricher';
 import { presenceTimeDecisionBodySchema, presenceTimeDecisionParamsSchema, presenceTimeMirrorParamsSchema, presenceTimePendingQuerySchema, presenceTimeRequestBodySchema } from '../validators/presenceTimeSchemas';
 
 /** Composição real (adapters de produção). O pool só abre na 1ª chamada. */
 export function buildPresenceTimeUseCase(pool?: Pool): PresenceTimeUseCase {
   const lazyPool = (): Pool => pool ?? DatabaseConnection.getInstance().getPool();
-  return new PresenceTimeUseCase(new HttpAttendancePresenceTimeGateway(), (uid) => actorEffectiveCountries(lazyPool(), uid));
+  return new PresenceTimeUseCase(
+    new HttpAttendancePresenceTimeGateway(),
+    (uid) => actorEffectiveCountries(lazyPool(), uid),
+    new PgPresenceReviewEnricher(new ItineraryShiftDirectory(pool), pool),
+  );
 }
 
 /**

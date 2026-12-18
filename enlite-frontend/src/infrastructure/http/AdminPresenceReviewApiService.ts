@@ -20,6 +20,10 @@ export interface PresenceReviewItem {
   kind: ReviewKind;
   /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
   id: string;
+  /** Ids do próprio item (spec 126 F10): o ajuste nasce da linha com eles, nunca de outra busca. `slotId` null = sem turno, não admite ajuste. */
+  occurrenceId: string;
+  workerId: string;
+  slotId: string | null;
   occurredAt: string;
   onDate: string | null;
   startTime: string | null;
@@ -81,6 +85,12 @@ export interface PendingAdjustment {
   note: string | null;
   requestedByUid: string;
   receivedAt: string;
+  /** Resolvidos pelo WF só na leitura (spec 126 F10); qualquer um pode faltar. `requestedByName` null = a tela diz "otra persona". */
+  workerName: string | null;
+  caseNumber: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  requestedByName: string | null;
 }
 
 export interface PendingAdjustmentsPage {
@@ -117,6 +127,18 @@ export interface PeriodReceipt {
   state: 'CLOSED' | 'REOPENING' | 'OPEN';
   /** Só no fechar: quantas linhas a foto congelou. */
   lines?: number;
+}
+
+/** Estado do período, do SERVIDOR (spec 126 F10). O uid de quem pediu a reabertura não vem: vem o nome (se houver) e se o ator é quem pediu. */
+export interface PeriodStateView {
+  country: string;
+  period: string;
+  state: PeriodReceipt['state'];
+  closedAt: string | null;
+  lineCount: number | null;
+  reopenRequestedAt: string | null;
+  reopenRequestedByName: string | null;
+  isRequester: boolean;
 }
 
 /** 409 `PERIOD_HAS_PENDING`: SÓ contagens e ids por espécie (o servidor nunca manda texto, uid ou nome). */
@@ -191,6 +213,11 @@ export class AdminPresenceReviewApiService {
   /** Espelho da ocorrência (medido, extensão, ajuste). Célula `presence_time:decide`; ocorrência sem marcação nem ajuste = 404 `OCCURRENCE_NOT_FOUND`. */
   static getTimeMirror(occurrenceId: string): Promise<TimeMirror> {
     return AdminPresenceReviewApiService.request<TimeMirror>('GET', `/api/admin/presence-time/mirror/${encodeURIComponent(occurrenceId)}`);
+  }
+
+  /** Estado do período (`YYYY-MM-01`). Célula `payroll_period:close`. */
+  static getPeriodState(country: string, period: string): Promise<PeriodStateView> {
+    return AdminPresenceReviewApiService.request<PeriodStateView>('GET', `/api/admin/presence-time/period/state?${new URLSearchParams({ country, period })}`);
   }
 
   /** Fecha o período (`YYYY-MM-01`). Célula `payroll_period:close`; com pendência, 409 `PeriodPendingError`. O uid é o do token — nunca vai no corpo. */

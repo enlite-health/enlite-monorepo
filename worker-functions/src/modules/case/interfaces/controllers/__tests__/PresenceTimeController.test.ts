@@ -69,7 +69,7 @@ function fakeAttendance(over: Partial<PresenceTimeGateway> = {}): PresenceTimeGa
 function harness(opts: { cells: string[]; uid?: string; countries?: string[]; gateway?: PresenceTimeGateway; auth?: AuthMiddleware }) {
   const uid = opts.uid ?? SOLICITANTE;
   const gateway = opts.gateway ?? fakeAttendance();
-  const useCase = new PresenceTimeUseCase(gateway, async () => opts.countries ?? ['AR']);
+  const useCase = new PresenceTimeUseCase(gateway, async () => opts.countries ?? ['AR'], { enrichKeyed: async () => new Map(), staffNames: async () => new Map() });
   const permissions = new PermissionMiddleware({
     client: {
       resolve: jest.fn().mockResolvedValue({

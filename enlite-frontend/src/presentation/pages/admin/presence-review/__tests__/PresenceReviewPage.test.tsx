@@ -33,13 +33,13 @@ beforeAll(async () => {
 });
 
 const item = (over: Partial<PresenceReviewItem> = {}): PresenceReviewItem => ({
-  kind: 'EXCEPTION_PENDING', id: 'ev-1', occurredAt: '2026-11-25T14:00:00.000Z', onDate: '2026-11-25', startTime: '08:00', endTime: '16:00',
+  kind: 'EXCEPTION_PENDING', id: 'ev-1', occurrenceId: 'occ-0', workerId: 'w-1', slotId: 'slot-1', occurredAt: '2026-11-25T14:00:00.000Z', onDate: '2026-11-25', startTime: '08:00', endTime: '16:00',
   workerName: 'Fulana Prueba', caseNumber: 1234, reason: 'GPS_INDOOR', exceptionKind: 'GEO_DECLARED', distanceM: 180, accuracyM: 40, ...over,
 });
 const THREE: PresenceReviewItem[] = [
   item(),
   item({ kind: 'CLOCK_UNVERIFIED', id: 'ev-2', reason: null, exceptionKind: null }),
-  item({ kind: 'ENTRY_REFUSED_NO_ENTRY', id: 'occ-1', onDate: null, startTime: null, endTime: null, caseNumber: null, reason: 'OUT_OF_WINDOW', exceptionKind: null, distanceM: null, accuracyM: null }),
+  item({ kind: 'ENTRY_REFUSED_NO_ENTRY', id: 'occ-1', slotId: null, onDate: null, startTime: null, endTime: null, caseNumber: null, reason: 'OUT_OF_WINDOW', exceptionKind: null, distanceM: null, accuracyM: null }),
 ];
 const page = (items: PresenceReviewItem[], over: Partial<Page> = {}): Page => ({ country: 'AR', countries: ['AR'], items, nextCursor: null, ...over });
 

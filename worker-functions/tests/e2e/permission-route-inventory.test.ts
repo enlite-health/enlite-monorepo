@@ -551,6 +551,8 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/presence-time/period/close → payroll_period:close',
         'POST /api/admin/presence-time/period/reopen/request → payroll_period:reopen',
         'POST /api/admin/presence-time/period/reopen/approve → payroll_period:reopen',
+        // spec 126 F10: estado do período (proxy do attendance) — lê quem fecha; não há célula de leitura de período.
+        'GET /api/admin/presence-time/period/state → payroll_period:close',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

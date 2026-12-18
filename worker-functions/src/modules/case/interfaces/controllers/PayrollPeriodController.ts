@@ -7,14 +7,20 @@ import { PayrollPeriodUseCase } from '../../application/PayrollPeriodUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
 import { PayrollPendingError, PresenceTimeScopeError, PresenceTimeUpstreamError, type PeriodReceipt } from '../../application/ports/PresenceTimePorts';
 import { HttpAttendancePresenceTimeGateway } from '../../infrastructure/HttpAttendancePresenceTimeGateway';
+import { ItineraryShiftDirectory } from '../../infrastructure/ItineraryShiftDirectory';
+import { PgPresenceReviewEnricher } from '../../infrastructure/PgPresenceReviewEnricher';
 import { payrollPeriodBodySchema } from '../validators/presenceTimeSchemas';
 
 /** Composição real (adapters de produção). O pool só abre na 1ª chamada. */
 export function buildPayrollPeriodUseCase(): PayrollPeriodUseCase {
-  return new PayrollPeriodUseCase(new HttpAttendancePresenceTimeGateway(), (uid) => actorEffectiveCountries(DatabaseConnection.getInstance().getPool(), uid));
+  return new PayrollPeriodUseCase(
+    new HttpAttendancePresenceTimeGateway(),
+    (uid) => actorEffectiveCountries(DatabaseConnection.getInstance().getPool(), uid),
+    new PgPresenceReviewEnricher(new ItineraryShiftDirectory()),
+  );
 }
 
-type Step = 'close' | 'requestReopen' | 'approveReopen';
+type Step = 'close' | 'requestReopen' | 'approveReopen' | 'state';
 
 /**
  * Fechar e reabrir o período da folha (spec 126 F8/T805) — o controller só valida forma, despacha e mapeia erro → HTTP. A guarda das células
@@ -47,7 +53,27 @@ export class PayrollPeriodController {
     return this.run(req, res, 'approveReopen');
   }
 
-  private async run(req: Request, res: Response, step: Step): Promise<void> {
+  /** GET /api/admin/presence-time/period/state?country=&period= — o estado vem do attendance; uid de quem pediu a reabertura nunca sai. */
+  async state(req: Request, res: Response): Promise<void> {
+    const query = payrollPeriodBodySchema.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ success: false, code: 'INVALID_PERIOD' });
+      return;
+    }
+    const actorUid = AuthMiddleware.getAuthContext(req)?.principal.id;
+    if (!actorUid) {
+      res.status(401).json({ success: false, code: 'UNAUTHENTICATED' });
+      return;
+    }
+    try {
+      const data = await this.useCase.state({ ...query.data, actorUid });
+      res.status(200).json({ success: true, data });
+    } catch (err: unknown) {
+      this.handleError(err, res, 'state');
+    }
+  }
+
+  private async run(req: Request, res: Response, step: Exclude<Step, 'state'>): Promise<void> {
     const body = payrollPeriodBodySchema.safeParse(req.body);
     if (!body.success) {
       res.status(400).json({ success: false, code: 'INVALID_PERIOD' });

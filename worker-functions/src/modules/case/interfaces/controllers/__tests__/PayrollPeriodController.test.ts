@@ -46,6 +46,9 @@ function fakeAttendance(over: Partial<PayrollPeriodGateway> = {}): PayrollPeriod
       if (i.actorUid === requester) throw new PresenceTimeUpstreamError(409, 'REOPEN_SAME_ACTOR');
       return { country: 'AR', period: '2026-11-01', state: 'OPEN' };
     }),
+    periodState: jest.fn().mockResolvedValue({
+      country: 'AR', period: '2026-11-01', state: 'REOPENING', closedAt: '2026-12-01T10:00:00.000Z', lineCount: 128, reopenRequestedByUid: PEDE, reopenRequestedAt: '2026-12-02T10:00:00.000Z',
+    }),
     ...over,
   };
 }
@@ -53,7 +56,8 @@ function fakeAttendance(over: Partial<PayrollPeriodGateway> = {}): PayrollPeriod
 function harness(opts: { cells: string[]; uid?: string; countries?: string[]; gateway?: PayrollPeriodGateway; auth?: AuthMiddleware }) {
   const uid = opts.uid ?? PEDE;
   const gateway = opts.gateway ?? fakeAttendance();
-  const useCase = new PayrollPeriodUseCase(gateway, async () => opts.countries ?? ['AR']);
+  const staff = { staffNames: jest.fn().mockImplementation(async (uids: string[]) => new Map(uids.filter((u) => u === PEDE).map((u) => [u, 'Mengano Ejemplo']))) };
+  const useCase = new PayrollPeriodUseCase(gateway, async () => opts.countries ?? ['AR'], staff);
   const permissions = new PermissionMiddleware({
     client: {
       resolve: jest.fn().mockResolvedValue({
@@ -69,11 +73,11 @@ function harness(opts: { cells: string[]; uid?: string; countries?: string[]; ga
   app.use(express.json());
   app.use((req, _res, next) => { req.authContext = { principal: { id: uid, roles: ['admin'] } } as never; next(); });
   app.use('/api/admin', router);
-  return { app, router, gateway };
+  return { app, router, gateway, staff };
 }
 
 describe('PayrollPeriodController — as células declaradas', () => {
-  it('as 3 rotas declaram payroll_period:close / payroll_period:reopen LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
+  it('as 4 rotas declaram payroll_period:close / payroll_period:reopen LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
     const { router } = harness({ cells: [CLOSE] });
     const rotas = scanExpressRouter(router);
     expect(undeclaredRoutes(rotas, () => true)).toEqual([]);
@@ -81,6 +85,7 @@ describe('PayrollPeriodController — as células declaradas', () => {
       `POST /presence-time/period/close ${CLOSE}`,
       `POST /presence-time/period/reopen/request ${REOPEN}`,
       `POST /presence-time/period/reopen/approve ${REOPEN}`,
+      `GET /presence-time/period/state ${CLOSE}`,
     ]);
   });
 });
@@ -190,5 +195,39 @@ describe('PayrollPeriodController — log sem PII', () => {
     const logged = JSON.stringify([(logger.info as jest.Mock).mock.calls, (logger.warn as jest.Mock).mock.calls]);
     expect(logged).not.toContain(PEDE);
     expect(logged).not.toContain(OCC);
+  });
+});
+
+describe('PayrollPeriodController — estado do período (spec 126 F10)', () => {
+  const URL_STATE = '/api/admin/presence-time/period/state?country=AR&period=2026-11-01';
+
+  it('quem pediu a reabertura lê isRequester=true e o próprio nome; o uid de quem pediu NUNCA sai', async () => {
+    const { app, gateway } = harness({ cells: [CLOSE], uid: PEDE });
+    const res = await request(app).get(URL_STATE).expect(200);
+    expect(gateway.periodState).toHaveBeenCalledWith({ country: 'AR', period: '2026-11-01' });
+    expect(res.body).toEqual({ success: true, data: {
+      country: 'AR', period: '2026-11-01', state: 'REOPENING', closedAt: '2026-12-01T10:00:00.000Z', lineCount: 128,
+      reopenRequestedAt: '2026-12-02T10:00:00.000Z', reopenRequestedByName: 'Mengano Ejemplo', isRequester: true,
+    } });
+    expect(JSON.stringify(res.body)).not.toContain(PEDE);
+  });
+
+  it('outra pessoa lê isRequester=false; sem pedido de reabertura não consulta nome', async () => {
+    const outra = harness({ cells: [CLOSE], uid: APROVA });
+    expect((await request(outra.app).get(URL_STATE).expect(200)).body.data.isRequester).toBe(false);
+    const fechado = harness({ cells: [CLOSE], gateway: fakeAttendance({ periodState: jest.fn().mockResolvedValue({ country: 'AR', period: '2026-11-01', state: 'CLOSED', closedAt: null, lineCount: 3, reopenRequestedByUid: null, reopenRequestedAt: null }) }) });
+    const res = await request(fechado.app).get(URL_STATE).expect(200);
+    expect(res.body.data).toMatchObject({ state: 'CLOSED', lineCount: 3, reopenRequestedByName: null, isRequester: false });
+    expect(fechado.staff.staffNames).not.toHaveBeenCalled();
+  });
+
+  it('sem a célula de fechar → 403; query fora da forma → 400; país fora do escopo → 403; nada chega ao attendance', async () => {
+    const semCel = harness({ cells: [REOPEN] });
+    await request(semCel.app).get(URL_STATE).expect(403);
+    const { app, gateway } = harness({ cells: [CLOSE] });
+    await request(app).get('/api/admin/presence-time/period/state?country=AR&period=2026-11-15').expect(400);
+    await request(app).get('/api/admin/presence-time/period/state?country=BR&period=2026-11-01').expect(403);
+    expect(gateway.periodState).not.toHaveBeenCalled();
+    expect(semCel.gateway.periodState).not.toHaveBeenCalled();
   });
 });

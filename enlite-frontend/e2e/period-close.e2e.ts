@@ -6,8 +6,9 @@
  *  A (payroll_period:close + reopen) · B (só reopen) — ambas levam `presence_exception:review`: a página inteira é guardada por ela (achado da F6).
  *  feliz         — A fecha um mês sem pendência (CLOSED), pede a reabertura (REOPENING; o aprovar dela fica travado), B aprova (OPEN). B não vê o botão de fechar.
  *  alternativo 1 — mês com 1 pendência de lugar: fechar recusa e a tela LISTA a espécie; o fechar fica desabilitado e o mês NÃO fecha (segue OPEN).
- *  alternativo 2 — quem pediu não aprova: A pede, o aprovar dela fica travado; recarregada a tela (some a memória local), o servidor recusa o mesmo uid
- *                  com 409 REOPEN_SAME_ACTOR, a tela mostra o erro e o mês segue REOPENING.
+ *  alternativo 1 (F10) — a pendência de lugar é LINK: leva à aba Pendientes filtrada por exceção de lugar.
+ *  alternativo 2 — quem pediu não aprova: A pede, o aprovar dela fica travado; recarregada a tela, a trava SEGUE (F10: o estado e o `isRequester` vêm
+ *                  do servidor, não de memória local) e o mês segue REOPENING. O 409 REOPEN_SAME_ACTOR do servidor é coberto nos testes do WF/attendance.
  *
  * Meses de 19xx sorteados por rodada (um mês CLOSED/REOPENING não some do attendance: os fatos são imutáveis) — assim cada caso nasce num mês virgem e a
  * contagem de pendências do alternativo 1 é exata. Não roda no CI (nenhum job sobe o attendance): projeto `chromium-admin`, stack isolada
@@ -59,6 +60,7 @@ async function abrirPainel(page: Page, u: MockUser): Promise<void> {
   await loginAs(page, u);
   await page.locator(`a[href="${REVISION}"]`).first().click();
   await expect(page.getByTestId('presence-review-page')).toBeVisible();
+  await page.getByTestId('presence-tab-period').click(); // F10: o Cierre del mes é aba própria
   await expect(page.getByTestId('period-panel')).toBeVisible();
 }
 
@@ -141,15 +143,20 @@ test.describe('fechamento do período 126 — fecha, pendência segura, quem ped
     const lista = page.getByTestId('period-pending');
     await expect(lista).toBeVisible({ timeout: 20_000 });
     await expect(lista.getByTestId('period-pending-PLACE_PENDING')).toBeVisible();
-    await expect(lista.getByTestId('period-pending-PLACE_PENDING').getByTestId('period-pending-count')).toContainText('1');
+    await expect(lista.getByTestId('period-pending-PLACE_PENDING').getByTestId('period-pending-link')).toContainText('1');
     await expect(lista.locator('li')).toHaveCount(1); // só a espécie PLACE_PENDING: o mês é virgem
     await expect(page.getByTestId('period-close')).toBeDisabled(); // com pendência listada, fechar não é oferecido
     await expect(page.getByTestId('period-closed')).toHaveCount(0);
 
     expect(await estadoDo(COM_PENDENCIA.period)).toBe('OPEN'); // o servidor recusou: nada fechou
+
+    // F10: a espécie com tela própria é link — leva à aba Pendientes já filtrada por exceção de lugar.
+    await lista.getByTestId('period-pending-PLACE_PENDING').getByTestId('period-pending-link').click();
+    await expect(page.getByTestId('presence-tab-queue')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('presence-row').first()).toHaveAttribute('data-kind', 'EXCEPTION_PENDING', { timeout: 20_000 });
   });
 
-  test('alternativo 2: quem pediu não aprova — travado na tela e recusado pelo servidor (409 REOPEN_SAME_ACTOR)', async ({ page }) => {
+  test('alternativo 2: quem pediu não aprova — travado pelo estado do SERVIDOR, mesmo depois de recarregar', async ({ page }) => {
     await abrirPainel(page, A);
     await escolherMes(page, MESMO_ATOR);
     await page.getByTestId('period-close').click();
@@ -159,15 +166,14 @@ test.describe('fechamento do período 126 — fecha, pendência segura, quem ped
     await expect(page.getByTestId('period-reopen-approve')).toBeDisabled();
     expect(await estadoDo(MESMO_ATOR.period)).toBe('REOPENING');
 
-    // Recarrega: a tela esquece quem pediu e libera o aprovar — a trava que sobra é a do servidor.
+    // Recarrega: nada de memória local — o estado (REOPENING, isRequester) volta do servidor e o aprovar segue travado.
     await page.reload();
+    await page.getByTestId('presence-tab-period').click();
     await expect(page.getByTestId('period-panel')).toBeVisible();
     await escolherMes(page, MESMO_ATOR);
-    await expect(page.getByTestId('period-reopen-approve')).toBeEnabled();
-    const resposta = page.waitForResponse((r) => r.url().includes('/reopen/approve') && r.request().method() === 'POST');
-    await page.getByTestId('period-reopen-approve').click();
-    expect((await resposta).status()).toBe(409);
-    await expect(page.getByTestId('period-error')).toContainText('otra persona');
+    await expect(page.getByTestId('period-reopen-requested')).toContainText('esperando otra persona', { timeout: 20_000 });
+    await expect(page.getByTestId('period-reopen-approve')).toBeDisabled();
+    await expect(page.getByTestId('period-reopen-own')).toBeVisible();
     await expect(page.getByTestId('period-reopened')).toHaveCount(0);
     expect(await estadoDo(MESMO_ATOR.period)).toBe('REOPENING'); // a reabertura não saiu
   });

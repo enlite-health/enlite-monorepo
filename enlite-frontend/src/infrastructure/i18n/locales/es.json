@@ -8118,8 +8118,14 @@
       "composerPlaceholder": "Escribí tu respuesta",
       "send": "Enviar",
       "back": "Volver",
-      "status": { "active": "En curso", "done": "Finalizado" },
-      "day": { "today": "HOY", "yesterday": "AYER" },
+      "status": {
+        "active": "En curso",
+        "done": "Finalizado"
+      },
+      "day": {
+        "today": "HOY",
+        "yesterday": "AYER"
+      },
       "delivered": "Mensaje guardado",
       "say": {
         "changeSaved": {
@@ -8266,11 +8272,11 @@
   },
   "adminPresenceTime": {
     "period": {
-      "title": "Cierre del período",
+      "title": "Cierre del mes",
       "subtitle": "Cerrar congela la foto de las horas del mes. Con pendientes no se puede cerrar.",
       "month": "Mes",
       "country": "País",
-      "close": "Cerrar período",
+      "close": "Cerrar mes",
       "closing": "Procesando…",
       "closed": "Período cerrado. Líneas congeladas: {{lines}}.",
       "reopenTitle": "Reapertura (dos personas)",
@@ -8280,7 +8286,7 @@
       "reopenWaiting": "Reapertura pedida. Falta la aprobación de otra persona.",
       "reopenOwnApproval": "La aprobación la hace otra persona, no quien pidió la reapertura.",
       "reopened": "Período reabierto.",
-      "pendingTitle": "Hay pendientes que impiden cerrar",
+      "pendingTitle": "No se puede cerrar: hay pendientes",
       "pendingHint": "Resolvé cada pendiente y volvé a intentar.",
       "pendingCount": "{{count}} pendientes",
       "retry": "Ya los resolví, volver a intentar",
@@ -8289,24 +8295,40 @@
         "ADJUSTMENT_UNDECIDED": "Ajuste sin decisión",
         "OCCURRENCE_OPEN": "Turno abierto",
         "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turno abierto sin entrada"
-      }
+      },
+      "pendingItem": "{{label}}: {{count}}",
+      "pendingKinds": {
+        "PLACE_PENDING": "Excepciones de lugar",
+        "ADJUSTMENT_UNDECIDED": "Ajustes sin decidir",
+        "OCCURRENCE_OPEN": "Turnos abiertos",
+        "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turnos abiertos sin entrada"
+      },
+      "closedBadge": "Cerrado · {{count}} líneas",
+      "closedBadgeNoCount": "Cerrado",
+      "closedOn": "Mes cerrado el {{date}}",
+      "reopenPending": "Reapertura pedida por {{name}} el {{date}} — esperando otra persona",
+      "someone": "otra persona",
+      "stateError": "No se pudo leer el estado del mes."
     },
     "tabs": {
-      "queue": "Fila de revisión",
-      "adjustments": "Ajustes pendientes"
+      "queue": "Pendientes ({{count}})",
+      "adjustments": "Ajustes por aprobar ({{count}})",
+      "period": "Cierre del mes"
     },
     "actions": {
       "launch": "Lanzar ajuste",
       "mirror": "Ver espejo",
       "approve": "Aprobar",
-      "refuse": "Rechazar"
+      "refuse": "Rechazar",
+      "launchWithoutQueue": "Ajuste sin fila",
+      "adjust": "Ajuste"
     },
     "launched": "Ajuste lanzado. Queda pendiente hasta que otra persona lo apruebe.",
     "loading": "Cargando…",
     "empty": "No hay ajustes pendientes.",
     "noAccess": "Tu cuenta no tiene permiso para ver los ajustes pendientes.",
     "filterCountry": "País",
-    "ownAdjustment": "Lo lanzaste vos: lo tiene que decidir otra persona.",
+    "ownAdjustment": "Lo lanzaste vos: otra persona aprueba",
     "reasons": {
       "FORGOT_CHECK_IN": "Olvidó marcar la entrada",
       "FORGOT_CHECK_OUT": "Olvidó marcar la salida",
@@ -8330,7 +8352,15 @@
       "note": "Detalle (obligatorio con \"Otro motivo\")",
       "healthWarning": "No escribas datos de salud.",
       "submit": "Lanzar",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "rowTitle": "Ajuste de horas",
+      "shift": "Turno {{shift}}",
+      "workerCase": "Prestador/a {{worker}} · {{caseLabel}}",
+      "mirror": "Espejo",
+      "mirrorSummary": "Medido {{measured}} · Extensión {{extension}} · Ajustes {{adjustment}}",
+      "pendingNotice": "Queda pendiente: otra persona de coordinación lo aprueba.",
+      "noteLabel": "Nota",
+      "submitRow": "Lanzar ajuste"
     },
     "validation": {
       "invalidId": "Los identificadores del turno, del horario y de la prestadora tienen que ser válidos.",
@@ -8387,6 +8417,20 @@
       "REOPEN_NOT_REQUESTED": "Nadie pidió la reapertura de este período todavía.",
       "PRAZO_AJUSTE": "Pasó el plazo para ajustar ese turno.",
       "OCCURRENCE_NOT_FOUND": "Ese turno no tiene marcaciones ni ajustes."
+    },
+    "noSlot": "Sin turno: no admite ajuste",
+    "launchedBy": {
+      "self": "Vos",
+      "other": "Otra persona"
+    },
+    "columns": {
+      "worker": "Prestador/a",
+      "shift": "Turno",
+      "range": "Desde–Hasta",
+      "reason": "Motivo",
+      "note": "Nota",
+      "launchedBy": "Lanzó",
+      "action": "Acción"
     }
   }
 }

@@ -9,9 +9,11 @@ import {
   TableHeader,
   TableRow,
 } from '@presentation/components/atoms/Table';
+import { Text } from '@presentation/components/atoms/Text';
 import { Card } from '@presentation/components/organisms/Card';
 import { formatCaseNumber } from '@domain/value-objects/caseNumberFormat';
 import type { PresenceDecision, PresenceReviewItem } from '@infrastructure/http/AdminPresenceReviewApiService';
+import { DASH, shiftLabel } from './presenceReviewHelpers';
 
 /** Motivos que o servidor ou o aparelho dão para uma entrada recusada, e os 4 que a cuidadora escolhe na exceção de lugar (§3.5). Fora destes: texto genérico, nunca o código cru. */
 const KNOWN_REASONS = [
@@ -24,23 +26,18 @@ interface Props {
   items: PresenceReviewItem[];
   ocupado: boolean;
   onDecidir: (item: PresenceReviewItem, decision: PresenceDecision) => void;
+  /** Só com `presence_time:request` (a página decide): o ajuste nasce da linha, com os ids do próprio item. */
+  onAjuste?: (item: PresenceReviewItem) => void;
 }
 
-const DASH = '—';
 // Tinta `primary` (#180149): 17,2:1 sobre branco; o cinza do cabeçalho do atom (gray-800) dá 4,7:1.
 const CELL = 'align-top text-primary';
-
-function shiftLabel(i: PresenceReviewItem): string {
-  if (!i.onDate) return DASH;
-  const date = i.onDate.split('-').reverse().join('/');
-  return i.startTime && i.endTime ? `${date} · ${i.startTime}–${i.endTime}` : date;
-}
 
 /**
  * A fila como tabela (§6): tipo · fecha y horario del turno · prestador · paciente (nº do caso) · motivo elegido · distancia y precisión · acción.
  * Aprobar/Rechazar SÓ na exceção de lugar; os outros 3 tipos só se conferem na validação mensal. O estado (pendente) é do attendance — esta tabela só desenha.
  */
-export function PresenceReviewTable({ items, ocupado, onDecidir }: Props): JSX.Element {
+export function PresenceReviewTable({ items, ocupado, onDecidir, onAjuste }: Props): JSX.Element {
   const { t } = useTranslation();
 
   const reasonLabel = (i: PresenceReviewItem): string => {
@@ -79,18 +76,27 @@ export function PresenceReviewTable({ items, ocupado, onDecidir }: Props): JSX.E
                 <TableCell className={CELL}>{reasonLabel(i)}</TableCell>
                 <TableCell className={CELL}>{distanceLabel(i)}</TableCell>
                 <TableCell unwrapped className={CELL}>
-                  {i.kind === 'EXCEPTION_PENDING' ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="primary" size="sm" disabled={ocupado} data-testid="presence-approve" onClick={() => onDecidir(i, 'APPROVED')}>
-                        {t('admin.presenceReview.actions.approve')}
+                  <div className="flex flex-wrap gap-2">
+                    {i.kind === 'EXCEPTION_PENDING' && (
+                      <>
+                        <Button variant="primary" size="sm" disabled={ocupado} data-testid="presence-approve" onClick={() => onDecidir(i, 'APPROVED')}>
+                          {t('admin.presenceReview.actions.approve')}
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={ocupado} data-testid="presence-reject" onClick={() => onDecidir(i, 'REFUSED')}>
+                          {t('admin.presenceReview.actions.reject')}
+                        </Button>
+                      </>
+                    )}
+                    {onAjuste && i.slotId && i.onDate && (
+                      <Button variant="outline" size="sm" disabled={ocupado} data-testid="presence-adjust" onClick={() => onAjuste(i)}>
+                        {t('adminPresenceTime.actions.adjust')}
                       </Button>
-                      <Button variant="outline" size="sm" disabled={ocupado} data-testid="presence-reject" onClick={() => onDecidir(i, 'REFUSED')}>
-                        {t('admin.presenceReview.actions.reject')}
-                      </Button>
-                    </div>
-                  ) : (
-                    <span data-testid="presence-monthly-check"><Badge tone="brand">{t('admin.presenceReview.monthlyCheck')}</Badge></span>
-                  )}
+                    )}
+                    {onAjuste && !(i.slotId && i.onDate) && <Text as="span" size="sm" color="primary" data-testid="presence-no-slot">{t('adminPresenceTime.noSlot')}</Text>}
+                    {!onAjuste && i.kind !== 'EXCEPTION_PENDING' && (
+                      <span data-testid="presence-monthly-check"><Badge tone="brand">{t('admin.presenceReview.monthlyCheck')}</Badge></span>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             );

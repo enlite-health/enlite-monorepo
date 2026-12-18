@@ -10,6 +10,7 @@ import {
   type PendingAdjustment,
   type PeriodCommand,
   type PeriodReceipt,
+  type PeriodState,
   type PresenceTimeGateway,
   type RequestAdjustmentInput,
   type TimeMirror,
@@ -74,6 +75,11 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway, P
 
   async mirror(occurrenceId: string): Promise<TimeMirror> {
     return toMirror(await this.call('GET', `/internal/v1/presence/time/mirror/${encodeURIComponent(occurrenceId)}`));
+  }
+
+  /** `GET /internal/v1/payroll/state?country=&period=` (spec 126 F10). */
+  async periodState(query: { country: string; period: string }): Promise<PeriodState> {
+    return toPeriodState(await this.call('GET', `/internal/v1/payroll/state?${new URLSearchParams({ country: query.country, period: query.period }).toString()}`));
   }
 
   /** Fechamento do período (spec 126 F8/T805): `POST /internal/v1/payroll/{close,reopen/request,reopen/approve}` com `{country, period, actor_uid}` — sem `countries`. */
@@ -160,6 +166,21 @@ function toPeriodReceipt(raw: unknown): PeriodReceipt {
   const r = (raw ?? {}) as Record<string, unknown>;
   if (!isStr(r.country) || !isStr(r.period) || !RECEIPT_STATES.has(r.state)) throw new PresenceUnavailableError('resposta_invalida');
   return { country: r.country, period: r.period, state: r.state as PeriodReceipt['state'], ...(Number.isInteger(r.lines) ? { lines: r.lines as number } : {}) };
+}
+
+const strOrNull = (v: unknown): string | null => (isStr(v) ? v : null);
+
+/** Campo a campo; campo novo ausente (attendance antigo) ou fora da forma = `null`. */
+function toPeriodState(raw: unknown): PeriodState {
+  const { country, period, state } = toPeriodReceipt(raw);
+  const r = raw as Record<string, unknown>;
+  return {
+    country, period, state,
+    closedAt: isInstant(r.closedAt) ? r.closedAt : null,
+    lineCount: Number.isInteger(r.lineCount) ? (r.lineCount as number) : null,
+    reopenRequestedByUid: strOrNull(r.reopenRequestedByUid),
+    reopenRequestedAt: isInstant(r.reopenRequestedAt) ? r.reopenRequestedAt : null,
+  };
 }
 
 /** Só as 4 espécies conhecidas, contagem inteira e uuids: texto livre, nome e qualquer outro campo do corpo do attendance não passam. */

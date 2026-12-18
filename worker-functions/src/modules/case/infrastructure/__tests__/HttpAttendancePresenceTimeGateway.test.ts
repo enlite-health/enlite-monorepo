@@ -150,3 +150,28 @@ describe('HttpAttendancePresenceTimeGateway — fechamento do período (spec 126
     await expect(build(jest.fn().mockResolvedValue(json(200, { country: 'AR', period: '2026-11-01', state: 'X' }))).closePeriod(cmd)).rejects.toMatchObject({ reason: 'resposta_invalida' });
   });
 });
+
+describe('HttpAttendancePresenceTimeGateway — estado do período (spec 126 F10)', () => {
+  it('GET internal/v1/payroll/state?country=&period= e copia os campos novos campo a campo', async () => {
+    const f = jest.fn().mockResolvedValue(json(200, {
+      country: 'AR', period: '2026-11-01', state: 'REOPENING', closedAt: '2026-12-01T10:00:00.000Z', lineCount: 128,
+      reopenRequestedByUid: 'coord-a', reopenRequestedAt: '2026-12-02T10:00:00.000Z', extra: 'fora',
+    }));
+    const out = await build(f).periodState({ country: 'AR', period: '2026-11-01' });
+    expect(f.mock.calls[0][0]).toBe('http://att/internal/v1/payroll/state?country=AR&period=2026-11-01');
+    expect(f.mock.calls[0][1].method).toBe('GET');
+    expect(out).toEqual({
+      country: 'AR', period: '2026-11-01', state: 'REOPENING', closedAt: '2026-12-01T10:00:00.000Z', lineCount: 128,
+      reopenRequestedByUid: 'coord-a', reopenRequestedAt: '2026-12-02T10:00:00.000Z',
+    });
+  });
+
+  it('attendance antigo (só state) → campos novos null', async () => {
+    const out = await build(jest.fn().mockResolvedValue(json(200, { country: 'AR', period: '2026-11-01', state: 'OPEN' }))).periodState({ country: 'AR', period: '2026-11-01' });
+    expect(out).toEqual({ country: 'AR', period: '2026-11-01', state: 'OPEN', closedAt: null, lineCount: null, reopenRequestedByUid: null, reopenRequestedAt: null });
+  });
+
+  it('estado fora do contrato → resposta_invalida', async () => {
+    await expect(build(jest.fn().mockResolvedValue(json(200, { country: 'AR', period: '2026-11-01', state: 'X' }))).periodState({ country: 'AR', period: '2026-11-01' })).rejects.toMatchObject({ reason: 'resposta_invalida' });
+  });
+});

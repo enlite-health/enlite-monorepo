@@ -4862,6 +4862,13 @@
    "path": "/api/admin/presence-time/period/reopen/approve",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:22",
    "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/period/state",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:24",
+   "owner": "patient"
   }
  ]
 }

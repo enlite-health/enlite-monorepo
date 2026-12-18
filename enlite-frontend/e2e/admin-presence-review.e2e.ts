@@ -7,6 +7,8 @@
  *                 o attendance gravou APPROVED com o uid dela.
  *  alternativo 1 — rechaza com código e a ocorrência FICA fora das horas do mês, lido pela API de horas (PENDING não conta, spec 126: o mês não muda); só a aprovada do feliz entra (+120 min, +1 turno).
  *  alternativo 2 — usuária sem a célula: sem item no menu, a URL mostra "Sin acceso" e as 2 rotas respondem 403 (nenhuma decisão gravada).
+ *  alternativo 3 (spec 126 F10) — o ajuste nasce da LINHA: com `presence_time:request`, o diálogo não pede identificador e o POST leva a ocorrência, o
+ *                 slot e o prestador DO PRÓPRIO ITEM (conferidos no corpo da request); o resultado da regra do attendance (aceito ou recusado) não é o alvo.
  *
  * ⚠️ Escrito para a F9 e NÃO executado (nem local, nem no CI): precisa do stack de `docker compose -p presenca806` com WF + attendance + 2 bancos.
  * Variáveis: ABAC_API_URL/ABAC_TEST_DB_URL (WF, como os irmãos ABAC), ATTENDANCE_TEST_DB_URL, ATTENDANCE_API_URL, E2E_ATTENDANCE_HOURS_HEADERS,
@@ -55,8 +57,9 @@ test.describe('revisión de presencia 077 — a coordenación decide, sin célul
       grupos[chave] = seedStaffInGroup({ uid: u.uid, email: u.email, groupName: `Prs077 ${chave} ${RUN}`, country: 'AR' }).groupId;
     }
     grantCell(grupos.coord, 'presence_exception', 'review');
-    // O contrato de acesso tem cache no backend: espera a célula chegar ANTES de abrir a tela.
-    await pollAuthz(request, COORD, (b) => b?.permissions?.includes('presence_exception:review'));
+    grantCell(grupos.coord, 'presence_time', 'request'); // F10: o botão "Ajuste" da linha
+    // O contrato de acesso tem cache no backend: espera as células chegarem ANTES de abrir a tela.
+    await pollAuthz(request, COORD, (b) => b?.permissions?.includes('presence_exception:review') && b?.permissions?.includes('presence_time:request'));
     antesAprovada = await readMonthHours(aprovada.onDate.slice(0, 7), w);
   });
 
@@ -133,5 +136,25 @@ test.describe('revisión de presencia 077 — a coordenación decide, sin célul
     expect(decisionOf(seed.titularWorkerId, intocada.eventId)).toBe('');
     // controle positivo: quem tem a célula lê (200) — o 403 acima é da célula, não de uma rota quebrada
     expect((await api(COORD, 'GET', '/api/admin/presence/review-queue')).status).toBe(200);
+  });
+
+  test('alternativo 3 (F10): o ajuste nasce da linha — o POST leva os ids do próprio item, sem identificador digitado', async ({ page }) => {
+    await loginAs(page, COORD);
+    await page.locator(`a[href="${REVISION}"]`).first().click();
+    await expect(page.getByTestId('presence-tab-queue')).toContainText('Pendientes (');
+
+    const fila = page.getByTestId('presence-row').filter({ hasText: label(intocada.onDate) });
+    await fila.getByTestId('presence-adjust').click();
+    const dlg = page.getByTestId('adjustment-dialog');
+    await expect(dlg).toBeVisible();
+    await expect(dlg.getByTestId('adjustment-occurrence')).toHaveCount(0); // nenhum identificador manual
+    await expect(dlg.getByTestId('adjustment-row-context')).toContainText(NOME_PRESTADOR);
+    await expect(dlg.getByTestId('adjustment-row-context')).toContainText(label(intocada.onDate));
+
+    const req = page.waitForRequest((r) => r.url().includes('/api/admin/presence-time/adjustments') && r.method() === 'POST');
+    await dlg.getByTestId('adjustment-submit').click();
+    const body = (await req).postDataJSON() as Record<string, unknown>;
+    expect(body).toMatchObject({ occurrence_id: intocada.occurrenceId, slot_id: seed.slotId, worker_id: seed.titularWorkerId, on_date: intocada.onDate, country: 'AR' });
+    expect(decisionOf(seed.titularWorkerId, intocada.eventId)).toBe(''); // lançar ajuste não decide a exceção
   });
 });

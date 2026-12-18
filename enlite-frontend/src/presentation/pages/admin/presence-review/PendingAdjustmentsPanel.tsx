@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@presentation/components/atoms/Badge';
 import { Button } from '@presentation/components/atoms/Button';
@@ -6,14 +6,16 @@ import { Combobox } from '@presentation/components/atoms/Combobox';
 import { Text } from '@presentation/components/atoms/Text';
 import { FormField } from '@presentation/components/molecules/FormField';
 import { InlineLoadingState } from '@presentation/components/molecules/InlineLoadingState/InlineLoadingState';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@presentation/components/atoms/Table';
 import { Card } from '@presentation/components/organisms/Card';
 import {
   AdminPresenceReviewApiService,
   type AdjustmentDecision,
-  type PendingAdjustment,
   type TimeMirror,
 } from '@infrastructure/http/AdminPresenceReviewApiService';
-import { adjustmentErrorKey, isForbidden } from './presenceReviewErrors';
+import { adjustmentErrorKey } from './presenceReviewErrors';
+import { DASH, shiftLabel } from './presenceReviewHelpers';
+import type { PendingAdjustmentsState } from './usePendingAdjustments';
 
 const fmt = (iso: string): string => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // Vermelho de erro AAA sobre branco (red-900, #7F1D1D: 10,4:1).
@@ -47,51 +49,34 @@ export function TimeMirrorView({ mirror }: { mirror: TimeMirror }): JSX.Element 
   );
 }
 
+// Tinta `primary` (17,2:1 sobre branco); o cinza do cabeçalho do atom dá 4,7:1.
+const CELL = 'align-top text-primary';
+const hhmm = (iso: string): string => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
 interface Props {
   /** uid do ator logado: o aprovar/recusar do próprio ajuste fica DESABILITADO (o servidor recusa com 409 mesmo assim). */
   actorUid: string | undefined;
-  /** Muda quando a página lançou um ajuste: relê a lista (read-back). */
-  recarga: number;
+  state: PendingAdjustmentsState;
 }
 
-/** "Ajustes pendentes" (spec 126 §7.4). Só é montado por quem tem `presence_time:decide`; a API também responde 403 sem ela. */
-export function PendingAdjustmentsPanel({ actorUid, recarga }: Props): JSX.Element {
+/** "Ajustes por aprobar" (spec 126 §7.4, F10): tabela Prestador/a · Turno · Desde–Hasta · Motivo · Nota · Lanzó · Acción. Só montado com `presence_time:decide`. */
+export function PendingAdjustmentsPanel({ actorUid, state }: Props): JSX.Element {
   const { t } = useTranslation();
-  const [items, setItems] = useState<PendingAdjustment[]>([]);
-  const [countries, setCountries] = useState<string[]>([]);
-  const [country, setCountry] = useState('');
-  const [carga, setCarga] = useState<'loading' | 'ready' | 'error' | 'forbidden'>('loading');
-  const [relido, setRelido] = useState(0);
+  const { items, countries, carga, country, setCountry, reler } = state;
   const [ocupado, setOcupado] = useState(false);
   const [erroKey, setErroKey] = useState<string | null>(null);
   const [aberto, setAberto] = useState<{ occurrenceId: string; mirror: TimeMirror | null; erroKey: string | null } | null>(null);
 
-  useEffect(() => {
-    let vivo = true;
-    setCarga('loading');
-    AdminPresenceReviewApiService.getPendingAdjustments(country || undefined)
-      .then((page) => {
-        if (!vivo) return;
-        setItems(page.items);
-        setCountries(page.countries);
-        setCarga('ready');
-      })
-      .catch((err) => vivo && setCarga(isForbidden(err) ? 'forbidden' : 'error'));
-    return () => {
-      vivo = false;
-    };
-  }, [country, recarga, relido]);
-
-  const decidir = async (adjustmentId: string, state: AdjustmentDecision) => {
+  const decidir = async (adjustmentId: string, decision: AdjustmentDecision) => {
     setOcupado(true);
     setErroKey(null);
     try {
-      await AdminPresenceReviewApiService.decideAdjustment(adjustmentId, state);
+      await AdminPresenceReviewApiService.decideAdjustment(adjustmentId, decision);
     } catch (err) {
       setErroKey(adjustmentErrorKey(err));
     } finally {
       setOcupado(false);
-      setRelido((n) => n + 1); // read-back: a lista vem do attendance, a tela não tira o item sozinha
+      reler(); // read-back: a lista vem do attendance, a tela não tira o item sozinha
     }
   };
 
@@ -132,41 +117,61 @@ export function PendingAdjustmentsPanel({ actorUid, recarga }: Props): JSX.Eleme
       {erroKey && <Text as="div" role="alert" data-testid="adjustment-decision-error" size="sm" weight="medium" color="inherit" className={ERRO}>{t(erroKey)}</Text>}
       {carga === 'ready' && items.length === 0 && <Text data-testid="adjustment-empty" size="sm" color="tertiary">{t('adminPresenceTime.empty')}</Text>}
       {carga === 'ready' && items.length > 0 && (
-        <ul className="space-y-3">
-          {items.map((it) => {
-            const proprio = actorUid !== undefined && it.requestedByUid === actorUid;
-            return (
-              <li key={it.adjustmentId} data-testid="adjustment-row">
-                <Card rounded="md" className="space-y-1 border border-gray-600 p-3 shadow-sm">
-                  <Text size="sm" weight="semibold" color="primary">{it.onDate} · {fmt(it.adjustedFrom)}–{fmt(it.adjustedTo)}</Text>
-                  <div>
-                    <Badge tone="neutral">{t(`adminPresenceTime.reasons.${it.reasonCode}`, t('adminPresenceTime.reasons.UNKNOWN'))}</Badge>
-                  </div>
-                  {it.note && <Text data-testid="adjustment-row-note" size="sm" color="tertiary">{it.note}</Text>}
-                  {proprio && <Text data-testid="adjustment-own-notice" size="xs" color="tertiary">{t('adminPresenceTime.ownAdjustment')}</Text>}
-                  <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-                    <Button variant="outline" size="dense" data-testid="adjustment-mirror-toggle" onClick={() => void verEspelho(it.occurrenceId)}>
-                      {t('adminPresenceTime.actions.mirror')}
-                    </Button>
-                    <Button variant="outline" size="dense" data-testid="adjustment-approve" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'APPROVED')}>
-                      {t('adminPresenceTime.actions.approve')}
-                    </Button>
-                    <Button variant="outline" size="dense" data-testid="adjustment-refuse" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'REFUSED')}>
-                      {t('adminPresenceTime.actions.refuse')}
-                    </Button>
-                  </div>
-                  {aberto?.occurrenceId === it.occurrenceId && (
-                    <>
-                      {aberto.mirror === null && aberto.erroKey === null && <InlineLoadingState label={t('adminPresenceTime.loading')} />}
-                      {aberto.erroKey && <Text role="alert" data-testid="adjustment-mirror-error" size="sm" weight="medium" color="inherit" className={`mt-2 ${ERRO}`}>{t(aberto.erroKey)}</Text>}
-                      {aberto.mirror && <TimeMirrorView mirror={aberto.mirror} />}
-                    </>
-                  )}
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
+        <Card rounded="lg" className="overflow-hidden border border-gray-600 p-4 shadow-sm">
+          <Table className="min-w-[56rem]" data-testid="adjustments-table">
+            <TableHeader>
+              {(['worker', 'shift', 'range', 'reason', 'note', 'launchedBy', 'action'] as const).map((c) => (
+                <TableHead key={c} scope="col" className="whitespace-nowrap text-primary">{t(`adminPresenceTime.columns.${c}`)}</TableHead>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {items.map((it) => {
+                const proprio = actorUid !== undefined && it.requestedByUid === actorUid;
+                return (
+                  <Fragment key={it.adjustmentId}>
+                    <TableRow data-testid="adjustment-row" className="bg-white">
+                      <TableCell className={CELL}>{it.workerName ?? DASH}</TableCell>
+                      <TableCell className={CELL}>{shiftLabel(it)}</TableCell>
+                      <TableCell className={CELL}>{hhmm(it.adjustedFrom)}–{hhmm(it.adjustedTo)}</TableCell>
+                      <TableCell unwrapped className={CELL}>
+                        <Badge tone="neutral">{t(`adminPresenceTime.reasons.${it.reasonCode}`, t('adminPresenceTime.reasons.UNKNOWN'))}</Badge>
+                      </TableCell>
+                      <TableCell unwrapped className={CELL}>
+                        {it.note ? <Text data-testid="adjustment-row-note" size="sm" color="primary">{it.note}</Text> : <Text size="sm" color="primary">{DASH}</Text>}
+                      </TableCell>
+                      <TableCell className={CELL} data-testid="adjustment-launched-by">
+                        {proprio ? t('adminPresenceTime.launchedBy.self') : it.requestedByName ?? t('adminPresenceTime.launchedBy.other')}
+                      </TableCell>
+                      <TableCell unwrapped className={CELL}>
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="outline" size="sm" data-testid="adjustment-mirror-toggle" onClick={() => void verEspelho(it.occurrenceId)}>
+                            {t('adminPresenceTime.actions.mirror')}
+                          </Button>
+                          <Button variant="primary" size="sm" data-testid="adjustment-approve" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'APPROVED')}>
+                            {t('adminPresenceTime.actions.approve')}
+                          </Button>
+                          <Button variant="outline" size="sm" data-testid="adjustment-refuse" disabled={proprio || ocupado} onClick={() => void decidir(it.adjustmentId, 'REFUSED')}>
+                            {t('adminPresenceTime.actions.refuse')}
+                          </Button>
+                        </div>
+                        {proprio && <Text data-testid="adjustment-own-notice" size="xs" color="primary" className="mt-1">{t('adminPresenceTime.ownAdjustment')}</Text>}
+                      </TableCell>
+                    </TableRow>
+                    {aberto?.occurrenceId === it.occurrenceId && (
+                      <TableRow className="bg-white">
+                        <TableCell unwrapped colSpan={7} className={CELL}>
+                          {aberto.mirror === null && aberto.erroKey === null && <InlineLoadingState label={t('adminPresenceTime.loading')} />}
+                          {aberto.erroKey && <Text role="alert" data-testid="adjustment-mirror-error" size="sm" weight="medium" color="inherit" className={ERRO}>{t(aberto.erroKey)}</Text>}
+                          {aberto.mirror && <TimeMirrorView mirror={aberto.mirror} />}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
       )}
     </div>
   );
