@@ -18,6 +18,7 @@ function setup(opts: { withSlots?: boolean } = {}) {
   const base = { repo, scheduler, clock: new FakeClock(T0), facts: new FakeFacts() };
   const bySid = new Map<string, ReguaStepRef>();
   const locatorCalls = { bySid: 0, byPhone: 0 };
+  const buttons = new Map<string, { label: string; payload: string }[]>(); // stepId → botões do template com que o passo saiu
   const locator: ReguaReplyLocator = {
     async bySid(sid) { locatorCalls.bySid++; return bySid.get(sid) ?? null; },
     async awaitingByPhone(phone) {
@@ -28,6 +29,7 @@ function setup(opts: { withSlots?: boolean } = {}) {
         .filter((s) => s.instanceId === i.id && s.medium === 'WHATSAPP' && s.status === 'QUEUED')
         .map((s): ReguaStepRef => ({ stepId: s.id, instanceId: i.id, stepCode: s.stepCode })));
     },
+    async buttonsOf(stepId) { return buttons.get(stepId) ?? []; },
   };
   const declines: [string, string][] = [];
   const decliner = {
@@ -40,7 +42,7 @@ function setup(opts: { withSlots?: boolean } = {}) {
     async pickOrReoffer(i: { id: string }, n: 1 | 2 | 3) { picks.push([i.id, n]); return 'DONE' as const; },
   } : undefined;
   const reply = new HandleReguaReplyUseCase({ repo, locator, events: new HandleReguaEventUseCase(base), decliner, slots });
-  return { repo, scheduler, locator, locatorCalls, bySid, declines, decliner, picks, reply, open: new OpenReguaUseCase(base) };
+  return { repo, scheduler, locator, locatorCalls, buttons, bySid, declines, decliner, picks, reply, open: new OpenReguaUseCase(base) };
 }
 type Env = ReturnType<typeof setup>;
 
@@ -144,10 +146,28 @@ describe('HandleReguaReplyUseCase — não é da régua', () => {
     expect(await e.reply.execute(msg({ body: '2' }))).toBe('NOT_MINE');
   });
 
-  it('texto livre nem consulta o banco', async () => {
+  it('mensagem vazia nem consulta o banco', async () => {
     const e = setup();
-    await e.reply.execute(msg({ body: 'hola', originalSid: 'SM-x' }));
+    await e.reply.execute(msg({ body: '  ', originalSid: 'SM-x' }));
     expect(e.locatorCalls).toEqual({ bySid: 0, byPhone: 0 });
+  });
+
+  it('título do botão sem payload (Chatwoot/Luz): casa com os botões do passo esperando, sem acento nem caixa', async () => {
+    const e = setup();
+    const ref = await sent(e, 'R01_INVITE', 'C0', 'SM-t1');
+    e.buttons.set(ref.stepId, [{ label: 'Quiero postularme', payload: 'REGUA_APPLY' }, { label: 'Declinar', payload: 'REGUA_DECLINE' }]);
+    expect(await e.reply.execute(msg({ body: 'hola' }))).toBe('NOT_MINE');
+    expect(e.declines).toEqual([]);
+    expect(await e.reply.execute(msg({ body: ' DECLINAR ' }))).toBe('CONSUMED');
+    expect(e.declines).toEqual([[W, JOB]]);
+  });
+
+  it('título de botão que não é da régua (ex.: baixa) ou que o passo não oferece: NOT_MINE', async () => {
+    const e = setup();
+    const ref = await sent(e, 'R01_INVITE', 'C_E', 'SM-t2');
+    e.buttons.set(ref.stepId, [{ label: 'No recibir más', payload: 'optout' }, { label: 'Ver la vacante', payload: 'REGUA_APPLY' }]);
+    expect(await e.reply.execute(msg({ body: 'No recibir más' }))).toBe('NOT_MINE');
+    expect(await e.reply.execute(msg({ body: 'Ver la vacante' }))).toBe('NOT_MINE'); // C-E não oferece APPLY
   });
 
   it('dígito em resposta a passo que não espera escolha (C0) é conversa: NOT_MINE', async () => {

@@ -29,7 +29,9 @@ export function mockAuthMiddleware(req: Request, res: Response, next: NextFuncti
   // `/v1/persons/` (T138): rota serviço a serviço com o mesmo guard interno; token de usuário é recusado POR ELE (403).
   // `/regua/acao` (spec 123 SUP-17): link assinado do e-mail, público; a prova é o token HMAC do link, não um Bearer.
   const publicPaths = ['/health', '/api/test/auth/token', '/api/jobs', '/api/workers/lookup', '/api/vacancies/', '/api/webhooks/', '/api/webhooks-test/', '/api/internal/', '/api/public/', '/api/docs', '/api/admin/setup', '/api/admin/me/tactiq-link/callback', '/.well-known', '/v1/persons/', '/api/account-link/undo/', '/api/admin/auth/telemetry', '/api/test/auth/verify', '/regua/acao'];
-  if (publicPaths.some(path => req.path === path || req.path.startsWith(path))) {
+  // Exceção a `/api/internal/`: o guard desta é staff-ou-chave (a chave da Luz), que no mock lê o `req.user` daqui, como /api/admin/workers/by-phone.
+  const staffOrApiKeyInternal = req.path === '/api/internal/regua/inbound-reply';
+  if (!staffOrApiKeyInternal && publicPaths.some(path => req.path === path || req.path.startsWith(path))) {
     return next();
   }
 

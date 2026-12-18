@@ -8,6 +8,7 @@ import { matchesOptOut, OPT_OUT_BUTTON_PAYLOAD } from '../../domain/optOutMatch'
 import { RegisterOptOutUseCase } from '../../application/RegisterOptOutUseCase';
 import { ChatwootClient } from '../../infrastructure/ChatwootClient';
 import type { ReguaReplyInput, ReguaReplyOutcome } from '../../../regua/application/replyPorts';
+import { consumeReguaReply } from '../../../regua/application/consumeReguaReply';
 
 /** Mensagem NOVA do botão "Hablar con el equipo" (emenda do celular verificado): nunca é resposta ao código. */
 const UNIR_DATOS_PREFIX = 'quiero unir mis datos';
@@ -154,15 +155,9 @@ export class InboundWhatsAppController {
     res.status(200).send();
   }
 
-  /** Falha da régua não derruba o 200 do Twilio: segue como NOT_MINE (comportamento de antes). Log só com o nome do erro. */
-  private async consumedByRegua(input: ReguaReplyInput): Promise<boolean> {
-    if (!this.reguaReply) return false;
-    try {
-      return (await this.reguaReply.execute(input)) === 'CONSUMED';
-    } catch (err) {
-      reportError(new Error(`reguaReply:${err instanceof Error ? err.name : 'erro'}`), { source: 'InboundWhatsAppController:reguaReply' }); // DF-22: nada do texto do erro (pode ter dado)
-      return false;
-    }
+  /** Falha da régua não derruba o 200 do Twilio: segue como NOT_MINE (comportamento de antes). Mesma função da rota da Luz. */
+  private consumedByRegua(input: ReguaReplyInput): Promise<boolean> {
+    return consumeReguaReply(this.reguaReply, input, reportError, 'InboundWhatsAppController:reguaReply');
   }
 
   /**

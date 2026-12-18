@@ -116,6 +116,7 @@ import { PgReguaLinkActions } from '@modules/regua/infrastructure/PgReguaLinkAct
 import { HmacActionTokens } from '@modules/regua/infrastructure/HmacActionTokens';
 import { createReguaActionHandlers } from '@modules/regua/interfaces/reguaActionRoutes';
 import { createReguaInternalRoutes } from '@modules/regua/interfaces/reguaInternalRoutes';
+import { createReguaInboundReplyHandler } from '@modules/regua/interfaces/reguaInboundReplyRoute';
 import { FireStepUseCase } from '@modules/regua/application/FireStepUseCase';
 import { CloudTasksReguaScheduler } from '@modules/regua/infrastructure/CloudTasksReguaScheduler';
 import { PgReguaFactsReader } from '@modules/regua/infrastructure/PgReguaFactsReader';
@@ -489,6 +490,10 @@ const reguaActionHandlers = createReguaActionHandlers({
 });
 app.get('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.show);
 app.post('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.execute);
+// Resposta à régua que chega pela Luz (Chatwoot → triage-service): a Luz pergunta antes de responder. Chave de API da Luz (a mesma
+// das rotas /api/admin/workers/*). ANTES dos `app.use('/api/internal', ...)`: o da régua abaixo barra tudo sem X-Internal-Secret.
+app.post('/api/internal/regua/inbound-reply', authMiddleware.requireStaffOrApiKey(), systemContextMiddleware('webhook:regua-inbound-reply'),
+  createReguaInboundReplyHandler({ execute: (input) => reguaReply.execute(input) }));
 
 app.get('/api/jobs', routeClass('public'), publicContextMiddleware('public:/api/jobs'), (req: Request, res: Response) => {
   jobsController.getJobs(req, res);

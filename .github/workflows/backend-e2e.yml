@@ -150,7 +150,7 @@ jobs:
         # Fora daqui: os 5 e2e da régua (spec 123) que precisam do Calendar/Meet dublê que RESPONDE (`ADMISSION_EXTERNALS=fake`). Esta API sobe com
         # `ADMISSION_CALENDAR_DOUBLE=unavailable` (docker-compose.test.yml) porque `admission-scheduling-roster` e `caracterizacao-l1-admissao-jobs`
         # provam o 500 "agenda inacessível"; `fake` vence `unavailable` na fábrica, então os dois não cabem na MESMA API. Rodam no job `regua-e2e` (abaixo), em paralelo: o job `e2e` já gasta 22-39 min dos 40 e o passo da régua nele estourava o teto.
-        run: npm run test:e2e -- --testPathIgnorePatterns '/node_modules/' 'tests/e2e/regua-(jornada|r04-ramos|sinais|horarios|lembretes-encuadre|s4b-caminhos)\.e2e\.test\.ts'
+        run: npm run test:e2e -- --testPathIgnorePatterns '/node_modules/' 'tests/e2e/regua-(jornada|r04-ramos|sinais|horarios|lembretes-encuadre|s4b-caminhos|inbound-reply)\.e2e\.test\.ts'
         env:
           # Heap do Node: o jest roda as 474 suítes num processo só (maxWorkers: 1) e o default (~2 GB)
           # estourou OOM (exit 134) no run 43846538968 da main. ubuntu-latest tem ~7 GB.
@@ -267,7 +267,7 @@ jobs:
       - name: E2E da régua (Calendar/Meet dublê)
         run: |
           set -euo pipefail
-          for f in jornada r04-ramos sinais horarios lembretes-encuadre s4b-caminhos; do
+          for f in jornada r04-ramos sinais horarios lembretes-encuadre s4b-caminhos inbound-reply; do
             npx jest --config jest.config.e2e.js "tests/e2e/regua-$f.e2e.test.ts"
           done
         env:

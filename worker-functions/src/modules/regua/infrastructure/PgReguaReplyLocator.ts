@@ -1,5 +1,6 @@
 // Adapter Postgres do localizador de respostas da régua (spec 123 DF-11). Só consulta: a decisão é do caso de uso.
 import type { Pool } from 'pg';
+import { generatePhoneCandidates } from '@shared/utils/phoneNormalization';
 import type { ReguaReplyLocator, ReguaStepRef } from '../application/replyPorts';
 import type { StepCode } from '../domain/types';
 
@@ -25,10 +26,23 @@ export class PgReguaReplyLocator implements ReguaReplyLocator {
          FROM workers w
          JOIN regua_instances i ON i.worker_id = w.id AND i.ended_at IS NULL
          JOIN regua_steps s ON s.instance_id = i.id AND s.medium = 'WHATSAPP' AND s.status = 'QUEUED'
-        WHERE w.phone = $1
+        WHERE w.phone = ANY($1::text[])
         ORDER BY i.started_at DESC, s.due_at DESC`,
-      [phone],
+      [generatePhoneCandidates(phone)], // `workers.phone` é gravado sem '+' (5491…); Twilio e Chatwoot mandam +54…, e o Chatwoot às vezes sem '+'
     );
     return rows.map(toRef);
+  }
+
+  async buttonsOf(stepId: string): Promise<{ label: string; payload: string }[]> {
+    const { rows } = await this.pool.query<{ label: string; payload: string }>(
+      `SELECT b->>'label' AS label, b->>'payload' AS payload
+         FROM regua_steps s
+         JOIN messaging_outbox o ON o.id = s.outbox_id
+         JOIN message_templates t ON t.slug = o.template_slug
+        CROSS JOIN LATERAL jsonb_array_elements(t.buttons) b
+        WHERE s.id = $1`,
+      [stepId],
+    );
+    return rows;
   }
 }
