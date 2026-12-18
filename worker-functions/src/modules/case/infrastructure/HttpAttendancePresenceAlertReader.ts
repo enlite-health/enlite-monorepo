@@ -1,13 +1,12 @@
 import { PresenceUnavailableError } from '../application/ports/PresenceReaderPort';
 import type { AttendancePresenceAlertReader, ClosedPresenceReader, ClosedPresenceRecord, OpenPresenceRecord, RefusedWithoutEntryRecord } from '../application/ports/CoordinationAlertPorts';
+import { isUuid } from './AttendanceHttp';
 import { attendanceAuth, googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
 
 /** O job roda de 15 em 15 min fora de qualquer request do app: aguenta mais que o lookup do informe (2 s). */
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
 /**
  * Leitor do attendance para o alerta (emenda 077 §4.6): `GET /internal/v1/presence/open?on_date_from=&include_without_check_in=true`,

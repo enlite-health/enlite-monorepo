@@ -15,11 +15,9 @@ import {
   type TimeMirror,
   type TimeMirrorLine,
 } from '../application/ports/PresenceTimePorts';
-import { attendanceAuth, googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
+import { callAttendance, isUuid, type UpstreamPolicy } from './AttendanceHttp';
+import { googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
 
-const DEFAULT_TIMEOUT_MS = 5_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isInstant = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
@@ -95,29 +93,8 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway, P
     return toPeriodReceipt(await this.call('POST', path, { country: cmd.country, period: cmd.period, actor_uid: cmd.actorUid }));
   }
 
-  private async call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
-    const base = this.opts.baseUrl?.replace(/\/+$/, '');
-    if (!base) throw new PresenceUnavailableError('sem_url');
-    const auth = await attendanceAuth(this.opts, this.idToken, base);
-
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-    try {
-      const res = await (this.opts.fetchImpl ?? fetch)(`${base}${pathAndQuery}`, {
-        method,
-        headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...auth },
-        ...(json ? { body: JSON.stringify(json) } : {}),
-        signal: ctl.signal,
-      });
-      if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) throw await upstreamError(res);
-      if (!res.ok) throw new PresenceUnavailableError(`http_${res.status}`);
-      return await res.json();
-    } catch (err) {
-      if (err instanceof PresenceUnavailableError || err instanceof PresenceTimeUpstreamError) throw err;
-      throw new PresenceUnavailableError(ctl.signal.aborted ? 'timeout' : 'rede');
-    } finally {
-      clearTimeout(timer);
-    }
+  private call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
+    return callAttendance(this.opts, this.idToken, POLICY, method, pathAndQuery, json);
   }
 }
 
@@ -197,3 +174,5 @@ function toPendingError(rawCounts: unknown, rawIds: unknown): PayrollPendingErro
   }
   return new PayrollPendingError(counts, ids);
 }
+
+const POLICY: UpstreamPolicy = { statuses: [400, 404, 409, 422], errorClass: PresenceTimeUpstreamError, build: upstreamError };
