@@ -11,7 +11,7 @@
  * novos (uuid do seed) e `docker compose -p <projeto> down -v` leva tudo.
  */
 import { execFileSync } from 'child_process';
-import { createHash, randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { scalar } from './abac-stack-helper';
 
 export const ATTENDANCE_DB_URL = process.env.ATTENDANCE_TEST_DB_URL ?? 'postgresql://enlite_admin:enlite_password@localhost:5441/attendance';
@@ -116,4 +116,34 @@ function hoursHeaders(workerId?: string): Record<string, string> {
   if (!uid) throw new Error('prestador sem auth_uid no banco do WF: não há como autenticar na API de horas');
   const token = Buffer.from(JSON.stringify({ uid, email: `${uid}@e2e.local`, role: 'worker', country: 'AR' })).toString('base64');
   return { Authorization: `Bearer mock_${token}`, 'x-app-version': 'e2e-presence-review' };
+}
+
+/** Registro selado SINTÉTICO (`blockchain.record`): desde a 013 todo evento do attendance exige `record_id`. Bytes aleatórios, hash conferido pelo CHECK da tabela. */
+function registroSql(id: string): string {
+  const ct = randomBytes(32);
+  return `INSERT INTO blockchain.record (id, sealed_ref, ciphertext, key_version, network)
+    VALUES ('${id}', '${createHash('sha256').update(ct).digest('hex')}:QUJDRA==', decode('${ct.toString('hex')}', 'hex'), 'v1', 'bitcoin');`;
+}
+
+/**
+ * Turno 09:00–11:00 de Buenos Aires (12:00Z–14:00Z) fechado: CHECK_IN aceito FORA do lugar com a exceção de lugar PENDENTE (nada conta) e CHECK_OUT dentro.
+ * Mesmo SQL do `seedPendingException` do irmão, com o `record_id` que a 013 passou a exigir (o helper irmão é anterior a ela e não roda mais).
+ */
+export function semearOcorrenciaPendente(o: { workerId: string; slotId: string; onDate: string; uid: string }): PendingException {
+  const occurrenceId = occurrenceIdOf(o.slotId, o.onDate, o.workerId);
+  const [eventId, checkoutId, recIn, recOut] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const cols = `(event_id, worker_id, uid, country, occurrence_id, slot_id, on_date, type, device_at, source, integrity_status, app_version,
+      lat, lng, accuracy_m, position_at, is_mock, gate_patient_lat, gate_patient_lng, gate_radius_m, gate_accuracy_ceiling_m, distance_m, geo_verdict, server_distance_m, server_verdict, record_id)`;
+  const common = `'${o.workerId}', '${o.uid}', 'AR', '${occurrenceId}', '${o.slotId}', '${o.onDate}'`;
+  attendancePsql(o.workerId, `
+    ${registroSql(recIn)}
+    ${registroSql(recOut)}
+    INSERT INTO attendance.event ${cols} VALUES
+      ('${eventId}', ${common}, 'CHECK_IN', '${o.onDate}T12:00:00Z', 'APP', 'UNAVAILABLE', 'e2e', -34.6040000, -58.3810000, 40.0, '${o.onDate}T12:00:00Z', false,
+       -34.6037000, -58.3816000, 100, 50, 180.0, 'INSIDE', 180.0, 'OUTSIDE', '${recIn}'),
+      ('${checkoutId}', ${common}, 'CHECK_OUT', '${o.onDate}T14:00:00Z', 'APP', 'UNAVAILABLE', 'e2e', -34.6037000, -58.3816000, 10.0, '${o.onDate}T14:00:00Z', false,
+       -34.6037000, -58.3816000, 100, 50, 5.0, 'INSIDE', 5.0, 'INSIDE', '${recOut}');
+    INSERT INTO attendance.presence_exception (event_id, kind, reason_code) VALUES ('${eventId}', 'GEO_DECLARED', 'GPS_INDOOR');
+  `);
+  return { eventId, occurrenceId, onDate: o.onDate };
 }
