@@ -9,6 +9,7 @@ jest.mock('@shared/database/actorContext', () => ({
     fn({
       query: async (sql: string, params: unknown[]) => {
         queries.push({ sql, params });
+        if (sql.includes('FROM users')) return { rows: [{ firebase_uid: 'coord-a', display_name: 'Mengano Ejemplo' }, { firebase_uid: 'coord-b', display_name: null }] };
         if (sql.includes('FROM workers')) return { rows: [{ id: 'w1', first_name_encrypted: 'enc:Fulana', last_name_encrypted: 'enc:Tal' }, { id: 'w2', first_name_encrypted: '', last_name_encrypted: '' }] };
         return { rows: [{ id: 'p1', case_number: '1234' }] };
       },
@@ -41,5 +42,20 @@ describe('PgPresenceReviewEnricher (emenda 077 §6)', () => {
     await new PgPresenceReviewEnricher(shifts, {} as Pool, enc).enrich([entry({ id: 'a' }), entry({ id: 'b', occurrenceId: 'o2' })]);
     expect(queries).toHaveLength(1);
     expect(queries[0].params).toEqual([['w1']]);
+  });
+
+  it('enrichKeyed: o ajuste pendente usa a MESMA resolução (chave do chamador = adjustmentId)', async () => {
+    const shifts: ShiftDirectory = { resolve: async () => new Map([['o1', shift({})]]) };
+    const out = await new PgPresenceReviewEnricher(shifts, {} as Pool, enc).enrichKeyed([{ key: 'adj-1', occurrenceId: 'o1', workerId: 'w1', onDate: '2026-11-25', occurredAt: '2026-11-25T11:00:00.000Z' }]);
+    expect(out.get('adj-1')).toEqual({ workerName: 'Fulana Tal', caseNumber: 1234, startTime: '08:00', endTime: '16:00', onDate: '2026-11-25' });
+  });
+
+  it('staffNames: display_name de users por firebase_uid, sob withActorContext; sem nome = ausente; lista vazia não consulta', async () => {
+    const enricher = new PgPresenceReviewEnricher({ resolve: async () => new Map() }, {} as Pool, enc);
+    expect(await enricher.staffNames([])).toEqual(new Map());
+    expect(queries).toHaveLength(0);
+    const out = await enricher.staffNames(['coord-a', 'coord-b', 'coord-a']);
+    expect(out).toEqual(new Map([['coord-a', 'Mengano Ejemplo']]));
+    expect(queries[0].params).toEqual([['coord-a', 'coord-b']]);
   });
 });

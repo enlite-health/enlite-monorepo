@@ -1,4 +1,5 @@
-import { PresenceTimeScopeError, type AdjustmentDecision, type AdjustmentReceipt, type PendingAdjustment, type PresenceTimeGateway, type RequestAdjustmentInput, type TimeMirror } from './ports/PresenceTimePorts';
+import type { ItemFactsEnricher, StaffNameDirectory } from './ports/PresenceReviewPorts';
+import { PresenceTimeScopeError, type AdjustmentDecision, type AdjustmentReceipt, type PendingAdjustmentView, type PresenceTimeGateway, type RequestAdjustmentInput, type TimeMirror } from './ports/PresenceTimePorts';
 import type { ActorCountries } from './PresenceReviewUseCase';
 
 export type RequestAdjustmentCommand = Omit<RequestAdjustmentInput, 'requestedByUid'> & { actorUid: string };
@@ -8,13 +9,31 @@ export type RequestAdjustmentCommand = Omit<RequestAdjustmentInput, 'requestedBy
  * pendentes e decide. O uid é sempre o do ator autenticado; o país é sempre conferido contra o escopo dele (nunca o que a tela afirma).
  */
 export class PresenceTimeUseCase {
-  constructor(private readonly gateway: PresenceTimeGateway, private readonly countriesOf: ActorCountries) {}
+  constructor(
+    private readonly gateway: PresenceTimeGateway,
+    private readonly countriesOf: ActorCountries,
+    /** Turno, prestador e caso pela MESMA resolução da fila de revisão; nome de quem lançou por `users.display_name`. */
+    private readonly enricher: ItemFactsEnricher & StaffNameDirectory,
+  ) {}
 
-  async pending(input: { actorUid: string; country?: string }): Promise<{ country: string; countries: string[]; items: PendingAdjustment[] }> {
+  async pending(input: { actorUid: string; country?: string }): Promise<{ country: string; countries: string[]; items: PendingAdjustmentView[] }> {
     const countries = await this.scope(input.actorUid);
     const country = input.country ?? countries[0];
     if (!countries.includes(country)) throw new PresenceTimeScopeError();
-    return { country, countries, items: await this.gateway.pending({ country }) };
+    const raw = await this.gateway.pending({ country });
+    if (raw.length === 0) return { country, countries, items: [] };
+    const [facts, names] = await Promise.all([
+      this.enricher.enrichKeyed(raw.map((a) => ({ key: a.adjustmentId, occurrenceId: a.occurrenceId, workerId: a.workerId, onDate: a.onDate, occurredAt: a.adjustedFrom }))),
+      this.enricher.staffNames([...new Set(raw.map((a) => a.requestedByUid))]),
+    ]);
+    const items = raw.map((a): PendingAdjustmentView => {
+      const f = facts.get(a.adjustmentId);
+      return {
+        ...a, workerName: f?.workerName ?? null, caseNumber: f?.caseNumber ?? null, startTime: f?.startTime ?? null, endTime: f?.endTime ?? null,
+        requestedByName: names.get(a.requestedByUid) ?? null,
+      };
+    });
+    return { country, countries, items };
   }
 
   async request(cmd: RequestAdjustmentCommand): Promise<AdjustmentReceipt> {

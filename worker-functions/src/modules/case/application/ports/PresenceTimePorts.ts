@@ -50,6 +50,16 @@ export interface PendingAdjustment {
   receivedAt: string;
 }
 
+/** O pendente como a tela de quem decide o lê (spec 126 F10): + turno, prestador e caso (mesmo enriquecimento da fila) e o nome de quem lançou. */
+export interface PendingAdjustmentView extends PendingAdjustment {
+  workerName: string | null;
+  caseNumber: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  /** `null` = sem nome resolvível; a tela diz "otra persona". */
+  requestedByName: string | null;
+}
+
 /** Espelho do tempo de uma ocorrência (medido, extensão, ajuste) como o prestador vê. Nunca leva `note`. `counted` = a união (nada soma em dobro). */
 export interface TimeMirrorLine {
   type: 'MEASURED' | 'EXTENSION' | 'ADJUSTMENT';
@@ -112,8 +122,26 @@ export interface PeriodReceipt {
   lines?: number;
 }
 
+/** Estado do período como o attendance o lê (spec 126 F10). Attendance antigo manda só `state`: os outros chegam `null`. */
+export interface PeriodState {
+  country: string;
+  period: string;
+  state: PeriodReceipt['state'];
+  closedAt: string | null;
+  lineCount: number | null;
+  reopenRequestedByUid: string | null;
+  reopenRequestedAt: string | null;
+}
+
+/** O que sai para a tela: o uid de quem pediu a reabertura NÃO sai; sai o nome (se houver) e se o ator é quem pediu. */
+export interface PeriodStateView extends Omit<PeriodState, 'reopenRequestedByUid'> {
+  reopenRequestedByName: string | null;
+  isRequester: boolean;
+}
+
 /** Dono: o attendance. Mesmo contrato de erro do `PresenceTimeGateway`. */
 export interface PayrollPeriodGateway {
+  periodState(query: { country: string; period: string }): Promise<PeriodState>;
   closePeriod(cmd: PeriodCommand): Promise<PeriodReceipt>;
   requestReopen(cmd: PeriodCommand): Promise<PeriodReceipt>;
   approveReopen(cmd: PeriodCommand): Promise<PeriodReceipt>;

@@ -20,6 +20,8 @@ export function createAdminPayrollPeriodRoutes(
   router.post('/presence-time/period/close', staffOnly, perm.require('payroll_period', 'close', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.close(req, res));
   router.post('/presence-time/period/reopen/request', staffOnly, perm.require('payroll_period', 'reopen', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.requestReopen(req, res));
   router.post('/presence-time/period/reopen/approve', staffOnly, perm.require('payroll_period', 'reopen', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.approveReopen(req, res));
+  // Estado do período (spec 126 F10): não há célula de leitura de período no catálogo; lê quem fecha (a tela só pede com `payroll_period:close`).
+  router.get('/presence-time/period/state', staffOnly, perm.require('payroll_period', 'close', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.state(req, res));
 
   return router;
 }

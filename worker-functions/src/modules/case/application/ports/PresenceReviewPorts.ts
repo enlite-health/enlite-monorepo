@@ -78,6 +78,25 @@ export interface ReviewItemEnricher {
   enrich(items: ReadonlyArray<ReviewQueueEntry>): Promise<Map<string, ReviewItemFacts>>;
 }
 
+/** O mínimo para resolver turno, prestador e caso de qualquer item ligado a uma ocorrência (fila de revisão, ajuste pendente); `key` é a chave do chamador. */
+export interface EnrichTarget {
+  key: string;
+  occurrenceId: string;
+  workerId: string;
+  onDate: string | null;
+  occurredAt: string;
+}
+
+/** A MESMA resolução do `ReviewItemEnricher`, com a chave dada pelo chamador (spec 126 F10: ajustes pendentes). */
+export interface ItemFactsEnricher {
+  enrichKeyed(targets: ReadonlyArray<EnrichTarget>): Promise<Map<string, ReviewItemFacts>>;
+}
+
+/** Nome de exibição de pessoas do staff por uid (`users.display_name`). uid sem nome fica fora do mapa: a tela diz "otra persona". */
+export interface StaffNameDirectory {
+  staffNames(uids: string[]): Promise<Map<string, string>>;
+}
+
 /** O ator não tem país concedido, ou pediu um país fora do escopo dele. */
 export class PresenceReviewScopeError extends Error {
   constructor() {
