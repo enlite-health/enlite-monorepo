@@ -26,7 +26,7 @@ export class PgReguaReplyLocator implements ReguaReplyLocator {
          FROM workers w
          JOIN regua_instances i ON i.worker_id = w.id AND i.ended_at IS NULL
          JOIN regua_steps s ON s.instance_id = i.id AND s.medium = 'WHATSAPP' AND s.status = 'QUEUED'
-        WHERE w.phone = ANY($1::text[])
+        WHERE w.phone = ANY($1::text[]) AND w.merged_into_id IS NULL AND w.deleted_at IS NULL -- mesclado/apagado não responde (WorkerRepository)
         ORDER BY i.started_at DESC, s.due_at DESC`,
       [generatePhoneCandidates(phone)], // `workers.phone` é gravado sem '+' (5491…); Twilio e Chatwoot mandam +54…, e o Chatwoot às vezes sem '+'
     );

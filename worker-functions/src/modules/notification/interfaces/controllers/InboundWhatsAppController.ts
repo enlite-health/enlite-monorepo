@@ -4,6 +4,7 @@ import twilio from 'twilio';
 import { TriggerWorkerHandoverUseCase } from '../../application/TriggerWorkerHandoverUseCase';
 import { logger, reportError } from '@shared/logging';
 import { maskPhoneForLog } from '@shared/utils/phoneMask';
+import { normalizeSearch } from '@shared/utils/normalizeSearch';
 import { matchesOptOut, OPT_OUT_BUTTON_PAYLOAD } from '../../domain/optOutMatch';
 import { RegisterOptOutUseCase } from '../../application/RegisterOptOutUseCase';
 import { ChatwootClient } from '../../infrastructure/ChatwootClient';
@@ -12,9 +13,6 @@ import { consumeReguaReply } from '../../../regua/application/consumeReguaReply'
 
 /** Mensagem NOVA do botão "Hablar con el equipo" (emenda do celular verificado): nunca é resposta ao código. */
 const UNIR_DATOS_PREFIX = 'quiero unir mis datos';
-
-const foldText = (t: string): string =>
-  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 /**
  * A mensagem é RESPOSTA a uma mensagem de template de AUTENTICAÇÃO (código OTP, D758)? Reconhece pela mensagem original:
@@ -25,7 +23,7 @@ const foldText = (t: string): string =>
 export async function isAuthTemplateReply(db: Pick<Pool, 'query'>, body: Record<string, string>): Promise<boolean> {
   const originalSid = body['OriginalRepliedMessageSid'] ?? '';
   if (!originalSid) return false;
-  if (foldText(body['Body'] ?? '').startsWith(UNIR_DATOS_PREFIX)) return false;
+  if (normalizeSearch(body['Body'] ?? '').trim().startsWith(UNIR_DATOS_PREFIX)) return false;
   try {
     const { rowCount } = await db.query(`SELECT 1 FROM otp_challenges WHERE twilio_sid = $1 LIMIT 1`, [originalSid]);
     return (rowCount ?? 0) > 0;

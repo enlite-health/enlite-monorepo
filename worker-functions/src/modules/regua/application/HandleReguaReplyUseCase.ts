@@ -1,5 +1,6 @@
 // Resposta do prestador à régua (spec 123 DF-11/DF-12, SUP-16): acha o passo que ele respondeu, vê se aquele passo
 // oferecia a resposta e entrega o evento à máquina. Só orquestra pelas portas; as regras estão nas máquinas.
+import { normalizeSearch } from '@shared/utils/normalizeSearch';
 import { declineReasonFrom } from '../domain/regua01Invite';
 import type { DeclineReason } from '../domain/regua01Invite';
 import type { StepCode } from '../domain/types';
@@ -23,7 +24,6 @@ const OFFERED_BY: Record<Reply['kind'], StepCode[]> = {
 };
 
 const BUTTON_RE = /^REGUA_SLOT_([123])$/;
-const fold = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const DIGIT_RE = /^[1-4]$/;
 
 function parse(buttonPayload: string, body: string): Reply | Typed | null {
@@ -123,8 +123,8 @@ export class HandleReguaReplyUseCase {
 
   /** Título → payload pelos botões com que o passo saiu; o payload segue o mesmo caminho de um toque no botão. */
   private async byTitle(ref: ReguaStepRef, body: string): Promise<Reply | null> {
-    const title = fold(body);
-    const button = (await this.deps.locator.buttonsOf(ref.stepId)).find((b) => fold(b.label) === title);
+    const title = normalizeSearch(body).trim();
+    const button = (await this.deps.locator.buttonsOf(ref.stepId)).find((b) => normalizeSearch(b.label).trim() === title);
     const parsed = button ? parse(button.payload, '') : null;
     return parsed && resolve(parsed, ref.stepCode);
   }

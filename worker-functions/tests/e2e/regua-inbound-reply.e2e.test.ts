@@ -20,6 +20,8 @@ import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerF
 import type { StepCode } from '../../src/modules/regua/domain/types';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
+// A chave da Luz, a MESMA de `ENLITE_API_KEYS` em docker-compose.regua123-ports.yml: a rota só aceita a chave de serviço.
+const LUZ_API_KEY = process.env.E2E_LUZ_API_KEY || 'e2e-luz-key-only';
 const SECRET = { headers: { 'X-Internal-Secret': process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only' } };
 const RUN = Date.now().toString(36);
 const HOST_EMAIL = `recrutadora.inbound.${RUN}@example.test`;
@@ -97,8 +99,7 @@ describe('POST /api/internal/regua/inbound-reply — resposta à régua pela Luz
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL });
     repo = new PgReguaRepository(pool);
-    const token = await getMockToken(api, { uid: `inbound-reply-admin-${RUN}`, email: `admin.inbound.${RUN}@example.test`, role: 'admin' });
-    auth = { headers: { Authorization: `Bearer ${token}` } };
+    auth = { headers: { Authorization: `Bearer ${LUZ_API_KEY}` } };
     await pool.query(
       `INSERT INTO message_templates (slug, name, body, category, is_active, buttons) VALUES
          ($1, $1, 'qa', 'regua', true, '[{"label":"Quiero postularme","payload":"REGUA_APPLY"},{"label":"Declinar","payload":"REGUA_DECLINE"}]'::jsonb),
@@ -209,6 +210,32 @@ describe('POST /api/internal/regua/inbound-reply — resposta à régua pela Luz
     expect((await reply({ phone: c.phone, text: 'Declinar' }, {})).status).toBe(401);
     const worker = await getMockToken(api, { uid: `inbound-reply-worker-${RUN}`, email: `w.inbound.${RUN}@example.test`, role: 'worker' });
     expect([401, 403]).toContain((await reply({ phone: c.phone, text: 'Declinar' }, { Authorization: `Bearer ${worker}` })).status);
+    expect(await wja(c.id, c.jobPostingId)).toBe('INVITED');
+  });
+
+  it('token de staff (admin) no lugar da chave da Luz: 401 e nada muda', async () => {
+    const c = await c0Sent();
+    const admin = await getMockToken(api, { uid: `inbound-reply-admin-${RUN}`, email: `admin.inbound.${RUN}@example.test`, role: 'admin' });
+    expect((await reply({ phone: c.phone, text: 'Declinar' }, { Authorization: `Bearer ${admin}` })).status).toBe(401);
+    expect(await wja(c.id, c.jobPostingId)).toBe('INVITED');
+  });
+
+  it('prestador mesclado (merged_into_id) com o mesmo telefone: não é achado, consumed=false e nada muda', async () => {
+    const survivor = await newWorker('survivor');
+    const c = await c0Sent();
+    await pool.query(`UPDATE workers SET merged_into_id = $1 WHERE id = $2`, [survivor.id, c.id]);
+    const res = await reply({ phone: c.phone, text: 'Declinar' });
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ consumed: false });
+    expect(await wja(c.id, c.jobPostingId)).toBe('INVITED');
+  });
+
+  it('prestador apagado (deleted_at) com o mesmo telefone: não é achado, consumed=false', async () => {
+    const c = await c0Sent();
+    await pool.query(`UPDATE workers SET deleted_at = now() WHERE id = $1`, [c.id]);
+    const res = await reply({ phone: c.phone, text: 'Declinar' });
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ consumed: false });
     expect(await wja(c.id, c.jobPostingId)).toBe('INVITED');
   });
 
