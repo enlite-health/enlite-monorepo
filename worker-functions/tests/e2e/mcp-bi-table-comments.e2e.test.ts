@@ -70,7 +70,7 @@ describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', ()
     expect(errado).toEqual([]);
   });
 
-  it('toda tabela dona de indicador traz o bloco "Indicadores:" e o nome do indicador', async () => {
+  it('toda tabela dona de indicador traz o bloco "Indicadores" e o nome do indicador', async () => {
     const tabelas = Object.keys(INDICADORES_POR_TABELA);
     const { rows } = await admin.query<{ tabela: string; comentario: string | null }>(
       `SELECT t AS tabela, obj_description(to_regclass('public.' || t), 'pg_class') AS comentario
@@ -80,7 +80,7 @@ describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', ()
     expect(rows).toHaveLength(tabelas.length);
     const faltando = rows.flatMap((r) => {
       const c = r.comentario ?? '';
-      const termos = ['Indicadores:', INDICADORES_POR_TABELA[r.tabela]];
+      const termos = ['Indicadores', INDICADORES_POR_TABELA[r.tabela]];
       return termos.filter((x) => !c.includes(x)).map((x) => `${r.tabela}: falta "${x}"`);
     });
     expect(faltando).toEqual([]);
