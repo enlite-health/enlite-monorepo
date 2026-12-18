@@ -21,6 +21,19 @@ const TABELAS_DE_CONCEITO = [
   'job_posting_audit_log',
 ];
 
+// Definições oficiais dos indicadores (migration 623): tabela dona -> um termo do indicador que o texto tem de conter.
+const INDICADORES_POR_TABELA: Record<string, string> = {
+  worker_job_applications: 'Completado',
+  worker_job_application_stage_history: 'Completado',
+  workers: 'bloqueados',
+  worker_blocked_applications: 'Bloqueados',
+  patients: 'Pacientes activos',
+  job_postings: 'abiertas',
+  enquadre_event_participants: 'Convocados por dia',
+  enquadre_events: 'Encuadres por vacante',
+  job_posting_audit_log: 'Links de publicação criados',
+};
+
 const TABELAS_NAO_CONTAR = ['encuadres_backup_pre_f5', 'encuadres_consolidation_audit'];
 
 describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', () => {
@@ -54,5 +67,21 @@ describe('Descrição de negócio nas tabelas do BI (spec 125) @integration', ()
     expect(rows).toHaveLength(TABELAS_NAO_CONTAR.length);
     const errado = rows.filter((r) => !r.comentario?.startsWith('NÃO usar para contagem')).map((r) => r.tabela);
     expect(errado).toEqual([]);
+  });
+
+  it('toda tabela dona de indicador traz o bloco "Indicadores" e o nome do indicador', async () => {
+    const tabelas = Object.keys(INDICADORES_POR_TABELA);
+    const { rows } = await admin.query<{ tabela: string; comentario: string | null }>(
+      `SELECT t AS tabela, obj_description(to_regclass('public.' || t), 'pg_class') AS comentario
+         FROM unnest($1::text[]) AS t`,
+      [tabelas],
+    );
+    expect(rows).toHaveLength(tabelas.length);
+    const faltando = rows.flatMap((r) => {
+      const c = r.comentario ?? '';
+      const termos = ['Indicadores', INDICADORES_POR_TABELA[r.tabela]];
+      return termos.filter((x) => !c.includes(x)).map((x) => `${r.tabela}: falta "${x}"`);
+    });
+    expect(faltando).toEqual([]);
   });
 });
