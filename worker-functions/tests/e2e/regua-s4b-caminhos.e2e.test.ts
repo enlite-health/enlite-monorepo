@@ -567,7 +567,7 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     expect((await parts(c.workerId, c.jobId))[1]).toMatchObject({ attendance: null, release_kind: null }); // nova participação intacta
   });
 
-  // ─── p: R04 aberta mas FORA da fase CONFIRMED ───
+  // ─── p: R04 aberta mas FORA da fase de confirmação ───
   it('p AT com S2 em aberto convocado à mão, faltou: sem S4b e a participação fica INTOCADA (aberta, sem anotação)', async () => {
     const c = await qualified();
     expect(await codes(c)).toContain('S2');
