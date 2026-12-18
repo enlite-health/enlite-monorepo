@@ -13,6 +13,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import { Card } from '@presentation/components/organisms/Card';
 import { formatCaseNumber } from '@domain/value-objects/caseNumberFormat';
 import type { PresenceDecision, PresenceReviewItem } from '@infrastructure/http/AdminPresenceReviewApiService';
+import { DASH, shiftLabel } from './presenceReviewHelpers';
 
 /** Motivos que o servidor ou o aparelho dão para uma entrada recusada, e os 4 que a cuidadora escolhe na exceção de lugar (§3.5). Fora destes: texto genérico, nunca o código cru. */
 const KNOWN_REASONS = [
@@ -29,15 +30,8 @@ interface Props {
   onAjuste?: (item: PresenceReviewItem) => void;
 }
 
-const DASH = '—';
 // Tinta `primary` (#180149): 17,2:1 sobre branco; o cinza do cabeçalho do atom (gray-800) dá 4,7:1.
 const CELL = 'align-top text-primary';
-
-export function shiftLabel(i: Pick<PresenceReviewItem, 'onDate' | 'startTime' | 'endTime'>): string {
-  if (!i.onDate) return DASH;
-  const date = i.onDate.split('-').reverse().join('/');
-  return i.startTime && i.endTime ? `${date} · ${i.startTime}–${i.endTime}` : date;
-}
 
 /**
  * A fila como tabela (§6): tipo · fecha y horario del turno · prestador · paciente (nº do caso) · motivo elegido · distancia y precisión · acción.

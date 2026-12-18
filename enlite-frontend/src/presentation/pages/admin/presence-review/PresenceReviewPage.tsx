@@ -26,7 +26,8 @@ import {
 import { PresenceReviewTable } from './PresenceReviewTable';
 import { ResolutionDialog } from './ResolutionDialog';
 import { AdjustmentDialog } from './AdjustmentDialog';
-import { PendingAdjustmentsPanel, usePendingAdjustments } from './PendingAdjustmentsPanel';
+import { PendingAdjustmentsPanel } from './PendingAdjustmentsPanel';
+import { usePendingAdjustments } from './usePendingAdjustments';
 import { PeriodClosePanel, type PendingTarget } from './PeriodClosePanel';
 import { isForbidden, presenceReviewErrorKey } from './presenceReviewErrors';
 

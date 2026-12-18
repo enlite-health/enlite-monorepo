@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@presentation/components/atoms/Badge';
 import { Button } from '@presentation/components/atoms/Button';
@@ -11,12 +11,11 @@ import { Card } from '@presentation/components/organisms/Card';
 import {
   AdminPresenceReviewApiService,
   type AdjustmentDecision,
-  type PendingAdjustment,
-  type PendingAdjustmentsPage,
   type TimeMirror,
 } from '@infrastructure/http/AdminPresenceReviewApiService';
-import { adjustmentErrorKey, isForbidden } from './presenceReviewErrors';
-import { shiftLabel } from './PresenceReviewTable';
+import { adjustmentErrorKey } from './presenceReviewErrors';
+import { DASH, shiftLabel } from './presenceReviewHelpers';
+import type { PendingAdjustmentsState } from './usePendingAdjustments';
 
 const fmt = (iso: string): string => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 // Vermelho de erro AAA sobre branco (red-900, #7F1D1D: 10,4:1).
@@ -50,50 +49,8 @@ export function TimeMirrorView({ mirror }: { mirror: TimeMirror }): JSX.Element 
   );
 }
 
-type Carga = 'loading' | 'ready' | 'error' | 'forbidden';
-
-export interface PendingAdjustmentsState {
-  items: PendingAdjustment[];
-  countries: string[];
-  carga: Carga;
-  country: string;
-  setCountry: (c: string) => void;
-  /** Relê a lista do attendance (read-back depois de decidir ou lançar). */
-  reler: () => void;
-}
-
-/**
- * A lista de ajustes pendentes (spec 126 §7.4) mora na PÁGINA: a aba mostra a contagem antes de abrir. Só lê com `enabled` (= `presence_time:decide`);
- * a API também responde 403 sem a célula.
- */
-export function usePendingAdjustments(enabled: boolean, recarga: number): PendingAdjustmentsState {
-  const [page, setPage] = useState<PendingAdjustmentsPage>({ country: '', countries: [], items: [] });
-  const [country, setCountry] = useState('');
-  const [carga, setCarga] = useState<Carga>('loading');
-  const [relido, setRelido] = useState(0);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let vivo = true;
-    setCarga('loading');
-    AdminPresenceReviewApiService.getPendingAdjustments(country || undefined)
-      .then((p) => {
-        if (!vivo) return;
-        setPage(p);
-        setCarga('ready');
-      })
-      .catch((err) => vivo && setCarga(isForbidden(err) ? 'forbidden' : 'error'));
-    return () => {
-      vivo = false;
-    };
-  }, [enabled, country, recarga, relido]);
-
-  return { items: page.items, countries: page.countries, carga, country, setCountry, reler: () => setRelido((n) => n + 1) };
-}
-
 // Tinta `primary` (17,2:1 sobre branco); o cinza do cabeçalho do atom dá 4,7:1.
 const CELL = 'align-top text-primary';
-const DASH = '—';
 const hhmm = (iso: string): string => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 interface Props {

@@ -77,12 +77,12 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway, P
     return toMirror(await this.call('GET', `/internal/v1/presence/time/mirror/${encodeURIComponent(occurrenceId)}`));
   }
 
-  /** Fechamento do período (spec 126 F8/T805): `POST /internal/v1/payroll/{close,reopen/request,reopen/approve}` com `{country, period, actor_uid}` — sem `countries`. */
   /** `GET /internal/v1/payroll/state?country=&period=` (spec 126 F10). */
   async periodState(query: { country: string; period: string }): Promise<PeriodState> {
     return toPeriodState(await this.call('GET', `/internal/v1/payroll/state?${new URLSearchParams({ country: query.country, period: query.period }).toString()}`));
   }
 
+  /** Fechamento do período (spec 126 F8/T805): `POST /internal/v1/payroll/{close,reopen/request,reopen/approve}` com `{country, period, actor_uid}` — sem `countries`. */
   closePeriod(cmd: PeriodCommand): Promise<PeriodReceipt> {
     return this.period('/internal/v1/payroll/close', cmd);
   }

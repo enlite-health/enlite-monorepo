@@ -17,7 +17,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import { Textarea } from '@presentation/components/atoms/Textarea';
 import { FormField } from '@presentation/components/molecules/FormField';
 import { Card } from '@presentation/components/organisms/Card';
-import { shiftLabel } from './PresenceReviewTable';
+import { shiftLabel } from './presenceReviewHelpers';
 import { adjustmentErrorKey } from './presenceReviewErrors';
 
 /** Teto do trecho ajustado e do texto livre (spec 126 §7): a tela valida, o servidor valida de novo. */
