@@ -9,6 +9,7 @@ import express from 'express';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
+import { withNamedVariables } from '../../src/modules/regua/infrastructure/__tests__/namedVariables';
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 import { PgReguaLinkActions } from '../../src/modules/regua/infrastructure/PgReguaLinkActions';
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
@@ -50,7 +51,7 @@ describe('POST /api/webhooks/twilio/inbound — respostas da régua (T055)', () 
   const wja = async (workerId: string, jobId: string) =>
     (await pool.query(`SELECT application_funnel_stage AS stage FROM worker_job_applications WHERE worker_id = $1 AND job_posting_id = $2`, [workerId, jobId])).rows[0];
   const outboxOf = async (workerId: string, slugLike: string) =>
-    (await pool.query(`SELECT id, template_slug, variables FROM messaging_outbox WHERE worker_id = $1 AND template_slug LIKE $2 ORDER BY created_at`, [workerId, slugLike])).rows;
+    (await pool.query(`SELECT id, template_slug, variables FROM messaging_outbox WHERE worker_id = $1 AND template_slug LIKE $2 ORDER BY created_at`, [workerId, slugLike])).rows.map(withNamedVariables);
   const reasons = async (workerId: string, jobId: string) =>
     (await pool.query(
       `SELECT r.reason FROM invite_decline_reasons r JOIN worker_job_application_stage_history h ON h.id = r.stage_history_id

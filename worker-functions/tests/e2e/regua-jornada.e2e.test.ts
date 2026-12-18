@@ -35,6 +35,7 @@ import type { Server } from 'http';
 import type { AddressInfo } from 'net';
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
+import { withNamedVariables } from '../../src/modules/regua/infrastructure/__tests__/namedVariables';
 import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerFixture';
 import { insertInterviewHost, deleteInterviewHosts } from './helpers/interviewHostFixture';
 import { businessDeadline, nextSendableAt } from '../../src/modules/regua/domain/ReguaClock';
@@ -121,7 +122,7 @@ describe('régua · jornada feliz ponta a ponta (spec 123 T067, CA-3) @integrati
   const outbox = async (slugRe: RegExp) =>
     (await pool.query<{ id: string; template_slug: string; status: string; variables: Record<string, string>; twilio_sid: string | null }>(
       `SELECT id, template_slug, status, variables, twilio_sid FROM messaging_outbox WHERE worker_id = $1 ORDER BY created_at`, [workerId],
-    )).rows.filter((r) => slugRe.test(r.template_slug));
+    )).rows.map(withNamedVariables).filter((r) => slugRe.test(r.template_slug));
 
   // ---------- gatilhos pela borda ----------
   const processEvent = async (event: string, payload: Record<string, unknown>) => {

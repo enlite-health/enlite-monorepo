@@ -18,6 +18,7 @@ import express from 'express';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
+import { withNamedVariables } from '../../src/modules/regua/infrastructure/__tests__/namedVariables';
 import { HmacActionTokens } from '../../src/modules/regua/infrastructure/HmacActionTokens';
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
@@ -98,7 +99,7 @@ describe('régua · escolha de horário do encuadre (spec 123 T057) @integration
     (await pool.query<{ worker_id: string }>(`SELECT worker_id FROM enquadre_event_participants WHERE event_id = $1 AND released_at IS NULL`, [eventId])).rows.map((r) => r.worker_id);
   const outboxOf = async (at: At, slugLike: string) =>
     (await pool.query<{ id: string; template_slug: string; variables: Record<string, string> }>(
-      `SELECT id, template_slug, variables FROM messaging_outbox WHERE worker_id = $1 AND template_slug LIKE $2 ORDER BY created_at`, [wid[at], slugLike])).rows;
+      `SELECT id, template_slug, variables FROM messaging_outbox WHERE worker_id = $1 AND template_slug LIKE $2 ORDER BY created_at`, [wid[at], slugLike])).rows.map(withNamedVariables);
   const openSignals = async (at: At) =>
     (await pool.query<{ kind: string }>(`SELECT kind FROM regua_recruiter_signals WHERE instance_id = $1 AND resolved_at IS NULL`, [await instanceId(at)])).rows.map((r) => r.kind);
   const hhmm = (d: Date, zone = BA) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);

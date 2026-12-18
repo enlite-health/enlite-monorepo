@@ -5,6 +5,7 @@
  */
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
+import { withNamedVariables } from '../../src/modules/regua/infrastructure/__tests__/namedVariables';
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -85,7 +86,7 @@ describe('POST /api/internal/regua/steps/:id/fire — travas (T041)', () => {
     const rows = await outboxOf(workerId);
     expect(rows).toHaveLength(1);
     expect(rows[0].template_slug).toBe('regua_c_e_es_ar');
-    const { variables } = (await pool.query(`SELECT variables FROM messaging_outbox WHERE id = $1`, [rows[0].id])).rows[0];
+    const { variables } = withNamedVariables((await pool.query(`SELECT template_slug, variables FROM messaging_outbox WHERE id = $1`, [rows[0].id])).rows[0]);
     expect(variables.nome).toMatch(/^tk_/); // o nome vai como token, nunca em claro
     expect(variables.codigo_vaga).toMatch(/^99041-\d+$/);
     expect(step.outbox_id).toBe(rows[0].id);
