@@ -81,7 +81,6 @@ export interface EmailSender {
 /** Quem recebe: fatos do worker lidos pelo adaptador. `email` é null se não há e-mail ou se é de base importada (DF-13). */
 export type ReguaRecipient = {
   country: string | null;
-  phoneAr: boolean;
   hasLink: boolean;
   optedOut: boolean;
   isTest: boolean;

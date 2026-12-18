@@ -91,8 +91,10 @@ export class InvitePresentationMeetingUseCase {
 
     if (!worker) return skip('WORKER_NOT_FOUND');
     // lex C2: 'AR' no banco é DEFAULT, não medição — o país vale por DOIS sinais (coluna + telefone +54).
-    // lex C1/C2: regra pura compartilhada com a régua (regua/domain/canReceive.ts).
-    const denial = contactBasisDenial({ country: worker.country, phoneAr: worker.phone_ar, hasLink: worker.has_link });
+    // lex C1/C2: base compartilhada com a régua (regua/domain/canReceive.ts); o segundo sinal (+54) segue só aqui —
+    // a régua deixou de exigi-lo em 17/12/2026 e o convite ficou como estava (ordem: país, telefone, vínculo).
+    const basis = contactBasisDenial({ country: worker.country, hasLink: worker.has_link });
+    const denial = basis === 'COUNTRY_BLOCKED' || worker.phone_ar ? basis : 'COUNTRY_MISMATCH';
     if (denial) return skip(denial);
 
     const { rows: [cfg] } = await this.db.query<SettingsRow>(

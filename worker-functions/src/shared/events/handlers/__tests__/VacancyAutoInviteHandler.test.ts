@@ -26,7 +26,7 @@ const candidate = (workerId: string, distanceKm: number | null, over: Partial<{ 
 const matchResult = (candidates: ReturnType<typeof candidate>[]) => ({
   jobPostingId: 'job-1', radiusKm: 30, matchSummary: { hardFilteredCount: candidates.length, llmScoredCount: 0 }, candidates,
 });
-const OK: ReguaRecipient = { country: 'AR', phoneAr: true, hasLink: true, optedOut: false, isTest: false, email: 'w.qa@example.test' };
+const OK: ReguaRecipient = { country: 'AR', hasLink: true, optedOut: false, isTest: false, email: 'w.qa@example.test' };
 const NOW = new Date('2026-12-17T15:00:00Z');
 
 describe('VacancyAutoInviteHandler (régua 01)', () => {

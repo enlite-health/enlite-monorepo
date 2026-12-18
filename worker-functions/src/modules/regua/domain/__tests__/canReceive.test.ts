@@ -3,7 +3,7 @@ import { canReceive, CanReceiveInput } from '../canReceive';
 const NOW = new Date('2026-12-17T15:00:00Z');
 const day = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 const ok: CanReceiveInput = {
-  optedOut: false, country: 'AR', phoneAr: true, hasLink: true,
+  optedOut: false, country: 'AR', hasLink: true,
   lastDeclinedAt: null, isTest: false, isProduction: true, now: NOW,
 };
 
@@ -26,8 +26,9 @@ describe('canReceive (C0)', () => {
   it('E009: país diferente de AR (C2) não recebe', () => {
     expect(canReceive({ ...ok, country: 'BR' })).toEqual({ ok: false, reason: 'COUNTRY_BLOCKED' });
   });
-  it('E009: país AR mas telefone não +54 (C2) não recebe', () => {
-    expect(canReceive({ ...ok, phoneAr: false })).toEqual({ ok: false, reason: 'COUNTRY_MISMATCH' });
+  it('país AR com telefone de fora (+55) recebe: a exigência de +54 caiu (Gabriel, 17/12/2026)', () => {
+    // Sem campo de telefone na entrada: o país vale pela coluna `country` (cadastro com +55 e país AR recebe).
+    expect(canReceive(ok)).toEqual({ ok: true });
   });
   it('worker is_test em prd não recebe; fora de prd recebe', () => {
     expect(canReceive({ ...ok, isTest: true })).toEqual({ ok: false, reason: 'IS_TEST' });

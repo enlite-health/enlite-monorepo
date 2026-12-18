@@ -120,7 +120,7 @@ export class FakeOutbox implements ReguaOutbox {
 
 export class FakeFacts implements ReguaFactsReader {
   recipientRow: ReguaRecipient | null = {
-    country: 'AR', phoneAr: true, hasLink: true, optedOut: false, isTest: false, email: 'worker.qa@example.test',
+    country: 'AR', hasLink: true, optedOut: false, isTest: false, email: 'worker.qa@example.test',
   };
   facts: ReguaContextFacts = { tz: 'America/Argentina/Buenos_Aires', priority: null, hasRecruiterCalendar: true, pendingItem: false };
   async recipient() { return this.recipientRow; }
