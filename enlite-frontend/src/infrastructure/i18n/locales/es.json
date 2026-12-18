@@ -1856,6 +1856,21 @@
       }
     },
     "kanban": {
+      "reguaSignal": {
+        "kind": {
+          "CALL_PROFILE": "Llamar: completar perfil",
+          "CALL_PRESCREENING": "Llamar: preselección",
+          "BLOCKED_PRESCREENING": "Preselección bloqueada",
+          "VALIDATE_SHIFTS": "Validar horarios",
+          "MANUAL_OUT_OF_RADIUS": "Fuera de radio: revisar"
+        },
+        "action": {
+          "CALL_DONE": "Llamada realizada",
+          "APPROVED": "Aprobar para encuadre",
+          "DISMISSED": "Cerrar"
+        },
+        "error": "No se pudo actualizar la tarea. Intentá de nuevo."
+      },
       "columns": {
         "COMPATIBLE": "Compatibles",
         "INVITED": "Invitados",

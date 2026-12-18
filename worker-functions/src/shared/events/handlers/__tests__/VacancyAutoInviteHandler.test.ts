@@ -1,447 +1,173 @@
 /**
- * VacancyAutoInviteHandler.test.ts
+ * VacancyAutoInviteHandler.test.ts — spec 123 T047 (DF-5, DF-6, SUP-6).
  *
- * Cenários:
- *  1.  Payload sem jobPostingId lança erro
- *  2.  Job posting não encontrado → early return sem enfileirar
- *  2b. Vaga TEST sem workers TEST elegíveis na zona → SameRealmSpecification
- *      zera os candidatos no matchmaking → 0 WJA/0 outbox
- *  2b'.Vaga TEST com worker TEST elegível na zona → convida normalmente
- *  3.  Candidatos com alreadyApplied=true são filtrados (não enfileiram)
- *  4.  Candidato com EXISTS=true no outbox é skippado (idempotência)
- *  5a. Worker REGISTERED → INSERT outbox com slug=ar_vacancy_match_complete + 3 vars (sem pending_documents)
- *  5b. Worker INCOMPLETE_REGISTER → slug=ar_vacancy_match_incomplete + 4 vars com pending_documents
- *  6.  Worker status=null/desconhecido → skip (não enfileira)
- *  7.  Erro num candidato não bloqueia os próximos (loop continua)
- *  8.  workZone null → patient_zone usa fallback 'tu zona' (vem do JOIN do paciente, não do AT)
- *  9.  Usa TokenService.generate para worker_name (não plaintext)
- * 10.  formatPendingDocuments — helper retorna string correta dado worker_documents fictício (por profissão)
+ * O handler de `vacancy.created` só decide QUEM entra na Régua 01 (convite); não envia nada:
+ *  - matchmaking UMA vez, no raio de 30 km (assim `alreadyApplied` e o INVITED gravado valem para todos os compatíveis);
+ *  - quem PODE RECEBER (canReceive) a ≤ 5 km recebe a R01; se são < 50, o raio sobe para 10 km;
+ *  - o compatível fora do raio fica sem mensagem e com o sinal MANUAL_OUT_OF_RADIUS;
+ *  - nada de INSERT em messaging_outbox nem Cloud Task do template antigo (ar_vacancy_match_*).
+ * `formatPendingDocuments` (usado pelo disparo manual) segue testado no fim.
  */
 
 import { createVacancyAutoInviteHandler, formatPendingDocuments } from '../VacancyAutoInviteHandler';
 
-// Mock MatchmakingService antes do import do handler
 jest.mock('../../../../modules/matching/infrastructure/MatchmakingService', () => ({
-  MatchmakingService: jest.fn().mockImplementation(() => ({
-    matchWorkersForJob: jest.fn(),
-  })),
-}));
-
-// Mock TokenService
-jest.mock('../../../../modules/notification/infrastructure/TokenService', () => ({
-  TokenService: jest.fn().mockImplementation(() => ({
-    generate: jest.fn().mockResolvedValue('tk_abc123def456'),
-  })),
+  MatchmakingService: jest.fn().mockImplementation(() => ({ matchWorkersForJob: jest.fn() })),
 }));
 
 import { MatchmakingService } from '../../../../modules/matching/infrastructure/MatchmakingService';
-import { TokenService } from '../../../../modules/notification/infrastructure/TokenService';
+import type { ReguaRecipient } from '@modules/regua/application/ports';
 
-// ─── Fixtures ────────────────────────────────────────────────────────────────
-
-const makeScoredCandidate = (overrides: Partial<{
-  workerId: string;
-  workZone: string | null;
-  distanceKm: number | null;
-  alreadyApplied: boolean;
-  workerStatus: string | null;
-}> = {}) => ({
-  workerId: 'worker-1',
-  workerName: 'Test Worker',
-  workerPhone: '+5491100000000',
-  occupation: 'AT',
-  workZone: 'Palermo',
-  distanceKm: 5.2,
-  activeCasesCount: 0,
-  workerStatus: 'REGISTERED',
-  registrationWarning: null,
-  structuredScore: 80,
-  llmScore: null,
-  finalScore: 80,
-  llmReasoning: null,
-  llmRedFlags: [],
-  llmStrengths: [],
-  alreadyApplied: false,
-  ...overrides,
+const candidate = (workerId: string, distanceKm: number | null, over: Partial<{ workerStatus: string | null; alreadyApplied: boolean }> = {}) => ({
+  workerId, workerName: 'Test Worker QA', workerPhone: '+5491100000000', occupation: 'AT', workZone: 'Palermo', distanceKm,
+  activeCasesCount: 0, workerStatus: 'REGISTERED' as string | null, registrationWarning: null, structuredScore: 0, llmScore: null,
+  finalScore: 0, llmReasoning: null, llmRedFlags: [], llmStrengths: [], alreadyApplied: false, ...over,
 });
-
-const makeMatchResult = (candidates: ReturnType<typeof makeScoredCandidate>[]) => ({
-  jobPostingId: 'job-1',
-  radiusKm: 30,
-  matchSummary: { hardFilteredCount: candidates.length, llmScoredCount: 0 },
-  candidates,
+const matchResult = (candidates: ReturnType<typeof candidate>[]) => ({
+  jobPostingId: 'job-1', radiusKm: 30, matchSummary: { hardFilteredCount: candidates.length, llmScoredCount: 0 }, candidates,
 });
+const OK: ReguaRecipient = { country: 'AR', phoneAr: true, hasLink: true, optedOut: false, isTest: false, email: 'w.qa@example.test' };
+const NOW = new Date('2026-12-17T15:00:00Z');
 
-// ─── Shared mock state ────────────────────────────────────────────────────────
-
-describe('VacancyAutoInviteHandler', () => {
+describe('VacancyAutoInviteHandler (régua 01)', () => {
   let mockQuery: jest.Mock;
-  let mockDb: { query: jest.Mock };
-  let mockCloudTasks: { schedule: jest.Mock };
-  let mockMatchWorkersForJob: jest.Mock;
-  let mockGenerate: jest.Mock;
+  let match: jest.Mock;
+  let open: jest.Mock;
+  let openManual: jest.Mock;
+  let recipients: Record<string, ReguaRecipient | null>;
+  let lastDeclined: Record<string, Date | null>;
+
+  const run = (payload: Record<string, unknown> = { jobPostingId: 'job-1' }) =>
+    createVacancyAutoInviteHandler({ query: mockQuery } as never, {
+      open: { execute: open },
+      openManual: { execute: openManual },
+      facts: { recipient: async (id: string) => (id in recipients ? recipients[id] : OK) },
+      repo: { lastDeclinedAt: async (id: string) => lastDeclined[id] ?? null },
+      clock: { now: () => NOW },
+      isProduction: false,
+    })(payload);
+  const opened = () => open.mock.calls.map((c) => c[0].workerId);
+  const manual = () => openManual.mock.calls.map((c) => c[0].workerId);
 
   beforeEach(() => {
     jest.clearAllMocks();
-
-    mockQuery = jest.fn();
-    mockDb = { query: mockQuery };
-    mockCloudTasks = { schedule: jest.fn().mockResolvedValue(null) };
-
-    mockMatchWorkersForJob = jest.fn().mockResolvedValue(makeMatchResult([]));
-    (MatchmakingService as jest.MockedClass<typeof MatchmakingService>).mockImplementation(() => ({
-      matchWorkersForJob: mockMatchWorkersForJob,
-    }) as unknown as MatchmakingService);
-
-    mockGenerate = jest.fn().mockResolvedValue('tk_abc123def456');
-    (TokenService as jest.MockedClass<typeof TokenService>).mockImplementation(() => ({
-      generate: mockGenerate,
-    }) as unknown as TokenService);
+    mockQuery = jest.fn().mockResolvedValue({ rows: [{ is_test: false }] });
+    match = jest.fn().mockResolvedValue(matchResult([]));
+    (MatchmakingService as jest.MockedClass<typeof MatchmakingService>).mockImplementation(() => ({ matchWorkersForJob: match }) as unknown as MatchmakingService);
+    open = jest.fn().mockResolvedValue({ opened: true });
+    openManual = jest.fn().mockResolvedValue({ opened: true });
+    recipients = {};
+    lastDeclined = {};
   });
 
-  // 1
   it('lança erro se jobPostingId estiver ausente no payload', async () => {
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await expect(handler({})).rejects.toThrow('Missing jobPostingId in vacancy.created payload');
+    await expect(run({})).rejects.toThrow('Missing jobPostingId in vacancy.created payload');
   });
 
-  // 2
-  it('retorna early se job posting não encontrado', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] }); // SELECT patient_zone
+  it('retorna early se a vaga não existe', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await run();
+    expect(match).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
 
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
+  it('vaga is_test=true → retorna cedo, sem matchmaking nem régua', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ is_test: true }] });
+    await run();
+    expect(match).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(openManual).not.toHaveBeenCalled();
+  });
 
+  it('matchmaking roda uma vez, a 30 km, com cadastro incompleto e sem o teto de 20 (precisa contar ≥ 50)', async () => {
+    await run();
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(match).toHaveBeenCalledWith('job-1', { includeIncompleteRegister: true, radiusKm: 30, topN: 500 });
+  });
+
+  it('< 50 a ≤ 5 km → amplia para 10: 3 e 7 km recebem a R01; 20 km só ganha o sinal manual', async () => {
+    match.mockResolvedValueOnce(matchResult([candidate('at-3', 3), candidate('at-7', 7), candidate('at-20', 20)]));
+    await run();
+    expect(opened()).toEqual(['at-3', 'at-7']);
+    expect(manual()).toEqual(['at-20']);
+    expect(open).toHaveBeenCalledWith({ regua: 'R01_INVITE', workerId: 'at-3', jobPostingId: 'job-1' });
+    expect(openManual).toHaveBeenCalledWith({ workerId: 'at-20', jobPostingId: 'job-1' });
+  });
+
+  it('≥ 50 a ≤ 5 km → o raio fica em 5: o de 7 km NÃO recebe, vira sinal manual', async () => {
+    const near = Array.from({ length: 50 }, (_, i) => candidate(`near-${i}`, 4));
+    match.mockResolvedValueOnce(matchResult([...near, candidate('at-7', 7)]));
+    await run();
+    expect(opened()).toHaveLength(50);
+    expect(opened()).not.toContain('at-7');
+    expect(manual()).toEqual(['at-7']);
+  });
+
+  it('SUP-6: quem não pode receber (opt-out) não conta para os 50 → 49 podem → raio 10 e o de 7 km recebe', async () => {
+    const near = Array.from({ length: 50 }, (_, i) => candidate(`near-${i}`, 4));
+    recipients['near-0'] = { ...OK, optedOut: true };
+    match.mockResolvedValueOnce(matchResult([...near, candidate('at-7', 7)]));
+    await run();
+    expect(opened()).toContain('at-7');
+    expect(opened()).not.toContain('near-0');
+    expect(opened()).toHaveLength(50); // 49 do raio curto + o de 7 km
+  });
+
+  it('no raio mas sem poder receber (opt-out, sem vínculo, declinou há < 30 d) → nem R01 nem sinal manual', async () => {
+    recipients['opt'] = { ...OK, optedOut: true };
+    recipients['sem-vinculo'] = { ...OK, hasLink: false };
+    lastDeclined['declinou'] = new Date(NOW.getTime() - 5 * 86_400_000);
+    match.mockResolvedValueOnce(matchResult([candidate('opt', 2), candidate('sem-vinculo', 2), candidate('declinou', 2), candidate('ok', 2)]));
+    await run();
+    expect(opened()).toEqual(['ok']);
+    expect(manual()).toEqual([]);
+  });
+
+  it('AT sem distância (sem coordenadas) não prova raio → sinal manual', async () => {
+    match.mockResolvedValueOnce(matchResult([candidate('sem-coord', null), candidate('perto', 1)]));
+    await run();
+    expect(opened()).toEqual(['perto']);
+    expect(manual()).toEqual(['sem-coord']);
+  });
+
+  it('cadastro INCOMPLETE_REGISTER também entra na R01; status desconhecido/null é ignorado', async () => {
+    match.mockResolvedValueOnce(matchResult([
+      candidate('inc', 2, { workerStatus: 'INCOMPLETE_REGISTER' }), candidate('desc', 2, { workerStatus: null }), candidate('dis', 20, { workerStatus: 'DISABLED' }),
+    ]));
+    await run();
+    expect(opened()).toEqual(['inc']);
+    expect(manual()).toEqual([]);
+  });
+
+  it('alreadyApplied=true é filtrado (reentrega do evento não repete)', async () => {
+    match.mockResolvedValueOnce(matchResult([candidate('ja', 2, { alreadyApplied: true }), candidate('novo', 2)]));
+    await run();
+    expect(opened()).toEqual(['novo']);
+  });
+
+  it('DF-6: não enfileira o template antigo — só a consulta da vaga toca o banco (0 INSERT em messaging_outbox)', async () => {
+    match.mockResolvedValueOnce(matchResult([candidate('at-3', 3), candidate('at-20', 20)]));
+    await run();
     expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(mockMatchWorkersForJob).not.toHaveBeenCalled();
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
+    expect(JSON.stringify(mockQuery.mock.calls)).not.toContain('messaging_outbox');
   });
 
-  // 2b — SameRealmSpecification (DataRealm.TEST) já filtra os candidatos dentro
-  // do matchmaking: vaga TEST com zona só de workers LIVE não gera candidatos.
-  it('vaga TEST com só workers LIVE na zona → matchmaking roda mas retorna 0 candidatos → 0 WJA/0 outbox', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-test-1' });
-
-    expect(mockMatchWorkersForJob).toHaveBeenCalledTimes(1);
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
+  it('erro num AT não bloqueia os próximos (loop continua)', async () => {
+    open.mockRejectedValueOnce(new Error('boom')).mockResolvedValue({ opened: true });
+    match.mockResolvedValueOnce(matchResult([candidate('a', 1), candidate('b', 2)]));
+    await expect(run()).resolves.toBeUndefined();
+    expect(opened()).toEqual(['a', 'b']);
   });
 
-  // 2b' — vaga TEST com um worker TEST elegível na zona → convida normalmente
-  // (SameRealmSpecification deixou passar por casar TEST↔TEST).
-  it('vaga TEST com worker TEST elegível na zona → convida o worker TEST normalmente', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })           // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: engaged
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-test-realm-1' }] });
-
-    const testCandidate = makeScoredCandidate({ workerId: 'worker-test-1', workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([testCandidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-test-1' });
-
-    expect(mockCloudTasks.schedule).toHaveBeenCalledWith({
-      queue: 'whatsapp-paced',
-      url: '/api/internal/outbox/process-paced',
-      body: { outboxId: 'outbox-test-realm-1' },
-    });
-  });
-
-  // 2c' — job_postings.is_test=true (guarda de vaga de teste/QA, migration 248) →
-  // handler faz early-return ANTES de rodar matchmaking. Isso é diferente de
-  // 2b/2b': naquelas o realm TEST é resolvido dentro do MatchmakingService via
-  // SameRealmSpecification; aqui é o próprio handler que lê jp.is_test na sua
-  // query e corta o fluxo inteiro (matchmaking + WJA + outbox + WhatsApp).
-  it('job_posting com is_test=true → retorna cedo sem chamar matchmaking nem inserir outbox', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo', is_test: true }] });
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-flagged-test' });
-
-    expect(mockQuery).toHaveBeenCalledTimes(1); // só a SELECT inicial
-    expect(mockMatchWorkersForJob).not.toHaveBeenCalled();
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
-  });
-
-  // 2c — vaga normal continua funcionando como antes.
-  it('vaga LIVE → comportamento inalterado (matchmaking roda normalmente)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })           // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })  // guard: engaged
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-normal-1' }] });
-
-    const candidate = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    expect(mockMatchWorkersForJob).toHaveBeenCalledTimes(1);
-    expect(mockCloudTasks.schedule).toHaveBeenCalledWith({
-      queue: 'whatsapp-paced',
-      url: '/api/internal/outbox/process-paced',
-      body: { outboxId: 'outbox-normal-1' },
-    });
-  });
-
-  // 3
-  it('candidatos com alreadyApplied=true são filtrados e não enfileiram', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] }); // SELECT patient_zone
-
-    const alreadyApplied = makeScoredCandidate({ alreadyApplied: true });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([alreadyApplied]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    expect(mockQuery).toHaveBeenCalledTimes(1); // só SELECT patient_zone
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
-  });
-
-  // 4
-  it('candidato com EXISTS=true no outbox é skippado (idempotência)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Villa Crespo' }] }) // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })                // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })                // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: true }] });                // guard: idempotência → bloqueia (early return)
-
-    const candidate = makeScoredCandidate();
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
-    expect(mockGenerate).not.toHaveBeenCalled();
-  });
-
-  // 5a
-  it('worker REGISTERED → INSERT outbox com slug=ar_vacancy_match_complete e 3 vars (sem pending_documents)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })    // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                        // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: engaged
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-99' }] });            // INSERT outbox RETURNING id
-
-    const candidate = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    const insertCall = mockQuery.mock.calls[6];
-    expect(insertCall[0]).toContain('INSERT INTO messaging_outbox');
-    expect(insertCall[1][0]).toBe('worker-1');                     // $1 worker_id
-    expect(insertCall[1][1]).toBe('job-1');                        // $2 job_posting_id
-    expect(insertCall[1][2]).toBe('ar_vacancy_match_complete');    // $3 template_slug
-
-    const vars = JSON.parse(insertCall[1][3]);
-    expect(vars.worker_name).toBe('tk_abc123def456');
-    expect(vars.patient_zone).toBe('Palermo');
-    expect(vars.vacancy_url).toBe('https://app.enlite.health/vacantes/job-1');
-    expect(vars.pending_documents).toBeUndefined(); // NÃO deve existir para template complete
-
-    expect(mockCloudTasks.schedule).toHaveBeenCalledWith({
-      queue: 'whatsapp-paced',
-      url: '/api/internal/outbox/process-paced',
-      body: { outboxId: 'outbox-99' },
-    });
-  });
-
-  // 5b
-  it('worker INCOMPLETE_REGISTER → slug=ar_vacancy_match_incomplete com 4 vars incluindo pending_documents (sem seguro/matrícula)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Flores' }] })    // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                       // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: engaged
-      // formatPendingDocuments: JOIN workers + worker_documents (AT sem CV e sem at_certificate)
-      .mockResolvedValueOnce({ rows: [{
-        profession: 'AT',
-        has_documents: true,
-        identity_document_url: 'http://example.com/rg.pdf',
-        identity_document_back_url: 'http://example.com/rg-verso.pdf',
-        criminal_record_url: null,
-        resume_cv_url: null,
-        at_certificate_url: null,
-      }] })
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-incomplete-1' }] }); // INSERT outbox
-
-    const candidate = makeScoredCandidate({ workerId: 'worker-2', workerStatus: 'INCOMPLETE_REGISTER' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    const insertCall = mockQuery.mock.calls[7];
-    expect(insertCall[1][2]).toBe('ar_vacancy_match_incomplete'); // $3 template_slug
-
-    const vars = JSON.parse(insertCall[1][3]);
-    expect(vars.worker_name).toBe('tk_abc123def456');
-    expect(vars.patient_zone).toBe('Flores');
-    expect(vars.vacancy_url).toBe('https://app.enlite.health/vacantes/job-1');
-    // Deve mencionar o que está faltando (antecedentes, CV, certificado AT)
-    expect(vars.pending_documents).toContain('tus antecedentes penales');
-    expect(vars.pending_documents).toContain('tu CV');
-    expect(vars.pending_documents).toContain('tu certificado de AT');
-    // NÃO deve citar seguro ou matrícula (não são obrigatórios)
-    expect(vars.pending_documents).not.toContain('seguro');
-    expect(vars.pending_documents).not.toContain('matrícula');
-
-    expect(mockCloudTasks.schedule).toHaveBeenCalledWith({
-      queue: 'whatsapp-paced',
-      url: '/api/internal/outbox/process-paced',
-      body: { outboxId: 'outbox-incomplete-1' },
-    });
-  });
-
-  // 6
-  it('worker com status=null/desconhecido → skip sem enfileirar', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ patient_zone: 'Caballito' }] }); // SELECT patient_zone
-
-    const candidate = makeScoredCandidate({ workerStatus: null });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    // Apenas a query inicial — sem SELECT EXISTS, sem INSERT
-    expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(mockCloudTasks.schedule).not.toHaveBeenCalled();
-  });
-
-  // 7
-  it('erro num candidato não bloqueia os próximos (loop continua)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Palermo' }] })    // SELECT patient_zone
-      .mockRejectedValueOnce(new Error('DB error on candidate 1'))        // guard opt-out falha no candidato 1
-      // candidato 2 segue normalmente:
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: opt-out c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: cooldown c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: idempotência c2
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                        // guard: count não-resposta c2
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })               // guard: engaged c2
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-2' }] });             // INSERT c2
-
-    const c1 = makeScoredCandidate({ workerId: 'worker-1', workerStatus: 'REGISTERED' });
-    const c2 = makeScoredCandidate({ workerId: 'worker-2', workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([c1, c2]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await expect(handler({ jobPostingId: 'job-1' })).resolves.toBeUndefined();
-
-    expect(mockCloudTasks.schedule).toHaveBeenCalledTimes(1);
-    expect(mockCloudTasks.schedule).toHaveBeenCalledWith({
-      queue: 'whatsapp-paced',
-      url: '/api/internal/outbox/process-paced',
-      body: { outboxId: 'outbox-2' },
-    });
-  });
-
-  // 8 — patient_zone agora vem do DB (JOIN com patients), não do AT workZone
-  it('patient_zone null no DB → usa fallback "tu zona"', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: null }] })  // SELECT patient_zone retorna null
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                 // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: engaged
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-1' }] });     // INSERT outbox
-
-    const candidate = makeScoredCandidate({ workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    const vars = JSON.parse(mockQuery.mock.calls[6][1][3]);
-    expect(vars.patient_zone).toBe('tu zona');
-  });
-
-  // 9
-  it('usa TokenService.generate para worker_name (não plaintext)', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Recoleta' }] })
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                 // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })        // guard: engaged
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-1' }] });     // INSERT outbox
-
-    const candidate = makeScoredCandidate({ workerId: 'worker-xyz', workerStatus: 'REGISTERED' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    expect(mockGenerate).toHaveBeenCalledWith('worker-xyz', 'worker_name');
-    const vars = JSON.parse(mockQuery.mock.calls[6][1][3]);
-    expect(vars.worker_name).toBe('tk_abc123def456');
-    expect(vars.worker_name).toMatch(/^tk_/);
-  });
-
-  // Teste que morre se o snapshot virar leitura ao vivo (a regressão que worker_message_audit,
-  // migration 474, existe para prevenir): mesmo que QUALQUER consulta subsequente devolvesse
-  // status REGISTERED (simulando "o worker completou o cadastro entre a decisão e a escrita da
-  // auditoria"), worker_status_at_dispatch tem que continuar INCOMPLETE_REGISTER — porque vem
-  // de candidate.workerStatus já em memória (lido na linha ~135), nunca de um JOIN/subquery
-  // novo. Se alguém trocar a gravação por uma releitura de workers.status, este teste quebra.
-  it('snapshot de status não muda com o worker depois', async () => {
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ patient_zone: 'Once' }] })       // SELECT patient_zone
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: opt-out
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: cooldown
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: idempotência
-      .mockResolvedValueOnce({ rows: [{ n: 0 }] })                       // guard: count não-resposta
-      .mockResolvedValueOnce({ rows: [{ exists: false }] })              // guard: engaged
-      .mockResolvedValueOnce({ rows: [{                                  // formatPendingDocuments
-        profession: 'CUIDADOR', has_documents: true,
-        identity_document_url: 'x', identity_document_back_url: 'x',
-        criminal_record_url: null, resume_cv_url: 'x', at_certificate_url: 'x',
-      }] })
-      .mockResolvedValueOnce({ rows: [{ id: 'outbox-snap-1' }] })        // INSERT outbox
-      // Trap: QUALQUER query depois desta (inclusive computeMissingDocumentSlugs) "vê" o
-      // worker já REGISTERED — como se o cadastro tivesse sido completado no instante entre
-      // a decisão e a escrita da auditoria.
-      .mockResolvedValue({ rows: [{
-        status: 'REGISTERED', profession: 'CUIDADOR', has_documents: true,
-        identity_document_url: 'x', identity_document_back_url: 'x',
-        criminal_record_url: null, resume_cv_url: 'x', at_certificate_url: 'x',
-      }] });
-
-    const candidate = makeScoredCandidate({ workerId: 'worker-snap-1', workerStatus: 'INCOMPLETE_REGISTER' });
-    mockMatchWorkersForJob.mockResolvedValueOnce(makeMatchResult([candidate]));
-
-    const handler = createVacancyAutoInviteHandler(mockDb as never, mockCloudTasks as never);
-    await handler({ jobPostingId: 'job-1' });
-
-    const auditInsertCall = mockQuery.mock.calls.find(
-      call => typeof call[0] === 'string' && call[0].includes('INSERT INTO worker_message_audit'),
-    );
-    expect(auditInsertCall).toBeDefined();
-    const [, params] = auditInsertCall!;
-    expect(params[0]).toBe('worker-snap-1');       // worker_id
-    expect(params[7]).toBe('INCOMPLETE_REGISTER'); // worker_status_at_dispatch — NÃO 'REGISTERED'
+  it('falha ao ler os fatos de um AT → ele fica de fora (nem R01 nem sinal); os demais seguem', async () => {
+    const facts = { recipient: async (id: string) => { if (id === 'quebra') throw new Error('db down'); return OK; } };
+    match.mockResolvedValueOnce(matchResult([candidate('quebra', 2), candidate('ok', 2)]));
+    await createVacancyAutoInviteHandler({ query: mockQuery } as never, {
+      open: { execute: open }, openManual: { execute: openManual }, facts,
+      repo: { lastDeclinedAt: async () => null }, clock: { now: () => NOW }, isProduction: false,
+    })({ jobPostingId: 'job-1' });
+    expect(opened()).toEqual(['ok']);
+    expect(manual()).toEqual([]);
   });
 });
 

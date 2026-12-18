@@ -315,7 +315,10 @@ export class OutboxProcessor {
       return;
     }
 
-    const channel: 'twilio' | 'periskope' = messaging_channel === 'periskope' ? 'periskope' : 'twilio';
+    // SUP-15: a régua de comunicação (slug `regua_*`, catálogo da spec 123) sai SEMPRE pela Twilio: quick-reply só existe lá
+    // e disparo em massa nunca passa pelo Periskope, qualquer que seja o canal do worker.
+    const channel: 'twilio' | 'periskope' =
+      messaging_channel === 'periskope' && !row.template_slug.startsWith('regua_') ? 'periskope' : 'twilio';
 
     // Guardrail de pacing: teto diário de envios Periskope (parte b/c do parecer).
     // Só consultado quando o canal é periskope — canal twilio nunca paga esse custo extra.

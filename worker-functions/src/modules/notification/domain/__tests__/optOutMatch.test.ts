@@ -17,6 +17,19 @@ describe('optOutMatch', () => {
     });
   });
 
+  describe('matchesOptOut — SAIR do rodape pt-BR da regua (SUP-28)', () => {
+    it.each(['SAIR', 'sair', ' Sair '])('casa "%s"', (body) => {
+      expect(matchesOptOut(body)).toBe(true);
+    });
+
+    it.each([
+      'preciso sair mais cedo amanha',
+      'posso sair as 18h?',
+    ])('NAO casa "%s" (sair no meio de texto)', (body) => {
+      expect(matchesOptOut(body)).toBe(false);
+    });
+  });
+
   describe('matchesOptOut — CONTAINS (frase inequívoca em qualquer lugar)', () => {
     it.each([
       'Hola, quiero darme de baja por favor',

@@ -12,6 +12,7 @@ locals {
       min_backoff               = "0.100s"
       max_backoff               = "3600s"
       max_doublings             = 16
+      adopt                     = true
     }
     "interview-reminders" = {
       max_dispatches_per_second = 5
@@ -20,6 +21,18 @@ locals {
       min_backoff               = "60s"
       max_backoff               = "3600s"
       max_doublings             = 16
+      adopt                     = true
+    }
+    # Spec 123 (régua): um passo = uma task `regua-<stepId>` com scheduleTime = due_at. 1 disparo/s, 5 tentativas (§9.2).
+    # Fila NOVA (não existe viva): o `import {}` abaixo falharia nela, por isso `adopt = false` a exclui do import (ver for_each).
+    "regua-steps" = {
+      max_dispatches_per_second = 1
+      max_concurrent_dispatches = 2
+      max_attempts              = 5
+      min_backoff               = "60s"
+      max_backoff               = "3600s"
+      max_doublings             = 16
+      adopt                     = false
     }
     "whatsapp-paced" = {
       max_dispatches_per_second = 0.5
@@ -28,6 +41,7 @@ locals {
       min_backoff               = "30s"
       max_backoff               = "600s"
       max_doublings             = 16
+      adopt                     = true
     }
   }
 }
@@ -53,7 +67,7 @@ resource "google_cloud_tasks_queue" "this" {
 }
 
 import {
-  for_each = local.cloud_tasks_queues
+  for_each = { for k, v in local.cloud_tasks_queues : k => v if v.adopt }
   to       = google_cloud_tasks_queue.this[each.key]
   id       = "projects/${var.project_id}/locations/southamerica-east1/queues/${each.key}"
 }

@@ -150,6 +150,7 @@ const FABRICAS = [
   'modules/patient-documents/interfaces/routes/patientDocumentsRoutes',
   'modules/presence/interfaces/routes/adminPresenceRoutes',
   'modules/reconciliation/interfaces/routes/patientReconciliationRoutes',
+  'modules/regua/interfaces/reguaInternalRoutes',
   'modules/worker/interfaces/routes/adminWorkerDocumentsRoutes',
   'modules/worker/interfaces/routes/adminWorkerRoutes',
   'modules/worker/interfaces/routes/workerDocumentsRoutes',
@@ -221,6 +222,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(464); // -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum)
+    expect(total).toBe(466); // -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum) + 1 (123: POST /regua/steps/:id/fire) + 1 (123: POST /vacancies/:id/regua-signals/:signalId/resolve)
   });
 });

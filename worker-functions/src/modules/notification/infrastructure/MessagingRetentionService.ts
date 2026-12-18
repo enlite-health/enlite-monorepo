@@ -7,6 +7,8 @@ export interface RetentionResult {
   talentumInboxPayloadsCleared: number;
   talentumInboxDeleted: number;
   rateLimitCountersDeleted: number;
+  reguaInstancesDeleted: number;
+  reguaDeclineReasonsDeleted: number;
 }
 
 /**
@@ -29,6 +31,9 @@ export interface RetentionResult {
  * 4ª poda (achado 41, change app-prestador-entrada-e-celular-internacional): `rate_limit_counters` — contador cuja janela
  * venceu vale zero (o `increment` já o trata como novo) e a chave de telefone do OTP é pseudônimo; semanal basta (a chave nova é
  * HMAC com pepper) e reusa este job em vez de criar scheduler/endpoint novo.
+ *
+ * 5ª poda (spec 123, DF-23): `fn_purge_regua_retention()` (mig 621) — regua_instances 90 d após ended_at (steps e sinais em
+ * cascata) e invite_decline_reasons 90 d após answered_at; mesma janela do outbox, sem scheduler novo.
  *
  * Ver openspec/changes/mensageria-pii-e-retencao/design.md — Decisão B (padrão de job reusado).
  */
@@ -61,6 +66,12 @@ export class MessagingRetentionService {
     const countersRes = await this.pool.query(`DELETE FROM rate_limit_counters WHERE reset_at <= now()`);
     const rateLimitCountersDeleted = countersRes.rowCount ?? 0;
 
+    const reguaRes = await this.pool.query<{ instances_deleted: string; reasons_deleted: string }>(
+      `SELECT * FROM fn_purge_regua_retention()`,
+    );
+    const reguaInstancesDeleted = Number(reguaRes.rows[0]?.instances_deleted ?? 0);
+    const reguaDeclineReasonsDeleted = Number(reguaRes.rows[0]?.reasons_deleted ?? 0);
+
     return {
       outboxDeleted,
       bulkDeleted,
@@ -68,6 +79,8 @@ export class MessagingRetentionService {
       talentumInboxPayloadsCleared,
       talentumInboxDeleted,
       rateLimitCountersDeleted,
+      reguaInstancesDeleted,
+      reguaDeclineReasonsDeleted,
     };
   }
 }

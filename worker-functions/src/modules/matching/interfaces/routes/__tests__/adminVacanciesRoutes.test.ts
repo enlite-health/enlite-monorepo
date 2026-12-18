@@ -99,6 +99,8 @@ const ESPERADO: Record<string, string> = {
   // F3 (vaga-le-do-servico): "marcar como atendido" — a MESMA célula do PUT da vaga, nenhuma célula nova.
   'POST /vacancies/:id/source-change-notices/:field/ack': 'vacancy:update',
   'POST /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:create',
+  // spec 123 T061 (DF-14/DF-25): "Ligação feita" / "Aprovar para encuadre" / "Encerrar" no card — a MESMA célula das escritas do Kanban.
+  'POST /vacancies/:id/regua-signals/:signalId/resolve': 'funnel:update',
   // "Promover" card ELEGIBLE (D300): mesma célula de reject/restore — escrita no funil.
   'POST /vacancies/blocked-applications/:blockedId/promote': 'funnel:update',
   'POST /vacancies/blocked-applications/:blockedId/reject': 'funnel:update',
@@ -135,6 +137,7 @@ function build(): express.Router {
     permissionsDouble(),
     dubleDe('addr', ['resolveAddressReview']) as never,
     dubleDe('table', ['getEncuadreFunnelTable']) as never,
+    { execute: async () => ({ status: 'RESOLVED' }) } as never,
   );
 }
 
@@ -160,15 +163,16 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 46 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120) - 4 rotas da Talentum (120 L6)', () => {
-    expect(Object.keys(ESPERADO)).toHaveLength(46);
-    expect(scanExpressRouter(build())).toHaveLength(46);
+  it('a família soma exatamente 47 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120) - 4 rotas da Talentum (120 L6) + resolver sinal da régua (spec 123)', () => {
+    expect(Object.keys(ESPERADO)).toHaveLength(47);
+    expect(scanExpressRouter(build())).toHaveLength(47);
   });
 
-  it('as 2 rotas de controller OPCIONAL estão presentes — montadas como em produção', () => {
+  it('as 3 rotas de dependência OPCIONAL estão presentes — montadas como em produção', () => {
     const rotas = declaradas();
     expect(rotas['POST /vacancies/:id/resolve-address-review']).toBe('vacancy:update');
     expect(rotas['GET /vacancies/:id/funnel-table']).toBe('funnel:read');
+    expect(rotas['POST /vacancies/:id/regua-signals/:signalId/resolve']).toBe('funnel:update');
   });
 
   it('sem os controllers opcionais, o router encolhe para 44 — o motivo de o teste montar com eles', () => {

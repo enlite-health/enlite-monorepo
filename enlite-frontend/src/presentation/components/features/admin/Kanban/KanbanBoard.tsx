@@ -12,6 +12,7 @@ import { compareByDistanceKm } from '@domain/value-objects/candidateDistance';
 import { useActionGate } from '@presentation/hooks/useCellAccess';
 import type { EncuadreRole } from '@domain/entities/EncuadreRole';
 import { MOVE_REASON_OPTIONS, MOVE_REASON_REQUIRED, isMoveReasonKind } from '@domain/entities/MoveReason';
+import type { ReguaSignalResolution } from '@domain/entities/ReguaSignal';
 import type { PresentationInviteResult } from '@infrastructure/http/AdminPresentationInviteApiService';
 import { usePresentationInviteLast } from '@hooks/admin/usePresentationInviteLast';
 import type { PresentationInviteState } from './KanbanCardPresentationInvite';
@@ -42,9 +43,11 @@ interface KanbanBoardProps {
   onPresentationInvite?: (workerId: string) => Promise<PresentationInviteResult>;
   /** Spec 084 (P4/R6): vaga dada de baja — só consulta. Nenhum card é arrastável nem tem menu de mover/rechazar. */
   readOnly?: boolean;
+  /** Spec 123 (DF-14): botão do sinal da régua no card. Ausente (ou vaga em leitura) = o card mostra só o chip, sem botões. */
+  onResolveSignal?: (signalId: string, resolution: ReguaSignalResolution) => Promise<void>;
 }
 
-export function KanbanBoard({ stages, vacancyId, onMove, onPromoteBlocked, onRejectBlocked, onResendInvite, onPresentationInvite, readOnly = false }: KanbanBoardProps) {
+export function KanbanBoard({ stages, vacancyId, onMove, onPromoteBlocked, onRejectBlocked, onResendInvite, onPresentationInvite, readOnly = false, onResolveSignal }: KanbanBoardProps) {
   const { t } = useTranslation();
   // PUT /encuadres/:id/move, /result
   // → todos funnel:write. Arrasto e menu de clique chamam a MESMA rota — D269
@@ -262,6 +265,11 @@ export function KanbanBoard({ stages, vacancyId, onMove, onPromoteBlocked, onRej
             }
             contactNotesCount={enc.contactNotesCount}
             selfAppliedAt={enc.selfAppliedAt}
+            reguaSignals={
+              enc.reguaSignals?.length
+                ? { signals: enc.reguaSignals, onResolve: funnelWriteGate.denied ? undefined : onResolveSignal }
+                : undefined
+            }
             onResend={
               onResendInvite && enc.workerId && enc.encuadreId
                 ? () => handleResend(enc.id, enc.workerId!)

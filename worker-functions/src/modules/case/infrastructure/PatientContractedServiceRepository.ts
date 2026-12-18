@@ -7,6 +7,7 @@
  * (316): `country` nasce do trigger quando o chamador não informa; autoria é uid, nunca valor
  * (lex C-a.3).
  */
+import { enqueueVacancyClosedIfChanged } from '@shared/events/enqueueVacancyClosed';
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
@@ -456,6 +457,8 @@ export class PatientContractedServiceRepository {
       );
       for (const r of res.rows) {
         out.baixadas.push(r.id);
+        // Spec 123 (E028): mesma transação do serviço — a R01 aberta da vaga baixada vai ao C-E.
+        await enqueueVacancyClosedIfChanged(cli, { vacancyId: r.id, before: r.status_before_baja, after: 'DE_BAJA' });
         await this.auditBajaChange(cli, r.id, actorUid, { status: r.status_before_baja, baja_reason: null }, { status: 'DE_BAJA', baja_reason: 'SERVICE' });
       }
     } else if (active === true) {

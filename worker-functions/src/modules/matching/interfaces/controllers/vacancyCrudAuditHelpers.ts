@@ -18,6 +18,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { Request } from 'express';
 import type { AuditActorType } from '@shared/audit/types';
 import { loggingAls } from '@shared/logging';
+import { enqueueVacancyClosedIfChanged } from '@shared/events/enqueueVacancyClosed';
 import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
@@ -184,12 +185,16 @@ export async function lockLiveVacancySnapshot(
  * pós-COMMIT ficam com o chamador.
  */
 export async function softDeleteVacancyRow(client: PoolClient, jobPostingId: string): Promise<boolean> {
-  const result = await client.query<{ id: string }>(
-    `UPDATE job_postings SET status = 'CLOSED', deleted_at = NOW(), updated_at = NOW()
-     WHERE id = $1 RETURNING id`,
+  // `prev` lê o status de ANTES (o RETURNING só vê o novo): só vira vacancy.closed se a vaga NÃO estava CLOSED (spec 123 E028).
+  const result = await client.query<{ id: string; status_before: string | null }>(
+    `WITH prev AS (SELECT status FROM job_postings WHERE id = $1)
+     UPDATE job_postings SET status = 'CLOSED', deleted_at = NOW(), updated_at = NOW()
+     WHERE id = $1 RETURNING id, (SELECT status FROM prev) AS status_before`,
     [jobPostingId],
   );
-  return result.rows.length > 0;
+  if (result.rows.length === 0) return false;
+  await enqueueVacancyClosedIfChanged(client, { vacancyId: jobPostingId, before: result.rows[0].status_before, after: 'CLOSED' });
+  return true;
 }
 
 // ─── createWithPatientUpdate ──────────────────────────────────────────────────

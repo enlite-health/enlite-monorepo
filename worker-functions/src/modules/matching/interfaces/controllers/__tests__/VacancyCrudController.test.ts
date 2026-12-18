@@ -625,6 +625,7 @@ describe('VacancyCrudController', () => {
         .mockResolvedValueOnce({})                              // BEGIN
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })       // SELECT before
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })       // UPDATE soft-delete
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
         .mockResolvedValue({ rows: [] });                        // COMMIT
       mockShortLinkFromEnv.mockReturnValue({});
 
@@ -643,7 +644,9 @@ describe('VacancyCrudController', () => {
 
     it('delete não fala mais com a Talentum: resposta sem talentumSync, mesmo com talentum_project_id na linha', async () => {
       mockClientQuery.mockResolvedValueOnce({}).mockResolvedValueOnce({ rows: [{ id: 'jp-1', talentum_project_id: 'proj-9' }] })
-        .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] }).mockResolvedValue({ rows: [] });
+        .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] }) // UPDATE soft-delete
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
+        .mockResolvedValue({ rows: [] });
       const res = makeRes();
       await controller.deleteVacancy(makeReq({ params: { id: 'jp-1' } }), res);
       expect(res.status).toHaveBeenCalledWith(200);
@@ -675,6 +678,7 @@ describe('VacancyCrudController', () => {
         .mockResolvedValueOnce({})
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
         .mockResolvedValue({ rows: [] });
       const req = makeReq({ params: { id: 'jp-1' } });
 
@@ -707,6 +711,7 @@ describe('VacancyCrudController', () => {
         .mockResolvedValueOnce({})
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
         .mockResolvedValue({});
       mockAuditVacancyDeleted.mockRejectedValueOnce(new Error('delete audit broke'));
 
@@ -814,6 +819,7 @@ describe('VacancyCrudController', () => {
         .mockResolvedValueOnce({})
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
         .mockResolvedValue({ rows: [] });
       mockShortLinkFromEnv.mockReturnValue({});
       mockPurgeExecute.mockRejectedValueOnce(new Error('purge falhou'));
@@ -835,6 +841,7 @@ describe('VacancyCrudController', () => {
         .mockResolvedValueOnce({})
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'jp-1' }] })
+        .mockResolvedValueOnce({ rows: [{ id: 'evt-1' }] }) // INSERT domain_events (vacancy.closed, spec 123)
         .mockResolvedValue({ rows: [] });
       mockShortLinkFromEnv.mockReturnValue({});
       mockPurgeExecute.mockRejectedValueOnce('purge raw failure');
