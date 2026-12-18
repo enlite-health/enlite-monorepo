@@ -9,7 +9,7 @@ export type ChooseEncuadreSlotDeps = {
   repo: Pick<ReguaRepository, 'listSteps' | 'signalKinds'>;
   slots: EncuadreSlots;
   events: Pick<HandleReguaEventUseCase, 'execute'>;
-  /** Falha da reserva no link do e-mail: só o nome da classe do erro e o id da instância (a mensagem pode ecoar o e-mail do AT). */
+  /** Falha da reserva (WhatsApp ou link do e-mail): só o nome da classe do erro e o id da instância (a mensagem pode ecoar o e-mail do AT). */
   reportError?: ReportError;
 };
 
@@ -18,16 +18,13 @@ type Outcome = 'DONE' | 'NOTHING' | 'FAILED';
 export class ChooseEncuadreSlotUseCase implements SlotChoice {
   constructor(private readonly deps: ChooseEncuadreSlotDeps) {}
 
+  /** Dígito no WhatsApp: o mesmo caminho do link do e-mail (a reserva que quebra segue o caminho do horário tomado). */
   async pick(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<boolean> {
-    return (await this.choose(instance, choice, false)) !== 'NOTHING';
+    return (await this.pickOrReoffer(instance, choice)) !== 'NOTHING';
   }
 
   /** Link "agendar" do e-mail: o prestador nunca vê erro; a reserva que quebra segue o caminho do horário tomado. */
   async pickOrReoffer(instance: ReguaInstanceRow, choice: 1 | 2 | 3): Promise<Outcome> {
-    return this.choose(instance, choice, true);
-  }
-
-  private async choose(instance: ReguaInstanceRow, choice: 1 | 2 | 3, reofferOnError: boolean): Promise<Outcome> {
     const { jobPostingId, workerId } = instance;
     if (instance.regua !== 'R04_ENCUADRE' || !jobPostingId) return 'NOTHING';
     const { phase, slots } = await r04Offer(this.deps.repo, instance);
@@ -41,7 +38,6 @@ export class ChooseEncuadreSlotUseCase implements SlotChoice {
     try {
       booked = await this.deps.slots.book({ jobPostingId, workerId, startsAt });
     } catch (err) {
-      if (!reofferOnError) throw err;
       const failure = new Error((err as object | null)?.constructor?.name ?? 'unknown');
       failure.name = 'ReguaSlotBookFailed';
       this.deps.reportError?.(failure, { source: 'ChooseEncuadreSlotUseCase:book', instanceId: instance.id });

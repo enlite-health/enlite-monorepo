@@ -500,15 +500,16 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
   });
 
   // ─── k + o: a reserva falha DEPOIS da liberação, dentro da transação → tudo volta ───
-  it('k o reserva falha no meio da transação (e-mail do AT inválido): 200, nada reservado, a faltada segue ABERTA; corrigido, a mesma escolha reserva', async () => {
+  it('k o reserva falha no meio da transação (e-mail do AT inválido): 200, nada reservado, a faltada segue ABERTA e cai no S2_RE (o mesmo do link do e-mail); corrigido, a escolha reserva', async () => {
     const c = await qualified();
     await noShow(c);
     await fire(c, 'S4B');
     const { rows: [w] } = await pool.query<{ email: string }>(`SELECT email FROM workers WHERE id = $1`, [c.workerId]);
     await pool.query(`UPDATE workers SET email = 'sem-arroba' WHERE id = $1`, [c.workerId]);
-    expect(await reply(c, 'S4B', { Body: '2' })).toBe(200); // InboundWhatsAppController engole o erro (como hoje)
+    expect(await reply(c, 'S4B', { Body: '2' })).toBe(200);
     expect(await events(c.jobId)).toHaveLength(1);
     expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // a liberação voltou junto
+    expect(await codes(c)).toContain('S2_RE'); // a reserva que quebra segue a saída do horário tomado, como no link do e-mail
     expect(await codes(c)).not.toContain('S3_RE');
     expect((await r04(c)).ended_at).toBeNull();
 

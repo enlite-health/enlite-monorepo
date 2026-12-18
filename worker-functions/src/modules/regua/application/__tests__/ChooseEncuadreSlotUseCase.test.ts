@@ -82,12 +82,17 @@ describe('ChooseEncuadreSlotUseCase — escolha do horário (R04)', () => {
     ]);
   });
 
-  it('WhatsApp (pick) com a reserva quebrando: o erro sobe como antes, sem reoferta', async () => {
+  it('WhatsApp (pick) com a reserva quebrando: o mesmo do link do e-mail — nada reservado, cai no S2_RE, log só com o nome da classe', async () => {
     const e = setup();
     const instance = await offered(e);
     e.gateway.result = 'THROW';
-    await expect(e.choose.pick(instance, 2)).rejects.toThrow(EmailRejected);
-    expect(e.repo.has('S2_RE')).toBe(false);
+    expect(await e.choose.pick(instance, 2)).toBe(true);
+    expect(e.booked).toEqual([]);
+    expect(e.repo.has('S3')).toBe(false);
+    expect(e.repo.steps.filter((s) => s.stepCode === 'S2_RE')[0].offeredSlots).toEqual(NEW_OFFER);
+    expect(e.reported.map(([err, ctx]) => [err.name, err.message, ctx])).toEqual([
+      ['ReguaSlotBookFailed', 'EmailRejected', { source: 'ChooseEncuadreSlotUseCase:book', instanceId: instance.id }],
+    ]);
   });
 
   it('2º horário tomado na reoferta (SUP-23): sem nova mensagem, abre VALIDATE_SHIFTS', async () => {
@@ -138,11 +143,12 @@ describe('ChooseEncuadreSlotUseCase — escolha do horário (R04)', () => {
     expect(await e.repo.signalKinds(instance.id)).toContain('VALIDATE_SHIFTS');
   });
 
-  it('falha ao criar o evento: o erro sobe e nada é agendado', async () => {
+  it('falha ao criar o evento: nada reservado, S3 não agenda, cai no S2_RE', async () => {
     const e = setup();
     const instance = await offered(e);
     e.gateway.book = async () => { throw new Error('calendar indisponivel'); };
-    await expect(e.choose.pick(instance, 2)).rejects.toThrow('calendar indisponivel');
+    expect(await e.choose.pick(instance, 2)).toBe(true);
     expect(e.repo.has('S3')).toBe(false);
+    expect(e.repo.has('S2_RE')).toBe(true);
   });
 });
