@@ -424,7 +424,7 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
   });
 
   // ─── i: resposta inválida / opt-out ───
-  it('i "5", "4", texto livre e "baja" ao S4b: 200, nada reservado nem liberado, R04 segue no no-show; "baja" grava a baixa', async () => {
+  it('i "5", "4", texto livre ao S4b: nada muda; "baja" grava a baixa e encerra NA HORA todas as réguas abertas do AT, com os passos pendentes cancelados', async () => {
     const c = await qualified();
     await noShow(c);
     await fire(c, 'S4B');
@@ -433,12 +433,22 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     expect(await codes(c)).not.toContain('S3_RE');
     expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
     expect((await r04(c)).ended_at).toBeNull();
+    // outra régua aberta do mesmo AT (R01 de outra vaga, com passo agendado): a baixa vale para todas
+    const repo = new PgReguaRepository(pool);
+    const r01 = await repo.openInstance({ regua: 'R01_INVITE', workerId: c.workerId, jobPostingId: await newJob(), startedAt: new Date(Date.now() - HOUR) });
+    await repo.scheduleSteps(r01!.id, [{ stepCode: 'C_L1', medium: 'WHATSAPP', variant: 'NONE', dueAt: new Date(Date.now() + HOUR) }]);
     expect(await reply(c, 'S4B', { Body: 'baja' })).toBe(200);
     const { rows } = await pool.query(`SELECT 1 FROM messaging_opt_out WHERE worker_id = $1`, [c.workerId]);
     expect(rows).toHaveLength(1);
     expect(await events(c.jobId)).toHaveLength(1);
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
-    expect((await r04(c)).ended_at).toBeNull(); // comportamento ATUAL: a baixa não encerra a R04; o S4B_END encerra em 24 h
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // a participação segue com o recrutador
+    const open = await pool.query(`SELECT regua, end_reason FROM regua_instances WHERE worker_id = $1 ORDER BY regua`, [c.workerId]);
+    expect(open.rows).toEqual(expect.arrayContaining([{ regua: 'R01_INVITE', end_reason: 'STOPPED_BY_EVENT' }, { regua: 'R04_ENCUADRE', end_reason: 'STOPPED_BY_EVENT' }]));
+    expect(open.rows.filter((r) => r.end_reason === null)).toEqual([]);
+    const pending = await pool.query(
+      `SELECT s.step_code FROM regua_steps s JOIN regua_instances i ON i.id = s.instance_id WHERE i.worker_id = $1 AND s.status = 'SCHEDULED'`, [c.workerId]);
+    expect(pending.rows).toEqual([]);
+    expect((await stepRows(c, 'S4B_END')).map((x) => x.status)).toEqual(['CANCELLED']);
   });
 
   // ─── j: horário escolhido já tomado / no passado ───
