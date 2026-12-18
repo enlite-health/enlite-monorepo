@@ -34,23 +34,14 @@ $c$Instrumentação de tentativas de postulação bloqueadas por assertWorkerCan
 Indicadores:
 - "Bloqueados" do funil (barrados em vaga viva). Contar worker_id distintos com blocked_reason = 'registration_incomplete' cujo job_posting_id é de vaga viva (job_postings com deleted_at nulo, is_draft=false, status em SEARCHING, SEARCHING_REPLACEMENT, RAPID_RESPONSE, PENDING_ACTIVATION). Outros motivos (worker_not_found, worker_disabled) não entram. É outra coisa que "Profesionales bloqueados" (cadastro incompleto, ver workers): duas definições oficiais, responder as duas, nomeadas. fonte: docs/funcionalidades/gestao-a-vista/indicadores/15-embudo-bloqueados.md:11-12,42-49,61-62 e 11-profesionales-bloqueados.md:39-40.$c$;
 
--- fonte: 03-pacientes-activos.md:55-61 (SQL `status='ACTIVE'` com `deleted_at IS NULL`); fluxo-paciente-vacante-itinerario.md:96-98, 104-108 (régua de horas = status), :98 (total = Ativo); 33-embudo-de-pacientes.md:17-26, 51-57; esperado linhas P3, P4, P8, P15.
+-- fonte: 03-pacientes-activos.md:55-61 (SQL `status='ACTIVE'` com `deleted_at IS NULL`); fluxo-paciente-vacante-itinerario.md:96-98 (régua de horas = status), :98 (total = Ativo); esperado linhas P3, P8.
 COMMENT ON TABLE patients IS
 $c$Uma linha = um paciente; o número do caso é o número do paciente, e a vaga é <paciente>#<ordinal> (nunca o número do paciente). status é o quadro A (paciente/admissão); o paciente sai de Admissão no lançamento da vaga, não no rascunho.
 
 Indicadores (sempre com deleted_at nulo; status deriva das horas cobertas no itinerário: 0h = SEARCHING, alguma hora mas não o total = REPLACEMENT, total = ACTIVE):
 - "Pacientes activos": contar status = 'ACTIVE'. Não olha vaga nem equipe.
-- "En búsqueda" e "en reemplazo": contar status = 'SEARCHING' (Búsqueda) e status = 'REPLACEMENT' (Reemplazo), cada um.
 - "Equipo completo" por paciente: o paciente com todas as horas cobertas é o status = 'ACTIVE' (mesma contagem de "Pacientes activos"). Por caso armado (titulares + suplentes), ver job_postings: duas definições oficiais, responder as duas, nomeadas.
-- "Embudo de pacientes" (Solicitantes, Admisión, Agendadas, Vacantes), coorte de um período (padrão: últimos 30 dias): Solicitantes = pacientes com created_at no período, em qualquer status. Admisión = desses, os com status IN ('ADMISSION','PENDING_ADMISSION','ACTIVE') OU com alguma linha em patient_status_history (patient_id) com new_value nesses valores. Vacantes = desses, os com ao menos uma vaga em job_postings (patient_id) com is_draft=false e deleted_at nulo, em qualquer status (vaga fechada conta). Agendadas = ver admission_appointments (outra coorte). As etapas não são subconjuntos uma da outra: dar um número por etapa e não calcular conversão como funil exato. fonte: docs/funcionalidades/gestao-a-vista/indicadores/33-embudo-de-pacientes.md:17-26,51-57.
 fonte dos três primeiros: indicadores/03-pacientes-activos.md:55-61 e docs/referencia/fluxo-paciente-vacante-itinerario.md:96-98,104-108.$c$;
-
--- fonte: 33-embudo-de-pacientes.md:23-24, :55-56; esperado linha P15.
-COMMENT ON TABLE admission_appointments IS
-$c$A booked admission-interview slot: patient + host + time + Meet/calendar refs. UNIQUE(host_email, slot_start) é a trava anti-corrida do nosso lado (defense-in-depth junto com o re-check ao vivo da agenda). host_email = e-mail da atendente atribuída quando ADMISSION_HOST_ROSTER_ENABLED=true; id da agenda do país quando false. host_display_name é SEMPRE o nome genérico da equipe — é o que o paciente vê, e a identidade da atendente nunca é exposta a ele. Migrations 252/256/283.
-
-Indicadores:
-- "Agendadas" do embudo de pacientes: contar patient_id distintos com created_at no período (o momento em que o agendamento foi criado; o paciente pode ter sido criado antes do período). É outra coorte que Solicitantes/Admisión/Vacantes (ver patients). fonte: docs/funcionalidades/gestao-a-vista/indicadores/33-embudo-de-pacientes.md:23-24,55-56.$c$;
 
 -- fonte: 04-vacantes-abiertas.md:15-26, :42-46; 01-equipos-armados.md:11-20, :52-61, :66-73 (SQL de reprodução); fluxo:98; esperado linhas P7 e P8 (ordem das regras e baldes conferida contra o SQL rodado em 18/12).
 COMMENT ON TABLE job_postings IS

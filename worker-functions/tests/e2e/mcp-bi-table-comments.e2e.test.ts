@@ -28,7 +28,6 @@ const INDICADORES_POR_TABELA: Record<string, string> = {
   workers: 'bloqueados',
   worker_blocked_applications: 'Bloqueados',
   patients: 'Pacientes activos',
-  admission_appointments: 'Agendadas',
   job_postings: 'abiertas',
   enquadre_event_participants: 'Convocados por dia',
   enquadre_events: 'Encuadres por vacante',
