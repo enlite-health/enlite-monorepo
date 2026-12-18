@@ -3,6 +3,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
 import { logger } from '@shared/logging';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
+import { participantColumn } from '../domain/enquadreEvent';
 import { decidePresence, type EnquadreAttendance, type PresenceConvocado } from '../domain/enquadrePresence';
 import { EnquadrePresenceRepository } from '../infrastructure/EnquadrePresenceRepository';
 import { MeetScopeMissingError, MeetTransientError, type MeetConferencePort, type MeetParticipant } from './ports/MeetConferencePort';
@@ -130,13 +131,16 @@ export class EnquadrePresenceService {
     return out;
   }
 
+  /** `owners` = quem a régua pode ouvir: só convocados cujo resultado o recrutador ainda não decidiu. */
   private async convocadosOf(eventId: string): Promise<{ convocados: PresenceConvocado[]; owners: Map<string, { workerId: string; jobPostingId: string }> }> {
     const dec = (this.dec ??= new KMSEncryptionService());
     const rows = await this.repo.listConvocados(eventId);
     const out: PresenceConvocado[] = [];
     const owners = new Map<string, { workerId: string; jobPostingId: string }>();
     for (const r of rows) {
-      owners.set(r.id, { workerId: r.worker_id, jobPostingId: r.job_posting_id });
+      // O recrutador já decidiu o resultado (card fora de Convocados): a ausência é gravada, mas não é no-show da régua.
+      const decided = participantColumn({ eventStatus: r.event_status, currentStage: r.current_stage, outcome: r.outcome }) !== 'CONVOKED';
+      if (!decided) owners.set(r.id, { workerId: r.worker_id, jobPostingId: r.job_posting_id });
       out.push({ id: r.id, name: `${await dec.decrypt(r.first_name_encrypted)} ${await dec.decrypt(r.last_name_encrypted)}`.trim() });
     }
     return { convocados: out, owners };

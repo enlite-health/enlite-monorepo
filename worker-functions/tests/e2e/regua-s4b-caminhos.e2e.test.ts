@@ -365,19 +365,20 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
   });
 
   // ─── e: o recrutador decide ANTES do job (move para SELECTED) ───
-  it('e recrutador marcou SELECTED antes do job: participação segue aberta; o job ainda manda o S4b (ACHADO: régua ignora a decisão)', async () => {
+  it.each(['SELECTED', 'REJECTED'] as const)('e recrutador marcou %s antes do job: absent gravado, SEM S4b e a participação fica com o recrutador', async (column) => {
     const c = await qualified();
     await fire(c, 'S2');
     expect(await reply(c, 'S2', { ButtonPayload: 'REGUA_SLOT_1' })).toBe(200);
     const [ev] = await events(c.jobId);
     const [p] = await parts(c.workerId, c.jobId);
-    const mv = await api.put(`${base(c.jobId)}/${ev.id}/participants/${p.id}/move`, { column: 'SELECTED' }, auth);
+    const mv = await api.put(`${base(c.jobId)}/${ev.id}/participants/${p.id}/move`, { column, ...(column === 'REJECTED' ? { reason: 'DISTANCE' } : {}) }, auth);
     expect(mv.status).toBe(200);
     await endedWithoutAnyone(ev.id);
     await presence([new Date(Date.now() + 30 * HOUR), new Date(Date.now() + 31 * HOUR), new Date(Date.now() + 32 * HOUR)]);
-    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
-    expect(await stage(c.workerId, c.jobId)).toBe('SELECTED');
-    expect((await stepRows(c, 'S4B')).map((s) => s.status)).toEqual(['SCHEDULED', 'SCHEDULED']); // comportamento ATUAL
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]); // a medida é fato: grava
+    expect(await stage(c.workerId, c.jobId)).toBe(column);
+    expect(await stepRows(c, 'S4B')).toEqual([]); // regra: o recrutador já decidiu, não é no-show da régua
+    expect((await r04(c)).end_reason).toBeNull();
   });
 
   // ─── f: presença corrigida de absent → present ───

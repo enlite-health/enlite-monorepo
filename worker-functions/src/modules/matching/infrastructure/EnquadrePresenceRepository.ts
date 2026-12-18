@@ -3,6 +3,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { ENQUADRE_PRESENCE_BATCH } from '../domain/enquadreJobConfig';
 import type { Ex } from '../application/ports/PostCallPorts';
 import type { PresenceVerdict } from '../domain/enquadrePresence';
+import type { EnquadreEventStatus, EnquadreParticipantOutcome } from '../domain/enquadreEvent';
 
 export interface PresenceDueEvent {
   id: string;
@@ -16,6 +17,10 @@ export interface PresenceConvocadoRow {
   job_posting_id: string;
   first_name_encrypted: string | null;
   last_name_encrypted: string | null;
+  /** Para a coluna vigente do card (`participantColumn`): o recrutador já decidiu o resultado? */
+  event_status: EnquadreEventStatus;
+  current_stage: string | null;
+  outcome: EnquadreParticipantOutcome | null;
 }
 
 /** Os convocados que o evento mostra (mesmo critério da lista e do resumo): ativos, ou carimbados no encerramento/cancelamento. */
@@ -47,9 +52,12 @@ export class EnquadrePresenceRepository {
 
   async listConvocados(eventId: string, ex: Ex = this.db): Promise<PresenceConvocadoRow[]> {
     const { rows } = await ex.query<PresenceConvocadoRow>(
-      `SELECT p.id, p.worker_id, p.job_posting_id, w.first_name_encrypted, w.last_name_encrypted
+      `SELECT p.id, p.worker_id, p.job_posting_id, w.first_name_encrypted, w.last_name_encrypted,
+              e.status AS event_status, a.application_funnel_stage AS current_stage, p.outcome
          FROM enquadre_event_participants p
          JOIN workers w ON w.id = p.worker_id
+         JOIN enquadre_events e ON e.id = p.event_id
+         LEFT JOIN worker_job_applications a ON a.worker_id = p.worker_id AND a.job_posting_id = p.job_posting_id
         WHERE p.event_id = $1 AND ${SHOWN}
         ORDER BY p.created_at, p.id`,
       [eventId],
