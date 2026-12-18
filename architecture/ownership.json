@@ -4809,6 +4809,13 @@
   },
   {
    "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/regua/inbound-reply",
+   "declaracao": "worker-functions/src/index.ts:497",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
    "method": "GET",
    "path": "/api/admin/presence-time/pending",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:21",

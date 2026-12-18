@@ -24,6 +24,9 @@ services:
       # e2e de tela (T065): o Vite do CI sobe em :5179 (a :5173 default de CORS e de outra sessao); sem a origem o navegador bloqueia
       # /api/admin/auth/profile e o login mostra "Failed to fetch".
       CORS_ALLOWED_ORIGINS: "http://localhost:5179"
+      # Chave de serviço da Luz (triage-service) para o e2e de /api/internal/regua/inbound-reply, que só aceita a chave:
+      # valor fictício, só desta stack (o mesmo default de `E2E_LUZ_API_KEY` no teste).
+      ENLITE_API_KEYS: "triage-service:e2e-luz-key-only"
   redis:
     container_name: regua123-redis
   # O stub do prescreening publicaria 9916 no host, igual ao da stack principal (bind falha). A API o alcanca pela rede interna

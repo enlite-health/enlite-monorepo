@@ -1,5 +1,6 @@
 // Resposta do prestador à régua (spec 123 DF-11/DF-12, SUP-16): acha o passo que ele respondeu, vê se aquele passo
 // oferecia a resposta e entrega o evento à máquina. Só orquestra pelas portas; as regras estão nas máquinas.
+import { normalizeSearch } from '@shared/utils/normalizeSearch';
 import { declineReasonFrom } from '../domain/regua01Invite';
 import type { DeclineReason } from '../domain/regua01Invite';
 import type { StepCode } from '../domain/types';
@@ -61,8 +62,9 @@ export class HandleReguaReplyUseCase {
 
   async execute(input: ReguaReplyInput): Promise<ReguaReplyOutcome> {
     const parsed = parse(input.buttonPayload, input.body);
-    if (!parsed) return 'NOT_MINE'; // texto livre nem chega ao banco
-    const hit = await this.locate(input, parsed);
+    if (!parsed && (input.buttonPayload || !input.body.trim())) return 'NOT_MINE';
+    // Sem payload, o texto pode ser o TÍTULO de um botão (o Chatwoot só entrega texto): casa com os botões do passo respondido.
+    const hit = parsed ? await this.locate(input, (ref) => resolve(parsed, ref.stepCode)) : await this.locate(input, (ref) => this.byTitle(ref, input.body));
     if (!hit) return 'NOT_MINE';
     const instance = await this.deps.repo.getInstance(hit.ref.instanceId);
     if (!instance) return 'NOT_MINE';
@@ -108,19 +110,23 @@ export class HandleReguaReplyUseCase {
   }
 
   /** SID primeiro (DF-11); sem SID ou sem casar, a instância aberta mais recente do telefone que oferece aquela resposta. */
-  private async locate(input: ReguaReplyInput, parsed: Reply | Typed): Promise<{ ref: ReguaStepRef; reply: Reply } | null> {
-    if (input.originalSid) {
-      const ref = await this.deps.locator.bySid(input.originalSid);
-      if (ref) {
-        const reply = resolve(parsed, ref.stepCode);
-        return reply ? { ref, reply } : null;
-      }
-    }
-    for (const ref of await this.deps.locator.awaitingByPhone(input.phone)) {
-      const reply = resolve(parsed, ref.stepCode);
+  private async locate(
+    input: ReguaReplyInput, replyAt: (ref: ReguaStepRef) => Reply | null | Promise<Reply | null>,
+  ): Promise<{ ref: ReguaStepRef; reply: Reply } | null> {
+    const bySid = input.originalSid ? await this.deps.locator.bySid(input.originalSid) : null;
+    for (const ref of bySid ? [bySid] : await this.deps.locator.awaitingByPhone(input.phone)) {
+      const reply = await replyAt(ref);
       if (reply) return { ref, reply };
     }
     return null;
+  }
+
+  /** Título → payload pelos botões com que o passo saiu; o payload segue o mesmo caminho de um toque no botão. */
+  private async byTitle(ref: ReguaStepRef, body: string): Promise<Reply | null> {
+    const title = normalizeSearch(body).trim();
+    const button = (await this.deps.locator.buttonsOf(ref.stepId)).find((b) => normalizeSearch(b.label).trim() === title);
+    const parsed = button ? parse(button.payload, '') : null;
+    return parsed && resolve(parsed, ref.stepCode);
   }
 
   /** true = declinou agora. A R só é agendada depois de a candidatura ir a REJECTED. */

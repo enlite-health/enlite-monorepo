@@ -16,6 +16,8 @@ export interface ReguaReplyLocator {
   bySid(twilioSid: string): Promise<ReguaStepRef | null>;
   /** Fallback: passos de WhatsApp QUEUED das instâncias ABERTAS do telefone, a instância mais recente primeiro. */
   awaitingByPhone(phone: string): Promise<ReguaStepRef[]>;
+  /** Botões do template com que o passo saiu (`message_templates.buttons`): o texto que chega pela Luz é o título, sem payload. */
+  buttonsOf(stepId: string): Promise<{ label: string; payload: string }[]>;
 }
 
 /** DECLINED = a candidatura foi a REJECTED agora; NOT_INVITED = ela não estava INVITED (já declinou, avançou ou não existe). */
