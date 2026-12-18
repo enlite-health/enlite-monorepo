@@ -84,8 +84,8 @@ describe('AdminPresenceReviewApiService — ajuste de hora (spec 126)', () => {
     expect(err).toMatchObject({ status, code });
   });
 
-  it('a lista de motivos é a do servidor (6, com OTHER e EXTRA_TIME) e a fila NÃO tem mais EXIT_DECLARED', () => {
+  it('a lista de motivos é a do servidor (6, com OTHER e EXTRA_TIME) e a fila tem só os 3 tipos atuais', () => {
     expect([...ADJUSTMENT_REASONS]).toEqual(['FORGOT_CHECK_IN', 'FORGOT_CHECK_OUT', 'DEVICE_FAILURE', 'WRONG_SHIFT', 'OTHER', 'EXTRA_TIME']);
-    expect([...REVIEW_KINDS]).not.toContain('EXIT_DECLARED');
+    expect([...REVIEW_KINDS]).toEqual(['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY']);
   });
 });
