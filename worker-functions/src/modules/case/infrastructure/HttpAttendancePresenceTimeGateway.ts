@@ -1,9 +1,15 @@
 import { PresenceUnavailableError } from '../application/ports/PresenceReaderPort';
 import {
+  PAYROLL_PENDING_KINDS,
+  PayrollPendingError,
   PresenceTimeUpstreamError,
   type AdjustmentReceipt,
   type DecideAdjustmentInput,
+  type PayrollPendingKind,
+  type PayrollPeriodGateway,
   type PendingAdjustment,
+  type PeriodCommand,
+  type PeriodReceipt,
   type PresenceTimeGateway,
   type RequestAdjustmentInput,
   type TimeMirror,
@@ -22,6 +28,7 @@ const UPSTREAM_TIME_CODES: ReadonlySet<string> = new Set([
   'ADJUSTMENT_INVERTED', 'ADJUSTMENT_TOO_LONG', 'ADJUSTMENT_IN_FUTURE', 'NOTE_REQUIRED', 'NOTE_TOO_LONG', 'ADJUSTMENT_OUT_OF_RANGE', 'ADJUSTMENT_TOO_OLD',
   'ADJUSTMENT_OVERLAP', 'OCCURRENCE_NOT_OWNED', 'UNKNOWN_OCCURRENCE', 'ADJUSTMENT_ID_CONFLICT', 'ADJUSTMENT_NOT_FOUND', 'ADJUSTMENT_ALREADY_DECIDED',
   'ADJUSTMENT_SAME_ACTOR', 'PERIOD_CLOSED', 'PRAZO_AJUSTE', 'OCCURRENCE_NOT_FOUND',
+  'PERIOD_NOT_OPEN', 'PERIOD_NOT_CLOSED', 'REOPEN_SAME_ACTOR', 'REOPEN_NOT_REQUESTED',
 ]);
 const FALLBACK = { 400: 'BAD_REQUEST', 404: 'ADJUSTMENT_NOT_FOUND', 409: 'ADJUSTMENT_ID_CONFLICT', 422: 'ADJUSTMENT_REFUSED' } as const;
 
@@ -30,7 +37,7 @@ const FALLBACK = { 400: 'BAD_REQUEST', 404: 'ADJUSTMENT_NOT_FOUND', 409: 'ADJUST
  * `POST .../time/adjustments/{id}/decision` e `GET .../time/mirror/{occurrence}`. MESMA auth e mesma base dos outros leitores do attendance. Falha de rede/contrato →
  * `PresenceUnavailableError` (código curto); 400/404/409/422 → `PresenceTimeUpstreamError`. Nunca loga corpo, `note` nem token.
  */
-export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
+export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway, PayrollPeriodGateway {
   private readonly idToken: IdTokenHeaders;
 
   constructor(private readonly opts: HttpPresenceReaderOpts = presenceOptsFromEnv()) {
@@ -71,6 +78,23 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
     return toMirror(await this.call('GET', `/internal/v1/presence/time/mirror/${encodeURIComponent(occurrenceId)}`));
   }
 
+  /** Fechamento do período (spec 126 F8/T805): `POST /internal/v1/payroll/{close,reopen/request,reopen/approve}` com `{country, period, actor_uid}` — sem `countries`. */
+  closePeriod(cmd: PeriodCommand): Promise<PeriodReceipt> {
+    return this.period('/internal/v1/payroll/close', cmd);
+  }
+
+  requestReopen(cmd: PeriodCommand): Promise<PeriodReceipt> {
+    return this.period('/internal/v1/payroll/reopen/request', cmd);
+  }
+
+  approveReopen(cmd: PeriodCommand): Promise<PeriodReceipt> {
+    return this.period('/internal/v1/payroll/reopen/approve', cmd);
+  }
+
+  private async period(path: string, cmd: PeriodCommand): Promise<PeriodReceipt> {
+    return toPeriodReceipt(await this.call('POST', path, { country: cmd.country, period: cmd.period, actor_uid: cmd.actorUid }));
+  }
+
   private async call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
     const base = this.opts.baseUrl?.replace(/\/+$/, '');
     if (!base) throw new PresenceUnavailableError('sem_url');
@@ -100,7 +124,9 @@ export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
 async function upstreamError(res: Response): Promise<PresenceTimeUpstreamError> {
   const status = res.status as 400 | 404 | 409 | 422;
   try {
-    const code = ((await res.json()) as { code?: unknown } | null)?.code;
+    const body = (await res.json()) as { code?: unknown; counts?: unknown; ids?: unknown } | null;
+    const code = body?.code;
+    if (status === 409 && code === 'PERIOD_HAS_PENDING') return toPendingError(body?.counts, body?.ids);
     return new PresenceTimeUpstreamError(status, typeof code === 'string' && UPSTREAM_TIME_CODES.has(code) ? code : FALLBACK[status]);
   } catch {
     return new PresenceTimeUpstreamError(status, FALLBACK[status]);
@@ -149,4 +175,25 @@ function toMirrorLine(raw: unknown): TimeMirrorLine {
     throw new PresenceUnavailableError('resposta_invalida');
   }
   return { type: l.type as TimeMirrorLine['type'], from: l.from, to: l.to as string | null, state: l.state as TimeMirrorLine['state'], counts: l.counts };
+}
+
+const RECEIPT_STATES: ReadonlySet<unknown> = new Set(['CLOSED', 'REOPENING', 'OPEN']);
+
+function toPeriodReceipt(raw: unknown): PeriodReceipt {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isStr(r.country) || !isStr(r.period) || !RECEIPT_STATES.has(r.state)) throw new PresenceUnavailableError('resposta_invalida');
+  return { country: r.country, period: r.period, state: r.state as PeriodReceipt['state'], ...(Number.isInteger(r.lines) ? { lines: r.lines as number } : {}) };
+}
+
+/** Só as 4 espécies conhecidas, contagem inteira e uuids: texto livre, nome e qualquer outro campo do corpo do attendance não passam. */
+function toPendingError(rawCounts: unknown, rawIds: unknown): PayrollPendingError {
+  const counts: Partial<Record<PayrollPendingKind, number>> = {};
+  const ids: Partial<Record<PayrollPendingKind, string[]>> = {};
+  for (const kind of PAYROLL_PENDING_KINDS) {
+    const n = (rawCounts as Record<string, unknown> | null)?.[kind];
+    if (Number.isInteger(n) && (n as number) > 0) counts[kind] = n as number;
+    const list = (rawIds as Record<string, unknown> | null)?.[kind];
+    if (Array.isArray(list)) ids[kind] = list.filter(isUuid);
+  }
+  return new PayrollPendingError(counts, ids);
 }

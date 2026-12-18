@@ -546,6 +546,10 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/presence-time/adjustments → presence_time:request',
         'POST /api/admin/presence-time/adjustments/:id/decision → presence_time:decide',
         'GET /api/admin/presence-time/mirror/:occurrence → presence_time:decide',
+        // spec 126 F8 (fechar e reabrir o período da folha, `adminPayrollPeriodRoutes.ts`): família admin.patients, payroll_period:close fecha; payroll_period:reopen pede e aprova a reabertura.
+        'POST /api/admin/presence-time/period/close → payroll_period:close',
+        'POST /api/admin/presence-time/period/reopen/request → payroll_period:reopen',
+        'POST /api/admin/presence-time/period/reopen/approve → payroll_period:reopen',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

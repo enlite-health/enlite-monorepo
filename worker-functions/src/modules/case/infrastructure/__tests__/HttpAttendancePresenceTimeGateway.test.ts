@@ -1,5 +1,5 @@
 import { HttpAttendancePresenceTimeGateway } from '../HttpAttendancePresenceTimeGateway';
-import { PresenceTimeUpstreamError, type RequestAdjustmentInput } from '../../application/ports/PresenceTimePorts';
+import { PayrollPendingError, PresenceTimeUpstreamError, type RequestAdjustmentInput } from '../../application/ports/PresenceTimePorts';
 
 const UUID_A = 'a1b2c3d4-0000-4000-8000-000000000001';
 const UUID_B = 'a1b2c3d4-0000-4000-8000-000000000002';
@@ -104,5 +104,49 @@ describe('HttpAttendancePresenceTimeGateway (spec 126 F5)', () => {
       expect(err).toBeInstanceOf(PresenceTimeUpstreamError);
       expect(err).toMatchObject({ status: 404, code: 'OCCURRENCE_NOT_FOUND' });
     });
+  });
+});
+
+describe('HttpAttendancePresenceTimeGateway — fechamento do período (spec 126 F8/T805)', () => {
+  const cmd = { country: 'AR', period: '2026-11-01', actorUid: 'u1' };
+
+  it.each([
+    ['closePeriod', '/internal/v1/payroll/close', { country: 'AR', period: '2026-11-01', state: 'CLOSED', lines: 3, lines_digest: 'abc' }, 'CLOSED'],
+    ['requestReopen', '/internal/v1/payroll/reopen/request', { country: 'AR', period: '2026-11-01', state: 'REOPENING' }, 'REOPENING'],
+    ['approveReopen', '/internal/v1/payroll/reopen/approve', { country: 'AR', period: '2026-11-01', state: 'OPEN' }, 'OPEN'],
+  ] as const)('%s: POST em %s com {country, period, actor_uid} (sem countries) e devolve o estado', async (method, path, resp, state) => {
+    const f = jest.fn().mockResolvedValue(json(200, resp));
+    const out = await build(f)[method](cmd);
+    expect(out).toMatchObject({ country: 'AR', period: '2026-11-01', state });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe(`http://att${path}`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ country: 'AR', period: '2026-11-01', actor_uid: 'u1' });
+  });
+
+  it('409 PERIOD_HAS_PENDING → PayrollPendingError com SÓ espécies conhecidas, contagens e uuids (message e campos estranhos descartados)', async () => {
+    const f = jest.fn().mockResolvedValue(json(409, {
+      code: 'PERIOD_HAS_PENDING', message: 'texto do attendance', counts: { OCCURRENCE_OPEN: 2, OUTRA_COISA: 9 },
+      ids: { OCCURRENCE_OPEN: [UUID_A, 'nao-uuid'], OUTRA_COISA: [UUID_B] }, nome: 'fulano',
+    }));
+    const err = await build(f).closePeriod(cmd).catch((e) => e);
+    expect(err).toBeInstanceOf(PayrollPendingError);
+    expect(err).toMatchObject({ status: 409, code: 'PERIOD_HAS_PENDING', counts: { OCCURRENCE_OPEN: 2 }, ids: { OCCURRENCE_OPEN: [UUID_A] } });
+    expect(JSON.stringify(err)).not.toContain('fulano');
+    expect(String(err.message)).not.toContain('texto do attendance');
+  });
+
+  it.each([
+    ['PERIOD_NOT_OPEN'], ['PERIOD_NOT_CLOSED'], ['REOPEN_SAME_ACTOR'], ['REOPEN_NOT_REQUESTED'], ['PERIOD_CLOSED'],
+  ])('409 %s passa com o código; código desconhecido vira o genérico', async (code) => {
+    const err = await build(jest.fn().mockResolvedValue(json(409, { code }))).approveReopen(cmd).catch((e) => e);
+    expect(err).toMatchObject({ status: 409, code });
+    const gen = await build(jest.fn().mockResolvedValue(json(409, { code: 'TEXTO LIVRE' }))).approveReopen(cmd).catch((e) => e);
+    expect(gen).toBeInstanceOf(PresenceTimeUpstreamError);
+    expect(gen.code).toBe('ADJUSTMENT_ID_CONFLICT');
+  });
+
+  it('recibo fora do contrato (estado inválido) → resposta_invalida', async () => {
+    await expect(build(jest.fn().mockResolvedValue(json(200, { country: 'AR', period: '2026-11-01', state: 'X' }))).closePeriod(cmd)).rejects.toMatchObject({ reason: 'resposta_invalida' });
   });
 });

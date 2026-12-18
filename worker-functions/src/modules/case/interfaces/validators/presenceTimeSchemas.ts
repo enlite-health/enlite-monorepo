@@ -26,3 +26,6 @@ export const presenceTimeDecisionParamsSchema = z.object({ id: z.string().uuid()
 export const presenceTimeMirrorParamsSchema = z.object({ occurrence: z.string().uuid() });
 
 export const presenceTimeDecisionBodySchema = z.object({ state: z.enum(ADJUSTMENT_DECISIONS) }).strict(); // `decided_by_uid` é o uid do ator autenticado
+
+/** Fechar/reabrir o período (spec 126 F8): só país e o dia 1 do mês. O uid NUNCA vem do corpo (`.strict()` recusa `actor_uid`). */
+export const payrollPeriodBodySchema = z.object({ country: z.string().regex(/^[A-Z]{2}$/), period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/) }).strict();

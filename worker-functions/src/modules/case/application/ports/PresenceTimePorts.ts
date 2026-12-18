@@ -89,3 +89,39 @@ export class PresenceTimeScopeError extends Error {
     this.name = 'PresenceTimeScopeError';
   }
 }
+
+/**
+ * Fechamento do período da folha (spec 126 F8/T805). O attendance é o dono do período e da regra (pendência, duas pessoas); o WF confere a célula
+ * (`payroll_period:close` / `payroll_period:reopen`, na rota), o país do ator e repassa o uid do TOKEN. Nada de `countries` no corpo ao attendance.
+ */
+export const PAYROLL_PENDING_KINDS = ['PLACE_PENDING', 'ADJUSTMENT_UNDECIDED', 'OCCURRENCE_OPEN', 'OCCURRENCE_OPEN_WITHOUT_CHECK_IN'] as const;
+export type PayrollPendingKind = (typeof PAYROLL_PENDING_KINDS)[number];
+
+export interface PeriodCommand {
+  country: string;
+  /** Sempre o dia 1 (`YYYY-MM-01`). */
+  period: string;
+  actorUid: string;
+}
+
+export interface PeriodReceipt {
+  country: string;
+  period: string;
+  state: 'CLOSED' | 'REOPENING' | 'OPEN';
+  /** Só no fechar: quantas linhas a foto congelou. */
+  lines?: number;
+}
+
+/** Dono: o attendance. Mesmo contrato de erro do `PresenceTimeGateway`. */
+export interface PayrollPeriodGateway {
+  closePeriod(cmd: PeriodCommand): Promise<PeriodReceipt>;
+  requestReopen(cmd: PeriodCommand): Promise<PeriodReceipt>;
+  approveReopen(cmd: PeriodCommand): Promise<PeriodReceipt>;
+}
+
+/** 409 `PERIOD_HAS_PENDING`: SÓ contagens e ids por espécie (nunca texto, uid ou nome). */
+export class PayrollPendingError extends PresenceTimeUpstreamError {
+  constructor(readonly counts: Partial<Record<PayrollPendingKind, number>>, readonly ids: Partial<Record<PayrollPendingKind, string[]>>) {
+    super(409, 'PERIOD_HAS_PENDING');
+  }
+}

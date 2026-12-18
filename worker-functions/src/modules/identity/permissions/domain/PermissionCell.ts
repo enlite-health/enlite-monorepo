@@ -147,6 +147,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   presence_exception: 'Operações',
   // Spec 126 F5 — ajuste de hora da coordenação (lançar / decidir); rotas em `adminPresenceTimeRoutes.ts`, família `admin.patients`.
   presence_time: 'Operações',
+  // Spec 126 F8 — fechar e reabrir o período da folha (reabrir em duas etapas, 2 pessoas); rotas em `adminPayrollPeriodRoutes.ts`, família `admin.patients`.
+  payroll_period: 'Operações',
   assistant_maria: 'Operações',
   assistant_lucero: 'Operações',
   assistant_candela: 'Operações',
@@ -616,6 +618,10 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'presence_time:request': 'Cargar un ajuste de horario sobre un turno (entrada o salida olvidada, tiempo extra); no permite aprobarlo.',
   // ── Spec 126 F5 — ver os ajustes pendentes (com o texto curto) e aprovar ou rechazar; só decide, nunca lança. Quem decide é OUTRA pessoa que quem lançou.
   'presence_time:decide': 'Ver los ajustes de horario pendientes y aprobarlos o rechazarlos (una persona distinta de quien los cargó); no permite cargarlos.',
+  // ── Spec 126 F8 — fechar o período da folha (congela a foto das horas); só fecha, nunca reabre. Recusado com pendências (a tela lista quais).
+  'payroll_period:close': 'Cerrar el período de la planilla de horas (congela la foto del mes); no permite reabrirlo. Se rechaza si quedan pendientes.',
+  // ── Spec 126 F8 — pedir e aprovar a reabertura do período em duas etapas; quem aprova é OUTRA pessoa que quem pediu. Só reabre, nunca fecha.
+  'payroll_period:reopen': 'Pedir y aprobar la reapertura de un período cerrado (dos personas distintas); no permite cerrarlo.',
   'assistant_maria:chat': 'Conversar con la asistente de gestión de reclutamiento',
   'assistant_lucero:chat': 'Conversar con Lucero (gestora clínica, solo estados y conteos)',
   'assistant_candela:chat': 'Conversar con Candela (gestora de coordinación)',

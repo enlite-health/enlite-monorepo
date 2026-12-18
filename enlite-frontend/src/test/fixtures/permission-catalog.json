@@ -146,6 +146,8 @@
     "patient_therapeutic_project:read",
     "patient_therapeutic_project:update",
     "patient_therapeutic_project:waive_contact",
+    "payroll_period:close",
+    "payroll_period:reopen",
     "pedidos_ia:decidir",
     "pedidos_ia:read",
     "permission_management:read",
