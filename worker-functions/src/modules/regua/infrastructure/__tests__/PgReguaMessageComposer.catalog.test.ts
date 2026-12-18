@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { PgReguaMessageComposer, type NameTokens } from '../PgReguaMessageComposer';
 import { HmacActionTokens } from '../HmacActionTokens';
+import { namedVariables } from './namedVariables';
 import { TEMPLATES } from '../templates/reguaTemplateCatalog';
 import type { ReguaInstanceRow, ReguaStepRow, WorkerVacancyRow } from '../../application/ports';
 
@@ -57,8 +58,8 @@ describe('PgReguaMessageComposer — fonte para TODA variável do catálogo (T04
       const label = `${t.stepCode}/${t.medium}/${t.variant}/${t.language}`;
       if (!msg) { nulls.push(label); continue; }
       if (msg.medium === 'WHATSAPP' && t.medium === 'WHATSAPP') {
-        expect(Object.keys(msg.variables).sort()).toEqual(varsOf(t.body).sort());
-        for (const [k, v] of Object.entries(msg.variables)) expect([label, k, v.trim() === '' || v.includes('{')]).toEqual([label, k, false]);
+        expect(Object.keys(namedVariables(msg).variables).sort()).toEqual(varsOf(t.body).sort());
+        for (const [k, v] of Object.entries(namedVariables(msg).variables)) expect([label, k, v.trim() === '' || v.includes('{')]).toEqual([label, k, false]);
       } else if (msg.medium === 'EMAIL') {
         expect([label, /\{[a-z_0-9]+\}/.test(`${msg.subject}${msg.html}`)]).toEqual([label, false]);
       }
@@ -70,33 +71,33 @@ describe('PgReguaMessageComposer — fonte para TODA variável do catálogo (T04
 
   it('formata cada variável no idioma do prestador (pt-BR e es-AR)', async () => {
     const pt = await build().compose({ step: step('S2', 'WHATSAPP'), instance, country: 'BR', linkToken: null });
-    expect(pt).toMatchObject({ medium: 'WHATSAPP', variables: { codigo_caso: '12', duracao: '60', data_1: '18/12', hora_1: '10:00', dia_1: 'Sexta-feira', hora_2: '11:30', data_3: '21/12', dia_3: 'Segunda-feira' } });
+    expect(namedVariables(pt)).toMatchObject({ medium: 'WHATSAPP', variables: { codigo_caso: '12', duracao: '60', data_1: '18/12', hora_1: '10:00', dia_1: 'Sexta-feira', hora_2: '11:30', data_3: '21/12', dia_3: 'Segunda-feira' } });
     const es = await build().compose({ step: step('S2', 'WHATSAPP'), instance, country: 'AR', linkToken: null });
-    expect(es).toMatchObject({ variables: { dia_1: 'Viernes', dia_3: 'Lunes' } });
+    expect(namedVariables(es)).toMatchObject({ variables: { dia_1: 'Viernes', dia_3: 'Lunes' } });
     const c0pt = await build().compose({ step: step('C0', 'WHATSAPP', 'A'), instance, country: 'BR', linkToken: null });
-    expect(c0pt).toMatchObject({ variables: { tipo_servico: 'Acompanhante Terapêutico', turnos: 'Seg, Qua 08:00-14:00; Sáb 09:00-13:00', data_inicio: '01/02/2027', localidade: 'Palermo' } });
+    expect(namedVariables(c0pt)).toMatchObject({ variables: { tipo_servico: 'Acompanhante Terapêutico', turnos: 'Seg, Qua 08:00-14:00; Sáb 09:00-13:00', data_inicio: '01/02/2027', localidade: 'Palermo' } });
     const c0es = await build().compose({ step: step('C0', 'WHATSAPP', 'A'), instance, country: 'AR', linkToken: null });
-    expect(c0es).toMatchObject({ variables: { tipo_servico: 'Acompañante Terapéutico', turnos: 'Lun, Mié 08:00-14:00; Sáb 09:00-13:00' } });
+    expect(namedVariables(c0es)).toMatchObject({ variables: { tipo_servico: 'Acompañante Terapéutico', turnos: 'Lun, Mié 08:00-14:00; Sáb 09:00-13:00' } });
   });
 
   it('encuadre: data, hora e link do Meet vêm do evento do prestador', async () => {
     const s3 = await build().compose({ step: step('S3', 'WHATSAPP'), instance, country: 'AR', linkToken: null });
-    expect(s3).toMatchObject({ variables: { data: '20/12', hora: '10:30', link_meet: 'https://meet.google.com/qa-fake-meet', codigo_caso: '12' } });
+    expect(namedVariables(s3)).toMatchObject({ variables: { data: '20/12', hora: '10:30', link_meet: 'https://meet.google.com/qa-fake-meet', codigo_caso: '12' } });
   });
 
   it('R02: item pendente em palavras do prestador, seção, lista de vagas e recrutador', async () => {
     const t1 = await build().compose({ step: step('T1', 'WHATSAPP', 'MULTI'), instance, country: 'BR', linkToken: null });
-    expect(t1).toMatchObject({ variables: { item_pendente: 'antecedentes criminais, currículo', secao: 'Documentos', n_vagas: '2', lista_vagas: '12-3, 14-1' } });
+    expect(namedVariables(t1)).toMatchObject({ variables: { item_pendente: 'antecedentes criminais, currículo', secao: 'Documentos', n_vagas: '2', lista_vagas: '12-3, 14-1' } });
     const t2 = await build().compose({ step: step('T2', 'WHATSAPP'), instance, country: 'AR', linkToken: null });
-    expect(t2).toMatchObject({ variables: { nome_recrutador: 'Rita Recrutadora QA' } });
+    expect(namedVariables(t2)).toMatchObject({ variables: { nome_recrutador: 'Rita Recrutadora QA' } });
   });
 
   it('SUP-20: vaga sem assignee -> T2 assinado pela equipe, no idioma do prestador', async () => {
     const rows = { vacancy: { ...VACANCY, assignee: null } };
     const pt = await build(rows).compose({ step: step('T2', 'WHATSAPP'), instance, country: 'BR', linkToken: null });
-    expect(pt).toMatchObject({ variables: { nome_recrutador: 'equipe de recrutamento' } });
+    expect(namedVariables(pt)).toMatchObject({ variables: { nome_recrutador: 'equipe de recrutamento' } });
     const es = await build(rows).compose({ step: step('T2', 'WHATSAPP'), instance, country: 'AR', linkToken: null });
-    expect(es).toMatchObject({ variables: { nome_recrutador: 'equipo de reclutamiento' } });
+    expect(namedVariables(es)).toMatchObject({ variables: { nome_recrutador: 'equipo de reclutamiento' } });
   });
 
   it('sem fonte (DF: nunca sai buraco): horário vazio, sem evento ou sem pendência -> null', async () => {

@@ -6,6 +6,7 @@
  */
 import { Pool } from 'pg';
 import { createApiClient, waitForBackend } from './helpers';
+import { withNamedVariables } from '../../src/modules/regua/infrastructure/__tests__/namedVariables';
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -57,7 +58,7 @@ describe('POST /api/internal/regua/steps/:id/fire — variáveis do catálogo (T
     return { workerId, stepId: c0.id };
   }
   const outboxOf = async (workerId: string) =>
-    (await pool.query(`SELECT template_slug, variables FROM messaging_outbox WHERE worker_id = $1`, [workerId])).rows;
+    (await pool.query(`SELECT template_slug, variables FROM messaging_outbox WHERE worker_id = $1`, [workerId])).rows.map(withNamedVariables);
   const stepRow = async (id: string) => (await pool.query(`SELECT status, skip_reason FROM regua_steps WHERE id = $1`, [id])).rows[0];
 
   beforeAll(async () => {

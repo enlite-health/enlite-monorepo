@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import type { LinkAction } from '../domain/actionToken';
 import type { ActionTokens } from '../application/actionPorts';
 import type { Clock, ReguaInstanceRow, ReguaMessage, ReguaMessageComposer, ReguaRepository, ReguaStepRow } from '../application/ports';
-import { findTemplate, languageForCountry, resolveLocalidade, type Language } from './templates/reguaTemplateCatalog';
+import { findTemplate, languageForCountry, resolveLocalidade, type Language, type WhatsAppTemplate } from './templates/reguaTemplateCatalog';
 import { vacancyPrescreeningUrl, vacancyPublicUrl } from '../../../shared/utils/vacancyUrls';
 import { vacancyEffectiveJoinSql, vacancyEffectiveScheduleSql } from '../../../shared/sql/vacancyEffectiveFieldsSql';
 import { missingRequiredColumns } from './PgReguaPendingDocuments';
@@ -34,6 +34,15 @@ type VacancyFacts = {
  * `sources` abaixo. Variável sem fonte, ou cujo fato não existe (vaga sem horário, sem evento, sem pendência), → null
  * (o caso de uso grava SKIPPED/NO_TEMPLATE): nunca sai texto com `{variavel}` crua nem com buraco para o prestador.
  */
+/**
+ * Chaves posicionais ("1".."n"), como a Content API da Twilio numera o template: o corpo cadastrado
+ * (`scripts/regua-templates.ts` → `toContent`) troca `{x}` por `{{posição de x em vars}}`. Nome como
+ * chave chegava vazio na Twilio ("Content Variables parameter is invalid", 18/12/2026).
+ */
+export function twilioVariables(tpl: WhatsAppTemplate, values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(tpl.vars.map((v, i) => [String(i + 1), values[v]]));
+}
+
 export class PgReguaMessageComposer implements ReguaMessageComposer {
   constructor(
     private readonly pool: Pool,
@@ -53,7 +62,7 @@ export class PgReguaMessageComposer implements ReguaMessageComposer {
     const needed = [...new Set([...text.matchAll(VAR)].map((m) => m[1]))];
     const values = await this.resolve(needed, step, instance, tpl.language, tpl.medium === 'EMAIL');
     if (!values) return null;
-    if (tpl.medium === 'WHATSAPP') return { medium: 'WHATSAPP', templateSlug: tpl.slug, variables: Object.fromEntries(tpl.vars.map((v) => [v, values[v]])) };
+    if (tpl.medium === 'WHATSAPP') return { medium: 'WHATSAPP', templateSlug: tpl.slug, variables: twilioVariables(tpl, values) };
     const fill = (s: string): string => s.replace(VAR, (_, v: string) => esc(values[v]));
     return { medium: 'EMAIL', subject: tpl.subject.replace(VAR, (_, v: string) => values[v]), html: fill(tpl.html) };
   }
