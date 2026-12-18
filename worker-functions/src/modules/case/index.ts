@@ -293,6 +293,8 @@ export { DailyReportPendingAlertsInternalController } from './interfaces/control
 export { createDailyReportPendingAlertsInternalRoutes, mountDailyReportPendingAlertsInternal } from './interfaces/routes/dailyReportPendingAlertsInternalRoutes';
 export { PresenceReviewController } from './interfaces/controllers/PresenceReviewController';
 export { createAdminPresenceReviewRoutes } from './interfaces/routes/adminPresenceReviewRoutes';
+export { PresenceTimeController } from './interfaces/controllers/PresenceTimeController';
+export { createAdminPresenceTimeRoutes } from './interfaces/routes/adminPresenceTimeRoutes';
 // T301 (DEC 3a): escrita nas tabelas do dono `patient` por quem mora fora de `case` passa por esta porta.
 export { patientWrite } from './infrastructure/PatientWritePg';
 export type { PatientWritePort, PatientWriteExecutor } from './application/ports/PatientWritePort';

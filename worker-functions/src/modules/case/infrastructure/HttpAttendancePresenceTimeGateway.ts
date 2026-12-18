@@ -1,0 +1,122 @@
+import { PresenceUnavailableError } from '../application/ports/PresenceReaderPort';
+import {
+  PresenceTimeUpstreamError,
+  type AdjustmentReceipt,
+  type DecideAdjustmentInput,
+  type PendingAdjustment,
+  type PresenceTimeGateway,
+  type RequestAdjustmentInput,
+} from '../application/ports/PresenceTimePorts';
+import { attendanceAuth, googleIdTokenHeaders, presenceOptsFromEnv, type HttpPresenceReaderOpts, type IdTokenHeaders } from './HttpPresenceReader';
+
+const DEFAULT_TIMEOUT_MS = 5_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isInstant = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
+/** Códigos do attendance que passam à tela (contrato `internal-v1`); qualquer outro vira o genérico do status. A mensagem do attendance nunca sai. */
+const UPSTREAM_TIME_CODES: ReadonlySet<string> = new Set([
+  'ADJUSTMENT_INVERTED', 'ADJUSTMENT_TOO_LONG', 'ADJUSTMENT_IN_FUTURE', 'NOTE_REQUIRED', 'NOTE_TOO_LONG', 'ADJUSTMENT_OUT_OF_RANGE', 'ADJUSTMENT_TOO_OLD',
+  'ADJUSTMENT_OVERLAP', 'OCCURRENCE_NOT_OWNED', 'UNKNOWN_OCCURRENCE', 'ADJUSTMENT_ID_CONFLICT', 'ADJUSTMENT_NOT_FOUND', 'ADJUSTMENT_ALREADY_DECIDED',
+  'ADJUSTMENT_SAME_ACTOR', 'PERIOD_CLOSED', 'PRAZO_AJUSTE',
+]);
+const FALLBACK = { 400: 'BAD_REQUEST', 404: 'ADJUSTMENT_NOT_FOUND', 409: 'ADJUSTMENT_ID_CONFLICT', 422: 'ADJUSTMENT_REFUSED' } as const;
+
+/**
+ * Cliente do attendance para o ajuste de hora (spec 126 F4/F5): `GET /internal/v1/presence/time/pending`, `POST .../time/adjustments` e
+ * `POST .../time/adjustments/{id}/decision`. MESMA auth e mesma base dos outros leitores do attendance. Falha de rede/contrato →
+ * `PresenceUnavailableError` (código curto); 400/404/409/422 → `PresenceTimeUpstreamError`. Nunca loga corpo, `note` nem token.
+ */
+export class HttpAttendancePresenceTimeGateway implements PresenceTimeGateway {
+  private readonly idToken: IdTokenHeaders;
+
+  constructor(private readonly opts: HttpPresenceReaderOpts = presenceOptsFromEnv()) {
+    this.idToken = opts.idToken ?? googleIdTokenHeaders();
+  }
+
+  async pending(query: { country: string }): Promise<PendingAdjustment[]> {
+    const body = await this.call('GET', `/internal/v1/presence/time/pending?${new URLSearchParams({ country: query.country }).toString()}`);
+    if (!Array.isArray(body)) throw new PresenceUnavailableError('resposta_invalida');
+    return body.map(toPending);
+  }
+
+  async request(input: RequestAdjustmentInput): Promise<AdjustmentReceipt> {
+    return toReceipt(await this.call('POST', '/internal/v1/presence/time/adjustments', {
+      adjustment_id: input.adjustmentId,
+      occurrence_id: input.occurrenceId,
+      slot_id: input.slotId,
+      on_date: input.onDate,
+      worker_id: input.workerId,
+      country: input.country,
+      adjusted_from: input.adjustedFrom,
+      adjusted_to: input.adjustedTo,
+      reason_code: input.reasonCode,
+      note: input.note,
+      requested_by_uid: input.requestedByUid,
+    }));
+  }
+
+  async decide(input: DecideAdjustmentInput): Promise<AdjustmentReceipt> {
+    return toReceipt(await this.call('POST', `/internal/v1/presence/time/adjustments/${encodeURIComponent(input.adjustmentId)}/decision`, {
+      state: input.state,
+      decided_by_uid: input.decidedByUid,
+      countries: input.countries,
+    }));
+  }
+
+  private async call(method: 'GET' | 'POST', pathAndQuery: string, json?: Record<string, unknown>): Promise<unknown> {
+    const base = this.opts.baseUrl?.replace(/\/+$/, '');
+    if (!base) throw new PresenceUnavailableError('sem_url');
+    const auth = await attendanceAuth(this.opts, this.idToken, base);
+
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    try {
+      const res = await (this.opts.fetchImpl ?? fetch)(`${base}${pathAndQuery}`, {
+        method,
+        headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...auth },
+        ...(json ? { body: JSON.stringify(json) } : {}),
+        signal: ctl.signal,
+      });
+      if (res.status === 400 || res.status === 404 || res.status === 409 || res.status === 422) throw await upstreamError(res);
+      if (!res.ok) throw new PresenceUnavailableError(`http_${res.status}`);
+      return await res.json();
+    } catch (err) {
+      if (err instanceof PresenceUnavailableError || err instanceof PresenceTimeUpstreamError) throw err;
+      throw new PresenceUnavailableError(ctl.signal.aborted ? 'timeout' : 'rede');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+async function upstreamError(res: Response): Promise<PresenceTimeUpstreamError> {
+  const status = res.status as 400 | 404 | 409 | 422;
+  try {
+    const code = ((await res.json()) as { code?: unknown } | null)?.code;
+    return new PresenceTimeUpstreamError(status, typeof code === 'string' && UPSTREAM_TIME_CODES.has(code) ? code : FALLBACK[status]);
+  } catch {
+    return new PresenceTimeUpstreamError(status, FALLBACK[status]);
+  }
+}
+
+function toReceipt(raw: unknown): AdjustmentReceipt {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (!isUuid(r.adjustment_id) || (r.state !== 'PENDING' && r.state !== 'APPROVED' && r.state !== 'REFUSED')) throw new PresenceUnavailableError('resposta_invalida');
+  return { adjustmentId: r.adjustment_id, state: r.state };
+}
+
+function toPending(raw: unknown): PendingAdjustment {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  if (
+    !isUuid(r.adjustment_id) || !isUuid(r.occurrence_id) || !isUuid(r.worker_id) || !isStr(r.country) || !isStr(r.on_date) || !isInstant(r.adjusted_from) ||
+    !isInstant(r.adjusted_to) || !isStr(r.reason_code) || (r.note !== null && typeof r.note !== 'string') || !isStr(r.requested_by_uid) || !isInstant(r.received_at)
+  ) {
+    throw new PresenceUnavailableError('resposta_invalida');
+  }
+  return {
+    adjustmentId: r.adjustment_id, occurrenceId: r.occurrence_id, workerId: r.worker_id, country: r.country, onDate: r.on_date, adjustedFrom: r.adjusted_from,
+    adjustedTo: r.adjusted_to, reasonCode: r.reason_code, note: r.note as string | null, requestedByUid: r.requested_by_uid, receivedAt: r.received_at,
+  };
+}

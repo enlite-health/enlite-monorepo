@@ -157,6 +157,8 @@
     "prescreening:write",
     "presence_alert:receive",
     "presence_exception:review",
+    "presence_time:decide",
+    "presence_time:request",
     "recruitment:read",
     "recruitment:write",
     "recruitment_activity_per_person:read",

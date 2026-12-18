@@ -145,6 +145,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   daily_report_pending: 'Operações',
   // Emenda 077 §6 — fila de revisão de presença da coordenação (painel); rotas em `adminPresenceReviewRoutes.ts`, família `admin.patients`.
   presence_exception: 'Operações',
+  // Spec 126 F5 — ajuste de hora da coordenação (lançar / decidir); rotas em `adminPresenceTimeRoutes.ts`, família `admin.patients`.
+  presence_time: 'Operações',
   assistant_maria: 'Operações',
   assistant_lucero: 'Operações',
   assistant_candela: 'Operações',
@@ -610,6 +612,10 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'daily_report_pending:receive': 'Recibir el aviso a coordinación cuando el informe de una guardia sigue sin enviarse 4 horas después de la salida del prestador (solo ids y horarios, sin datos de persona).',
   // ── Emenda 077 §6 — ver a fila de revisão de presença (nome do prestador e nº do caso) e decidir as exceções de lugar (aprobar/rechazar com código de resolução).
   'presence_exception:review': 'Revisar la fila de presencia: ver prestador y caso de cada turno y aprobar o rechazar las excepciones de lugar con un código de resolución.',
+  // ── Spec 126 F5 — lançar um ajuste de hora (entrada/saída esquecida, tempo extra) sobre um turno; só lança, nunca aprova.
+  'presence_time:request': 'Cargar un ajuste de horario sobre un turno (entrada o salida olvidada, tiempo extra); no permite aprobarlo.',
+  // ── Spec 126 F5 — ver os ajustes pendentes (com o texto curto) e aprovar ou rechazar; só decide, nunca lança. Quem decide é OUTRA pessoa que quem lançou.
+  'presence_time:decide': 'Ver los ajustes de horario pendientes y aprobarlos o rechazarlos (una persona distinta de quien los cargó); no permite cargarlos.',
   'assistant_maria:chat': 'Conversar con la asistente de gestión de reclutamiento',
   'assistant_lucero:chat': 'Conversar con Lucero (gestora clínica, solo estados y conteos)',
   'assistant_candela:chat': 'Conversar con Candela (gestora de coordinación)',
