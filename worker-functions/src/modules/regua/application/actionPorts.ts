@@ -12,8 +12,11 @@ export interface ActionTokens {
   verify(token: string, now: Date): ActionTokenCheck;
 }
 
-/** DONE = efeito gravado agora; ALREADY = já estava registrado (idempotente); GONE = passo/instância não existe; UNAVAILABLE = efeito ainda não ligado. */
-export type LinkActionOutcome = 'DONE' | 'ALREADY' | 'GONE' | 'UNAVAILABLE';
+/**
+ * DONE = efeito gravado agora; ALREADY = já estava registrado (idempotente); GONE = passo/instância não existe; UNAVAILABLE = efeito ainda
+ * não ligado; FAILED = o efeito quebrou (nada gravado; a saída da régua para a falha, quando há, já foi aplicada).
+ */
+export type LinkActionOutcome = 'DONE' | 'ALREADY' | 'GONE' | 'UNAVAILABLE' | 'FAILED';
 
 /** Efeito do POST do link do e-mail (DF-21). O GET nunca chama isto. */
 export interface ReguaLinkActions {

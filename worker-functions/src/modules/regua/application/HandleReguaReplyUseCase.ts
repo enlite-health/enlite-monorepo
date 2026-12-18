@@ -103,7 +103,8 @@ export class HandleReguaReplyUseCase {
     const instance = step && (await this.deps.repo.getInstance(step.instanceId));
     if (!instance || instance.regua !== 'R04_ENCUADRE' || !this.deps.slots) return instance ? 'UNAVAILABLE' : 'GONE';
     if (instance.endedAt) return 'ALREADY';
-    return (await this.deps.slots.pick(instance, choice)) ? 'DONE' : 'ALREADY';
+    const out = await this.deps.slots.pickOrReoffer(instance, choice);
+    return out === 'NOTHING' ? 'ALREADY' : out;
   }
 
   /** SID primeiro (DF-11); sem SID ou sem casar, a instância aberta mais recente do telefone que oferece aquela resposta. */

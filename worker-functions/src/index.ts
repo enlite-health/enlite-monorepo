@@ -1078,7 +1078,7 @@ const reguaReply = new HandleReguaReplyUseCase({
   locator: new PgReguaReplyLocator(dbPool),
   events: reguaEvents,
   decliner: new PgInviteDecliner(dbPool, pubsubClient),
-  slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents }),
+  slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents, reportError }),
 });
 domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler({
   open: new OpenReguaUseCase(reguaEventDeps),

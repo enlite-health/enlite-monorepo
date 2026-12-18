@@ -7,7 +7,7 @@
  * faltada (`attendance='absent'`, mesmo AT, mesma vaga) é liberada — `closed` + `returned` — na MESMA transação da nova reserva. A reserva
  * falhou → a liberação volta junto (nada pela metade). Participação aberta que não é `absent` nunca é liberada. O AT nunca escolheu → nada
  * muda: o recrutador encerra o evento como hoje, com a anotação automática (regra das atas).
- * Cenários (id da matriz do relatório): a1/a2/a3 · a-email · n · c · d · e · f · g · h · i · j-tomado · j-passado · k+o · l · m · m2 · p · q.
+ * Cenários (id da matriz do relatório): a1/a2/a3 · a-email · a-email-erro · n · c · d · e · f · g · h · i · j-tomado · j-passado · k+o · l · m · m2 · p · q.
  * Onde o código diverge da regra, o teste DOCUMENTA o comportamento atual (comentário "ACHADO") — não conserta produto.
  *
  * Gatilhos pela borda: webhook Twilio (`/api/webhooks/twilio/inbound`), link do e-mail (`/regua/acao`), pré-screening (`/api/internal/prescreening/events`), rota `fire`
@@ -296,6 +296,23 @@ describe('régua 04 · S4b: todos os caminhos da participação faltada (PR #108
     expect((await parts(c.workerId, c.jobId)).map((x) => [x.event_id, x.attendance, x.release_kind, x.outcome]))
       .toEqual([[ev.id, 'absent', 'closed', 'returned'], [evs[1].id, null, null, null]]);
     expect(await codes(c)).toContain('S3_RE');
+  });
+
+  it('a-email-erro link "agendar" com a reserva QUEBRANDO (e-mail do AT inválido): nunca 500; página neutra, nada reservado, a faltada segue aberta e cai no S2_RE (mesma saída do horário tomado)', async () => {
+    const c = await qualified();
+    await noShow(c);
+    await fire(c, 'S4B');
+    await pool.query(`UPDATE workers SET email = 'sem-arroba' WHERE id = $1`, [c.workerId]);
+    const t = new HmacActionTokens(HMAC_SECRET).issue((await step(c, 'S4B', 'EMAIL')).id, 'agendar', new Date());
+    const res = await api.post('/regua/acao', new URLSearchParams({ t, slot: '2' }).toString(), { ...FORM, headers: { ...FORM.headers, 'Accept-Language': 'es-AR' } });
+    expect(res.status).toBe(200);
+    expect(String(res.data)).toContain('No pudimos completar tu pedido en este momento.');
+    expect(String(res.data)).not.toContain('sem-arroba');
+    expect(await events(c.jobId)).toHaveLength(1);
+    expect(await parts(c.workerId, c.jobId)).toEqual([expect.objectContaining(OPEN_ABSENT)]);
+    expect(await codes(c)).toContain('S2_RE');
+    expect(await codes(c)).not.toContain('S3_RE');
+    expect((await r04(c)).ended_at).toBeNull();
   });
 
   // ─── n: o AT não escolheu; o recrutador encerra o evento como hoje — com a anotação automática ───

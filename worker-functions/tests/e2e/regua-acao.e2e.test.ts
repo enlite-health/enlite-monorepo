@@ -25,11 +25,14 @@ describe('GET/POST /regua/acao (DF-21, SUP-17)', () => {
   const tokens = new HmacActionTokens(SECRET);
   const spy: { calls: Array<[string, LinkAction]> } = { calls: [] };
 
-  const build = (opts: { secret?: boolean } = {}) => {
+  const build = (opts: { secret?: boolean; throws?: boolean } = {}) => {
     const real = new PgReguaLinkActions(pool, repo);
     // declinar/agendar ainda não têm efeito real (T039/T057): o espião prova que o POST chega com a ação certa.
     const actions: ReguaLinkActions = {
-      run: (id, a, i) => { spy.calls.push([id, a]); return real.run(id, a, i); },
+      run: (id, a, i) => {
+        spy.calls.push([id, a]);
+        return opts.throws ? Promise.reject(new Error('falhou para ficticio.qa@example.test')) : real.run(id, a, i);
+      },
     };
     const h = createReguaActionHandlers({
       tokens: opts.secret === false ? null : tokens, steps: repo, actions, clock: { now: () => now },
@@ -181,5 +184,15 @@ describe('GET/POST /regua/acao (DF-21, SUP-17)', () => {
     expect((await app.get('/regua/acao').query({ t: tAg })).text).toMatch(/name="slot" value="3"/);
     expect((await app.post('/regua/acao').type('form').send({ t: tAg, slot: '2' })).status).toBe(501);
     expect(spy.calls.map((c) => c[1])).toEqual(['declinar', 'agendar']);
+  });
+
+  it('ação que lança erro: nunca 500 — página neutra no idioma (es-AR / pt-BR), sem eco do erro', async () => {
+    const { stepId } = await novoPasso();
+    const app = build({ throws: true });
+    const es = await app.post('/regua/acao').type('form').send({ t: tokens.issue(stepId, 'baixa', now) });
+    expect({ status: es.status, neutral: es.text.includes('No pudimos completar tu pedido en este momento.') }).toEqual({ status: 200, neutral: true });
+    expect(es.text).not.toContain('example.test');
+    const pt = await app.post('/regua/acao').set('Accept-Language', 'pt-BR').type('form').send({ t: tokens.issue(stepId, 'baixa', now) });
+    expect({ status: pt.status, neutral: pt.text.includes('Não conseguimos concluir seu pedido agora.') }).toEqual({ status: 200, neutral: true });
   });
 });
