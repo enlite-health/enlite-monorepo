@@ -20,6 +20,9 @@ export class PgInviteDecliner implements InviteDecliner {
         [workerId, jobPostingId],
       );
       if (rows[0]?.stage !== 'INVITED') return;
+      // Recusar não é se candidatar: o convite automático chega a quem tem o cadastro incompleto, e o UPSERT do funil
+      // (source 'manual') cairia na trava `enforce_worker_registered_for_application`. Vale só nesta transação.
+      await client.query(`SET LOCAL app.bypass_registered_guard = 'on'`);
       // Convite sem ficha de enquadre: `encuadreId: null` pula os UPDATE de encuadres (moveApplicationStage.ts:31-36).
       const moved = await moveApplicationStage(client, {
         workerId, jobPostingId, encuadreId: null, targetStage: 'REJECTED', actorUid: null, reasonCategory: 'WORKER_DECLINED',

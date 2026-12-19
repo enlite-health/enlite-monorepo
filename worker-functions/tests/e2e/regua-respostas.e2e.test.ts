@@ -58,13 +58,13 @@ describe('POST /api/webhooks/twilio/inbound — respostas da régua (T055)', () 
          JOIN worker_job_applications a ON a.id = h.application_id WHERE a.worker_id = $1 AND a.job_posting_id = $2`, [workerId, jobId])).rows.map((r) => r.reason);
 
   /** AT AR com WJA INVITED, R01 aberta e o passo `sentCode` já saído (QUEUED, com o SID da Twilio); C-L1/C-L2/C-E ainda agendados. */
-  async function cenario(sentCode: StepCode = 'C0') {
+  async function cenario(sentCode: StepCode = 'C0', status: 'REGISTERED' | 'INCOMPLETE_REGISTER' = 'REGISTERED') {
     const n = `${TAG}-${Date.now()}-${++seq}`;
     const phone = `+54110${String(Date.now()).slice(-6)}${seq}`;
     const w = await pool.query<{ id: string }>(
       `INSERT INTO workers (auth_uid, email, phone, country, timezone, status, occupation, is_test, lgpd_consent_at, first_name_encrypted)
-       VALUES ($1, $2, $3, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'AT', false, now(), $4) RETURNING id`,
-      [`uid-${n}`, `${n}@regua-respostas.e2e`, phone, Buffer.from('Ana').toString('base64')], // KMS em passthrough (base64) no stack
+       VALUES ($1, $2, $3, 'AR', 'America/Argentina/Buenos_Aires', $5, 'AT', false, now(), $4) RETURNING id`,
+      [`uid-${n}`, `${n}@regua-respostas.e2e`, phone, Buffer.from('Ana').toString('base64'), status], // KMS em passthrough (base64) no stack
     );
     const workerId = w.rows[0].id;
     workerIds.push(workerId);
@@ -122,6 +122,16 @@ describe('POST /api/webhooks/twilio/inbound — respostas da régua (T055)', () 
     const sent = await outboxOf(c.workerId, 'regua_r_%');
     expect(sent).toHaveLength(1);
     expect((await stepRows(c.instanceId, 'R')).find((s) => s.medium === 'WHATSAPP')!.status).toBe('QUEUED');
+  });
+
+  // O convite automático (source 'system') chega a quem tem o cadastro incompleto; a trava "só REGISTERED se candidata"
+  // não pode barrar a RECUSA (visto em prd 19/12: o UPSERT do funil nasce com source 'manual' e o trigger o recusava).
+  it('DECLINE com cadastro incompleto: candidatura vai a REJECTED e a sequência é cancelada', async () => {
+    const c = await cenario('C0', 'INCOMPLETE_REGISTER');
+    expect((await inbound({ From: c.from, ButtonPayload: 'REGUA_DECLINE', OriginalRepliedMessageSid: c.sid })).status).toBe(200);
+    expect((await wja(c.workerId, c.jobPostingId)).stage).toBe('REJECTED');
+    for (const code of ['C_L1', 'C_L2', 'C_E'] as StepCode[]) expect((await stepRows(c.instanceId, code)).map((s) => s.status)).toEqual(['CANCELLED']);
+    expect(await stepRows(c.instanceId, 'R')).toHaveLength(2);
   });
 
   it('DECLINE 2x (duplo toque): uma só rejeição, uma só R', async () => {
