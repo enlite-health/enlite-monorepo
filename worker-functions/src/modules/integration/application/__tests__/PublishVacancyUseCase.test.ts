@@ -48,6 +48,7 @@ describe('PublishVacancyUseCase', () => {
     expect(out).toEqual({ jobPostingId: JP_ID });
     expect(mockConnect).not.toHaveBeenCalled();
     expect(p.onPublished).toHaveBeenCalledWith(JP_ID, []);
+    expect(mockClientQuery).not.toHaveBeenCalled(); // sem transação = sem vacancy.created de novo
   });
 
   it('400 sem perguntas, e nada é gravado', async () => {
@@ -81,5 +82,45 @@ describe('PublishVacancyUseCase', () => {
     const falha = port();
     falha.onPublished.mockRejectedValueOnce(new QuestionnaireLoadFailedError(JP_ID, 'Error'));
     await expect(new PublishVacancyUseCase(falha).publish({ jobPostingId: JP_ID })).rejects.toBeInstanceOf(QuestionnaireLoadFailedError);
+  });
+
+  describe('vacancy.created ao publicar (abre a Régua R01)', () => {
+    const insertEvento = () => mockClientQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO domain_events'));
+    const publicaComUpdate = (rowCount: number) => {
+      mockClientQuery.mockImplementation(async (sql: string) =>
+        String(sql).startsWith('UPDATE job_postings') ? { rows: [], rowCount } : { rows: [], rowCount: 0 });
+      mockQuery.mockResolvedValueOnce(vaga()).mockResolvedValueOnce({ rows: [{ id: 'q1' }] });
+    };
+
+    it('primeira publicação (rascunho → no ar): grava vacancy.created na MESMA transação, com o trace do ator', async () => {
+      publicaComUpdate(1);
+      await new PublishVacancyUseCase(port()).publish(
+        { jobPostingId: JP_ID },
+        { actorUserId: null, actorType: 'HUMAN', actorLabel: 'teste', traceId: 'trace-1' },
+      );
+      const sqls = clientSqls();
+      const ins = sqls.findIndex((s) => s.includes("'vacancy.created'"));
+      expect(ins).toBeGreaterThan(sqls.findIndex((s) => s.includes('UPDATE job_postings')));
+      expect(ins).toBeLessThan(sqls.indexOf('COMMIT'));
+      expect(insertEvento()?.[1]).toEqual([JSON.stringify({ jobPostingId: JP_ID }), 'trace-1']);
+    });
+
+    it('UPDATE não pegou rascunho (outra publicação ganhou a corrida): não emite de novo', async () => {
+      publicaComUpdate(0);
+      await new PublishVacancyUseCase(port()).publish({ jobPostingId: JP_ID });
+      expect(insertEvento()).toBeUndefined();
+    });
+
+    it('falha ao gravar o evento desfaz a publicação (ROLLBACK) e o erro sobe', async () => {
+      publicaComUpdate(1);
+      mockClientQuery.mockImplementation(async (sql: string) => {
+        if (String(sql).startsWith('UPDATE job_postings')) return { rows: [], rowCount: 1 };
+        if (String(sql).includes('INSERT INTO domain_events')) throw new Error('boom');
+        return { rows: [], rowCount: 0 };
+      });
+      await expect(new PublishVacancyUseCase(port()).publish({ jobPostingId: JP_ID })).rejects.toThrow('boom');
+      expect(clientSqls()).toContain('ROLLBACK');
+      expect(clientSqls()).not.toContain('COMMIT');
+    });
   });
 });
