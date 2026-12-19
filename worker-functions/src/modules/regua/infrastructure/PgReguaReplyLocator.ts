@@ -24,10 +24,17 @@ export class PgReguaReplyLocator implements ReguaReplyLocator {
     const { rows } = await this.pool.query<Row>(
       `SELECT s.id AS step_id, s.instance_id, s.step_code
          FROM workers w
-         JOIN regua_instances i ON i.worker_id = w.id AND i.ended_at IS NULL
+         JOIN regua_instances i ON i.worker_id = w.id
          JOIN regua_steps s ON s.instance_id = i.id AND s.medium = 'WHATSAPP' AND s.status = 'QUEUED'
         WHERE w.phone = ANY($1::text[]) AND w.merged_into_id IS NULL AND w.deleted_at IS NULL -- mesclado/apagado não responde (WorkerRepository)
-        ORDER BY i.started_at DESC, s.due_at DESC`,
+          -- A R (pergunta do motivo) sai DEPOIS que o declínio fecha a instância, e o dígito digitado chega sem o SID citado:
+          -- ela segue aguardando resposta por 48 h, até o motivo ser gravado.
+          AND (i.ended_at IS NULL OR (s.step_code = 'R' AND i.ended_at > now() - interval '48 hours' AND NOT EXISTS (
+                SELECT 1 FROM invite_decline_reasons r
+                  JOIN worker_job_application_stage_history h ON h.id = r.stage_history_id
+                  JOIN worker_job_applications a ON a.id = h.application_id
+                 WHERE a.worker_id = i.worker_id AND a.job_posting_id = i.job_posting_id)))
+        ORDER BY (i.ended_at IS NULL) DESC, i.started_at DESC, s.due_at DESC`,
       [generatePhoneCandidates(phone)], // `workers.phone` é gravado sem '+' (5491…); Twilio e Chatwoot mandam +54…, e o Chatwoot às vezes sem '+'
     );
     return rows.map(toRef);
