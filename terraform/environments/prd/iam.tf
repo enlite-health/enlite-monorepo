@@ -17,7 +17,8 @@ module "sa_enlite_functions" {
     "roles/aiplatform.user", # Vertex AI (geração de descrição + prescreening via ADC)
     "roles/cloudsql.client",
     "roles/cloudtasks.enqueuer",
-    "roles/firebaseauth.admin", # spec 050 R-41: papel estreito de Auth (11 permissões, nenhuma de Storage); R-42 tirou o firebase.admin
+    "roles/cloudtasks.taskDeleter", # spec 123: a régua apaga a task do passo cancelado (fecho da R01, recusa, baixa)
+    "roles/firebaseauth.admin",     # spec 050 R-41: papel estreito de Auth (11 permissões, nenhuma de Storage); R-42 tirou o firebase.admin
     "roles/pubsub.publisher",
     "roles/secretmanager.secretAccessor",
     "roles/serviceusage.apiKeysViewer",
@@ -31,6 +32,12 @@ resource "google_service_account_iam_member" "sa_enlite_functions_self_token_cre
   service_account_id = module.sa_enlite_functions.name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = module.sa_enlite_functions.member
+}
+
+# spec 123: papel dado por gcloud em 19/12/2026 (sem ele o fecho da R01 falhava com PERMISSION_DENIED e a R02 não abria).
+import {
+  to = module.sa_enlite_functions.google_project_iam_member.roles["roles/cloudtasks.taskDeleter"]
+  id = "enlite-prd roles/cloudtasks.taskDeleter serviceAccount:enlite-functions-sa@enlite-prd.iam.gserviceaccount.com"
 }
 
 import {
