@@ -150,7 +150,7 @@ export class BlockedApplicationRepository {
       // Evento pelo helper do dono (`enqueueDomainEvent`, módulo notification), na MESMA transação do upsert.
       await withActorContext(this.pool, async (client) => {
         const { rows } = await client.query<{ inserted: boolean }>(`${upsertSql} RETURNING (xmax = 0) AS inserted`, values);
-        if (rows[0]?.inserted) await enqueueDomainEvent(client, { event: APPLICATION_BLOCKED_EVENT, payload });
+        if (rows?.[0]?.inserted) await enqueueDomainEvent(client, { event: APPLICATION_BLOCKED_EVENT, payload });
       });
     } else {
       await this.pool.query(upsertSql, values);
