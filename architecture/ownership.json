@@ -4844,6 +4844,13 @@
   },
   {
    "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/shifts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:25",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
    "method": "POST",
    "path": "/api/admin/presence-time/period/close",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:20",

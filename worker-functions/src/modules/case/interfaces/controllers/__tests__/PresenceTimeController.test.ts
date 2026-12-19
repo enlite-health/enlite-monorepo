@@ -14,6 +14,7 @@ import { logger } from '@shared/logging';
 import { PresenceTimeController } from '../PresenceTimeController';
 import { createAdminPresenceTimeRoutes } from '../../routes/adminPresenceTimeRoutes';
 import { PresenceTimeUseCase } from '../../../application/PresenceTimeUseCase';
+import { ListWorkerShiftsUseCase } from '../../../application/ListWorkerShiftsUseCase';
 import { PresenceUnavailableError } from '../../../application/ports/PresenceReaderPort';
 import { PresenceTimeUpstreamError, type PendingAdjustment, type PresenceTimeGateway, type TimeMirror } from '../../../application/ports/PresenceTimePorts';
 
@@ -66,10 +67,14 @@ function fakeAttendance(over: Partial<PresenceTimeGateway> = {}): PresenceTimeGa
   };
 }
 
+const SHIFT = { occurrenceId: 'a1b2c3d4-0000-4000-8000-000000000001', slotId: 'a1b2c3d4-0000-4000-8000-000000000003', patientId: 'p1', country: 'AR', startTime: '08:00', endTime: '16:00' };
+
 function harness(opts: { cells: string[]; uid?: string; countries?: string[]; gateway?: PresenceTimeGateway; auth?: AuthMiddleware }) {
   const uid = opts.uid ?? SOLICITANTE;
   const gateway = opts.gateway ?? fakeAttendance();
   const useCase = new PresenceTimeUseCase(gateway, async () => opts.countries ?? ['AR'], { enrichKeyed: async () => new Map(), staffNames: async () => new Map() });
+  const lister = { listForWorkerDay: jest.fn().mockResolvedValue([SHIFT]) };
+  const shifts = new ListWorkerShiftsUseCase(lister, { caseNumbers: async () => new Map([['p1', 1234]]) }, async () => opts.countries ?? ['AR']);
   const permissions = new PermissionMiddleware({
     client: {
       resolve: jest.fn().mockResolvedValue({
@@ -80,21 +85,22 @@ function harness(opts: { cells: string[]; uid?: string; countries?: string[]; ga
     audit: { record: jest.fn() },
     env: { PERMISSION_ENGINE_ENABLED: 'true', PERMISSION_ENFORCED_ROUTES: 'admin.patients' },
   });
-  const router = createAdminPresenceTimeRoutes(new PresenceTimeController(useCase), opts.auth ?? authDouble(), permissions);
+  const router = createAdminPresenceTimeRoutes(new PresenceTimeController(useCase, shifts), opts.auth ?? authDouble(), permissions);
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { req.authContext = { principal: { id: uid, roles: ['admin'] } } as never; next(); });
   app.use('/api/admin', router);
-  return { app, router, gateway: gateway as ReturnType<typeof fakeAttendance> };
+  return { app, router, lister, gateway: gateway as ReturnType<typeof fakeAttendance> };
 }
 
 const URL_REQ = '/api/admin/presence-time/adjustments';
 const URL_DEC = `/api/admin/presence-time/adjustments/${ADJ}/decision`;
 const URL_PEND = '/api/admin/presence-time/pending';
+const URL_SHIFTS = `/api/admin/presence-time/shifts?workerId=${body.worker_id}&date=${body.on_date}&country=AR`;
 const URL_MIR = `/api/admin/presence-time/mirror/${MIRROR.occurrenceId}`;
 
 describe('PresenceTimeController — as células declaradas', () => {
-  it('as 4 rotas declaram presence_time:request / presence_time:decide LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
+  it('as 5 rotas declaram presence_time:request / presence_time:decide LITERAIS no array, e o scanner do catálogo as vê (nunca em closure)', () => {
     const { router } = harness({ cells: [REQUEST] });
     const rotas = scanExpressRouter(router);
     expect(undeclaredRoutes(rotas, () => true)).toEqual([]);
@@ -103,6 +109,7 @@ describe('PresenceTimeController — as células declaradas', () => {
       `POST /presence-time/adjustments ${REQUEST}`,
       `POST /presence-time/adjustments/:id/decision ${DECIDE}`,
       `GET /presence-time/mirror/:occurrence ${DECIDE}`,
+      `GET /presence-time/shifts ${REQUEST}`,
     ]);
   });
 });
@@ -245,6 +252,53 @@ describe('PresenceTimeController — o espelho (GET /presence-time/mirror/:occur
     expect(r404.body).toEqual({ success: false, code: 'OCCURRENCE_NOT_FOUND' });
     const r503 = await request(mk(new PresenceUnavailableError('timeout'))).get(URL_MIR).expect(503);
     expect(r503.body).toEqual({ success: false, code: 'UPSTREAM_UNAVAILABLE' });
+  });
+});
+
+describe('PresenceTimeController — turnos do prestador no dia (GET /presence-time/shifts)', () => {
+  it('sem token → 401; sem a célula presence_time:request → 403 (só `decide` não monta o ajuste); o itinerário nunca é lido', async () => {
+    const semToken = { requireStaff: () => (_q: unknown, res: express.Response) => { res.status(401).json({ success: false }); } } as unknown as AuthMiddleware;
+    const a = harness({ cells: [REQUEST, DECIDE], auth: semToken });
+    await request(a.app).get(URL_SHIFTS).expect(401);
+    const b = harness({ cells: [DECIDE] });
+    await request(b.app).get(URL_SHIFTS).expect(403);
+    const c = harness({ cells: ['patient_itinerary:update'] });
+    await request(c.app).get(URL_SHIFTS).expect(403);
+    for (const h of [a, b, c]) expect(h.lister.listForWorkerDay).not.toHaveBeenCalled();
+  });
+
+  it('com presence_time:request → 200 com ids, horário e nº do caso (nada de nome); o itinerário é lido com prestador e dia da query', async () => {
+    const { app, lister } = harness({ cells: [REQUEST] });
+    const r = await request(app).get(URL_SHIFTS).expect(200);
+    expect(r.body).toEqual({ success: true, data: [{ occurrenceId: SHIFT.occurrenceId, slotId: SHIFT.slotId, start: '08:00', end: '16:00', caseNumber: 1234 }] });
+    expect(lister.listForWorkerDay).toHaveBeenCalledWith(body.worker_id, body.on_date);
+  });
+
+  it('query fora da forma (workerId não-uuid, data torta, país minúsculo, chave extra, faltando) → 400 e nada é lido', async () => {
+    const { app, lister } = harness({ cells: [REQUEST] });
+    const ok = `workerId=${body.worker_id}&date=${body.on_date}&country=AR`;
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.worker_id, 'nao-e-uuid')}`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '25/11/2026')}`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace('AR', 'ar')}`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?${ok}&nome=x`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?workerId=${body.worker_id}&date=${body.on_date}`).expect(400);
+    expect(lister.listForWorkerDay).not.toHaveBeenCalled();
+  });
+
+  it('data com forma certa mas inexistente no calendário (2026-13-45, 2026-02-30) → 400 e nada é lido; 2028-02-29 (bissexto) passa', async () => {
+    const { app, lister } = harness({ cells: [REQUEST] });
+    const ok = `workerId=${body.worker_id}&date=${body.on_date}&country=AR`;
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2026-13-45')}`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2026-02-30')}`).expect(400);
+    expect(lister.listForWorkerDay).not.toHaveBeenCalled();
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2028-02-29')}`).expect(200);
+  });
+
+  it('país fora do escopo do ator → 403; ator sem país → 403', async () => {
+    const { app, lister } = harness({ cells: [REQUEST], countries: ['BR'] });
+    await request(app).get(URL_SHIFTS).expect(403);
+    expect(lister.listForWorkerDay).not.toHaveBeenCalled();
+    await request(harness({ cells: [REQUEST], countries: [] }).app).get(URL_SHIFTS).expect(403);
   });
 });
 

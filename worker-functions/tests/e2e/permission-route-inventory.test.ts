@@ -547,6 +547,8 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/presence-time/adjustments → presence_time:request',
         'POST /api/admin/presence-time/adjustments/:id/decision → presence_time:decide',
         'GET /api/admin/presence-time/mirror/:occurrence → presence_time:decide',
+        // spec 126 F10: turnos do prestador no dia (monta o ajuste "sin fila" sem digitar uuid) — mesma célula de quem lança.
+        'GET /api/admin/presence-time/shifts → presence_time:request',
         // spec 126 F8 (fechar e reabrir o período da folha, `adminPayrollPeriodRoutes.ts`): família admin.patients, payroll_period:close fecha; payroll_period:reopen pede e aprova a reabertura.
         'POST /api/admin/presence-time/period/close → payroll_period:close',
         'POST /api/admin/presence-time/period/reopen/request → payroll_period:reopen',

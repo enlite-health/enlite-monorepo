@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ADJUSTMENT_REASONS,
@@ -19,6 +19,7 @@ import { FormField } from '@presentation/components/molecules/FormField';
 import { Card } from '@presentation/components/organisms/Card';
 import { shiftLabel } from './presenceReviewHelpers';
 import { adjustmentErrorKey } from './presenceReviewErrors';
+import { WorkerShiftFields } from './WorkerShiftFields';
 
 /** Teto do trecho ajustado e do texto livre (spec 126 §7): a tela valida, o servidor valida de novo. */
 const MAX_ADJUSTMENT_HOURS = 16;
@@ -39,10 +40,13 @@ interface AdjustmentForm {
 }
 
 /** Primeiro problema do formulário como sufixo de chave i18n (`adminPresenceTime.validation.*`), ou `null` se pode enviar. */
-function validateAdjustment(f: AdjustmentForm): string | null {
-  if (![f.occurrenceId, f.slotId, f.workerId].every((v) => UUID.test(v.trim()))) return 'invalidId';
+function validateAdjustment(f: AdjustmentForm, sinFila: boolean): string | null {
+  // Sem fila os ids vêm do servidor (busca + turno escolhido): basta ter escolhido; da linha, vêm do item e seguem checados como uuid.
+  if (!sinFila && ![f.occurrenceId, f.slotId, f.workerId].every((v) => UUID.test(v.trim()))) return 'invalidId';
   if (!f.country) return 'missingCountry';
+  if (sinFila && !f.workerId) return 'missingWorker';
   if (!f.onDate) return 'missingDate';
+  if (sinFila && !f.occurrenceId) return 'missingShift';
   const from = Date.parse(f.from);
   const to = Date.parse(f.to);
   if (Number.isNaN(from) || Number.isNaN(to)) return 'missingTime';
@@ -101,7 +105,8 @@ export function AdjustmentDialog({ countries, item, itemCountry, onLancado, onCa
   const [enviando, setEnviando] = useState(false);
   const [erroKey, setErroKey] = useState<string | null>(null);
   const set = <K extends keyof AdjustmentForm>(k: K, v: AdjustmentForm[K]) => setForm((p) => ({ ...p, [k]: v }));
-  const problema = validateAdjustment(form);
+  const problema = validateAdjustment(form, item === undefined);
+  const patchForm = useCallback((p: Partial<AdjustmentForm>) => setForm((prev) => ({ ...prev, ...p })), []);
   // Na linha o texto é opcional para todo motivo (o attendance só exige com OTHER); no "sin fila" segue só com OTHER.
   const comNota = item !== undefined || form.reason === 'OTHER';
 
@@ -184,15 +189,6 @@ export function AdjustmentDialog({ countries, item, itemCountry, onLancado, onCa
         )}
         <div className="mt-3 space-y-3">
           {!item && (<>
-          <FormField label={t('adminPresenceTime.dialog.occurrence')} labelSize="compact" htmlFor={id('occurrence')}>
-            <Input ref={firstRef} id={id('occurrence')} inputSize="dense" data-testid="adjustment-occurrence" value={form.occurrenceId} onChange={(e) => set('occurrenceId', e.target.value)} />
-          </FormField>
-          <FormField label={t('adminPresenceTime.dialog.slot')} labelSize="compact" htmlFor={id('slot')}>
-            <Input id={id('slot')} inputSize="dense" data-testid="adjustment-slot" value={form.slotId} onChange={(e) => set('slotId', e.target.value)} />
-          </FormField>
-          <FormField label={t('adminPresenceTime.dialog.worker')} labelSize="compact" htmlFor={id('worker')}>
-            <Input id={id('worker')} inputSize="dense" data-testid="adjustment-worker" value={form.workerId} onChange={(e) => set('workerId', e.target.value)} />
-          </FormField>
           <FormField label={t('adminPresenceTime.dialog.country')} labelSize="compact">
             <Combobox
               inputSize="dense"
@@ -204,9 +200,7 @@ export function AdjustmentDialog({ countries, item, itemCountry, onLancado, onCa
               onChange={(v) => set('country', v)}
             />
           </FormField>
-          <FormField label={t('adminPresenceTime.dialog.onDate')} labelSize="compact" htmlFor={id('date')}>
-            <Input id={id('date')} type="date" inputSize="dense" data-testid="adjustment-date" value={form.onDate} onChange={(e) => set('onDate', e.target.value)} />
-          </FormField>
+          <WorkerShiftFields country={form.country} value={form} onChange={patchForm} />
           </>)}
           {item ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

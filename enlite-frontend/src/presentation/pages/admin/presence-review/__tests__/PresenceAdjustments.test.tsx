@@ -18,7 +18,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: Re
 vi.mock('@infrastructure/services/FirebaseAuthService', () => ({
   FirebaseAuthService: vi.fn().mockImplementation(() => ({ getIdToken: vi.fn().mockResolvedValue('t') })),
 }));
-const api = { getQueue: vi.fn(), decide: vi.fn(), getPendingAdjustments: vi.fn(), requestAdjustment: vi.fn(), decideAdjustment: vi.fn(), getTimeMirror: vi.fn() };
+const api = { getQueue: vi.fn(), decide: vi.fn(), getPendingAdjustments: vi.fn(), requestAdjustment: vi.fn(), decideAdjustment: vi.fn(), getTimeMirror: vi.fn(), getWorkerShifts: vi.fn() };
+const workers = { listWorkers: vi.fn() };
+vi.mock('@infrastructure/http/AdminWorkerListApiService', () => ({ AdminWorkerListApiService: { listWorkers: (...a: unknown[]) => workers.listWorkers(...a) } }));
 vi.mock('@infrastructure/http/AdminPresenceReviewApiService', async (orig) => ({
   ...(await orig<typeof import('@infrastructure/http/AdminPresenceReviewApiService')>()),
   AdminPresenceReviewApiService: {
@@ -28,6 +30,7 @@ vi.mock('@infrastructure/http/AdminPresenceReviewApiService', async (orig) => ({
     requestAdjustment: (...a: unknown[]) => api.requestAdjustment(...a),
     decideAdjustment: (...a: unknown[]) => api.decideAdjustment(...a),
     getTimeMirror: (...a: unknown[]) => api.getTimeMirror(...a),
+    getWorkerShifts: (...a: unknown[]) => api.getWorkerShifts(...a),
   },
 }));
 
@@ -74,6 +77,9 @@ async function abrirAbaAjustes(): Promise<void> {
 
 beforeEach(() => {
   Object.values(api).forEach((m) => m.mockReset());
+  workers.listWorkers.mockReset();
+  workers.listWorkers.mockResolvedValue({ data: [{ id: ID3, name: 'Fulana Prueba' }], total: 1 });
+  api.getWorkerShifts.mockResolvedValue([{ occurrenceId: ID2, slotId: ID1, start: '08:00', end: '16:00', caseNumber: 1234 }]);
   api.getQueue.mockResolvedValue({ country: 'AR', countries: ['AR'], items: [], nextCursor: null });
   api.getPendingAdjustments.mockResolvedValue({ country: 'AR', countries: ['AR'], items: [] });
 });
@@ -177,11 +183,20 @@ describe('ajuste de hora — aprovar e recusar', () => {
 describe('ajuste de hora — lançar', () => {
   beforeEach(() => postura([REVIEW, REQUEST, DECIDE]));
 
-  const preencher = (over: { from?: string; to?: string } = {}) => {
-    fireEvent.change(screen.getByTestId('adjustment-occurrence'), { target: { value: ID2 } });
-    fireEvent.change(screen.getByTestId('adjustment-slot'), { target: { value: ID1 } });
-    fireEvent.change(screen.getByTestId('adjustment-worker'), { target: { value: ID3 } });
+  /** Como a pessoa: busca a prestadora pelo nome, escolhe o dia e o turno daquele dia (nenhum identificador digitado). */
+  const escolherPrestadoraDiaTurno = async () => {
+    fireEvent.click(screen.getByTestId('adjustment-worker'));
+    await userEvent.type(screen.getByTestId('adjustment-worker-search'), 'fulana');
+    await waitFor(() => expect(workers.listWorkers).toHaveBeenCalledWith({ search: 'fulana', limit: '20' }));
+    fireEvent.click(await waitFor(() => { const o = document.querySelector(`[role="option"][data-value="${ID3}"] button`); if (!o) throw new Error('sem opção'); return o; }));
     fireEvent.change(screen.getByTestId('adjustment-date'), { target: { value: '2026-11-25' } });
+    await waitFor(() => expect(api.getWorkerShifts).toHaveBeenCalledWith({ workerId: ID3, date: '2026-11-25', country: 'AR' }));
+  };
+  const preencher = async (over: { from?: string; to?: string } = {}) => {
+    await escolherPrestadoraDiaTurno();
+    await waitFor(() => expect(screen.getByTestId('adjustment-shift')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('adjustment-shift'));
+    fireEvent.click(document.querySelector(`[role="option"][data-value="${ID2}"] button`)!);
     fireEvent.change(screen.getByTestId('adjustment-from'), { target: { value: over.from ?? '2026-11-25T08:00' } });
     fireEvent.change(screen.getByTestId('adjustment-to'), { target: { value: over.to ?? '2026-11-25T12:00' } });
   };
@@ -193,7 +208,7 @@ describe('ajuste de hora — lançar', () => {
 
   it('🔴 `OTHER` exige texto: sem texto o botão fica desabilitado; o texto tem contador, teto de 280 e aviso de saúde', async () => {
     await abrir();
-    preencher();
+    await preencher();
     expect(screen.getByTestId('adjustment-submit')).toBeEnabled();
     expect(screen.queryByTestId('adjustment-note')).not.toBeInTheDocument(); // o texto só existe com OTHER
     fireEvent.click(screen.getByTestId('adjustment-reason'));
@@ -211,7 +226,7 @@ describe('ajuste de hora — lançar', () => {
 
   it('o trecho é de no máximo 16 h: 17 h bloqueia, 16 h passa; fim antes do início bloqueia', async () => {
     await abrir();
-    preencher({ from: '2026-11-25T01:00', to: '2026-11-25T18:00' });
+    await preencher({ from: '2026-11-25T01:00', to: '2026-11-25T18:00' });
     expect(screen.getByTestId('adjustment-submit')).toBeDisabled();
     expect(screen.getByTestId('adjustment-hint')).toHaveTextContent('El ajuste no puede pasar de 16 horas.');
     fireEvent.change(screen.getByTestId('adjustment-to'), { target: { value: '2026-11-25T17:00' } });
@@ -224,7 +239,7 @@ describe('ajuste de hora — lançar', () => {
   it('lançar manda o corpo sem uid, com texto SÓ em OTHER; fecha, avisa e relê os pendentes', async () => {
     api.requestAdjustment.mockResolvedValue({ adjustmentId: ID1, state: 'PENDING' });
     await abrir();
-    preencher();
+    await preencher();
     fireEvent.click(screen.getByTestId('adjustment-submit'));
     await waitFor(() => expect(api.requestAdjustment).toHaveBeenCalledTimes(1));
     const body = api.requestAdjustment.mock.calls[0][0] as Record<string, unknown>;
@@ -235,10 +250,51 @@ describe('ajuste de hora — lançar', () => {
     expect(screen.queryByTestId('adjustment-dialog')).not.toBeInTheDocument();
   });
 
+  it('🔴 sin fila não pede identificador: prestadora por nome → dia → turno ("Caso EN1234 · 08:00–16:00"); só então Lanzar, e o corpo leva os ids do turno escolhido', async () => {
+    api.requestAdjustment.mockResolvedValue({ adjustmentId: ID1, state: 'PENDING' });
+    await abrir();
+    for (const tid of ['adjustment-occurrence', 'adjustment-slot']) expect(screen.queryByTestId(tid)).toBeNull();
+    expect(screen.getByTestId('adjustment-submit')).toBeDisabled();
+    expect(screen.getByTestId('adjustment-hint')).toHaveTextContent('Elegí la prestadora.');
+    await escolherPrestadoraDiaTurno();
+    expect(api.getWorkerShifts).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId('adjustment-shift')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('adjustment-shift'));
+    expect(document.querySelector(`[role="option"][data-value="${ID2}"]`)).toHaveTextContent('Caso EN1234 · 08:00–16:00');
+    expect(screen.getByTestId('adjustment-submit')).toBeDisabled(); // falta escolher o turno
+    expect(screen.getByTestId('adjustment-hint')).toHaveTextContent('Elegí el turno.');
+    fireEvent.click(document.querySelector(`[role="option"][data-value="${ID2}"] button`)!);
+    fireEvent.change(screen.getByTestId('adjustment-from'), { target: { value: '2026-11-25T08:00' } });
+    fireEvent.change(screen.getByTestId('adjustment-to'), { target: { value: '2026-11-25T12:00' } });
+    expect(screen.getByTestId('adjustment-submit')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('adjustment-submit'));
+    await waitFor(() => expect(api.requestAdjustment).toHaveBeenCalledTimes(1));
+    expect(api.requestAdjustment.mock.calls[0][0]).toMatchObject({ occurrenceId: ID2, slotId: ID1, workerId: ID3, country: 'AR', onDate: '2026-11-25' });
+  });
+  it('🔴 dia sem turno: "Sin turnos ese día", o turno fica desabilitado e Lanzar não habilita', async () => {
+    api.getWorkerShifts.mockResolvedValue([]);
+    await abrir();
+    await escolherPrestadoraDiaTurno();
+    expect(await screen.findByTestId('adjustment-no-shifts')).toHaveTextContent('Sin turnos ese día');
+    expect(screen.getByTestId('adjustment-shift')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('adjustment-from'), { target: { value: '2026-11-25T08:00' } });
+    fireEvent.change(screen.getByTestId('adjustment-to'), { target: { value: '2026-11-25T12:00' } });
+    expect(screen.getByTestId('adjustment-submit')).toBeDisabled();
+    expect(api.requestAdjustment).not.toHaveBeenCalled();
+  });
+  it('trocar o dia depois de escolher o turno descarta o turno (não manda o id de outro dia)', async () => {
+    await abrir();
+    await preencher();
+    expect(screen.getByTestId('adjustment-submit')).toBeEnabled();
+    fireEvent.change(screen.getByTestId('adjustment-date'), { target: { value: '2026-11-26' } });
+    await waitFor(() => expect(api.getWorkerShifts).toHaveBeenLastCalledWith({ workerId: ID3, date: '2026-11-26', country: 'AR' }));
+    await waitFor(() => expect(screen.getByTestId('adjustment-submit')).toBeDisabled());
+    expect(screen.getByTestId('adjustment-hint')).toHaveTextContent('Elegí el turno.');
+  });
   it('recusa de regra do servidor aparece com texto humano e o diálogo continua aberto', async () => {
     api.requestAdjustment.mockRejectedValue(new ApiError({ success: false, error: 'x', code: 'ADJUSTMENT_OVERLAP' }, 422));
     await abrir();
-    preencher();
+    await preencher();
     fireEvent.click(screen.getByTestId('adjustment-submit'));
     expect(await screen.findByTestId('adjustment-error')).toHaveTextContent('El ajuste se superpone con otro del mismo turno.');
     expect(screen.getByTestId('adjustment-dialog')).toBeInTheDocument();

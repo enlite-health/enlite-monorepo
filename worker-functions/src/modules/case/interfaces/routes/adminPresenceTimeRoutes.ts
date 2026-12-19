@@ -22,6 +22,7 @@ export function createAdminPresenceTimeRoutes(
   router.post('/presence-time/adjustments', staffOnly, perm.require('presence_time', 'request', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.request(req, res));
   router.post('/presence-time/adjustments/:id/decision', staffOnly, perm.require('presence_time', 'decide', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.decide(req, res));
   router.get('/presence-time/mirror/:occurrence', staffOnly, perm.require('presence_time', 'decide', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.mirror(req, res));
+  router.get('/presence-time/shifts', staffOnly, perm.require('presence_time', 'request', { untilEnforced: 'admin' }), (req: Request, res: Response) => controller.shifts(req, res));
 
   return router;
 }

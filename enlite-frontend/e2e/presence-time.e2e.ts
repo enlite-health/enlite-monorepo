@@ -18,6 +18,8 @@ import {
   cleanupStaffAndGroup, grantCell, loginAs, pollAuthz, safeSql, seedStaffInGroup, type MockUser,
 } from './helpers/abac-stack-helper';
 import { cleanupItinerary, seedItinerary, seedTitularAllocation, type ItinerarySeed } from './helpers/itinerary-db-helper';
+import { nameTrgmBidxSql } from './helpers/patient-detail-c-helper';
+import { runSQL } from './helpers/patient-detail-a-helper';
 import { attendancePsql, plusDays, semearOcorrenciaPendente, type PendingException } from './helpers/presence-review-seed';
 
 const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
@@ -64,22 +66,24 @@ function ajusteDe(workerId: string, occurrenceId: string): string {
   return out.split('\n').filter((l) => l.includes('|')).pop() ?? '';
 }
 
-/** A abre a tela, lança o ajuste pelo diálogo (ids, país, data, de/até e motivo) e vê o aviso de lançado. */
+/** A abre a tela, lança o ajuste pelo diálogo (país, prestadora por nome, data, turno, de/até e motivo) e vê o aviso de lançado. */
 async function lancarComoA(page: Page, o: { occ: PendingException; ymd: string; mm: string; motivo: string }): Promise<void> {
   await loginAs(page, A);
   await page.locator(`a[href="${REVISION}"]`).first().click();
   await expect(page.getByTestId('presence-review-page')).toBeVisible();
   await page.getByTestId('adjustment-open').click();
   await expect(page.getByTestId('adjustment-dialog')).toBeVisible();
-
-  for (const [testid, valor] of [['adjustment-occurrence', o.occ.occurrenceId], ['adjustment-slot', seed.slotId], ['adjustment-worker', seed.titularWorkerId]] as const) {
-    await page.getByTestId(testid).click();
-    await page.keyboard.type(valor);
-  }
   await page.getByTestId('adjustment-country').click();
   await page.locator('[role="option"][data-value="AR"] button').click();
+  // Sem identificador digitado (F10): a prestadora se acha pelo NOME, o dia se digita e o turno daquele dia se escolhe na lista.
+  await page.getByTestId('adjustment-worker').click();
+  await page.keyboard.type('Alberto');
+  await page.locator(`[role="option"][data-value="${seed.titularWorkerId}"] button`).click();
   await page.getByTestId('adjustment-date').click();
   await page.keyboard.type(dataTeclas(o.ymd));
+  await expect(page.getByTestId('adjustment-shift')).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId('adjustment-shift').click();
+  await page.locator(`[role="option"][data-value="${o.occ.occurrenceId}"] button`).click(); // o occurrenceId vem do servidor: tem de ser o MESMO que o attendance conhece
   await digitarDataHora(page, 'adjustment-from', o.ymd, '11', o.mm, 'AM');
   await digitarDataHora(page, 'adjustment-to', o.ymd, '12', o.mm, 'PM');
   await page.getByTestId('adjustment-reason').click();
@@ -111,11 +115,15 @@ test.describe('ajuste de hora 126 — A lança, outra pessoa decide, sem célula
   test.beforeAll(async ({ request }) => {
     seed = seedItinerary();
     seedTitularAllocation(seed);
+    // O "sin fila" lista os turnos do itinerário (alocação vigente no dia): as segundas-feiras PASSADAS semeadas precisam estar dentro da vigência,
+    // e a busca por nome só acha worker com `name_trgm_bidx` (semeado por SQL não vem com ele).
+    runSQL(`UPDATE patient_itinerary_assignment SET valid_from = '${plusDays(seed.nextMonday, -30)}' WHERE worker_id = '${seed.titularWorkerId}' AND slot_id = '${seed.slotId}'`);
+    runSQL(`UPDATE workers SET name_trgm_bidx = ${nameTrgmBidxSql('Alberto', 'Marquez')} WHERE id = '${seed.titularWorkerId}'`);
     const base = { workerId: seed.titularWorkerId, slotId: seed.slotId, uid: `e2e-pt-worker-${RUN}` };
     aprovada = semearOcorrenciaPendente({ ...base, onDate: plusDays(seed.nextMonday, -14) });
     recusada = semearOcorrenciaPendente({ ...base, onDate: plusDays(seed.nextMonday, -21) });
     const contas: Array<[string, MockUser, Array<[string, string]>]> = [
-      ['a', A, [['presence_exception', 'review'], ['presence_time', 'request'], ['presence_time', 'decide']]],
+      ['a', A, [['presence_exception', 'review'], ['presence_time', 'request'], ['presence_time', 'decide'], ['worker', 'read']]], // worker:read = a busca de prestadora por nome do "sin fila"
       ['b', B, [['presence_exception', 'review'], ['presence_time', 'decide']]],
       ['c', C, []],
     ];
@@ -124,7 +132,7 @@ test.describe('ajuste de hora 126 — A lança, outra pessoa decide, sem célula
       for (const [recurso, acao] of celulas) grantCell(grupos[chave], recurso, acao);
     }
     // O contrato de acesso tem cache no backend: espera as células chegarem ANTES de abrir a tela.
-    await pollAuthz(request, A, (b) => b?.permissions?.includes('presence_time:request') && b?.permissions?.includes('presence_time:decide'));
+    await pollAuthz(request, A, (b) => b?.permissions?.includes('presence_time:request') && b?.permissions?.includes('presence_time:decide') && b?.permissions?.includes('worker:read'));
     await pollAuthz(request, B, (b) => b?.permissions?.includes('presence_time:decide'));
   });
 

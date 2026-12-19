@@ -21,6 +21,17 @@ export const presenceTimeRequestBodySchema = z
   })
   .strict();
 
+/** `YYYY-MM-DD` de um dia que EXISTE no calendário: o regex sozinho aceita `2026-13-45` e `2026-02-30`; o `Date` UTC "rola" o dia (02-30 → 03-02) ou vira Invalid Date (mês 13), então a ida-e-volta o denuncia. */
+const calendarDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((d) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d); }, { message: 'data inexistente no calendário' });
+
+/** Turnos do prestador no dia (spec 126 F10): só FORMA. Qualquer outra chave → 400. */
+export const presenceTimeShiftsQuerySchema = z
+  .object({ workerId: z.string().uuid(), date: calendarDate, country: z.string().regex(/^[A-Z]{2}$/) })
+  .strict();
+
 export const presenceTimeDecisionParamsSchema = z.object({ id: z.string().uuid() });
 
 export const presenceTimeMirrorParamsSchema = z.object({ occurrence: z.string().uuid() });

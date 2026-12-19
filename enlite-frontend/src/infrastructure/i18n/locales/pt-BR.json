@@ -8293,9 +8293,6 @@
     "dialog": {
       "title": "Lançar ajuste de hora",
       "help": "O ajuste fica pendente: outra pessoa da coordenação precisa aprová-lo para a hora contar.",
-      "occurrence": "Turno (identificador da ocorrência)",
-      "slot": "Identificador do horário",
-      "worker": "Identificador da prestadora",
       "country": "País",
       "onDate": "Data do turno",
       "from": "De",
@@ -8312,7 +8309,19 @@
       "mirrorSummary": "Medido {{measured}} · Extensão {{extension}} · Ajustes {{adjustment}}",
       "pendingNotice": "Fica pendente: outra pessoa da coordenação aprova.",
       "noteLabel": "Nota",
-      "submitRow": "Lançar ajuste"
+      "submitRow": "Lançar ajuste",
+      "workerSearch": "Prestadora",
+      "workerPlaceholder": "Busque pelo nome",
+      "workerSearchPlaceholder": "Digite o nome",
+      "workerTypeName": "Digite pelo menos 2 letras do nome.",
+      "workerSearching": "Buscando…",
+      "workerNoResults": "Sem resultados.",
+      "workerSearchError": "Não conseguimos buscar. Tente de novo.",
+      "shiftPick": "Turno",
+      "shiftPlaceholder": "Escolha o turno",
+      "shiftOption": "{{caseLabel}} · {{start}}–{{end}}",
+      "noShifts": "Sem turnos nesse dia",
+      "shiftsError": "Não conseguimos ler os turnos. Tente de novo."
     },
     "validation": {
       "invalidId": "Os identificadores do turno, do horário e da prestadora precisam ser válidos.",
@@ -8321,7 +8330,9 @@
       "missingTime": "Preencha de e até.",
       "inverted": "A hora de fim precisa ser posterior à de início.",
       "tooLong": "O ajuste não pode passar de 16 horas.",
-      "noteRequired": "Com \"Outro motivo\" o detalhe é obrigatório."
+      "noteRequired": "Com \"Outro motivo\" o detalhe é obrigatório.",
+      "missingWorker": "Escolha a prestadora.",
+      "missingShift": "Escolha o turno."
     },
     "mirror": {
       "counted": "Conta: {{h}} h {{m}} min",
