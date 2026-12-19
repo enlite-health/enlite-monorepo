@@ -1,6 +1,8 @@
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger } from '@shared/logging';
+import { withActorContext } from '@shared/database/actorContext';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
 import { expandDocumentToken as expandDocumentTokenPure } from '@modules/worker/domain/documentTokenExpansion';
 import { APPLICATION_BLOCKED_EVENT, type ApplicationBlockedPayload } from '@modules/regua/domain/types';
 import { fetchWorkerDocumentRow } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
@@ -141,16 +143,15 @@ export class BlockedApplicationRepository {
 
     if (params.reason === 'registration_incomplete') {
       // Cadastro incompleto não gera candidatura (e portanto nenhum `application.created`): o único gatilho da R02 é este
-      // evento, gravado NA MESMA instrução do upsert (atômico: sem tentativa registrada, sem evento). `xmax = 0` = linha
+      // evento, gravado NA MESMA transação do upsert (atômico: sem tentativa registrada, sem evento). `xmax = 0` = linha
       // nova: só a 1ª tentativa do par (worker, vaga) emite, para a R02 que já terminou não reabrir (e reenviar o T1) a
       // cada nova tentativa. O handler da régua é idempotente de qualquer jeito.
       const payload: ApplicationBlockedPayload = { workerId: params.workerId, vacancyId: params.jobPostingId, source: 'portal' };
-      await this.pool.query(
-        `WITH up AS (${upsertSql} RETURNING (xmax = 0) AS inserted)
-         INSERT INTO domain_events (event, payload)
-         SELECT '${APPLICATION_BLOCKED_EVENT}', $6::jsonb FROM up WHERE up.inserted`,
-        [...values, JSON.stringify(payload)],
-      );
+      // Evento pelo helper do dono (`enqueueDomainEvent`, módulo notification), na MESMA transação do upsert.
+      await withActorContext(this.pool, async (client) => {
+        const { rows } = await client.query<{ inserted: boolean }>(`${upsertSql} RETURNING (xmax = 0) AS inserted`, values);
+        if (rows[0]?.inserted) await enqueueDomainEvent(client, { event: APPLICATION_BLOCKED_EVENT, payload });
+      });
     } else {
       await this.pool.query(upsertSql, values);
     }
