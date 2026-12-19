@@ -3,7 +3,7 @@
  *
  * 404 se não existe · 400 se não tem perguntas · gera a descrição (Gemini) se faltar.
  * Já publicada (is_draft=false): idempotente — não regrava nada, só roda `onPublished` de novo (recarrega o questionário) e devolve 200, como na `main`.
- * Na MESMA transação: is_draft=false + published_at=NOW() + auditoria DRAFT_CHANGED (SAVEPOINT) + marca de pausa (SAVEPOINT).
+ * Na MESMA transação: is_draft=false + published_at=NOW() + evento `vacancy.created` (R01) + auditoria DRAFT_CHANGED (SAVEPOINT) + marca de pausa (SAVEPOINT).
  * Depois do COMMIT: `onPublished` (pausa, short link, carga do questionário); QuestionnaireLoadFailedError sobe (502 na borda).
  */
 import { Pool } from 'pg';
@@ -65,10 +65,18 @@ export class PublishVacancyUseCase {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
-      await client.query(
-        `UPDATE job_postings SET is_draft = false, published_at = NOW(), updated_at = NOW() WHERE id = $1`,
+      const published = await client.query(
+        `UPDATE job_postings SET is_draft = false, published_at = NOW(), updated_at = NOW() WHERE id = $1 AND is_draft = true`,
         [jobPostingId],
       );
+      // Só a 1ª publicação (rascunho → no ar) abre a Régua R01: mesmo evento e mesmo INSERT do POST /vacancies. `rowCount` 0 = outra publicação ganhou a corrida.
+      // Na mesma transação de propósito: sem o evento a vaga não convida ninguém, então a publicação falha junta (segue rascunho, o admin tenta de novo).
+      if (published.rowCount) {
+        await client.query(
+          `INSERT INTO domain_events (event, payload, trace_id) VALUES ('vacancy.created', $1::jsonb, $2)`,
+          [JSON.stringify({ jobPostingId }), actor?.traceId ?? null],
+        );
+      }
       // Auditoria best-effort via SAVEPOINT: falha dela não desfaz o UPDATE.
       if (actor) {
         await this.auditRepo.logEventSafe(client, {
