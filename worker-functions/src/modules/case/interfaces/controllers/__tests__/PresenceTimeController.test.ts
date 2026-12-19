@@ -285,6 +285,15 @@ describe('PresenceTimeController — turnos do prestador no dia (GET /presence-t
     expect(lister.listForWorkerDay).not.toHaveBeenCalled();
   });
 
+  it('data com forma certa mas inexistente no calendário (2026-13-45, 2026-02-30) → 400 e nada é lido; 2028-02-29 (bissexto) passa', async () => {
+    const { app, lister } = harness({ cells: [REQUEST] });
+    const ok = `workerId=${body.worker_id}&date=${body.on_date}&country=AR`;
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2026-13-45')}`).expect(400);
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2026-02-30')}`).expect(400);
+    expect(lister.listForWorkerDay).not.toHaveBeenCalled();
+    await request(app).get(`/api/admin/presence-time/shifts?${ok.replace(body.on_date, '2028-02-29')}`).expect(200);
+  });
+
   it('país fora do escopo do ator → 403; ator sem país → 403', async () => {
     const { app, lister } = harness({ cells: [REQUEST], countries: ['BR'] });
     await request(app).get(URL_SHIFTS).expect(403);
