@@ -148,6 +148,19 @@ describe('POST /api/webhooks/twilio/inbound — respostas da régua (T055)', () 
     expect(await reasons(c.workerId, c.jobPostingId)).toEqual(['DISTANCIA']);
   });
 
+  // Visto em prd 19/12: o dígito digitado chega sem OriginalRepliedMessageSid, e a R é de instância já encerrada.
+  it('dígito "2" digitado solto (sem SID citado) depois da R grava o motivo, uma vez só', async () => {
+    const c = await cenario('C0');
+    await inbound({ From: c.from, ButtonPayload: 'REGUA_DECLINE', OriginalRepliedMessageSid: c.sid });
+    const wa = (await stepRows(c.instanceId, 'R')).find((s) => s.medium === 'WHATSAPP')!;
+    expect((await fire(wa.id)).status).toBe(204);
+
+    expect((await inbound({ From: c.from, Body: '2' })).status).toBe(200);
+    expect(await reasons(c.workerId, c.jobPostingId)).toEqual(['DISTANCIA']);
+    expect((await inbound({ From: c.from, Body: '3' })).status).toBe(200); // já respondida: não regrava
+    expect(await reasons(c.workerId, c.jobPostingId)).toEqual(['DISTANCIA']);
+  });
+
   it('dígito "2" em resposta à R grava o motivo DISTANCIA', async () => {
     const c = await cenario('C0');
     await inbound({ From: c.from, ButtonPayload: 'REGUA_DECLINE', OriginalRepliedMessageSid: c.sid });
