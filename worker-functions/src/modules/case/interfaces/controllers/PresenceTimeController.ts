@@ -5,12 +5,13 @@ import { actorEffectiveCountries } from '@modules/identity/application/resolveCo
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError, toSafeError } from '@shared/logging';
 import { PresenceTimeUseCase } from '../../application/PresenceTimeUseCase';
+import { ListWorkerShiftsUseCase } from '../../application/ListWorkerShiftsUseCase';
 import { PresenceUnavailableError } from '../../application/ports/PresenceReaderPort';
 import { PresenceTimeScopeError, PresenceTimeUpstreamError } from '../../application/ports/PresenceTimePorts';
 import { HttpAttendancePresenceTimeGateway } from '../../infrastructure/HttpAttendancePresenceTimeGateway';
 import { ItineraryShiftDirectory } from '../../infrastructure/ItineraryShiftDirectory';
 import { PgPresenceReviewEnricher } from '../../infrastructure/PgPresenceReviewEnricher';
-import { presenceTimeDecisionBodySchema, presenceTimeDecisionParamsSchema, presenceTimeMirrorParamsSchema, presenceTimePendingQuerySchema, presenceTimeRequestBodySchema } from '../validators/presenceTimeSchemas';
+import { presenceTimeDecisionBodySchema, presenceTimeDecisionParamsSchema, presenceTimeMirrorParamsSchema, presenceTimePendingQuerySchema, presenceTimeRequestBodySchema, presenceTimeShiftsQuerySchema } from '../validators/presenceTimeSchemas';
 
 /** Composição real (adapters de produção). O pool só abre na 1ª chamada. */
 export function buildPresenceTimeUseCase(pool?: Pool): PresenceTimeUseCase {
@@ -22,6 +23,11 @@ export function buildPresenceTimeUseCase(pool?: Pool): PresenceTimeUseCase {
   );
 }
 
+export function buildListWorkerShiftsUseCase(pool?: Pool): ListWorkerShiftsUseCase {
+  const lazyPool = (): Pool => pool ?? DatabaseConnection.getInstance().getPool();
+  return new ListWorkerShiftsUseCase(new ItineraryShiftDirectory(pool), new PgPresenceReviewEnricher(new ItineraryShiftDirectory(pool), pool), (uid) => actorEffectiveCountries(lazyPool(), uid));
+}
+
 /**
  * Ajuste de hora da coordenação (spec 126 F5) — o controller só valida forma, despacha e mapeia erro → HTTP. A guarda das células
  * `presence_time:request` / `presence_time:decide` é da ROTA (literais no array). O uid vem SEMPRE do token. Log SÓ de códigos e contagens:
@@ -29,10 +35,16 @@ export function buildPresenceTimeUseCase(pool?: Pool): PresenceTimeUseCase {
  */
 export class PresenceTimeController {
   private useCaseMemo?: PresenceTimeUseCase;
+  private shiftsMemo?: ListWorkerShiftsUseCase;
 
   /** Sem `useCase` a composição real é montada na 1ª chamada (nunca no import do `index.ts`). */
-  constructor(useCase?: PresenceTimeUseCase) {
+  constructor(useCase?: PresenceTimeUseCase, shifts?: ListWorkerShiftsUseCase) {
     this.useCaseMemo = useCase;
+    this.shiftsMemo = shifts;
+  }
+
+  private get shiftsUseCase(): ListWorkerShiftsUseCase {
+    return (this.shiftsMemo ??= buildListWorkerShiftsUseCase());
   }
 
   private get useCase(): PresenceTimeUseCase {
@@ -54,6 +66,24 @@ export class PresenceTimeController {
       res.status(200).json({ success: true, data: result });
     } catch (err: unknown) {
       this.handleError(err, res, 'pending');
+    }
+  }
+
+  /** GET /api/admin/presence-time/shifts?workerId=&date=&country= — os turnos do prestador no dia (célula `presence_time:request` da rota). */
+  async shifts(req: Request, res: Response): Promise<void> {
+    const query = presenceTimeShiftsQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ success: false, code: 'INVALID_QUERY' });
+      return;
+    }
+    const actorUid = this.requireActor(req, res);
+    if (actorUid === null) return;
+    try {
+      const data = await this.shiftsUseCase.execute({ actorUid, ...query.data });
+      logger.info({ msg: '[presence/time] shifts', count: data.length });
+      res.status(200).json({ success: true, data });
+    } catch (err: unknown) {
+      this.handleError(err, res, 'shifts');
     }
   }
 

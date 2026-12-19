@@ -72,6 +72,14 @@ describe('AdminPresenceReviewApiService — ajuste de hora (spec 126)', () => {
     expect(lastCall(f).url).toMatch(new RegExp(`/api/admin/presence-time/mirror/${OCC}$`));
   });
 
+  it('getWorkerShifts: GET /shifts com workerId, date e country na query e devolve a lista como veio', async () => {
+    const shifts = [{ occurrenceId: OCC, slotId: ADJ, start: '08:00', end: '16:00', caseNumber: 12 }];
+    const f = stubFetch(200, { success: true, data: shifts });
+    await expect(Api.getWorkerShifts({ workerId: OCC, date: '2026-11-25', country: 'AR' })).resolves.toEqual(shifts);
+    expect(lastCall(f)).toMatchObject({ method: 'GET' });
+    expect(lastCall(f).url).toMatch(new RegExp(`/api/admin/presence-time/shifts\\?workerId=${OCC}&date=2026-11-25&country=AR$`));
+  });
+
   it.each([
     ['decideAdjustment', 409, 'ADJUSTMENT_SAME_ACTOR', () => Api.decideAdjustment(ADJ, 'APPROVED')],
     ['requestAdjustment', 422, 'ADJUSTMENT_OVERLAP', () => Api.requestAdjustment({ adjustmentId: ADJ, occurrenceId: OCC, slotId: OCC, onDate: '2026-11-25', workerId: OCC, country: 'AR', adjustedFrom: 'a', adjustedTo: 'b', reason: 'EXTRA_TIME', note: null })],

@@ -9,6 +9,7 @@ import { withActorContext } from '@shared/database/actorContext';
 import { utcCivilDayOf } from '@shared/locale/civilClock';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import type { ShiftDirectory, ShiftFacts } from '../application/ports/CoordinationAlertPorts';
+import type { CaseNumberDirectory } from '../application/ports/PresenceTimePorts';
 import { reviewItemKey, type EnrichTarget, type ItemFactsEnricher, type ReviewItemEnricher, type ReviewItemFacts, type ReviewQueueEntry, type StaffNameDirectory } from '../application/ports/PresenceReviewPorts';
 
 const DAY_MS = 86_400_000;
@@ -21,7 +22,7 @@ function windowOf(e: Pick<EnrichTarget, 'onDate' | 'occurredAt'>): { from: strin
   return { from: isoDay(t - DAY_MS), to: isoDay(t + DAY_MS) };
 }
 
-export class PgPresenceReviewEnricher implements ReviewItemEnricher, ItemFactsEnricher, StaffNameDirectory {
+export class PgPresenceReviewEnricher implements ReviewItemEnricher, ItemFactsEnricher, StaffNameDirectory, CaseNumberDirectory {
   private poolMemo?: Pool;
 
   constructor(
@@ -104,7 +105,7 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher, ItemFactsEn
     return out;
   }
 
-  private async caseNumbers(patientIds: string[]): Promise<Map<string, number>> {
+  async caseNumbers(patientIds: string[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     if (patientIds.length === 0) return out;
     const { rows } = await withActorContext(this.pool, (client) =>

@@ -21,6 +21,11 @@ export const presenceTimeRequestBodySchema = z
   })
   .strict();
 
+/** Turnos do prestador no dia (spec 126 F10): só FORMA. Qualquer outra chave → 400. */
+export const presenceTimeShiftsQuerySchema = z
+  .object({ workerId: z.string().uuid(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), country: z.string().regex(/^[A-Z]{2}$/) })
+  .strict();
+
 export const presenceTimeDecisionParamsSchema = z.object({ id: z.string().uuid() });
 
 export const presenceTimeMirrorParamsSchema = z.object({ occurrence: z.string().uuid() });

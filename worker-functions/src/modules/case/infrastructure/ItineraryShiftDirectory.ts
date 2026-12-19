@@ -10,10 +10,11 @@ import { withActorContext } from '@shared/database/actorContext';
 import { expandServiceOccurrences } from '../domain/serviceOccurrences';
 import { occurrenceWindowOf } from '../domain/occurrenceWindow';
 import type { ShiftDirectory, ShiftFacts } from '../application/ports/CoordinationAlertPorts';
+import type { WorkerDayShiftLister } from '../application/ports/PresenceTimePorts';
 import { readOccurrenceInputsByPatient } from './occurrenceInputs';
 import { occurrenceIdOf, WORKER_SCOPE_SQL } from './WorkerItineraryReader';
 
-export class ItineraryShiftDirectory implements ShiftDirectory {
+export class ItineraryShiftDirectory implements ShiftDirectory, WorkerDayShiftLister {
   private poolMemo?: Pool;
 
   constructor(pool?: Pool) {
@@ -34,31 +35,45 @@ export class ItineraryShiftDirectory implements ShiftDirectory {
     await withActorContext(this.pool, async (client) => {
       const workerTest = await this.workerTestFlags(client, workerIds);
       for (const workerId of workerIds) {
-        const byPatient = await readOccurrenceInputsByPatient(client, {
-          scopeSql: WORKER_SCOPE_SQL,
-          extraJoin: 'JOIN patients p ON p.id = pcs.patient_id AND p.deleted_at IS NULL',
-          fromSql: '$2::date',
-          toSql: '$3::date',
-          params: [workerId, window.from, window.to],
-        });
-        const patients = await this.patientFlags(client, [...byPatient.keys()]);
-        for (const [patientId, inputs] of byPatient) {
-          const patient = patients.get(patientId);
-          if (!patient) continue;
-          for (const o of expandServiceOccurrences(inputs.slots, inputs.assignments, inputs.absences, window.from, window.to, { workerId })) {
-            if (o.workerId !== workerId || o.assignmentId === null) continue;
-            const occurrenceId = occurrenceIdOf(o.slotId, o.date, workerId);
-            if (wanted.get(occurrenceId) !== workerId) continue;
-            const { startsAt, endsAt } = occurrenceWindowOf({ date: o.date, startTime: o.startTime, endTime: o.endTime, country: patient.country });
-            found.set(occurrenceId, {
-              occurrenceId, slotId: o.slotId, onDate: o.date, workerId, serviceId: o.serviceId, patientId, country: patient.country,
-              startsAt, endsAt, startTime: o.startTime, endTime: o.endTime, isTest: patient.isTest || workerTest.get(workerId) === true,
-            });
-          }
+        for (const facts of await this.shiftsOfWorker(client, workerId, window, workerTest.get(workerId) === true)) {
+          if (wanted.get(facts.occurrenceId) === workerId) found.set(facts.occurrenceId, facts);
         }
       }
     });
     return found;
+  }
+
+  /** Todos os turnos do prestador num dia (spec 126 F10: o ajuste "sin fila" escolhe o turno em vez de digitar ids). Mesma expansão do `resolve`. */
+  async listForWorkerDay(workerId: string, date: string): Promise<ShiftFacts[]> {
+    return withActorContext(this.pool, async (client) => {
+      const workerTest = await this.workerTestFlags(client, [workerId]);
+      return this.shiftsOfWorker(client, workerId, { from: date, to: date }, workerTest.get(workerId) === true);
+    });
+  }
+
+  private async shiftsOfWorker(client: PoolClient, workerId: string, window: { from: string; to: string }, workerIsTest: boolean): Promise<ShiftFacts[]> {
+    const out: ShiftFacts[] = [];
+    const byPatient = await readOccurrenceInputsByPatient(client, {
+      scopeSql: WORKER_SCOPE_SQL,
+      extraJoin: 'JOIN patients p ON p.id = pcs.patient_id AND p.deleted_at IS NULL',
+      fromSql: '$2::date',
+      toSql: '$3::date',
+      params: [workerId, window.from, window.to],
+    });
+    const patients = await this.patientFlags(client, [...byPatient.keys()]);
+    for (const [patientId, inputs] of byPatient) {
+      const patient = patients.get(patientId);
+      if (!patient) continue;
+      for (const o of expandServiceOccurrences(inputs.slots, inputs.assignments, inputs.absences, window.from, window.to, { workerId })) {
+        if (o.workerId !== workerId || o.assignmentId === null) continue;
+        const { startsAt, endsAt } = occurrenceWindowOf({ date: o.date, startTime: o.startTime, endTime: o.endTime, country: patient.country });
+        out.push({
+          occurrenceId: occurrenceIdOf(o.slotId, o.date, workerId), slotId: o.slotId, onDate: o.date, workerId, serviceId: o.serviceId, patientId, country: patient.country,
+          startsAt, endsAt, startTime: o.startTime, endTime: o.endTime, isTest: patient.isTest || workerIsTest,
+        });
+      }
+    }
+    return out;
   }
 
   private async workerTestFlags(client: PoolClient, workerIds: string[]): Promise<Map<string, boolean>> {

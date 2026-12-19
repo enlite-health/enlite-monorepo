@@ -50,6 +50,15 @@ export const ADJUSTMENT_REASONS = ['FORGOT_CHECK_IN', 'FORGOT_CHECK_OUT', 'DEVIC
 export type AdjustmentReason = (typeof ADJUSTMENT_REASONS)[number];
 export type AdjustmentDecision = 'APPROVED' | 'REFUSED';
 
+/** Um turno do prestador num dia: o `occurrenceId` é derivado SÓ no servidor; `caseNumber` é o pseudônimo do caso. */
+export interface WorkerShiftOption {
+  occurrenceId: string;
+  slotId: string;
+  /** `HH:MM` locais do país. */
+  start: string;
+  end: string;
+  caseNumber: number | null;
+}
 export interface AdjustmentRequest {
   /** Chave de idempotência gerada na tela (uuid): repetir o mesmo envio não duplica. */
   adjustmentId: string;
@@ -205,6 +214,10 @@ export class AdminPresenceReviewApiService {
     });
   }
 
+  /** Turnos do prestador no dia (monta o ajuste "sin fila" sem digitar id). Célula `presence_time:request`; só ids, horário e nº do caso. */
+  static getWorkerShifts(input: { workerId: string; date: string; country: string }): Promise<WorkerShiftOption[]> {
+    return AdminPresenceReviewApiService.request<WorkerShiftOption[]>('GET', `/api/admin/presence-time/shifts?${new URLSearchParams({ workerId: input.workerId, date: input.date, country: input.country })}`);
+  }
   /** Aprova ou recusa. Célula `presence_time:decide`; o servidor recusa (409) quem decide o próprio ajuste. */
   static decideAdjustment(adjustmentId: string, state: AdjustmentDecision): Promise<AdjustmentReceipt> {
     return AdminPresenceReviewApiService.request<AdjustmentReceipt>('POST', `/api/admin/presence-time/adjustments/${encodeURIComponent(adjustmentId)}/decision`, { state });

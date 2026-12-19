@@ -153,3 +153,22 @@ export class PayrollPendingError extends PresenceTimeUpstreamError {
     super(409, 'PERIOD_HAS_PENDING');
   }
 }
+
+/** Turno de um prestador num dia, para o ajuste "sin fila" (spec 126 F10): o painel escolhe o turno em vez de digitar ids. `caseNumber` é o pseudônimo do caso, nunca nome. */
+export interface WorkerShiftOption {
+  occurrenceId: string;
+  slotId: string;
+  start: string;
+  end: string;
+  caseNumber: number | null;
+}
+
+/** Dono: o itinerário (WF). Os turnos do prestador no dia, com o `occurrenceId` já derivado (`occurrenceIdOf`, só no backend). */
+export interface WorkerDayShiftLister {
+  listForWorkerDay(workerId: string, date: string): Promise<ReadonlyArray<{ occurrenceId: string; slotId: string; patientId: string; country: string; startTime: string; endTime: string }>>;
+}
+
+/** `patients.case_number` por id do paciente (pseudônimo). */
+export interface CaseNumberDirectory {
+  caseNumbers(patientIds: string[]): Promise<Map<string, number>>;
+}
