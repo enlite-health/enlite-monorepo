@@ -1,3 +1,4 @@
+import { reportError } from '@shared/logging';
 import { CloudTasksClient } from '@shared/events/CloudTasksClient';
 import type { ReguaScheduler } from '../application/ports';
 
@@ -38,7 +39,11 @@ export class CloudTasksReguaScheduler implements ReguaScheduler {
     try {
       await this.client.deleteTask(name);
     } catch (err) {
-      if (!hasCode(err, GRPC_NOT_FOUND, 'NOT_FOUND')) throw err;
+      if (hasCode(err, GRPC_NOT_FOUND, 'NOT_FOUND')) return;
+      // Best-effort: a task órfã dispara e o FireStepUseCase a ignora (status != SCHEDULED, linha 50; instância encerrada → CANCELLED, 53-55). Lançar aqui travava o fecho da R01 (prd 19/12, PERMISSION_DENIED).
+      const failure = new Error('ReguaCancelTaskFailed');
+      failure.name = String((err as { code?: unknown } | null)?.code ?? 'Error'); // só o code: o texto do erro traz o nome da task/projeto
+      reportError(failure, { source: 'CloudTasksReguaScheduler:cancel', stepId });
     }
   }
 }

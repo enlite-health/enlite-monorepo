@@ -1,4 +1,7 @@
+import { reportError } from '@shared/logging';
 import { CloudTasksReguaScheduler } from '../CloudTasksReguaScheduler';
+
+jest.mock('@shared/logging', () => ({ reportError: jest.fn(), logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn() } }));
 
 const STEP = '11111111-2222-3333-4444-555555555555';
 const DUE = new Date('2026-12-20T14:30:00.000Z');
@@ -55,5 +58,15 @@ describe('CloudTasksReguaScheduler', () => {
     c.deleteTask.mockRejectedValueOnce(Object.assign(new Error('5 NOT_FOUND'), { code: 5 }));
     await expect(s.cancel(STEP, DUE)).resolves.toBeUndefined();
     delete process.env.GCP_PROJECT_ID;
+  });
+
+  it('cancel não lança em PERMISSION_DENIED (código 7): reporta só stepId/código, sem o texto do erro (prd 19/12: R02 não abria)', async () => {
+    const c = fakeClient();
+    c.deleteTask.mockRejectedValueOnce(Object.assign(new Error('7 PERMISSION_DENIED: cloudtasks.tasks.delete projects/x'), { code: 7 }));
+    await expect(new CloudTasksReguaScheduler(c as never).cancel(STEP, DUE)).resolves.toBeUndefined();
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const [failure, ctx] = (reportError as jest.Mock).mock.calls[0];
+    expect(ctx).toEqual({ source: 'CloudTasksReguaScheduler:cancel', stepId: STEP });
+    expect(String(failure.message)).not.toContain('projects/x');
   });
 });
