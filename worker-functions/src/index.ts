@@ -134,7 +134,7 @@ import { ChooseEncuadreSlotUseCase } from '@modules/regua/application/ChooseEncu
 import { createReguaSlotsProvider } from './shared/events/handlers/ReguaSlotsProvider';
 import { PgReguaReplyLocator } from '@modules/regua/infrastructure/PgReguaReplyLocator';
 import { PgInviteDecliner } from '@modules/regua/infrastructure/PgInviteDecliner';
-import { createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
+import { createReguaApplicationBlockedHandler, createReguaApplicationHandler } from '@shared/events/handlers/ReguaApplicationHandler';
 import { createReguaRegistrationCompletedHandler } from '@shared/events/handlers/ReguaRegistrationCompletedHandler';
 import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
 import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
@@ -1096,15 +1096,18 @@ const reguaReply = new HandleReguaReplyUseCase({
   decliner: new PgInviteDecliner(dbPool, pubsubClient),
   slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents, reportError }),
 });
-domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler({
+const reguaApplicationDeps = {
   open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
-  registrationComplete: async (workerId) => {
+  registrationComplete: async (workerId: string) => {
     const missing = await readWorkerMissingFields(dbPool, workerId);
     if (missing === null) throw new Error('worker completeness unavailable'); // não é "incompleto": o evento é retentado
     return missing.length === 0;
   },
-}));
+};
+domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler(reguaApplicationDeps));
+// Tentativa barrada por cadastro incompleto (403, sem candidatura): é o que abre a R02 para quem nunca chega ao application.created.
+domainEventProcessor.registerHandler('application.blocked', createReguaApplicationBlockedHandler(reguaApplicationDeps));
 // spec 123 SUP-37: cadastro completo fecha a R02 e abre a R03 por vaga. O processador guarda UM handler por evento, então o
 // `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
 const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);

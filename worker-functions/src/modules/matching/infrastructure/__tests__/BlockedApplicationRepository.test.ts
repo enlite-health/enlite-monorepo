@@ -192,6 +192,25 @@ describe('BlockedApplicationRepository', () => {
     );
   });
 
+  it('registration_incomplete: o INSERT carrega o evento application.blocked na MESMA instrução (atômico), só na 1ª tentativa', async () => {
+    mockUpsertNoExpand('["first_name"]');
+    await repo.upsert({ workerId: WORKER_ID, jobPostingId: JOB_ID, reason: 'registration_incomplete', acquisitionChannel: null });
+
+    const [sql, params] = mockQuery.mock.calls[1];
+    expect(sql).toContain('INSERT INTO worker_blocked_applications');
+    expect(sql).toContain('INSERT INTO domain_events');
+    expect(sql).toContain('xmax = 0'); // retentativa (UPDATE) não emite de novo
+    expect(JSON.parse(params[params.length - 1] as string)).toEqual({ workerId: WORKER_ID, vacancyId: JOB_ID, source: 'portal' });
+  });
+
+  it.each(['worker_not_found', 'worker_disabled'] as const)('%s: NÃO emite application.blocked (não há cadastro incompleto a cobrar)', async (reason) => {
+    if (reason !== 'worker_disabled') mockQuery.mockResolvedValueOnce({ rows: [{ missing: '[]' }] }); // fn_worker_missing_fields
+    mockQuery.mockResolvedValueOnce({ rowCount: 1 });
+    await repo.upsert({ workerId: WORKER_ID, jobPostingId: JOB_ID, reason, acquisitionChannel: null });
+    const insertCall = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO worker_blocked_applications'))!;
+    expect(insertCall[0]).not.toContain('domain_events');
+  });
+
   it('propaga erro quando o INSERT falha', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ missing: '[]' }] });
     mockQuery.mockRejectedValueOnce(new Error('DB connection lost'));
