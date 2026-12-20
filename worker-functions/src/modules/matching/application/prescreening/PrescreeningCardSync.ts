@@ -144,7 +144,10 @@ export class PrescreeningCardSync {
         { workerId, jobPostingId, applicationFunnelStage: effectiveFunnelStage, matchScore, overwriteScore },
         client,
       );
-      if (previousStage === null) await this.onApplicationCreated?.(client, { applicationId, workerId, jobPostingId });
+      // Convidado (INVITED) que entra na pré-seleção pelo chat acabou de se postular: a postulação nasce agora (abre a R03).
+      // Só este caminho automático; arrastar no Kanban não transforma convite em postulação.
+      const postulouAgora = previousStage === null || (previousStage === 'INVITED' && currentStage !== 'INVITED');
+      if (postulouAgora) await this.onApplicationCreated?.(client, { applicationId, workerId, jobPostingId });
       console.log(`${TAG} WJA: ${previousStage ?? 'NEW'} → ${effectiveFunnelStage} | worker=${workerId} | job=${jobPostingId} | score=${matchScore}`);
 
       // Veredito positivo sobre um REJECTED que foi do próprio Talentum: o upsert acima manteve REJECTED (etapa não regride).
