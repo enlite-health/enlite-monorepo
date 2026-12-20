@@ -179,6 +179,13 @@ describe('ProcessPrescreeningServiceEvent → application.created (spec 123 SUP-
     expect(created(w)).toHaveLength(0);
   });
 
+  it('convidado que se postula (INVITED → pré-seleção pelo chat): a postulação nasce agora e emite application.created', async () => {
+    const { w, uc, ev } = setup();
+    w.wjaStage = 'INVITED';
+    await uc.execute(ev({ type: 'INITIATED' }));
+    expect(created(w)).toEqual([{ event: 'application.created', payload: { applicationId: WJA, workerId: WORKER, vacancyId: JOB, source: 'portal' } }]);
+  });
+
   it('segundo evento da sessão (a candidatura já foi criada pelo primeiro): emite uma vez só', async () => {
     const { w, uc, ev, at } = setup();
     await uc.execute(ev({ type: 'INITIATED' }));
