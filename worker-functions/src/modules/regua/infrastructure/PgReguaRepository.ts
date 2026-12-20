@@ -180,6 +180,18 @@ export class PgReguaRepository implements ReguaRepository {
     return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));
   }
 
+  async listPendingPrescreeningVacancies(workerId: string): Promise<WorkerVacancyRow[]> {
+    // Convite (INVITED) não é postulação; QUALIFIED/REJECTED/SELECTED já passaram da pré-seleção.
+    const { rows } = await this.pool.query<{ job_posting_id: string; title: string }>(
+      `SELECT a.job_posting_id, p.title FROM worker_job_applications a
+         JOIN job_postings p ON p.id = a.job_posting_id
+        WHERE a.worker_id = $1 AND a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS')
+        ORDER BY a.applied_at, a.id`,
+      [workerId],
+    );
+    return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));
+  }
+
   async lastDeclinedAt(workerId: string, now: Date): Promise<Date | null> {
     const { rows } = await this.pool.query<{ at: Date | null }>(
       `SELECT max(h.created_at) AS at

@@ -6,7 +6,7 @@ function build(vacancies: string[] = ['v-1', 'v-2'], handleErr?: Error) {
   const calls: string[] = [];
   const handle = { execute: jest.fn(async () => { calls.push('handle'); if (handleErr) throw handleErr; return { applied: true }; }) };
   const open = { execute: jest.fn(async (k: { jobPostingId: string | null }) => { calls.push(`open:${k.jobPostingId}`); return { opened: true, instanceId: 'i' }; }) };
-  const vac = { listWorkerVacancies: jest.fn(async () => vacancies.map((jobPostingId) => ({ jobPostingId, title: 't' }))) };
+  const vac = { listPendingPrescreeningVacancies: jest.fn(async () => vacancies.map((jobPostingId) => ({ jobPostingId, title: 't' }))) };
   return { calls, handle, open, vac, handler: createReguaRegistrationCompletedHandler({ handle, open, vacancies: vac }) };
 }
 
@@ -25,6 +25,12 @@ describe('ReguaRegistrationCompletedHandler (worker.registration_completed → f
     expect(t.open.execute).toHaveBeenNthCalledWith(1, { regua: 'R03_PRESCREENING', workerId: 'w-1', jobPostingId: 'v-1' });
     expect(t.open.execute).toHaveBeenNthCalledWith(2, { regua: 'R03_PRESCREENING', workerId: 'w-1', jobPostingId: 'v-2' });
     expect(t.calls).toEqual(['handle', 'open:v-1', 'open:v-2']);
+  });
+
+  it('lê só as vagas com pré-seleção pendente (convite/aprovado/rejeitado não abrem R03)', async () => {
+    const t = build(['v-1']);
+    await t.handler({ workerId: 'w-1' }, META);
+    expect(t.vac.listPendingPrescreeningVacancies).toHaveBeenCalledWith('w-1');
   });
 
   it('AT sem vaga: fecha a R02 e não abre nada', async () => {

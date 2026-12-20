@@ -222,6 +222,17 @@ describe('PgReguaRepository (mig 621)', () => {
       expect(await repo.listWorkerVacancies(await novoWorker())).toEqual([]);
     });
 
+    it('listPendingPrescreeningVacancies = só postulações com pré-seleção pendente', async () => {
+      const w = await novoWorker();
+      const stages = ['INVITED', 'PRE_SCREENING', 'IN_PROGRESS', 'QUALIFIED', 'REJECTED'];
+      for (const s of stages) {
+        const v = await novaVaga(`${TAG}-${s}`);
+        await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage) VALUES ($1,$2,$3)`, [w, v, s]);
+      }
+      const out = await repo.listPendingPrescreeningVacancies(w);
+      expect(out.map((r) => r.title).sort()).toEqual([`${TAG}-IN_PROGRESS`, `${TAG}-PRE_SCREENING`]);
+    });
+
     it('declinou < 30 d: acha a linha de 29 d e não acha as de 30,5 d e 31 d', async () => {
       const w29 = await novoWorker();
       const wMeio = await novoWorker(); // 30,5 d: dentro de uma janela de 31 d, fora da de 30 (pega janela errada)

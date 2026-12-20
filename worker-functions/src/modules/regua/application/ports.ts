@@ -58,6 +58,8 @@ export interface ReguaRepository {
   currentStep(instanceId: string): Promise<ReguaStepRow | null>;
   /** Lista de vagas da R02 (derivada): as postulações do worker. */
   listWorkerVacancies(workerId: string): Promise<WorkerVacancyRow[]>;
+  /** Vagas em que o AT se postulou e ainda deve a pré-seleção — as únicas onde a Régua 03 faz sentido. */
+  listPendingPrescreeningVacancies(workerId: string): Promise<WorkerVacancyRow[]>;
   /** Último declínio (WORKER_DECLINED) do worker dentro da janela de 30 d até `now`; null se não houve (SUP-4). */
   lastDeclinedAt(workerId: string, now: Date): Promise<Date | null>;
   /** Grava o motivo no declínio mais recente do par worker×vaga; false se não há declínio ou o motivo já existe. */

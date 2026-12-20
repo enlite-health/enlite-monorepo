@@ -75,6 +75,7 @@ export class InMemoryReguaRepository implements ReguaRepository {
     return this.steps.filter((s) => s.instanceId === instanceId && s.status === 'SCHEDULED').sort((a, b) => +a.dueAt - +b.dueAt)[0] ?? null;
   }
   async listWorkerVacancies() { return this.vacancies; }
+  async listPendingPrescreeningVacancies() { return this.vacancies; }
   async lastDeclinedAt() { return this.declinedAt; }
   async recordDeclineReason(workerId: string, jobPostingId: string, reason: DeclineReason) {
     this.declineReasons.push({ workerId, jobPostingId, reason });
