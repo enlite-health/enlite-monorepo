@@ -148,7 +148,7 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
        VALUES ($1, $2, $3, $4, 'AR', $5, 'REGISTERED', 'AT', false, now(), $6, $7)`,
       [workerId, `uid-${TAG}-${seq}`, `at.${TAG}.${seq}@example.test`, `+54911${String(Date.now()).slice(-7)}${seq}`, tz, enc('Ficticia'), enc('Teste')],
     );
-    await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'INVITED', 'portal')`, [workerId, jobId]);
+    await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'INVITED', 'manual')`, [workerId, jobId]);
     const c: Case = { workerId, jobId };
     cases.push(c);
     if (kind !== 'incomplete') await completeProfile(c, kind);
