@@ -180,6 +180,20 @@ export class PgReguaRepository implements ReguaRepository {
     return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));
   }
 
+  async listPendingPrescreeningVacancies(workerId: string): Promise<WorkerVacancyRow[]> {
+    // Postulou = INVITED com source 'manual' (clicou em Postularse antes do Talentum) ou já na pré-seleção.
+    // Convite do sistema (INVITED sem 'manual') não é postulação; QUALIFIED/REJECTED/SELECTED já passaram dela.
+    const { rows } = await this.pool.query<{ job_posting_id: string; title: string }>(
+      `SELECT a.job_posting_id, p.title FROM worker_job_applications a
+         JOIN job_postings p ON p.id = a.job_posting_id
+        WHERE a.worker_id = $1 AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS')
+               OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
+        ORDER BY a.applied_at, a.id`,
+      [workerId],
+    );
+    return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));
+  }
+
   async lastDeclinedAt(workerId: string, now: Date): Promise<Date | null> {
     const { rows } = await this.pool.query<{ at: Date | null }>(
       `SELECT max(h.created_at) AS at

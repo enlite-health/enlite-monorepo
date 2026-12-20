@@ -222,6 +222,24 @@ describe('PgReguaRepository (mig 621)', () => {
       expect(await repo.listWorkerVacancies(await novoWorker())).toEqual([]);
     });
 
+    it('listPendingPrescreeningVacancies = só postulações com pré-seleção pendente', async () => {
+      const w = await novoWorker();
+      // [titulo, etapa, source]: INVITED 'manual' = clicou em Postularse; INVITED sem 'manual' = convite do sistema.
+      const casos: [string, string, string | null][] = [
+        ['convite', 'INVITED', null], ['postulou', 'INVITED', 'manual'], ['pre', 'PRE_SCREENING', null],
+        ['andamento', 'IN_PROGRESS', null], ['aprovado', 'QUALIFIED', null], ['rejeitado', 'REJECTED', null],
+      ];
+      for (const [t, s, src] of casos) {
+        const v = await novaVaga(`${TAG}-${t}`);
+        await pool.query(
+          `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1,$2,$3,$4)`,
+          [w, v, s, src],
+        );
+      }
+      const out = await repo.listPendingPrescreeningVacancies(w);
+      expect(out.map((r) => r.title).sort()).toEqual([`${TAG}-andamento`, `${TAG}-postulou`, `${TAG}-pre`]);
+    });
+
     it('declinou < 30 d: acha a linha de 29 d e não acha as de 30,5 d e 31 d', async () => {
       const w29 = await novoWorker();
       const wMeio = await novoWorker(); // 30,5 d: dentro de uma janela de 31 d, fora da de 30 (pega janela errada)
