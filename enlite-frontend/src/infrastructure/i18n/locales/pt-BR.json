@@ -6032,6 +6032,7 @@
             "patient": "Paciente (nome)",
             "enquadreEvent": "Eventos de enquadre",
             "enquadreResult": "Resultado do enquadre",
+            "prescreeningAnswers": "Respostas da pré-seleção",
             "enquadreSummary": "Resumo do enquadre"
           }
         },

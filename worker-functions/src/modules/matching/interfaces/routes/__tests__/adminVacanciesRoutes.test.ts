@@ -53,6 +53,11 @@ jest.mock('../../controllers/VacancyBajaController', () => ({
 jest.mock('../../../infrastructure/HttpPrescreeningAnswersClient', () => ({
   HttpPrescreeningAnswersClient: jest.fn().mockImplementation(() => ({ answersOf: async (sessionId: string) => ({ sessionId }) })),
 }));
+const mockTrail = jest.fn();
+jest.mock('@shared/audit/resourceAccessLog', () => ({
+  logResourceAccess: (type: string, action: string, idFrom: (req: unknown) => string) =>
+    (req: unknown, _res: unknown, next: () => void) => { mockTrail(type, action, idFrom(req)); next(); },
+}));
 jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonicalWorkerId: async (_pool: unknown, id: string) => id }));
 
 /** Mapa esperado — copiado do route-permission-map.md, não do código. */
@@ -368,6 +373,8 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
     pool.mockRestore();
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ source: 'SERVICE', sessionId: outro });
+    // Ler as respostas é ler a prestadora: o id da trilha é o do worker, não o da vaga.
+    expect(mockTrail).toHaveBeenCalledWith('worker', 'read_prescreening_answers', worker);
     expect(query).toHaveBeenCalledTimes(3);
   });
 });

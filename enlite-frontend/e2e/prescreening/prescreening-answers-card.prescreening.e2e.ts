@@ -100,6 +100,10 @@ async function loginComPermissao(page: Page) {
      SELECT u.firebase_uid, g.id, g.tenant_id FROM users u, iam.permission_groups g
       WHERE u.email = '${OPERADOR.email}' AND g.id = 'a0000000-0000-0000-0000-000000000001' ON CONFLICT DO NOTHING`,
   );
+  // O login ja carregou o contrato sem o grupo, e o monolito o guarda em cache (30 s por padrao).
+  const token = await idTokenHumano(OPERADOR.email);
+  await expect.poll(async () => (await fetch(`${BACKEND_URL}/v1/me/authz`, { headers: { Authorization: `Bearer ${token}` } })).text(), { timeout: 45_000 })
+    .toContain('prescreening_answers:read');
 }
 
 /** Pede o operador ja logado (`loginComPermissao` no inicio do caso). */
@@ -108,7 +112,7 @@ async function abrirModal(page: Page, c: { vacancyId: string; workerId: string }
   const card = cardDe(page, c.workerId);
   await expect(card).toHaveCount(1, { timeout: 20_000 });
   await card.getByTestId('answers-button').click();
-  const modal = page.getByRole('dialog');
+  const modal = page.getByTestId('answers-modal'); // `dialog` por papel pegaria tambem o painel de notificacoes
   await expect(modal).toBeVisible();
   await expect(modal.getByTestId('answers-loading')).toHaveCount(0, { timeout: 15_000 });
   return { card, modal };
@@ -133,6 +137,8 @@ test.afterAll(() => {
 });
 
 test.describe('respostas da pre-selecao no card', () => {
+  test.describe.configure({ timeout: 90_000 });
+
   test('@up terminou: pergunta, resposta e conclusao; o que precisa de revisao ja vem aberto', async ({ page }) => {
     await loginComPermissao(page);
     const base = novaCandidatura('self');

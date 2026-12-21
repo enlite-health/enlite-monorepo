@@ -6080,6 +6080,7 @@
             "patient": "Paciente (nombre)",
             "enquadreEvent": "Eventos de encuadre",
             "enquadreResult": "Resultado del encuadre",
+            "prescreeningAnswers": "Respuestas de la preselección",
             "enquadreSummary": "Resumen del encuadre"
           }
         },
