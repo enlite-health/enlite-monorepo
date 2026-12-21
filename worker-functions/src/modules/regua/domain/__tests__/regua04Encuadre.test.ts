@@ -326,3 +326,14 @@ describe('regua04Encuadre — horários oferecidos (SUP-24) e reoferta única (S
     expect(plan).toEqual({ schedule: [], cancel: [], end: 'SEQUENCE_FINISHED' });
   });
 });
+
+describe('regua04Encuadre — vaga fechada (STOPPED)', () => {
+  const R04_CODES: StepCode[] = ['S0', 'S1B', 'S2', 'S2R', 'S3', 'S4_24H', 'S4_15M', 'S4B', 'S2_END', 'S4B_END', 'S2_RE', 'S3_RE', 'S4_24H_RE', 'S4_15M_RE'];
+
+  it.each<R04Phase>(['S0', 'IN_DOUBT', 'OFFERED', 'CONFIRMED', 'NO_SHOW'])('em %s → cancela todo passo pendente da R04 e encerra a régua', (phase) => {
+    const plan = on({ type: 'STOPPED' }, { phase }, ctx());
+    expect([...plan.cancel].sort()).toEqual([...R04_CODES].sort());
+    expect(plan.schedule).toEqual([]);
+    expect(plan.end).toBe('STOPPED_BY_EVENT');
+  });
+});
