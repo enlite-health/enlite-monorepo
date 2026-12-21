@@ -250,7 +250,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes → funnel:read',
         'GET /api/admin/vacancies/:vacancyId/workers/:workerId/delivery-status → messaging:read',
         // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
-        'GET /api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades → funnel:read',
+        'GET /api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-answers → prescreening_answers:read',
         'GET /api/admin/vacancies/by-address → vacancy:read',
         'GET /api/admin/vacancies/cases-for-select → vacancy:read',
         'GET /api/admin/vacancies/filter-options → vacancy:read',

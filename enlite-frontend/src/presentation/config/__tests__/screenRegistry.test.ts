@@ -210,7 +210,7 @@ describe('screensByCell / containersOfTab / screenById', () => {
     expect(s.containers?.find((c) => c.id === 'patient')?.resource).toBe('patient_identity');
     expect(containersOfTab(s, 'links').map((c) => c.resource)).toEqual(['vacancy']);
     expect(containersOfTab(s, 'notes').map((c) => c.resource)).toEqual(['vacancy']);
-    expect(containersOfTab(s, 'encuadres').map((c) => c.resource)).toEqual(['funnel', 'match', 'messaging']);
+    expect(containersOfTab(s, 'encuadres').map((c) => c.resource)).toEqual(['funnel', 'match', 'messaging', 'prescreening_answers']);
     expect(containersOfTab(s, 'talentum').map((c) => c.resource)).toEqual(['prescreening', 'talentum']);
     // patient_identity:read é UMA célula: ficha do paciente, lista, kanban, vaga
     expect(todasAsCelulas().get('patient_identity:read')).toEqual(expect.arrayContaining(['patients.detail', 'vacancies.detail']));

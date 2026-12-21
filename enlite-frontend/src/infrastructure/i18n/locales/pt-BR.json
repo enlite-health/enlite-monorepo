@@ -2000,45 +2000,36 @@
         "unknown": "Não foi possível promover o card. Tente de novo.",
         "worker_opted_out": "A pessoa pediu para não receber mensagens. Fale com ela por outro canal antes de promover."
       },
-      "grades": {
-        "button": "Notas por pergunta",
-        "loading": "Carregando...",
-        "none": "sem notas por pergunta",
-        "unavailable": "indisponível",
-        "average": "Média do pré-screening (0-10)",
-        "noScore": "sem média",
-        "cutoff": "Corte",
-        "rule": "Regra",
-        "nota": "Nota",
-        "noVerdict": "sem veredito",
-        "cumple": {
-          "si": "cumpre",
-          "no": "não cumpre",
-          "no_se": "não se sabe"
+      "answers": {
+        "button": "Ver respostas",
+        "close": "Fechar",
+        "loading": "Carregando respostas…",
+        "none": "Ainda não começou a pré-seleção.",
+        "unavailable": "Não foi possível carregar as respostas. Tente de novo.",
+        "retry": "Tentar de novo",
+        "stoppedAt": "Parou na pergunta {{position}} de {{total}}",
+        "noVerdict": "Ainda sem resultado",
+        "pending": "Ainda não respondeu",
+        "notAvailable": "Resposta não disponível",
+        "verdict": {
+          "QUALIFIED": "Passou na pré-seleção",
+          "NOT_QUALIFIED": "Não passou na pré-seleção",
+          "IN_DOUBT": "Com dúvidas: precisa de revisão"
         },
-        "motivo": {
-          "cumple": "cumpre",
-          "parcial": "parcial",
-          "contradice": "contradiz",
-          "no_responde": "não responde",
-          "fuera_de_tema": "fora do tema",
-          "ambigua": "ambígua"
+        "tone": {
+          "ok": "Cumpre",
+          "bad": "Não cumpre",
+          "doubt": "Com dúvidas",
+          "neutral": "Não é avaliada"
         },
-        "status": {
-          "GRADED": "avaliada",
-          "NOT_ANALYZED": "não analisada",
-          "NOT_REACHED": "não alcançada",
-          "ENGINE_FAILURE": "falha do motor"
-        },
-        "rules": {
-          "REQUIRED_NO": "obrigatória com não",
-          "REQUIRED_UNSURE": "obrigatória com dúvida",
-          "BELOW_CUTOFF": "abaixo do corte",
-          "ABOVE_CUTOFF": "acima do corte",
-          "EARLY_STOP": "corte antecipado",
-          "ENGINE_FAILURE": "falha do motor",
-          "NO_ANALYZED_QUESTION": "sem pergunta analisada",
-          "NEAR_CUTOFF": "perto do corte"
+        "reason": {
+          "cumple": "responde o que se pede",
+          "parcial": "responde só uma parte",
+          "contradice": "diz algo diferente do que se pede",
+          "no_responde": "não responde à pergunta",
+          "fuera_de_tema": "fala de outra coisa",
+          "ambigua": "não fica claro o que quis dizer",
+          "engineFailure": "a IA não conseguiu analisar a resposta"
         }
       }
     },
@@ -5595,6 +5586,7 @@
             "enquadre_event": "Eventos de enquadre (criar, convocados e cancelar)",
             "enquadre_result": "Resultado do enquadre (marcar e encerrar)",
             "enquadre_summary": "Resumo do enquadre (ver e baixar)",
+            "prescreening_answers": "Respostas da pré-seleção (ver)",
             "interview_host": "Entrevistadores de enquadre e admissão",
             "catalog_insurance_providers": "Cadastro de obras sociais",
             "insurance_contracts": "Contratos da obra social",

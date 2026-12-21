@@ -4,7 +4,7 @@ import { Hand, MapPin, Phone, Star } from 'lucide-react';
 import { formatPhoneDisplay } from '@presentation/utils/recruitmentHelpers';
 import { ACQUISITION_CHANNEL_STYLE, TALENTUM_STATUS_STYLE } from './kanbanCardStyles';
 import { KanbanCardNotesButton } from './KanbanCardNotesButton';
-import { KanbanCardGrades } from './KanbanCardGrades';
+import { KanbanCardAnswers } from './KanbanCardAnswers';
 import { MoveToMenu } from './MoveToMenu';
 import { convocationLabel } from '@presentation/components/features/admin/VacancyDetail/Enquadre/enquadreEventTime';
 import { KanbanCardStageMessage } from './KanbanCardStageMessage';
@@ -344,7 +344,7 @@ export function KanbanCard({
 
       {onOpenNotes && !compactNotes && <KanbanCardNotesButton onOpen={onOpenNotes} count={contactNotesCount} />}
 
-      {vacancyId && workerId && <KanbanCardGrades vacancyId={vacancyId} workerId={workerId} />}
+      {vacancyId && workerId && <KanbanCardAnswers vacancyId={vacancyId} workerId={workerId} workerName={workerName} />}
 
       <KanbanCardStageMessage lastStageMessage={lastStageMessage} />
       {presentationInvite && <KanbanCardPresentationInvite onInvite={presentationInvite.onInvite} state={presentationInvite.state} lastInvitedAt={presentationInvite.lastInvitedAt} />}

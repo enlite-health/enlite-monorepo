@@ -50,8 +50,8 @@ jest.mock('../../controllers/VacancyBajaController', () => ({
 }));
 
 // Spec 116 T307: o router monta o controller das notas por pergunta INTERNAMENTE; sem rede nem banco: o gateway HTTP e o decisor de merge são dublês, o Pg real roda sobre um pool falso.
-jest.mock('../../../infrastructure/HttpPrescreeningGradesClient', () => ({
-  HttpPrescreeningGradesClient: jest.fn().mockImplementation(() => ({ gradesOf: async (sessionId: string) => ({ sessionId }) })),
+jest.mock('../../../infrastructure/HttpPrescreeningAnswersClient', () => ({
+  HttpPrescreeningAnswersClient: jest.fn().mockImplementation(() => ({ answersOf: async (sessionId: string) => ({ sessionId }) })),
 }));
 jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonicalWorkerId: async (_pool: unknown, id: string) => id }));
 
@@ -75,7 +75,7 @@ const ESPERADO: Record<string, string> = {
   'GET /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:read',
   'GET /vacancies/:vacancyId/workers/:workerId/delivery-status': 'messaging:read',
   // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
-  'GET /vacancies/:vacancyId/workers/:workerId/prescreening-grades': 'funnel:read',
+  'GET /vacancies/:vacancyId/workers/:workerId/prescreening-answers': 'prescreening_answers:read',
   'GET /vacancies/by-address': 'vacancy:read',
   'GET /vacancies/cases-for-select': 'vacancy:read',
   'GET /vacancies/filter-options': 'vacancy:read',
@@ -344,7 +344,7 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
       ['post', '/api/admin/vacancies/v1/notes', 'AUX'],
       ['get', '/api/admin/vacancies/v1/workers/w1/delivery-status', 'AUX'],
       // spec 116 T307: `v1`/`w1` não são UUID — o controller REAL responde 400 sem tocar banco.
-      ['get', '/api/admin/vacancies/v1/workers/w1/prescreening-grades', 'AUX'],
+      ['get', '/api/admin/vacancies/v1/workers/w1/prescreening-answers', 'AUX'],
   ] as const)('%s %s → %s', async (metodo, caminho, esperado) => {
     const app = appDeRota('adminVacancies', '/api/admin', build);
 
@@ -363,7 +363,7 @@ describe('família admin.vacancies — 50 rotas declaram célula', () => {
     const pool = jest.spyOn(DatabaseConnection.getInstance(), 'getPool').mockReturnValue({ query } as never);
     const app = appDeRota('adminVacancies', '/api/admin', build);
 
-    const res = await request(app).get(`/api/admin/vacancies/${vaga}/workers/${worker}/prescreening-grades`);
+    const res = await request(app).get(`/api/admin/vacancies/${vaga}/workers/${worker}/prescreening-answers`);
 
     pool.mockRestore();
     expect(res.status).toBe(200);

@@ -430,6 +430,7 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'funnel:create', 'funnel:update',
       'talentum:create', 'talentum:update',
       'prescreening:create', 'prescreening:update',
+      'prescreening_answers:read',
       'interview:create', 'interview:update',
       'messaging:create', 'messaging:update',
       'worker:update',
