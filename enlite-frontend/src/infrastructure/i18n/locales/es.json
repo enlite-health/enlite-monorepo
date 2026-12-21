@@ -3571,6 +3571,7 @@
         "providerInactive": "Dado de baja",
         "createServiceError": "No se pudo crear el servicio",
         "updateServiceError": "No se pudo actualizar el servicio",
+        "slotHasActiveAllocation": "No se puede cambiar este horario: la franja tiene un prestador asignado en el itinerario. Finalizá la asignación en la pestaña Itinerario, cambiá el horario y volvé a asignarlo.",
         "providersNeededBelowOccupancy": "No se puede bajar la cantidad de prestadores por debajo de los ya asignados al itinerario.",
         "providersNeededCannotClear": "Una vez informada, la cantidad de prestadores no puede quedar vacía.",
         "providersNeededRequiredByLiveVacancy": "No se puede dejar vacía la cantidad de prestadores: hay una vacante activa que la lee. Cerrá la vacante antes de borrarla.",

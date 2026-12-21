@@ -3523,6 +3523,7 @@
         "providerInactive": "Baixado",
         "createServiceError": "Não foi possível criar o serviço",
         "updateServiceError": "Não foi possível atualizar o serviço",
+        "slotHasActiveAllocation": "Não é possível mudar este horário: a faixa tem um prestador alocado no itinerário. Encerre a alocação na aba Itinerário, mude o horário e aloque de novo.",
         "providersNeededBelowOccupancy": "Não é possível baixar a quantidade de prestadores abaixo dos já alocados no itinerário.",
         "providersNeededCannotClear": "Depois de informada, a quantidade de prestadores não pode ficar vazia.",
         "providersNeededRequiredByLiveVacancy": "Não é possível deixar a quantidade de prestadores em branco: há uma vaga ativa que a lê. Encerre a vaga antes de apagá-la.",
