@@ -152,7 +152,8 @@ export async function moveApplicationStage(
     ],
   );
 
-  // Spec 123 (DF-17): arrastar quem não tinha candidatura É uma postulação (linha nova fora de INVITED, que é convite).
+  // Spec 123 (DF-17): arrastar quem não tinha candidatura a cria (fora de INVITED, que é convite). Encerra a régua do convite;
+  // `source: 'kanban'` não abre a do cadastro nem a do questionário (`routeOnApplication`).
   const createdId = upsert.rows[0]?.id;
   if (previousStage === null && targetStage !== 'INVITED' && createdId) {
     const payload: ApplicationCreatedPayload = { applicationId: createdId, workerId, vacancyId: jobPostingId, source: 'kanban' };

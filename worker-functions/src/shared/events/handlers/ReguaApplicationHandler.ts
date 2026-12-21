@@ -19,7 +19,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 /**
  * Handler de `application.created` (spec 123 DF-17): a postulação fecha a Régua 01 daquela vaga e abre a Régua 02
- * (cadastro incompleto, uma por worker) ou a 03 (completo, uma por vaga). Idempotente: reentrega não repete nada
+ * (cadastro incompleto, uma por worker) ou a 03 (completo, uma por vaga); a que nasce no Kanban só fecha a 01. Idempotente: reentrega não repete nada
  * (R01 já fechada → no-op; instância aberta → `opened:false`). Só ids e `source` no log de erro; nada de PII.
  */
 export function createReguaApplicationHandler(deps: ReguaApplicationHandlerDeps): DomainEventHandler {
@@ -63,5 +63,6 @@ export function createReguaApplicationRejectedHandler(deps: Pick<ReguaApplicatio
 async function closeR01AndRoute(deps: ReguaApplicationHandlerDeps, a: ApplicationBlockedPayload): Promise<void> {
   await deps.handle.execute({ regua: 'R01_INVITE', event: { type: 'APPLIED' }, workerId: a.workerId, jobPostingId: a.vacancyId });
   const regua = routeOnApplication({ registrationComplete: await deps.registrationComplete(a.workerId), source: a.source });
+  if (!regua) return; // movida no Kanban: só o convite encerra
   await deps.open.execute({ regua, workerId: a.workerId, jobPostingId: regua === 'R03_PRESCREENING' ? a.vacancyId : null });
 }
