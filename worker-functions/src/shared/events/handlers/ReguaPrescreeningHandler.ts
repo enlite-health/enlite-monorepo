@@ -16,7 +16,8 @@ const VERDICTS: readonly Verdict[] = ['QUALIFIED', 'IN_DOUBT', 'NOT_QUALIFIED'];
 
 /**
  * Eventos do serviço de pré-screening → régua (spec 123 T049): `COMPLETED` fecha a R03 (vira OK, cancela os lembretes) e abre
- * a R04 (S0); `ANALYZED` com veredito vira `VERDICT` na R04 (QUALIFIED → S2, IN_DOUBT → sinal S1b, NOT_QUALIFIED → fim).
+ * a R04 (S0); `ANALYZED` com veredito vira `VERDICT` na R04 (QUALIFIED → S2, IN_DOUBT → sinal S1b, NOT_QUALIFIED → fim);
+ * `WITHDRAWN` (a prestadora desistiu do questionário) para a R03 da vaga.
  * Idempotente: R03 já concluída e R04 já aberta são no-op. Qualquer outro tipo/veredito não faz nada. Só ids; nada de PII.
  */
 export function createReguaPrescreeningHandler(deps: ReguaPrescreeningHandlerDeps) {
@@ -24,6 +25,10 @@ export function createReguaPrescreeningHandler(deps: ReguaPrescreeningHandlerDep
     if (type === 'COMPLETED') {
       await deps.handle.execute({ regua: 'R03_PRESCREENING', event: { type: 'COMPLETED' }, workerId, jobPostingId });
       await deps.open.execute({ regua: 'R04_ENCUADRE', workerId, jobPostingId });
+      return;
+    }
+    if (type === 'WITHDRAWN') {
+      await deps.handle.execute({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId, jobPostingId });
       return;
     }
     if (type === 'ANALYZED' && verdict && VERDICTS.includes(verdict as Verdict)) {

@@ -6,6 +6,8 @@ export const VACANCY_CLOSED_EVENT = 'vacancy.closed';
 // Tentativa de postulação barrada por cadastro incompleto: não há candidatura (nada de `application.created`), mas é o
 // único gatilho que o prestador da R02 pode produzir.
 export const APPLICATION_BLOCKED_EVENT = 'application.blocked';
+// A candidatura foi levada a REJECTED à mão (Kanban ou quadro do encuadre): a régua do questionário (R03) da vaga para.
+export const APPLICATION_REJECTED_EVENT = 'application.rejected';
 
 export type ApplicationCreatedPayload = {
   applicationId: string;
@@ -15,6 +17,8 @@ export type ApplicationCreatedPayload = {
 };
 
 export type ApplicationBlockedPayload = Omit<ApplicationCreatedPayload, 'applicationId'>;
+
+export type ApplicationRejectedPayload = Omit<ApplicationCreatedPayload, 'source'>;
 
 export type VacancyClosedPayload = {
   vacancyId: string;

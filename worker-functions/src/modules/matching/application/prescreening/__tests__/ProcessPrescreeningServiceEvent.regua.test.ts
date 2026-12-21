@@ -144,9 +144,22 @@ describe('ProcessPrescreeningServiceEvent → régua (spec 123 T049)', () => {
     expect(regua).not.toHaveBeenCalled();
   });
 
-  it('desistência (WITHDRAWN) não chega à régua', async () => {
-    const { uc, regua, ev } = setup();
+  it('desistência (WITHDRAWN) aplicada: a régua recebe WITHDRAWN (para a R03) DEPOIS da recusa e ANTES do recibo e do COMMIT', async () => {
+    const { w, uc, regua, ev } = setup();
     await uc.execute(ev({ type: 'WITHDRAWN', source: 'worker' }));
+    expect(regua).toHaveBeenCalledTimes(1);
+    expect(regua).toHaveBeenCalledWith({ type: 'WITHDRAWN', verdict: null, workerId: WORKER, jobPostingId: JOB });
+    const at = (m: string) => w.log.findIndex((l) => l.startsWith(m));
+    expect(at('UPSERT_WJA')).toBeLessThan(at('REGUA:'));
+    expect(at('REGUA:')).toBeLessThan(at('RECEIPT'));
+    expect(at('RECEIPT')).toBeLessThan(at('COMMIT'));
+  });
+
+  it('desistência depois de concluir (SKIPPED_STALE_EVENT) não chega à régua', async () => {
+    const { uc, regua, ev, at } = setup();
+    await uc.execute(ev({ type: 'COMPLETED', occurredAt: at(1) }));
+    regua.mockClear();
+    expect(await uc.execute(ev({ type: 'WITHDRAWN', source: 'worker', occurredAt: at(2) }))).toEqual({ outcome: 'SKIPPED_STALE_EVENT' });
     expect(regua).not.toHaveBeenCalled();
   });
 

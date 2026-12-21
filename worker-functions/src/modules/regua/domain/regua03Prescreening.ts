@@ -17,6 +17,8 @@ const BLOCKED_SIGNAL_MINUTES = 48 * 60;
 const MEDIA: Medium[] = ['WHATSAPP', 'EMAIL'];
 // O que a conclusão do questionário cancela (E071): os lembretes, o encerramento e os timers de sinal.
 const CANCELLED_ON_COMPLETED: StepCode[] = ['P_L1', 'P_L2', 'P_L3', 'P_L4', 'P_E', 'P_SIG_24H', 'P_SIG_48H'];
+// Desistiu do questionário ou foi rejeitado: nada mais da régua sai, nem o P0 atrasado nem o OK.
+const CANCELLED_ON_STOPPED: StepCode[] = ['P0', 'OK', ...CANCELLED_ON_COMPLETED];
 
 export type R03Ctx = {
   now: Date;
@@ -29,6 +31,7 @@ export type R03Ctx = {
 export type R03State = { completed: boolean };
 export type R03Event =
   | { type: 'COMPLETED' } // prescreening-service: questionário concluído
+  | { type: 'STOPPED' } // a candidatura saiu do funil: desistência (WITHDRAWN) ou rejeição à mão
   | { type: 'STEP_FIRED'; stepCode: StepCode }; // a aplicação avisa que o passo venceu/foi enviado
 
 const NOTHING: Plan = { schedule: [], cancel: [] };
@@ -69,6 +72,7 @@ export function start(ctx: R03Ctx): Plan {
 }
 
 export function on(event: R03Event, state: R03State, ctx: R03Ctx): Plan {
+  if (event.type === 'STOPPED') return { schedule: [], cancel: CANCELLED_ON_STOPPED, end: 'STOPPED_BY_EVENT' };
   if (event.type === 'COMPLETED') {
     if (state.completed) return NOTHING;
     // Sem `end`: a instância segue aberta até o OK sair (FireStep só envia com a instância aberta).

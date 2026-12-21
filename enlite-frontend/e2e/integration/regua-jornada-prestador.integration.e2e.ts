@@ -30,40 +30,13 @@
  *     npx playwright test --project=integration e2e/integration/regua-jornada-prestador.integration.e2e.ts
  */
 import '../helpers/regua123-stack-env'; // PRIMEIRO: define os defaults do stack regua123 quando nenhuma das 3 variáveis foi exportada
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { cleanupMinimalVacancy, cleanupWorkerByAuthUid, insertMinimalVacancy, resolveWorkerIdByAuthUid } from '../helpers/eligibility-worker-helper';
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { installGoogleMapsFake } from '../helpers/google-maps-fake';
 import { fillAvailability, fillGeneralInfo, fillServiceAddress, uploadRequiredDocs } from '../helpers/worker-registration-ui-helper';
-import { runSQL } from '../helpers/patient-detail-a-helper';
-import { safeSql, scalar } from '../helpers/abac-stack-helper';
-
-const API = process.env.E2E_BACKEND_URL ?? '';
-const SECRET = process.env.INTERNAL_TOKEN_SECRET ?? 'test-secret-for-e2e-only';
-const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64');
-const sql = (q: string) => runSQL(q).split('\n')[0];
-const lines = (q: string) => runSQL(q).split('\n').filter(Boolean);
-
-/** Entrega à API os `domain_events` pendentes do worker (o que o push do Pub/Sub faria). Devolve quantos entregou. */
-async function entregarEventos(request: APIRequestContext, workerId: string, evento: string): Promise<number> {
-  const ids = lines(
-    `SELECT id FROM domain_events WHERE status = 'pending' AND event = '${evento}' AND payload->>'workerId' = '${workerId}' ORDER BY created_at`,
-  );
-  for (const id of ids) {
-    const res = await request.post(`${API}/api/internal/events/process`, { headers: { 'X-Internal-Secret': SECRET }, data: { message: { data: b64({ eventId: id }) } } });
-    expect([200, 204], `entrega de ${evento}`).toContain(res.status());
-  }
-  return ids.length;
-}
-
-const instancias = (workerId: string, regua: string) =>
-  lines(`SELECT id || '|' || coalesce(end_reason, 'ABERTA') FROM regua_instances WHERE worker_id = '${workerId}' AND regua = '${regua}' ORDER BY started_at`).map((l) => {
-    const [id, fim] = l.split('|');
-    return { id, fim };
-  });
-const passos = (instanceId: string) =>
-  lines(`SELECT step_code || ':' || medium || ':' || status FROM regua_steps WHERE instance_id = '${instanceId}' ORDER BY step_code, medium`);
-const contaInstancias = (workerId: string) => Number(sql(`SELECT count(*) FROM regua_instances WHERE worker_id = '${workerId}'`));
+import { safeSql } from '../helpers/abac-stack-helper';
+import { contaInstancias, entregarEventos, eventoPrescreening, instancias, passos, sql, travaDoStack } from '../helpers/regua-banco-helper';
 
 async function clicarPostularse(page: Page, vacancyId: string): Promise<void> {
   await page.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });
@@ -78,14 +51,7 @@ test.use({ video: 'on' });
 
 test('@integration prestadora pela tela: vê a vaga, entra, clica Postularse e completa o cadastro; a régua gera o que se mede no banco (R03 → OK → R04)', async ({ page, request }) => {
   test.setTimeout(240_000);
-  // Trava ANTES de qualquer SQL: o docker exec e o psql do host têm de cair no MESMO Postgres, e ele tem de ser o do stack.
-  if (!API || !process.env.E2E_PG_CONTAINER || !process.env.ABAC_TEST_DB_URL) {
-    throw new Error('Defina E2E_PG_CONTAINER, E2E_BACKEND_URL e ABAC_TEST_DB_URL (ver cabeçalho): os defaults apontam para outro banco.');
-  }
-  expect(scalar('SELECT current_database()')).toBe('enlite_e2e');
-  const SYS = 'SELECT system_identifier FROM pg_control_system()';
-  expect(scalar(SYS), 'docker exec e psql do host devem cair no mesmo Postgres').toBe(sql(SYS));
-
+  travaDoStack(); // ANTES de qualquer SQL
   const RUN = Date.now().toString(36);
   const authUid = `e2e-regua123-jornada-${RUN}`;
   const sessionId = crypto.randomUUID();
@@ -107,16 +73,7 @@ test('@integration prestadora pela tela: vê a vaga, entra, clica Postularse e c
 
     // ── 3. POSTULARSE pela tela leva ao chat; o INITIATED do pré-screening CRIA a candidatura e emite application.created → R02 abre (cadastro incompleto) ──
     await clicarPostularse(page, vacancyId);
-    const envia = async (type: 'INITIATED' | 'COMPLETED') => {
-      const ev = {
-        eventId: crypto.randomUUID(), type, sessionId, workerId, jobPostingId: vacancyId, verdict: null, score: null, source: 'worker',
-        occurredAt: new Date().toISOString(),
-      };
-      const post = await request.post(`${API}/api/internal/prescreening/events`, {
-        headers: { 'X-Internal-Secret': SECRET }, data: { message: { data: b64(ev), messageId: '1' }, subscription: 'sub' },
-      });
-      expect(post.status(), `evento ${type} aceito`).toBe(200);
-    };
+    const envia = (type: 'INITIATED' | 'COMPLETED') => eventoPrescreening(request, { type, sessionId, workerId, jobPostingId: vacancyId });
     await envia('INITIATED');
     expect(sql(`SELECT count(*) FROM worker_job_applications WHERE worker_id = '${workerId}'`), 'o INITIATED criou a candidatura').toBe('1');
     expect(await entregarEventos(request, workerId, 'application.created'), 'application.created da candidatura foi entregue').toBe(1);

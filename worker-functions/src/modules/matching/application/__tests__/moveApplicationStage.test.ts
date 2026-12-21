@@ -156,3 +156,36 @@ describe('moveApplicationStage — application.created (spec 123, SUP-18)', () =
     expect(appEvents(query)).toEqual([]);
   });
 });
+
+describe('moveApplicationStage — application.rejected (rejeição à mão para a régua do questionário)', () => {
+  const rejectedEvents = (q: jest.Mock) =>
+    q.mock.calls
+      .filter((c) => /INSERT INTO domain_events/.test(c[0]) && c[1][0] === 'application.rejected')
+      .map((c) => JSON.parse(c[1][1]));
+
+  it('levar a candidatura a REJECTED emite application.rejected com ids, depois do upsert', async () => {
+    const { client, query } = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(client, { ...base, targetStage: 'REJECTED', reasonCategory: 'OTHER' });
+    expect(rejectedEvents(query)).toEqual([{ applicationId: 'wja-9', workerId: 'w1', vacancyId: 'j1' }]);
+    const sqls = query.mock.calls.map((c) => c[0] as string);
+    const upsertAt = sqls.findIndex((s) => /INSERT INTO worker_job_applications/.test(s));
+    const eventAt = (query.mock.calls as unknown as Array<[string, unknown[]?]>)
+      .findIndex((c) => /INSERT INTO domain_events/.test(c[0]) && c[1]?.[0] === 'application.rejected');
+    expect(upsertAt).toBeLessThan(eventAt);
+  });
+
+  it('já estava REJECTED (só troca o motivo) ou foi para outra etapa: não emite', async () => {
+    const again = fakeClient(from('REJECTED'));
+    await moveApplicationStage(again.client, { ...base, targetStage: 'REJECTED', reasonCategory: 'OTHER' });
+    const other = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(other.client, base, { skipJumpReason: true });
+    expect(rejectedEvents(again.query)).toEqual([]);
+    expect(rejectedEvents(other.query)).toEqual([]);
+  });
+
+  it('recusa (sem motivo) não emite nada', async () => {
+    const { client, query } = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(client, { ...base, targetStage: 'REJECTED' });
+    expect(rejectedEvents(query)).toEqual([]);
+  });
+});

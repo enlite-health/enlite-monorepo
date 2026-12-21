@@ -3,7 +3,9 @@ import { interviewDatetimeSql } from '../domain/interviewSchedule';
 import { emitFunnelStageEvent, isFunnelStage } from './FunnelStageEventEmitter';
 import { COMPLETED_COLUMN_STAGES } from '../domain/kanbanColumn';
 import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
-import { APPLICATION_CREATED_EVENT, type ApplicationCreatedPayload } from '@modules/regua/domain/types';
+import {
+  APPLICATION_CREATED_EVENT, APPLICATION_REJECTED_EVENT, type ApplicationCreatedPayload, type ApplicationRejectedPayload,
+} from '@modules/regua/domain/types';
 import {
   requiredMoveReason,
   isAllowedMoveReason,
@@ -155,6 +157,12 @@ export async function moveApplicationStage(
   if (previousStage === null && targetStage !== 'INVITED' && createdId) {
     const payload: ApplicationCreatedPayload = { applicationId: createdId, workerId, vacancyId: jobPostingId, source: 'kanban' };
     await enqueueDomainEvent(client, { event: APPLICATION_CREATED_EVENT, payload });
+  }
+
+  // Rejeitada à mão: a régua do questionário (R03) daquela vaga para. Só na ENTRADA em REJECTED (trocar o motivo não repete).
+  if (targetStage === 'REJECTED' && previousStage !== 'REJECTED' && createdId) {
+    const payload: ApplicationRejectedPayload = { applicationId: createdId, workerId, vacancyId: jobPostingId };
+    await enqueueDomainEvent(client, { event: APPLICATION_REJECTED_EVENT, payload });
   }
 
   // Sincronizar encuadre.resultado para estados terminais

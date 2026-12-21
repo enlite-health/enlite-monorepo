@@ -58,6 +58,9 @@ export const SWEEP_SAFE_EVENTS = [
   'application.created',
   // Tentativa barrada por cadastro incompleto (a R02 só nasce daqui). Idempotente: mesma máquina do application.created.
   'application.blocked',
+  // Rejeição à mão: sem o sweep, uma falha do Pub/Sub deixaria os lembretes do questionário (R03) correndo. Idempotente:
+  // R03 já encerrada sai da busca de instância aberta e o STOPPED não repete nada.
+  'application.rejected',
   // spec 123 SUP-18 (T045): idem — sem o sweep a R01 não recebe o C-E (aviso de vaga encerrada). Idempotente: R01 fechada sai
   // da busca e C-E já disparado é no-op na máquina.
   'vacancy.closed',

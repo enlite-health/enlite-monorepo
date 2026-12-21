@@ -1,4 +1,4 @@
-import { createReguaApplicationHandler, createReguaApplicationBlockedHandler } from '../ReguaApplicationHandler';
+import { createReguaApplicationHandler, createReguaApplicationBlockedHandler, createReguaApplicationRejectedHandler } from '../ReguaApplicationHandler';
 
 const META = { eventId: 'evt-1' };
 const payload = (over: Record<string, unknown> = {}) => ({ applicationId: 'a-1', workerId: 'w-1', vacancyId: 'v-1', source: 'portal', ...over });
@@ -99,5 +99,28 @@ describe('ReguaApplicationHandler (application.blocked → fecha R01, abre R02 d
     const t = buildBlocked(new Error('completude indisponível'));
     await expect(t.handler(blocked(), META)).rejects.toThrow('completude indisponível');
     expect(t.open.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReguaApplicationRejectedHandler (application.rejected → para a R03 da vaga)', () => {
+  const run = () => {
+    const handle = { execute: jest.fn(async () => ({ applied: true })) };
+    return { handle, handler: createReguaApplicationRejectedHandler({ handle }) };
+  };
+
+  it('rejeitada à mão: a R03 daquela vaga recebe STOPPED', async () => {
+    const t = run();
+    await t.handler({ applicationId: 'a-1', workerId: 'w-1', vacancyId: 'v-1' }, META);
+    expect(t.handle.execute).toHaveBeenCalledTimes(1);
+    expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId: 'w-1', jobPostingId: 'v-1' });
+  });
+
+  it.each([
+    ['sem workerId', { applicationId: 'a-1', vacancyId: 'v-1' }],
+    ['sem vacancyId', { applicationId: 'a-1', workerId: 'w-1' }],
+  ])('payload inválido (%s) lança e não toca a régua', async (_n, p) => {
+    const t = run();
+    await expect(t.handler(p, META)).rejects.toThrow('Invalid application.rejected payload');
+    expect(t.handle.execute).not.toHaveBeenCalled();
   });
 });
