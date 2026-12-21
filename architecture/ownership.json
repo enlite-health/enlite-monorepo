@@ -4733,7 +4733,7 @@
   {
    "entry": "index",
    "method": "GET",
-   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-answers",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230",
    "owner": "scheduler"
   },

@@ -109,6 +109,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   recruitment: 'Recrutamento',
   talentum: 'Recrutamento',
   prescreening: 'Recrutamento',
+  // Texto das respostas da prestadora na pré-seleção: ver o Kanban não basta.
+  prescreening_answers: 'Recrutamento',
   analytics: 'Analytics',
   dedup: 'Operações',
   dashboard: 'Operações',
@@ -529,6 +531,9 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'talentum:update': 'Publicar, despublicar, editar descrição ou sincronizar vagas/prestadores com o Talentum.',
   'prescreening:create': 'Criar a configuração de pré-seleção de uma vaga.',
   'prescreening:update': 'Editar a configuração de pré-seleção de uma vaga já existente.',
+  'prescreening_answers:read':
+    'Ver, no card do Kanban, o que a prestadora respondeu em cada pergunta da pré-seleção e a conclusão da IA. Sem esta célula '
+    + 'o botão "Ver respuestas" não aparece. Cada abertura fica registrada na trilha de leitura.',
   'interview:create': 'Criar um horário de entrevista novo para a vaga.',
   'interview:update': 'Reservar um horário de entrevista já criado.',
   'messaging:create': 'Criar template, rascunho de mensagem ou validar rascunho novo.',

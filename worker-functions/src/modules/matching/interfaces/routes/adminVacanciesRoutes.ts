@@ -16,10 +16,12 @@ import { VacancyAddressReviewController } from '../controllers/VacancyAddressRev
 import { WorkerVacancyDeliveryStatusController } from '../controllers/WorkerVacancyDeliveryStatusController';
 import { PromoteBlockedApplicationController } from '../controllers/PromoteBlockedApplicationController';
 import { VacancySourceChangeNoticeController } from '../controllers/VacancySourceChangeNoticeController';
-import { PrescreeningGradesController } from '../controllers/PrescreeningGradesController';
-import { GetPrescreeningGradesForApplicationUseCase } from '../../application/prescreening/GetPrescreeningGradesForApplicationUseCase';
+import { logResourceAccess } from '@shared/audit/resourceAccessLog';
+import { PrescreeningAnswersController } from '../controllers/PrescreeningAnswersController';
+import { GetPrescreeningAnswersForApplicationUseCase } from '../../application/prescreening/GetPrescreeningAnswersForApplicationUseCase';
 import { PgPrescreeningReceiptReader } from '../../infrastructure/PgPrescreeningReceiptReader';
-import { HttpPrescreeningGradesClient } from '../../infrastructure/HttpPrescreeningGradesClient';
+import { PgTalentumAnswersReader } from '../../infrastructure/PgTalentumAnswersReader';
+import { HttpPrescreeningAnswersClient } from '../../infrastructure/HttpPrescreeningAnswersClient';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
@@ -89,10 +91,11 @@ export function createAdminVacanciesRoutes(
   const sourceChangeNoticeController = new VacancySourceChangeNoticeController();
   // Idem (spec 116 T307): notas por pergunta, repassadas do prescreening-service. Montagem das portas aqui; pool lazy.
   const lazyPool = () => DatabaseConnection.getInstance().getPool();
-  const prescreeningGradesController = new PrescreeningGradesController(new GetPrescreeningGradesForApplicationUseCase(
+  const prescreeningAnswersController = new PrescreeningAnswersController(new GetPrescreeningAnswersForApplicationUseCase(
     new PgPrescreeningReceiptReader(lazyPool),
-    new HttpPrescreeningGradesClient(),
+    new HttpPrescreeningAnswersClient(),
     (workerId) => resolveCanonicalWorkerId(lazyPool(), workerId),
+    new PgTalentumAnswersReader(lazyPool),
   ));
 
   // ── Read (VacanciesController) ────────────────────────────────────────────────
@@ -225,8 +228,8 @@ export function createAdminVacanciesRoutes(
   }
 
   // ── Notas por pergunta do pré-screening (spec 116 T307, D-23) — a MESMA célula da lista do Kanban ──
-  router.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', authMiddleware.requireStaff(), perm.require('funnel', 'read'), (req: Request, res: Response) =>
-    prescreeningGradesController.get(req, res),
+  router.get('/vacancies/:vacancyId/workers/:workerId/prescreening-answers', authMiddleware.requireStaff(), perm.require('prescreening_answers', 'read'), logResourceAccess('worker', 'read_prescreening_answers', (req) => req.params.workerId), (req: Request, res: Response) =>
+    prescreeningAnswersController.get(req, res),
   );
 
   // ── Coordinator Dashboard (EncuadreDashboardController) ──────────────────────

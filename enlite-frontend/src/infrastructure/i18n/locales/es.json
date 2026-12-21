@@ -2000,45 +2000,41 @@
         "unknown": "No pudimos promover la tarjeta. Intentá de nuevo.",
         "worker_opted_out": "La persona pidió no recibir mensajes. Hablá con ella por otro canal antes de promover."
       },
-      "grades": {
-        "button": "Notas por pregunta",
-        "loading": "Cargando...",
-        "none": "sin notas por pregunta",
-        "unavailable": "no disponible",
-        "average": "Promedio del pre-screening (0-10)",
-        "noScore": "sin promedio",
-        "cutoff": "Corte",
-        "rule": "Regla",
-        "nota": "Nota",
-        "noVerdict": "sin veredicto",
-        "cumple": {
-          "si": "cumple",
-          "no": "no cumple",
-          "no_se": "no se sabe"
+      "answers": {
+        "button": "Ver respuestas",
+        "close": "Cerrar",
+        "loading": "Cargando respuestas…",
+        "none": "Todavía no empezó la preselección.",
+        "unavailable": "No pudimos cargar las respuestas. Probá de nuevo.",
+        "retry": "Reintentar",
+        "stoppedAt": "Se quedó en la pregunta {{position}} de {{total}}",
+        "noVerdict": "Todavía sin resultado",
+        "pending": "Todavía no respondió",
+        "notAvailable": "Respuesta no disponible",
+        "talentum": {
+          "origin": "respondió en el sistema anterior",
+          "noVerdict": "Sin resultado",
+          "empty": "No respondió ninguna pregunta."
         },
-        "motivo": {
-          "cumple": "cumple",
-          "parcial": "parcial",
-          "contradice": "contradice",
-          "no_responde": "no responde",
-          "fuera_de_tema": "fuera de tema",
-          "ambigua": "ambigua"
+        "verdict": {
+          "QUALIFIED": "Pasó la preselección",
+          "NOT_QUALIFIED": "No pasó la preselección",
+          "IN_DOUBT": "Con dudas: necesita revisión"
         },
-        "status": {
-          "GRADED": "calificada",
-          "NOT_ANALYZED": "no analizada",
-          "NOT_REACHED": "no alcanzada",
-          "ENGINE_FAILURE": "falla del motor"
+        "tone": {
+          "ok": "Cumple",
+          "bad": "No cumple",
+          "doubt": "Con dudas",
+          "neutral": "No se evalúa"
         },
-        "rules": {
-          "REQUIRED_NO": "obligatoria con no",
-          "REQUIRED_UNSURE": "obligatoria con duda",
-          "BELOW_CUTOFF": "debajo del corte",
-          "ABOVE_CUTOFF": "sobre el corte",
-          "EARLY_STOP": "corte anticipado",
-          "ENGINE_FAILURE": "falla del motor",
-          "NO_ANALYZED_QUESTION": "sin pregunta analizada",
-          "NEAR_CUTOFF": "cerca del corte"
+        "reason": {
+          "cumple": "responde lo que se pide",
+          "parcial": "responde solo una parte",
+          "contradice": "dice algo distinto de lo que se pide",
+          "no_responde": "no contesta la pregunta",
+          "fuera_de_tema": "habla de otra cosa",
+          "ambigua": "no queda claro qué quiso decir",
+          "engineFailure": "la IA no pudo analizar la respuesta"
         }
       }
     },
@@ -5643,6 +5639,7 @@
             "enquadre_event": "Eventos de encuadre (crear, convocados y cancelar)",
             "enquadre_result": "Resultado del encuadre (marcar y cerrar)",
             "enquadre_summary": "Resumen del encuadre (ver y descargar)",
+            "prescreening_answers": "Respuestas de la preselección (ver)",
             "interview_host": "Entrevistadores de encuadre y admisión",
             "catalog_insurance_providers": "Registro de obras sociales",
             "insurance_contracts": "Contratos de la obra social",
@@ -6083,6 +6080,7 @@
             "patient": "Paciente (nombre)",
             "enquadreEvent": "Eventos de encuadre",
             "enquadreResult": "Resultado del encuadre",
+            "prescreeningAnswers": "Respuestas de la preselección",
             "enquadreSummary": "Resumen del encuadre"
           }
         },

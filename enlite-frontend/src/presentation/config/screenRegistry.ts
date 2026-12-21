@@ -229,6 +229,8 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
       c('funnel', 'funnel', ['read', 'create', 'update'], 'encuadres'),
       c('match', 'match', ['read', 'execute'], 'encuadres'),
       c('invites', 'messaging', ['send'], 'encuadres'),
+      // Botão "Ver respuestas" do card do Kanban: célula própria, ver o funil não basta.
+      c('prescreeningAnswers', 'prescreening_answers', ['read'], 'encuadres'),
       c('prescreening', 'prescreening', ['read', 'create', 'update'], 'talentum'),
       c('talentum', 'talentum', ['read', 'create', 'update'], 'talentum'),
       // Aba Enquadre (spec 052): ler/criar/acrescentar-tirar-cancelar o evento; marcar o resultado e encerrar.
