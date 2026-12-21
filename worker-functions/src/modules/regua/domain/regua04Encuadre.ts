@@ -14,6 +14,10 @@ export const SLOTS_OFFERED = 3;
 
 const MEDIA: Medium[] = ['WHATSAPP', 'EMAIL'];
 const VALIDATE_SHIFTS = { kind: 'VALIDATE_SHIFTS' } as const;
+/** A vaga fechou: nada mais da R04 sai, em qualquer fase (oferta, lembrete do encuadre, reoferta, timers de fim). */
+const CANCELLED_ON_STOPPED: StepCode[] = [
+  'S0', 'S1B', 'S2', 'S2R', 'S3', 'S4_24H', 'S4_15M', 'S4B', 'S2_END', 'S4B_END', 'S2_RE', 'S3_RE', 'S4_24H_RE', 'S4_15M_RE',
+];
 
 /** Derivada pelo chamador dos passos já existentes: onde a candidatura está. */
 export type R04Phase = 'S0' | 'IN_DOUBT' | 'OFFERED' | 'CONFIRMED' | 'NO_SHOW' | 'ENDED';
@@ -43,7 +47,8 @@ export type R04Event =
   | { type: 'SLOT_TAKEN'; slots: Date[] } // o horário escolhido foi tomado: 3 novos (DF-15)
   | { type: 'ATTENDANCE'; attendance: Attendance; slots: Date[] }
   | { type: 'NO_INTEREST' } // S4b: "Não tenho mais interesse"
-  | { type: 'STEP_FIRED'; stepCode: StepCode };
+  | { type: 'STEP_FIRED'; stepCode: StepCode }
+  | { type: 'STOPPED' }; // a vaga fechou ou foi dada de baixa
 
 const NOTHING: Plan = { schedule: [], cancel: [] };
 
@@ -100,6 +105,7 @@ function attendance(event: Extract<R04Event, { type: 'ATTENDANCE' }>, state: R04
 
 export function on(event: R04Event, state: R04State, ctx: R04Ctx): Plan {
   const { phase } = state;
+  if (event.type === 'STOPPED') return { schedule: [], cancel: CANCELLED_ON_STOPPED, end: 'STOPPED_BY_EVENT' };
   switch (event.type) {
     case 'VERDICT':
       if (phase !== 'S0') return NOTHING;

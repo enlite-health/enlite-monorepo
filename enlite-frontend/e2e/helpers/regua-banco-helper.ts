@@ -26,10 +26,15 @@ export function travaDoStack(): void {
 }
 
 /** Entrega à API os `domain_events` pendentes do worker (o que o push do Pub/Sub faria). Devolve quantos entregou. */
-export async function entregarEventos(request: APIRequestContext, workerId: string, evento: string): Promise<number> {
-  const ids = lines(
-    `SELECT id FROM domain_events WHERE status = 'pending' AND event = '${evento}' AND payload->>'workerId' = '${workerId}' ORDER BY created_at`,
-  );
+export const entregarEventos = (request: APIRequestContext, workerId: string, evento: string): Promise<number> =>
+  entregar(request, evento, `payload->>'workerId' = '${workerId}'`);
+
+/** Idem, para o evento que é da VAGA e não do worker (`vacancy.closed`). */
+export const entregarEventosDaVaga = (request: APIRequestContext, vacancyId: string, evento: string): Promise<number> =>
+  entregar(request, evento, `payload->>'vacancyId' = '${vacancyId}'`);
+
+async function entregar(request: APIRequestContext, evento: string, filtro: string): Promise<number> {
+  const ids = lines(`SELECT id FROM domain_events WHERE status = 'pending' AND event = '${evento}' AND ${filtro} ORDER BY created_at`);
   for (const id of ids) {
     const res = await request.post(`${API()}/api/internal/events/process`, { headers: { 'X-Internal-Secret': SECRET }, data: { message: { data: b64({ eventId: id }) } } });
     expect([200, 204], `entrega de ${evento}`).toContain(res.status());
