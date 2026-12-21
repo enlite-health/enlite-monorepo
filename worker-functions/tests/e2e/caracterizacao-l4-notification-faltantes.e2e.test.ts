@@ -455,7 +455,7 @@ describe('L4 · notification — 5 rotas que faltavam (caracterização pela bor
   describe('POST /api/internal/events/sweep-safe', () => {
     const url = '/api/internal/events/sweep-safe';
     // Ordem alfabética (o `Object.keys(...).sort()` abaixo compara por igualdade). `application.created` e `vacancy.closed`: régua (spec 123).
-    const ALLOWLIST = ['application.blocked', 'application.created', 'vacancy.closed', 'vacancy.created', 'worker.mirror_requested', 'worker.registration_completed'];
+    const ALLOWLIST = ['application.blocked', 'application.created', 'application.rejected', 'vacancy.closed', 'vacancy.created', 'worker.mirror_requested', 'worker.registration_completed'];
 
     async function evento(event: string, ago: string, payload: object = {}): Promise<string> {
       return (

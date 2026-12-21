@@ -124,6 +124,15 @@ describe('regua03Prescreening — on', () => {
     expect(plan.end).toBeUndefined();
   });
 
+  it('desistiu ou foi rejeitado (STOPPED) → cancela todo passo pendente, OK inclusive, e encerra a régua', () => {
+    const plan = on({ type: 'STOPPED' }, { completed: false }, ctx());
+    expect([...plan.cancel].sort()).toEqual(
+      ['OK', 'P0', 'P_E', 'P_L1', 'P_L2', 'P_L3', 'P_L4', 'P_SIG_24H', 'P_SIG_48H'].sort(),
+    );
+    expect(plan.schedule).toEqual([]);
+    expect(plan.end).toBe('STOPPED_BY_EVENT');
+  });
+
   it('E071 COMPLETED repetido não reenvia o OK', () => {
     expect(on({ type: 'COMPLETED' }, { completed: true }, ctx())).toEqual({ schedule: [], cancel: [] });
   });

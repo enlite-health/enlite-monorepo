@@ -44,11 +44,19 @@ describe('ReguaPrescreeningHandler (eventos do pré-screening → régua, spec 1
     ['INITIATED', 'INITIATED', null],
     ['IN_PROGRESS', 'IN_PROGRESS', null],
     ['EXPIRED', 'EXPIRED', 'EXPIRED'],
-    ['WITHDRAWN', 'WITHDRAWN', null],
   ])('%s: não toca a régua', async (_n, type, verdict) => {
     const t = build();
     await t.run(ev(type, verdict));
     expect(t.handle.execute).not.toHaveBeenCalled();
+    expect(t.open.execute).not.toHaveBeenCalled();
+    expect(t.freeSlots).not.toHaveBeenCalled();
+  });
+
+  it('WITHDRAWN: a prestadora desistiu do questionário → a R03 da vaga recebe STOPPED (para os lembretes); a R04 não abre', async () => {
+    const t = build();
+    await t.run(ev('WITHDRAWN'));
+    expect(t.handle.execute).toHaveBeenCalledTimes(1);
+    expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId: 'w-1', jobPostingId: 'v-1' });
     expect(t.open.execute).not.toHaveBeenCalled();
     expect(t.freeSlots).not.toHaveBeenCalled();
   });

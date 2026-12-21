@@ -134,6 +134,8 @@ export class ProcessPrescreeningServiceEvent {
       { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: null, overwriteScore: false }, client,
     );
     await applyWithdrawnTransition(client, workerId, event.jobPostingId, previousStage, event.sessionId);
+    // Desistiu: os lembretes do questionário (R03) param. Na transação, como os demais tipos (T049).
+    await this.regua?.({ type: 'WITHDRAWN', verdict: null, workerId, jobPostingId: event.jobPostingId });
     return record(cardOutcomeOf(previousStage, currentStage, 'REJECTED') as PrescreeningEventOutcome);
   }
 

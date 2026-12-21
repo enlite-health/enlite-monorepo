@@ -63,6 +63,8 @@ interface OverlapBody { code?: string; existing?: OverlapSideDto; requested?: Ov
 
 /** M entra UMA vez numa etapa de `FUNNEL_STAGES` (Rejeitados, passo 4) → 1 `domain_events` sem consumidor (mapa ⚠1). */
 const M_FUNNEL_STAGE_ENTRIES = 1;
+/** A mesma rejeição avisa a régua do questionário para parar (`application.rejected`): evento interno, não manda mensagem. */
+const M_REJECTED_EVENTS = 1;
 /** WZ entra UMA vez em Selecionados (etapa de `FUNNEL_STAGES`) → 1 `domain_events`, sem outbox nem log de mensagem. */
 const WZ_FUNNEL_STAGE_ENTRIES = 1;
 
@@ -491,7 +493,7 @@ test.describe('cadeia-completa @integration', () => {
       for (const w of [outbound.wa, outbound.wb, outbound.wc, outbound.ws]) {
         expect(w).toEqual({ domainEvents: 0, stageMessageLog: 0, outbox: 0 });
       }
-      expect(outbound.m).toEqual({ domainEvents: M_FUNNEL_STAGE_ENTRIES, stageMessageLog: 0, outbox: 0 });
+      expect(outbound.m).toEqual({ domainEvents: M_FUNNEL_STAGE_ENTRIES + M_REJECTED_EVENTS, stageMessageLog: 0, outbox: 0 });
     } finally {
       await test.step('passo 11 — desmontar tudo o que criou, na ordem das fases (resíduo 0 por id; invariantes 1 a 11 sem sobra)', async () => {
         teardownById({ patientIds, workerIds, workerVacancyPairs, seeds }, pre, '[16.p11]');

@@ -3,7 +3,8 @@ import type { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCa
 import type { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { routeOnApplication } from '@modules/regua/domain/regua02PendingProfile';
 import {
-  APPLICATION_BLOCKED_EVENT, APPLICATION_CREATED_EVENT, type ApplicationBlockedPayload, type ApplicationCreatedPayload,
+  APPLICATION_BLOCKED_EVENT, APPLICATION_CREATED_EVENT, APPLICATION_REJECTED_EVENT, type ApplicationBlockedPayload,
+  type ApplicationCreatedPayload, type ApplicationRejectedPayload,
 } from '@modules/regua/domain/types';
 
 export type ReguaApplicationHandlerDeps = {
@@ -44,6 +45,18 @@ export function createReguaApplicationBlockedHandler(deps: ReguaApplicationHandl
       throw new Error(`Invalid ${APPLICATION_BLOCKED_EVENT} payload (workerId, vacancyId, source)`);
     }
     await closeR01AndRoute(deps, { workerId, vacancyId, source: source! });
+  };
+}
+
+/**
+ * Handler de `application.rejected`: a candidatura foi levada a REJECTED à mão (Kanban ou quadro do encuadre) → a R03 da
+ * vaga para (cancela os lembretes do questionário). Idempotente: sem R03 aberta (ou já encerrada) é no-op. Só ids no erro.
+ */
+export function createReguaApplicationRejectedHandler(deps: Pick<ReguaApplicationHandlerDeps, 'handle'>): DomainEventHandler {
+  return async (payload): Promise<void> => {
+    const { workerId, vacancyId } = payload as Partial<ApplicationRejectedPayload>;
+    if (!isId(workerId) || !isId(vacancyId)) throw new Error(`Invalid ${APPLICATION_REJECTED_EVENT} payload (workerId, vacancyId)`);
+    await deps.handle.execute({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId, jobPostingId: vacancyId });
   };
 }
 
