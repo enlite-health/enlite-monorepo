@@ -160,16 +160,14 @@ export function KanbanBoardShell<T>({
     const itemId = activeId;
     setActiveId(null);
     if (!itemId || !event.over) return;
-    // Coluna `cancelDrop` está registrada só para COLISÃO: o closestCenter resolve `over` para ela, e aqui o drop morre.
-    const overId = String(event.over.id);
-    if (columns.some((c) => c.id === overId && c.cancelDrop)) return;
-
     const toColumnId = String(event.over.id);
     // Coluna não-droppable nem chega aqui (useDroppable desabilitado), mas o
     // guard mantém a regra explícita numa fonte só — antes ela vivia duplicada
     // como um Set separado, que podia divergir da config das colunas.
     const found = locate(itemId);
     if (!found) return;
+    // Coluna `cancelDrop` está registrada só para COLISÃO: o closestCenter resolve `over` para ela, e
+    // aqui o drop morre — a não ser que ela aceite a origem (droppableFrom: Rechazados → Completado).
     if (!columns.some((c) => c.id === toColumnId && acceptsFrom(c, found.columnId))) return;
 
     onDrop?.({ item: found.item, itemId, fromColumnId: found.columnId, toColumnId });

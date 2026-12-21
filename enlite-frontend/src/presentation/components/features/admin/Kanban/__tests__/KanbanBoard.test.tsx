@@ -271,18 +271,23 @@ describe('KanbanBoard — ordem por km dentro da coluna', () => {
 // ── Drag & Drop Behavior ─────────────────────────────────────────────────────
 
 describe('KanbanBoard — drag & drop rules', () => {
-  it('disables droppable on Talentum-driven columns (INICIADO, PRE_SCREENING, COMPLETED)', () => {
-    render(<KanbanBoard stages={emptyStages()} vacancyId="test-vacancy" onMove={noop} />);
+  // Só o prescreening move até Completado (Gabriel, 21/12). As colunas alimentadas por ele ficam
+  // registradas para COLISÃO: soltar sobre elas cancela o drop, em vez do closestCenter jogar o
+  // card na coluna habilitada mais próxima (o "pulo de coluna" que a operação via).
+  it.each(['INICIADO', 'PRE_SCREENING', 'COMPLETED'])(
+    'soltar um card de Invitados sobre %s não move nada (nem para a coluna vizinha)',
+    (columnId) => {
+      const stages = emptyStages();
+      stages.INVITED = [makeEncuadre({ id: 'enc-x', encuadreId: 'enc-x-id' })];
+      render(<KanbanBoard stages={stages} vacancyId="test-vacancy" onMove={noop} />);
 
-    const nonDroppable = droppableIds.filter((d) =>
-      ['INICIADO', 'PRE_SCREENING', 'COMPLETED'].includes(d.id),
-    );
+      act(() => capturedOnDragStart!({ active: { id: 'enc-x' } }));
+      act(() => capturedOnDragEnd!({ over: { id: columnId } }));
 
-    expect(nonDroppable).toHaveLength(3);
-    for (const col of nonDroppable) {
-      expect(col.disabled).toBe(true);
-    }
-  });
+      expect(noop).not.toHaveBeenCalled();
+      expect(droppableIds.filter((d) => d.id === columnId).slice(-1)[0]?.disabled).toBe(false);
+    },
+  );
 
   it('não existe coluna IN_PROGRESS (D433: mesclada em Pre Screening); BLOQUEADO existe (067) e não aceita drop', () => {
     render(<KanbanBoard stages={emptyStages()} vacancyId="test-vacancy" onMove={noop} />);
