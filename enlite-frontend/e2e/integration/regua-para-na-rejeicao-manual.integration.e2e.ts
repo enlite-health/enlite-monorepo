@@ -23,7 +23,7 @@ import { test, expect } from '@playwright/test';
 import {
   cleanupEligibilityWorker, cleanupMinimalVacancy, insertAptoWorker, insertMinimalVacancy, resolveWorkerIdByAuthUid,
 } from '../helpers/eligibility-worker-helper';
-import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
+import { openWithWorkerSession } from '../helpers/worker-realreg-auth-helper';
 import { installGoogleMapsFake } from '../helpers/google-maps-fake';
 import { MOCK_ADMIN, loginAsKanbanAdmin, openKanban } from '../helpers/talentumWebhookHelper';
 import { safeSql } from '../helpers/abac-stack-helper';
@@ -46,7 +46,7 @@ test('@integration operadora rejeita no Kanban (botão Rechazar + motivo) → a 
     // ── 1. PRESTADORA entra e clica Postularse; o chat (INITIATED) cria a candidatura → application.created → R03 abre ────
     const p = await prestadora.newPage();
     await installGoogleMapsFake(p);
-    await loginNewWorker(p, worker.authUid, worker.email);
+    await openWithWorkerSession(p, worker.authUid, worker.email);
     expect(resolveWorkerIdByAuthUid(worker.authUid), 'o login caiu na prestadora semeada').toBe(workerId);
     await p.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });
     await p.getByRole('button', { name: /Postularse/i }).click();
