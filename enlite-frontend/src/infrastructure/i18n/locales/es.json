@@ -2011,6 +2011,11 @@
         "noVerdict": "Todavía sin resultado",
         "pending": "Todavía no respondió",
         "notAvailable": "Respuesta no disponible",
+        "talentum": {
+          "origin": "respondió en el sistema anterior",
+          "noVerdict": "Sin resultado",
+          "empty": "No respondió ninguna pregunta."
+        },
         "verdict": {
           "QUALIFIED": "Pasó la preselección",
           "NOT_QUALIFIED": "No pasó la preselección",

@@ -20,6 +20,7 @@ import { logResourceAccess } from '@shared/audit/resourceAccessLog';
 import { PrescreeningAnswersController } from '../controllers/PrescreeningAnswersController';
 import { GetPrescreeningAnswersForApplicationUseCase } from '../../application/prescreening/GetPrescreeningAnswersForApplicationUseCase';
 import { PgPrescreeningReceiptReader } from '../../infrastructure/PgPrescreeningReceiptReader';
+import { PgTalentumAnswersReader } from '../../infrastructure/PgTalentumAnswersReader';
 import { HttpPrescreeningAnswersClient } from '../../infrastructure/HttpPrescreeningAnswersClient';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
@@ -94,6 +95,7 @@ export function createAdminVacanciesRoutes(
     new PgPrescreeningReceiptReader(lazyPool),
     new HttpPrescreeningAnswersClient(),
     (workerId) => resolveCanonicalWorkerId(lazyPool(), workerId),
+    new PgTalentumAnswersReader(lazyPool),
   ));
 
   // ── Read (VacanciesController) ────────────────────────────────────────────────

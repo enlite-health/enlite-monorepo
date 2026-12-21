@@ -13,7 +13,7 @@ export async function fetchPrescreeningAnswers(vacancyId: string, workerId: stri
     });
     if (res.status !== 200) return { source: 'UNAVAILABLE' };
     const body = (await res.json()) as PrescreeningAnswersResult;
-    return body.source === 'SERVICE' || body.source === 'NONE' ? body : { source: 'UNAVAILABLE' };
+    return body.source === 'SERVICE' || body.source === 'TALENTUM' || body.source === 'NONE' ? body : { source: 'UNAVAILABLE' };
   } catch {
     return { source: 'UNAVAILABLE' };
   }

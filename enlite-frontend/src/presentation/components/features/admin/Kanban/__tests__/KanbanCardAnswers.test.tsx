@@ -83,6 +83,22 @@ describe('KanbanCardAnswers', () => {
     expect((row(2) as HTMLDetailsElement).open).toBe(false);
   });
 
+  it('Talentum: todas abertas, sem conclusão inventada', async () => {
+    const old = { questionId: 'q1', position: 1, text: 'Pregunta vieja', answer: 'Respuesta vieja' };
+    await openWith({ source: 'TALENTUM', verdict: 'NOT_QUALIFIED', questions: [old] });
+    expect(screen.getByTestId('answers-summary').textContent).toBe('No pasó la preselección · respondió en el sistema anterior');
+    expect((row(1) as HTMLDetailsElement).open).toBe(true);
+    expect(row(1).textContent).toContain('Respuesta vieja');
+    expect(within(row(1)).queryByTestId('answers-conclusion')).toBeNull();
+    expect(within(row(1)).queryByRole('img')).toBeNull();
+  });
+
+  it('Talentum sem resposta nenhuma', async () => {
+    await openWith({ source: 'TALENTUM', verdict: null, questions: [] });
+    expect(screen.getByTestId('answers-summary').textContent).toBe('Sin resultado · respondió en el sistema anterior');
+    expect(screen.getByTestId('answers-empty').textContent).toBe('No respondió ninguna pregunta.');
+  });
+
   it('sem sessão: NONE; serviço fora: aviso e "Reintentar" busca de novo', async () => {
     await openWith({ source: 'UNAVAILABLE' });
     load.mockResolvedValue({ source: 'NONE' });

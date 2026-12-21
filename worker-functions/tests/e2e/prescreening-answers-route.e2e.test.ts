@@ -13,6 +13,7 @@ import axios from 'axios';
 import { Pool } from 'pg';
 import { PrescreeningAnswersController } from '../../src/modules/matching/interfaces/controllers/PrescreeningAnswersController';
 import { HttpPrescreeningAnswersClient } from '../../src/modules/matching/infrastructure/HttpPrescreeningAnswersClient';
+import { PgTalentumAnswersReader } from '../../src/modules/matching/infrastructure/PgTalentumAnswersReader';
 import { PgPrescreeningReceiptReader } from '../../src/modules/matching/infrastructure/PgPrescreeningReceiptReader';
 import { GetPrescreeningAnswersForApplicationUseCase } from '../../src/modules/matching/application/prescreening/GetPrescreeningAnswersForApplicationUseCase';
 import type { PrescreeningAnswersGateway } from '../../src/modules/matching/application/ports/PrescreeningAnswersPorts';
@@ -21,7 +22,7 @@ import { resolveCanonicalWorkerId } from '../../src/shared/database/resolveCanon
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const RUN = Date.now().toString(36);
 const controllerFor = (pool: Pool, gateway: PrescreeningAnswersGateway) =>
-  new PrescreeningAnswersController(new GetPrescreeningAnswersForApplicationUseCase(new PgPrescreeningReceiptReader(() => pool), gateway, (id) => resolveCanonicalWorkerId(pool, id)));
+  new PrescreeningAnswersController(new GetPrescreeningAnswersForApplicationUseCase(new PgPrescreeningReceiptReader(() => pool), gateway, (id) => resolveCanonicalWorkerId(pool, id), new PgTalentumAnswersReader(() => pool)));
 
 const body = (sessionId: string) => ({
   sessionId,
@@ -119,6 +120,34 @@ describe('prescreening-service: respostas da pré-seleção no monólito @integr
     const session = randomUUID();
     await receipt(session, w, { type: 'IN_PROGRESS', source: 'worker' });
     expect((await get(w)).data).toMatchObject({ source: 'SERVICE', sessionId: session });
+  });
+
+  it('respondeu pela Talentum → 200 TALENTUM na ordem de resposta, sem chamar o serviço', async () => {
+    const w = await mkWorker('talentum');
+    const pre = (await pool.query(
+      `INSERT INTO talentum_prescreenings (talentum_prescreening_id, talentum_profile_id, worker_id, job_posting_id, job_case_name, status)
+       VALUES ($1, $1, $2, $3, 'CASO inventado', 'NOT_QUALIFIED') RETURNING id`, [`g116-${RUN}`, w, job])).rows[0].id;
+    const perguntas: string[] = [];
+    for (const [n, at] of [[2, '2026-05-01T10:02:00Z'], [1, '2026-05-01T10:01:00Z']] as const) {
+      const q = (await pool.query(
+        `INSERT INTO talentum_questions (question_id, question, response_type) VALUES ($1, $2, 'text') RETURNING id`, [`g116-${RUN}-${n}`, `Pergunta antiga ${n}`])).rows[0].id;
+      perguntas.push(q);
+      await pool.query(
+        `INSERT INTO talentum_prescreening_responses (prescreening_id, question_id, answer, response_source, created_at) VALUES ($1, $2, $3, 'prescreening', $4)`,
+        [pre, q, `Resposta antiga ${n}`, at]);
+    }
+    try {
+      const res = await get(w);
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({
+        source: 'TALENTUM', verdict: 'NOT_QUALIFIED',
+        questions: [{ position: 1, text: 'Pergunta antiga 1', answer: 'Resposta antiga 1' }, { position: 2, text: 'Pergunta antiga 2', answer: 'Resposta antiga 2' }],
+      });
+      expect(serviceCalls).toEqual([]);
+    } finally {
+      await pool.query(`DELETE FROM talentum_prescreenings WHERE id = $1`, [pre]);
+      await pool.query(`DELETE FROM talentum_questions WHERE id = ANY($1::uuid[])`, [perguntas]);
+    }
   });
 
   it('recibo existe e o serviço está parado → 502 UNAVAILABLE (nunca NONE)', async () => {

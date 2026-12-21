@@ -30,10 +30,25 @@ export interface PrescreeningReceiptReader {
   receiptWorkerIds(jobPostingId: string): Promise<string[]>;
 }
 
+/** Pré-seleção respondida na Talentum (desligada em 17/12/2026). Não há conclusão da IA por pergunta: só o resultado geral. */
+export interface TalentumAnswers {
+  verdict: SessionAnswers['verdict'];
+  questions: Array<{ questionId: string; position: number; text: string; answer: string }>;
+}
+
+/** Leitura do histórico da Talentum no nosso banco. Mesmo dado pessoal, mesma célula. */
+export interface TalentumAnswersReader {
+  /** Pré-seleção mais recente da vaga entre os workers dados; null se não houver. */
+  latestAnswers(jobPostingId: string, workerIds: string[]): Promise<TalentumAnswers | null>;
+  /** Workers distintos com pré-seleção da Talentum na vaga. */
+  workerIds(jobPostingId: string): Promise<string[]>;
+}
+
 /** Worker vivo da corrente de merge; null se o id não existe ou a corrente não resolve. */
 export type CanonicalWorkerResolver = (workerId: string) => Promise<string | null>;
 
 export type PrescreeningAnswersResult =
   | { source: 'SERVICE'; answers: SessionAnswers }
+  | { source: 'TALENTUM'; answers: TalentumAnswers }
   | { source: 'NONE' }
   | { source: 'UNAVAILABLE' };

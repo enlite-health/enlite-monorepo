@@ -13,9 +13,18 @@ export interface PrescreeningAnswerQuestion {
 
 export type PrescreeningVerdictLabel = 'QUALIFIED' | 'NOT_QUALIFIED' | 'IN_DOUBT';
 
-/** SERVICE = respostas; NONE = nunca comecou; UNAVAILABLE = servico fora (nunca vira NONE). */
+/** Historico da Talentum: ha resposta e resultado geral, mas nenhuma conclusao por pergunta. */
+export interface TalentumAnswerQuestion {
+  questionId: string;
+  position: number;
+  text: string;
+  answer: string;
+}
+
+/** SERVICE = respostas; TALENTUM = respondeu na plataforma antiga; NONE = nunca comecou; UNAVAILABLE = servico fora (nunca vira NONE). */
 export type PrescreeningAnswersResult =
   | { source: 'SERVICE'; verdict: PrescreeningVerdictLabel | null; questions: PrescreeningAnswerQuestion[] }
+  | { source: 'TALENTUM'; verdict: PrescreeningVerdictLabel | null; questions: TalentumAnswerQuestion[] }
   | { source: 'NONE' }
   | { source: 'UNAVAILABLE' };
 

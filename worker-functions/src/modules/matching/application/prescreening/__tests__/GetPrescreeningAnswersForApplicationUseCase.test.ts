@@ -1,6 +1,6 @@
 import { GetPrescreeningAnswersForApplicationUseCase } from '../GetPrescreeningAnswersForApplicationUseCase';
 import { PrescreeningServiceUnavailableError } from '../../ports/PrescreeningQuestionnairePort';
-import type { SessionAnswers } from '../../ports/PrescreeningAnswersPorts';
+import type { SessionAnswers, TalentumAnswers } from '../../ports/PrescreeningAnswersPorts';
 
 const JOB = '11111111-1111-4111-8111-111111111101';
 const ME = '22222222-2222-4222-8222-222222222201';
@@ -10,7 +10,7 @@ const SESSION = '33333333-3333-4333-8333-333333333301';
 
 const answers = (): SessionAnswers => ({ sessionId: SESSION, verdict: null, questions: [] });
 
-function setup(over: { sessionsByWorker?: Record<string, string>; receiptWorkers?: string[]; canonical?: Record<string, string | null>; answersOf?: jest.Mock } = {}) {
+function setup(over: { sessionsByWorker?: Record<string, string>; receiptWorkers?: string[]; canonical?: Record<string, string | null>; answersOf?: jest.Mock; talentumByWorker?: Record<string, TalentumAnswers> } = {}) {
   const sessionsByWorker = over.sessionsByWorker ?? {};
   const receipts = {
     latestSession: jest.fn(async (_job: string, ids: string[]) => ids.map((i) => sessionsByWorker[i]).find(Boolean) ?? null),
@@ -18,7 +18,12 @@ function setup(over: { sessionsByWorker?: Record<string, string>; receiptWorkers
   };
   const gateway = { answersOf: over.answersOf ?? jest.fn().mockResolvedValue(answers()) };
   const resolve = jest.fn(async (id: string) => (over.canonical ?? {})[id] ?? id);
-  return { receipts, gateway, resolve, useCase: new GetPrescreeningAnswersForApplicationUseCase(receipts, gateway, resolve) };
+  const old = over.talentumByWorker ?? {};
+  const talentum = {
+    latestAnswers: jest.fn(async (_job: string, ids: string[]) => ids.map((i) => old[i]).find(Boolean) ?? null),
+    workerIds: jest.fn(async () => Object.keys(old)),
+  };
+  return { receipts, gateway, resolve, talentum, useCase: new GetPrescreeningAnswersForApplicationUseCase(receipts, gateway, resolve, talentum) };
 }
 
 describe('GetPrescreeningAnswersForApplicationUseCase (spec 116, T307, D-23)', () => {
@@ -57,5 +62,28 @@ describe('GetPrescreeningAnswersForApplicationUseCase (spec 116, T307, D-23)', (
     const t = setup();
     t.receipts.latestSession.mockRejectedValueOnce(new Error('db fora'));
     await expect(t.useCase.execute(JOB, ME)).rejects.toThrow('db fora');
+  });
+
+  describe('histórico da Talentum', () => {
+    const antiga: TalentumAnswers = { verdict: 'NOT_QUALIFIED', questions: [{ questionId: 'q', position: 1, text: 'P', answer: 'R' }] };
+
+    it('sem sessão nossa → TALENTUM, sem chamar o serviço; vale também para cadastro fundido', async () => {
+      const direto = setup({ talentumByWorker: { [ME]: antiga } });
+      expect(await direto.useCase.execute(JOB, ME)).toEqual({ source: 'TALENTUM', answers: antiga });
+      expect(direto.gateway.answersOf).not.toHaveBeenCalled();
+      const fundido = setup({ talentumByWorker: { [OLD]: antiga }, canonical: { [OLD]: ME } });
+      expect(await fundido.useCase.execute(JOB, ME)).toEqual({ source: 'TALENTUM', answers: antiga });
+    });
+
+    it('com as duas, vale a nossa', async () => {
+      const t = setup({ sessionsByWorker: { [ME]: SESSION }, talentumByWorker: { [ME]: antiga } });
+      expect((await t.useCase.execute(JOB, ME)).source).toBe('SERVICE');
+      expect(t.talentum.latestAnswers).not.toHaveBeenCalled();
+    });
+
+    it('histórico de OUTRA prestadora na mesma vaga nunca aparece', async () => {
+      const t = setup({ talentumByWorker: { [OTHER]: antiga }, canonical: { [OTHER]: OTHER } });
+      expect(await t.useCase.execute(JOB, ME)).toEqual({ source: 'NONE' });
+    });
   });
 });

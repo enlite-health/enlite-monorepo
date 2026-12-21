@@ -27,6 +27,7 @@ const TONE: Record<AnsweredTone, { icon: string; badge: string; text: string; op
 };
 
 const ROW = 'grid grid-cols-[24px_1fr_16px] gap-3 items-center py-4';
+const ROW_WITHOUT_BADGE = 'grid grid-cols-[1fr_16px] gap-3 items-center py-4';
 const QUESTION = 'font-lexend font-medium text-[15px] leading-[22px] text-primary';
 
 /** Pergunta, resposta e conclusão da IA. O que precisa de revisão já abre; o que cumpre fica fechado. */
@@ -60,7 +61,7 @@ export function PrescreeningAnswersModal({ vacancyId, workerId, workerName, onCl
           <h2 id="answers-modal-title" className="font-poppins font-semibold text-lg leading-[26px] break-words">
             {workerName ?? t('admin.kanban.answers.button')}
           </h2>
-          {result?.source === 'SERVICE' && (
+          {(result?.source === 'SERVICE' || result?.source === 'TALENTUM') && (
             <p data-testid="answers-summary" className="font-lexend text-sm leading-[22px] text-[#4b4363]">{summaryOf(result, t)}</p>
           )}
         </div>
@@ -84,6 +85,12 @@ export function PrescreeningAnswersModal({ vacancyId, workerId, workerName, onCl
           </Notice>
         )}
         {result?.source === 'SERVICE' && <Questions result={result} />}
+        {result?.source === 'TALENTUM' && result.questions.map((q) => (
+          <QuestionRow key={q.questionId} position={q.position} text={q.text} answer={q.answer} openByDefault />
+        ))}
+        {result?.source === 'TALENTUM' && result.questions.length === 0 && (
+          <Notice testId="answers-empty">{t('admin.kanban.answers.talentum.empty')}</Notice>
+        )}
       </div>
     </dialog>
   );
@@ -91,8 +98,13 @@ export function PrescreeningAnswersModal({ vacancyId, workerId, workerName, onCl
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 type ServiceResult = Extract<PrescreeningAnswersResult, { source: 'SERVICE' }>;
+type TalentumResult = Extract<PrescreeningAnswersResult, { source: 'TALENTUM' }>;
 
-function summaryOf(result: ServiceResult, t: Translate): string {
+function summaryOf(result: ServiceResult | TalentumResult, t: Translate): string {
+  if (result.source === 'TALENTUM') {
+    const outcome = result.verdict ? t(`admin.kanban.answers.verdict.${result.verdict}`) : t('admin.kanban.answers.talentum.noVerdict');
+    return `${outcome} · ${t('admin.kanban.answers.talentum.origin')}`;
+  }
   if (result.verdict) return t(`admin.kanban.answers.verdict.${result.verdict}`);
   const { stoppedAt, total } = visibleQuestions(result);
   return stoppedAt
@@ -129,21 +141,46 @@ function AnsweredQuestion({ question: q, tone }: { question: PrescreeningAnswerQ
   const label = t(`admin.kanban.answers.tone.${tone}`);
   const reason = q.grade?.motivo ?? (tone === 'doubt' ? 'engineFailure' : null);
   return (
-    <details data-testid={`answers-q-${q.position}`} open={openByDefault} className="group border-t border-[#e4e0ec]">
-      <summary className={`${ROW} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+    <QuestionRow
+      position={q.position}
+      text={q.text}
+      answer={q.answer ?? t('admin.kanban.answers.notAvailable')}
+      openByDefault={openByDefault}
+      badge={
         <span role="img" aria-label={label} className={`w-6 h-6 rounded-full grid place-items-center ${badge}`}>
           <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
         </span>
-        <h3 className={QUESTION}>{q.text}</h3>
-        <ChevronDown className="w-4 h-4 text-[#4b4363] transition-transform motion-reduce:transition-none group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="pl-9 sm:pr-7 pb-5 font-lexend">
-        <p data-testid="answers-text" className="rounded-xl bg-[#f6f4fa] px-4 py-3 text-base leading-6 whitespace-pre-wrap break-words">
-          {q.answer ?? t('admin.kanban.answers.notAvailable')}
-        </p>
+      }
+      conclusion={
         <p data-testid="answers-conclusion" className={`mt-2.5 text-sm leading-5 ${text}`}>
           {reason ? `${label}: ${t(`admin.kanban.answers.reason.${reason}`)}` : label}
         </p>
+      }
+    />
+  );
+}
+
+interface QuestionRowProps {
+  position: number;
+  text: string;
+  answer: string;
+  openByDefault: boolean;
+  /** Ausentes no histórico da Talentum, que não tem conclusão por pergunta. */
+  badge?: React.ReactNode;
+  conclusion?: React.ReactNode;
+}
+
+function QuestionRow({ position, text, answer, openByDefault, badge, conclusion }: QuestionRowProps) {
+  return (
+    <details data-testid={`answers-q-${position}`} open={openByDefault} className="group border-t border-[#e4e0ec]">
+      <summary className={`${badge ? ROW : ROW_WITHOUT_BADGE} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+        {badge}
+        <h3 className={QUESTION}>{text}</h3>
+        <ChevronDown className="w-4 h-4 text-[#4b4363] transition-transform motion-reduce:transition-none group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className={`${badge ? 'pl-9' : ''} sm:pr-7 pb-5 font-lexend`}>
+        <p data-testid="answers-text" className="rounded-xl bg-[#f6f4fa] px-4 py-3 text-base leading-6 whitespace-pre-wrap break-words">{answer}</p>
+        {conclusion}
       </div>
     </details>
   );
