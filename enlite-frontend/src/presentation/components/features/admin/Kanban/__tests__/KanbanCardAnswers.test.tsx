@@ -56,6 +56,7 @@ describe('KanbanCardAnswers', () => {
     const modal = await openWith(service('NOT_QUALIFIED',
       q(1, { grade: { cumple: 'no', motivo: 'contradice' } }), q(2), q(3, { grade: { cumple: 'no_se', motivo: 'ambigua' } })));
     expect(within(modal).getByText('Persona Inventada')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(1); // cada busca vira uma linha na trilha de acesso
     expect(screen.getByTestId('answers-summary').textContent).toBe('No pasó la preselección');
     expect([1, 2, 3].map((n) => (row(n) as HTMLDetailsElement).open)).toEqual([true, false, true]);
     expect(within(row(1)).getByTestId('answers-text').textContent).toBe('Respuesta 1');
