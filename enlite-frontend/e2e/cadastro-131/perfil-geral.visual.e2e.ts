@@ -1,5 +1,5 @@
 /**
- * Spec 131 T018 — régua visual do perfil geral da prestadora (P08–P13), parte COMPORTAMENTO (a screenshot entra na Fase 4).
+ * Spec 131 T018 — régua visual do perfil geral da prestadora (P08–P13), comportamento + pixel (`toHaveScreenshot` depois da asserção; baseline amd64 `*-linux.png`, T403).
  * Cada estado é um `test()` independente, com massa sintética própria ("W131 QA <estado>", ids fixos) semeada por `runSQL`.
  * Frontend real + API real + Postgres real: nenhum mock de dado. P13 só corta a rede do navegador (`context.setOffline`),
  * que não fabrica resposta. Nenhum canal real é tocado (a aba geral não envia mensagem).
@@ -11,7 +11,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { runSQL } from '../helpers/patient-detail-a-helper';
 import { escolherNoCombo } from '../helpers/combobox';
 import { gotoHomeInternally } from '../helpers/home-navigation-helper';
-import { seed131, cleanup131, loginWorker131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginWorker131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 const idFor = (suffix: number): string => `00000000-0000-4131-8000-00000000${String(suffix).padStart(4, '0')}`;
 
@@ -103,6 +103,9 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     const highlighted = await field.evaluate((el) => /\bring-/.test(el.className) || getComputedStyle(el).boxShadow !== 'none');
     expect.soft(highlighted, 'F04: o campo tem realce').toBe(true);
     await expect.soft(field, 'F04: o campo recebe o foco').toBeFocused({ timeout: 5_000 });
+
+    await expectMaskBudget131(page, 'P08');
+    await expect(page).toHaveScreenshot('p08.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P09 — perfil geral · tipos com 2 marcados, fechado: texto "reemplaza las demás" e os 2 nomes no gatilho', async ({ page }) => {
@@ -121,6 +124,10 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     const triggerText = (await trigger.innerText()).trim();
     expect.soft(triggerText, 'F12: gatilho mostra os 2 nomes').toBe('Adicciones, Psicosis');
     expect.soft(triggerText, 'F12: gatilho não conta').not.toMatch(/seleccionados/i);
+
+    await page.locator('#experienceTypes').scrollIntoViewIfNeeded(); // a foto mostra o campo, não o topo do formulário
+    await expectMaskBudget131(page, 'P09');
+    await expect(page).toHaveScreenshot('p09.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P10 — perfil geral · tipos aberto perto do rodapé: o painel não cruza a barra inferior', async ({ page }) => {
@@ -154,6 +161,9 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     const box = (await panel.boundingBox())!;
     expect(box.height, 'controle: o painel tem altura medida').toBeGreaterThan(100);
     expect(box.y + box.height, `F12: painel (fundo ${Math.round(box.y + box.height)}) não passa do topo da barra (${Math.round(navTop)})`).toBeLessThanOrEqual(navTop + 0.5);
+
+    await expectMaskBudget131(page, 'P10');
+    await expect(page).toHaveScreenshot('p10.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P11 — perfil geral · pt-BR, listas abertas: nenhum rótulo em espanhol', async ({ page }) => {
@@ -174,6 +184,12 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     }
     expect(total, 'controle: as 3 listas foram lidas (>= 20 opções)').toBeGreaterThanOrEqual(20);
     expect(found, 'F17: opções em espanhol com o app em pt-BR').toEqual([]);
+
+    // estado fotografado: lista de tipos aberta, em pt-BR (a matriz pede "tipos aberto")
+    await page.locator('#preferred-types-combobox').click();
+    await expect(page.getByRole('listbox').first(), 'controle: a lista de tipos está aberta para a foto').toBeVisible();
+    await expectMaskBudget131(page, 'P11');
+    await expect(page).toHaveScreenshot('p11.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P12 — perfil geral · digitou sem sair do campo: grava sozinho, mostra "Guardado", sem borda de alerta', async ({ page }) => {
@@ -208,6 +224,10 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
       return false;
     });
     expect.soft(red, 'F13: sem borda vermelha depois de salvar').toBe(false);
+
+    await page.getByTestId('autosave-status').scrollIntoViewIfNeeded(); // o status mora no pé do formulário
+    await expectMaskBudget131(page, 'P12');
+    await expect(page).toHaveScreenshot('p12.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P13 — perfil geral · offline, falhou: mensagem em espanhol, borda de erro e reenvio ao voltar a rede', async ({ page, context }) => {
@@ -225,6 +245,9 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     await expect(saveError, 'controle: o app mostra algum erro de salvamento').toBeVisible({ timeout: 5_000 });
     expect.soft(await saveError.innerText(), 'F01: mensagem em espanhol, sem o erro técnico do navegador').toMatch(/No pudimos guardar/);
     expect.soft(await page.locator('form [aria-invalid="true"]').count(), 'F13: campo com borda de erro').toBeGreaterThanOrEqual(1);
+
+    await expectMaskBudget131(page, 'P13');
+    await expect(page).toHaveScreenshot('p13.png', { animations: 'disabled', mask: masks131(page) });
 
     // F01 — a rede volta e o valor é reenviado sozinho (sem mexer no campo)
     await context.setOffline(false);
