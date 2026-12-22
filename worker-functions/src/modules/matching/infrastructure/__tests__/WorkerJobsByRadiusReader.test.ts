@@ -4,6 +4,7 @@
  * Ids sintéticos.
  */
 import { buildJobsByRadiusSql, readJobsByRadius, ZONE_SQL } from '../WorkerJobsByRadiusReader';
+import { latestPrescreeningSessionCompletedSql } from '../prescreeningSessionSql';
 
 const W = '11111111-1111-4111-8111-111111111111';
 const JOB = '22222222-2222-4222-8222-222222222222';
@@ -19,7 +20,7 @@ function fakeClient(opts: { zone: boolean; rows?: Array<Record<string, unknown>>
 const ROW = {
   id: JOB, case_number: 1301, vacancy_number: 6309, title: 'CASO 1301', service: 'AT', neighborhood: null,
   city: 'Mar del Plata', state: 'Buenos Aires', schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }],
-  worker_type: ['AT'], distance_km: '3.0', applied_at: null, already_applied: false,
+  worker_type: ['AT'], distance_km: '3.0', applied_at: null, already_applied: false, prescreening_completed: false,
 };
 
 describe('WorkerJobsByRadiusReader', () => {
@@ -77,7 +78,7 @@ describe('WorkerJobsByRadiusReader', () => {
     expect(item.distance_km).toBe(3);
     expect(item.worker_type).toEqual([]);
     expect(Object.keys(item).sort()).toEqual(
-      ['already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
+      ['already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
     );
     expect(client.query.mock.calls[1][1]).toEqual(['AR', W, 5]);
   });
@@ -114,5 +115,20 @@ describe('WorkerJobsByRadiusReader', () => {
     const client = fakeClient({ zone: true, rows: [{ ...ROW, already_applied: true }, { ...ROW, already_applied: null }] });
     const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
     expect(out.map((i) => i.already_applied)).toEqual([true, false]);
+  });
+
+  it('prescreening_completed: sessão MAIS RECENTE do PRÓPRIO prestador ($2) e da vaga da linha, pelo fragmento compartilhado, sem escrita', () => {
+    const { sql } = buildJobsByRadiusSql(W, 10);
+    expect(sql).toContain(`${latestPrescreeningSessionCompletedSql('$2', 'jp.id')} AS prescreening_completed`);
+    expect(sql).not.toMatch(/\b(INSERT|UPDATE|DELETE)\b/i);
+  });
+
+  it('prescreening_completed: true só quando o banco diz true (null e ausente viram false)', async () => {
+    const client = fakeClient({
+      zone: true,
+      rows: [{ ...ROW, prescreening_completed: true }, { ...ROW, prescreening_completed: null }, { ...ROW, prescreening_completed: undefined }],
+    });
+    const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
+    expect(out.map((i) => i.prescreening_completed)).toEqual([true, false, false]);
   });
 });

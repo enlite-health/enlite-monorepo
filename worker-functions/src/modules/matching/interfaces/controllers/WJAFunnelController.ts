@@ -25,6 +25,7 @@ import {
   INTERVIEW_TIME_RESOLVED_SQL,
 } from '../../domain/interviewSchedule';
 import { prescreeningBadge } from '../../domain/prescreeningBadge';
+import { latestPrescreeningSessionIdSql } from '../../infrastructure/prescreeningSessionSql';
 import { REJECTION_REASON_CATEGORIES } from '../../domain/Encuadre';
 import { cellsOfRequest, projectWorkerFields, NOME_REDIGIDO, podeVerCandidatoDoMatch } from '@modules/identity/permissions';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
@@ -235,9 +236,7 @@ export class WJAFunnelController {
              SELECT bool_or(r.event_type = 'COMPLETED') AS completed,
                     max(r.verdict) FILTER (WHERE r.event_type = 'ANALYZED' AND r.verdict <> 'PENDING') AS verdict
                FROM prescreening_event_receipt r
-              WHERE r.session_id = (SELECT r2.session_id FROM prescreening_event_receipt r2
-                                     WHERE r2.worker_id = wja.worker_id AND r2.job_posting_id = wja.job_posting_id
-                                     ORDER BY r2.occurred_at DESC, r2.received_at DESC LIMIT 1)
+              WHERE r.session_id = ${latestPrescreeningSessionIdSql('wja.worker_id', 'wja.job_posting_id')}
            ) svs ON TRUE
            LEFT JOIN LATERAL (
              SELECT ev.starts_at, ep.worker_response FROM enquadre_event_participants ep
