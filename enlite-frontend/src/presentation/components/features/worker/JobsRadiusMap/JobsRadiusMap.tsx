@@ -41,8 +41,8 @@ export function JobsRadiusMap({ state, radiusKm, onRadiusChange }: JobsRadiusMap
     </div>
   );
 
-  // 'incomplete', 'error' e 'idle' não desenham o mapa: quem decide é a home (aviso de cadastro / cartão de erro / lista de sempre).
-  if (state.status === 'incomplete' || state.status === 'error' || state.status === 'idle') return null;
+  // 'error' e 'idle' não desenham o mapa: quem decide é a home (aviso de cadastro / cartão de erro / lista de sempre).
+  if (state.status === 'error' || state.status === 'idle') return null;
   if (state.status === 'inactive') return card('radius-inactive', t('jobsRadius.inactive'));
   if (!data) return null;
 

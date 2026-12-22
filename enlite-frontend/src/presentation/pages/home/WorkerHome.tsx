@@ -14,6 +14,7 @@ import { useWorkerNavItems } from '@presentation/config/workerNavigation';
 import { TopNavbar } from '@presentation/components/templates/DashboardLayout/TopNavbar';
 import { PendingTasksCard } from '@presentation/components/organisms/PendingTasksCard';
 import { useWorkerRegistrationStore } from '@presentation/stores/workerRegistrationStore';
+import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
 import { identifyClarity } from '@infrastructure/analytics/clarity';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
 
@@ -34,9 +35,9 @@ export const WorkerHome = (): JSX.Element => {
   // recalculada aqui. `null`/ausente = "não apurei" (camada 0, D302):
   // fail-closed, nunca tratado como completo.
   const missingFields = workerData?.missingFields;
-  const isCompletenessKnown = Array.isArray(missingFields);
-  const isFullyRegistered = isCompletenessKnown && missingFields.length === 0;
-  const hasPendingTasks = isCompletenessKnown && missingFields.length > 0;
+  const verdict = registrationVerdict(missingFields);
+  const isFullyRegistered = verdict === 'complete';
+  const hasPendingTasks = verdict === 'incomplete';
 
   // 096: mapa por raio. Uma chamada (100 km, perfil de match); o slider filtra no cliente. Cadastro incompleto ⇒ bloco
   // genérico (sem listar o que falta) NO LUGAR do mapa e da lista (nem a pública). Falha da rota ⇒ FALHA
@@ -46,7 +47,7 @@ export const WorkerHome = (): JSX.Element => {
   // Cadastro incompleto (ou ainda não apurado = fail-closed) ⇒ bloco genérico no lugar do mapa e da lista, e a rota
   // `/workers/me/jobs` (e o Google Maps) nem são acionados: o hook só é habilitado com o cadastro COMPLETO segundo o servidor.
   const radiusState = useWorkerJobsByRadius(Boolean(user?.id) && !isLoading && isFullyRegistered, attempt);
-  const isLocked = !isLoading && !loadFailed && (!isFullyRegistered || radiusState.status === 'incomplete');
+  const isLocked = !isLoading && !loadFailed && !isFullyRegistered;
 
   const [radiusKm, setRadiusKm] = useState<JobRadiusKm>(DEFAULT_RADIUS_KM);
   // Nada em 100 km mas há vagas mais longe (`nearest`): a lista mostra as mais próximas, em vez de vazia.
@@ -91,7 +92,7 @@ export const WorkerHome = (): JSX.Element => {
 
       {!isLoading && !loadFailed && hasPendingTasks && (
         <PendingTasksCard
-          missingFields={missingFields as string[]}
+          missingFields={missingFields ?? []}
           profession={workerData?.profession}
           country={workerData?.country}
           className="mb-8"

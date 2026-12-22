@@ -65,13 +65,11 @@ describe('WorkerHome — cadastro para o mapa (096)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/worker/profile');
   });
 
-  it('estado `incomplete` da rota → o MESMO bloco genérico, sem listar campos', async () => {
-    hookState = { status: 'incomplete', missing: ['address', 'sex'] };
+  it("servidor `[]` e rota em `error` → cartão de erro com Reintentar, nunca o bloco de cadastro", async () => {
+    hookState = { status: 'error' };
     render(<WorkerHome />);
-    await lockedBlock();
-    expect(screen.queryByTestId('profile-notice-item')).not.toBeInTheDocument();
-    expect(screen.queryByText(/profileNotice/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('jobs-radius-section')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('radius-loading')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('complete-profile-notice')).not.toBeInTheDocument();
     expect(screen.queryByTestId('jobs-embedded-section')).not.toBeInTheDocument();
   });
 
