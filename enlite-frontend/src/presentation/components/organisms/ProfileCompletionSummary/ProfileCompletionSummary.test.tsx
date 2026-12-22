@@ -6,8 +6,8 @@
  * das linhas que esta fase escreveu). `.navigate.test.tsx` cobre o CTA "Ver
  * vacantes"; `.completeness.test.tsx` cobre o AND registro×documentos. Este
  * arquivo cobre o resto: interações (fechar, clicar numa aba pendente),
- * erro no fetch (com e sem cancelamento por unmount) e as combinações de
- * `pendingTabs` que faltavam (steps completos individualmente).
+ * erro no fetch (com e sem cancelamento por unmount) e a lista de campos
+ * (tokens do servidor → destino exato).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
@@ -16,7 +16,8 @@ import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiServi
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, defaultValue?: string) => defaultValue ?? _key,
+    t: (key: string, d?: string | { defaultValue?: string }) =>
+      (typeof d === 'string' ? d : d?.defaultValue) ?? key,
   }),
 }));
 
@@ -118,44 +119,43 @@ describe('ProfileCompletionSummary — fechar', () => {
   });
 });
 
-describe('ProfileCompletionSummary — pendingTabs: cada combinação step completo/incompleto', () => {
-  it('registro TOTALMENTE completo (missingFields: []) + documento pendente → só a aba "documents" aparece (steps 1/2/3 NÃO entram)', async () => {
+describe('ProfileCompletionSummary — the list shows the server tokens, grouped by destination', () => {
+  it('documents-only pending → one item in the list, click goes to the documents tab with the exact slot', async () => {
     mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['doc_criminal_record'] }));
     mockGetAvailability.mockResolvedValue([]);
 
-    const onGoToTab = vi.fn();
-    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={onGoToTab} />);
-    await waitFor(() => screen.getByTestId('summary-pending'));
+    const onClose = vi.fn();
+    render(<ProfileCompletionSummary onClose={onClose} onGoToTab={vi.fn()} />);
+    const list = await screen.findByTestId('incomplete-modal-pending-list');
 
-    expect(screen.queryByTestId('summary-pending-general')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('summary-pending-address')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('summary-pending-availability')).not.toBeInTheDocument();
-    const docRow = screen.getByTestId('summary-pending-documents');
-    expect(docRow).toBeInTheDocument();
-
-    fireEvent.click(docRow);
-    expect(onGoToTab).toHaveBeenCalledWith('documents');
+    const buttons = list.querySelectorAll('button');
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=documents&focus=criminal_record');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('registro TOTALMENTE incompleto + documentos completos → as 3 abas de registro aparecem, "documents" NÃO aparece', async () => {
+  it('registration tokens pending → one item per token, address without focus', async () => {
     mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['phone', 'worker_service_areas', 'worker_availability'] }));
     mockGetAvailability.mockResolvedValue([]);
-    mockGetDocuments.mockResolvedValue({
-      identityDocumentUrl: 'path/identity.pdf',
-      criminalRecordUrl: 'path/criminal.pdf',
-    });
 
-    const onGoToTab = vi.fn();
-    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={onGoToTab} />);
-    await waitFor(() => screen.getByTestId('summary-pending'));
+    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+    const list = await screen.findByTestId('incomplete-modal-pending-list');
 
-    expect(screen.getByTestId('summary-pending-general')).toBeInTheDocument();
-    expect(screen.getByTestId('summary-pending-address')).toBeInTheDocument();
-    expect(screen.getByTestId('summary-pending-availability')).toBeInTheDocument();
-    expect(screen.queryByTestId('summary-pending-documents')).not.toBeInTheDocument();
+    const buttons = list.querySelectorAll('button');
+    expect(buttons).toHaveLength(3);
+    fireEvent.click(buttons[1]);
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=address');
+  });
 
-    fireEvent.click(screen.getByTestId('summary-pending-address'));
-    expect(onGoToTab).toHaveBeenCalledWith('address');
+  it("'phone_unverified' is not in the list (it has its own row with the verify button)", async () => {
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['phone_unverified'] }));
+    mockGetAvailability.mockResolvedValue([]);
+
+    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+
+    await screen.findByTestId('summary-phone-step');
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
   });
 });
 
@@ -171,7 +171,7 @@ describe('ProfileCompletionSummary — availability presente (ramo `length > 0` 
     // Não afirma NADA sobre o CONTEÚDO de availability na tela (este resumo
     // não renderiza slots) — só prova que o ramo `length > 0` roda sem
     // quebrar o componente.
-    expect(screen.getByTestId('summary-pending-general')).toBeInTheDocument();
+    expect(screen.getByTestId('incomplete-modal-pending-list')).toBeInTheDocument();
   });
 });
 
@@ -184,9 +184,10 @@ describe('ProfileCompletionSummary — erro no fetch (linha 81 do catch)', () =>
     render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
 
     await waitFor(() => screen.getByTestId('summary-pending'));
-    // workerData null → pendingTabs = [] (linha 91: `if (!workerData) return [];`)
-    expect(screen.queryByTestId('summary-pending-general')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('summary-pending-documents')).not.toBeInTheDocument();
+    // workerData null → verdict unknown: message, no list, never the congratulations
+    expect(screen.getByTestId('summary-unknown')).toBeInTheDocument();
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('summary-complete')).not.toBeInTheDocument();
   });
 
   it('unmount ANTES do erro chegar → o guard `cancelled` impede setWorkerData/setIsLoading pós-unmount (sem warning de "update on unmounted")', async () => {

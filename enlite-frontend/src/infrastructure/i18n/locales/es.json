@@ -758,7 +758,8 @@
       "keepEditing": "Seguir editando",
       "allDone": "¡Tu registro está completo!",
       "allDoneBody": "Ya podés postularte a las vacantes disponibles.",
-      "viewVacancies": "Ver vacantes"
+      "viewVacancies": "Ver vacantes",
+      "unknown": "No pudimos verificar tu registro. Probá de nuevo en un momento."
     },
     "tabs": {
       "general": "Información General",

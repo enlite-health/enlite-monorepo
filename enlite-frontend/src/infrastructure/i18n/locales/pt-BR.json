@@ -758,7 +758,8 @@
       "keepEditing": "Continuar editando",
       "allDone": "Seu cadastro está completo!",
       "allDoneBody": "Você já pode se candidatar às vagas disponíveis.",
-      "viewVacancies": "Ver vagas"
+      "viewVacancies": "Ver vagas",
+      "unknown": "Não conseguimos verificar seu cadastro. Tente de novo em instantes."
     },
     "tabs": {
       "general": "Informações Gerais",
