@@ -41,6 +41,7 @@ export function MissingFieldsList({ tokens, onSelect }: MissingFieldsListProps) 
                   <button
                     key={token}
                     type="button"
+                    data-testid={`missing-field-${token}`}
                     onClick={() => onSelect(token)}
                     aria-label={t('publicVacancy.incompleteModal.goToField', { field: label })}
                     className="flex items-center gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 group"

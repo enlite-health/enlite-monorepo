@@ -72,6 +72,9 @@ test.describe('@integration Home — o campo que falta no cadastro (130 P2)', ()
       await expect(items).toHaveCount(1);
       await expect(locked.getByRole('button', { name: aria })).toContainText(label);
 
+      // Prova visual do cartão de bloqueio com o campo listado (baseline darwin; o CI roda com --ignore-snapshots).
+      await expect(locked).toHaveScreenshot(`home-campo-que-falta-cartao-${lng}.png`, { maxDiffPixels: 300 });
+
       await locked.getByRole('button', { name: aria }).click();
 
       await expect(page).toHaveURL(/\/worker\/profile\?tab=general&focus=experienceTypes$/);

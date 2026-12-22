@@ -130,16 +130,19 @@ test.describe('@integration Worker profile wizard — navegação Atrás/Siguien
     const summary = page.locator('[data-testid="profile-completion-summary"]');
     await expect(summary).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-testid="summary-pending"]')).toBeVisible();
-    await expect(page.locator('[data-testid="summary-pending-documents"]')).toBeVisible();
+    // O resumo lista por CAMPO (spec 130 P2): o documento que falta aparece como botão próprio.
+    const docField = page.locator('[data-testid="summary-missing-fields"] [data-testid="missing-field-doc_resume_cv"]');
+    await expect(docField).toBeVisible();
 
     // Prova visual do resumo de finalização.
     await expect(summary.locator('div').first()).toHaveScreenshot('wizard-summary-pending.png', {
       maxDiffPixels: 300,
     });
 
-    // Clicar no item pendente leva direto à aba de documentos e fecha o resumo.
-    await page.locator('[data-testid="summary-pending-documents"]').click();
+    // Clicar no campo pendente leva direto à aba de documentos (e ao slot do documento) e fecha o resumo.
+    await docField.click();
     await expect(summary).toHaveCount(0);
     await expect(page.locator('[data-testid="tab-btn-documents"]')).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveURL(/tab=documents&focus=resume_cv/);
   });
 });

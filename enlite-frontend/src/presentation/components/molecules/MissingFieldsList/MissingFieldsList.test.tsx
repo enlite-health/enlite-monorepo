@@ -42,6 +42,11 @@ describe('MissingFieldsList', () => {
     expect(onSelect).toHaveBeenCalledWith('experience_types');
   });
 
+  it('gives each button a stable data-testid per token (e2e hook)', () => {
+    renderIn('es', TOKENS);
+    for (const tk of TOKENS) expect(screen.getByTestId(`missing-field-${tk}`).tagName).toBe('BUTTON');
+  });
+
   it('renders no list when tokens is empty', () => {
     renderIn('es', []);
     expect(screen.queryByTestId('incomplete-modal-pending-list')).toBeNull();
