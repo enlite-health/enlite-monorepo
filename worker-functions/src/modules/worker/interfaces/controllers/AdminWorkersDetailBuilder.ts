@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { findAbsorbedWorkerIds } from '@shared/database/findAbsorbedWorkerIds';
 import { GCSStorageService } from '../../infrastructure/GCSStorageService';
+import { readWorkerMissingFieldsRaw } from '../../infrastructure/WorkerCompletenessRepository';
 import { mapPlatformLabel } from './AdminWorkersControllerHelpers';
 import { WorkerApplicationRepository } from '../../../matching/infrastructure/WorkerApplicationRepository';
 import { BlockedApplicationQueryRepository } from '../../../matching/infrastructure/BlockedApplicationQueryRepository';
@@ -192,6 +193,9 @@ export async function buildWorkerDetailResponse(
     try { parsedLanguages = JSON.parse(languages); } catch { parsedLanguages = [languages]; }
   }
 
+  // O que falta no cadastro é PRESENÇA, não valor: vale para qualquer leitor da ficha, sem célula. Token cru, igual à função SQL.
+  const missingFields = (await readWorkerMissingFieldsRaw(db, [w.id])).get(w.id) ?? null;
+
   const isMatchable = w.status === 'REGISTERED' && w.deleted_at === null;
   const isActive = w.status !== 'DISABLED' && w.deleted_at === null;
   const doc = docsResult.rows[0] ?? null;
@@ -209,7 +213,7 @@ export async function buildWorkerDetailResponse(
     email: reads.contact ? w.email : null,
     phone: reads.contact ? w.phone ?? null : null,
     whatsappPhone: whatsappPhone ?? null,
-    country: w.country, timezone: w.timezone, status: w.status,
+    country: w.country, timezone: w.timezone, status: w.status, missingFields,
     dataSources: w.data_sources ?? [], platform: mapPlatformLabel(w.data_sources ?? []),
     createdAt: w.created_at, updatedAt: w.updated_at,
     firstName: reads.contact ? firstName ?? null : NOME_REDIGIDO,
