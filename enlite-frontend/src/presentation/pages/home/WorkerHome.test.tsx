@@ -3,7 +3,7 @@
  *
  * Fase 2 de postulacao-documento-pendente (DD1/DD2): a home PAROU de buscar
  * `DocumentApiService.getDocuments()` e de calcular completude local
- * (`areAllRequiredDocsComplete`) — `isFullyRegistered`/`hasPendingTasks`
+ * (local document check) — `isFullyRegistered`/`hasPendingTasks`
  * vêm SÓ de `workerData.missingFields` (Fase 1, servidor). O card antigo
  * (`ProfileCompletionCard`) foi trocado por `PendingTasksCard`, que recebe
  * `missingFields`/`profession` crus e decide sozinho o que mostrar.

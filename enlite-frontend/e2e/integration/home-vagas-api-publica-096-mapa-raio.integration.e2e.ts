@@ -24,6 +24,7 @@ import { execSync } from 'child_process';
 import { mkdirSync } from 'fs';
 import { join } from 'path';
 import { loginAsWorker, buildMockToken } from '../helpers/worker-auth-helper';
+import { insertEligibilityWorker } from '../helpers/eligibility-worker-helper';
 
 import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 const CONTAINER = process.env.E2E_PG_CONTAINER || 'enlite-postgres';
@@ -65,6 +66,8 @@ function cleanup(): void {
   runSQL(`DELETE FROM job_postings WHERE patient_id IN (SELECT id FROM patients WHERE clickup_task_id LIKE '${PREFIX}%');`);
   runSQL(`DELETE FROM patient_addresses WHERE patient_id IN (SELECT id FROM patients WHERE clickup_task_id LIKE '${PREFIX}%');`);
   runSQL(`DELETE FROM patients WHERE clickup_task_id LIKE '${PREFIX}%';`);
+  const mine = `SELECT id FROM workers WHERE auth_uid LIKE '${AUTH_PREFIX}%'`;
+  for (const t of ['worker_documents', 'worker_availability', 'worker_service_areas']) runSQL(`DELETE FROM ${t} WHERE worker_id IN (${mine});`);
   runSQL(`DELETE FROM workers WHERE auth_uid LIKE '${AUTH_PREFIX}%';`);
 }
 
@@ -89,22 +92,20 @@ function seedVacancies(): void {
 
 interface WorkerSeed { zona?: boolean; ocupacao?: boolean; sexo?: boolean; disponibilidade?: boolean; dLat?: number }
 
-/** Prestador sintético. Completo por padrão: zona viva em (LAT0 + dLat), disponibilidade nos dias 1 e 3, ocupação AT, sexo F
- *  (cifrado como o stack de teste cifra). Cada flag `false` tira UM item do cadastro (decisão 19/11). */
+/** Prestador sintético. Completo por padrão NA SSOT (`fn_worker_missing_fields` = []: o helper semeia o cadastro inteiro, documentos
+ *  e celular verificado incluídos; a home trava com QUALQUER item faltando): zona viva em (LAT0 + dLat), disponibilidade nos dias 1 e 3,
+ *  ocupação AT, sexo F (cifrado como o stack de teste cifra). Cada flag `false` tira UM item do cadastro (decisão 19/11). */
 function seedWorker(authUid: string, o: WorkerSeed = {}): void {
   const { zona = true, ocupacao = true, sexo = true, disponibilidade = true, dLat = 0 } = o;
-  runSQL(`INSERT INTO workers (auth_uid, email, country, timezone, status, occupation, sex_encrypted)
-          VALUES ('${authUid}', '${authUid}@test.local', 'AR', 'America/Argentina/Buenos_Aires', 'INCOMPLETE_REGISTER',
-                  ${ocupacao ? "'AT'" : 'NULL'}, ${sexo ? "'RkVNQUxF'" : 'NULL'});`);
-  const id = uuidOf(runSQL(`SELECT id FROM workers WHERE auth_uid = '${authUid}'`));
-  if (zona) {
-    runSQL(`INSERT INTO worker_service_areas (worker_id, latitude, longitude, radius_km, city, state, country)
-            VALUES ('${id}', ${LAT0 + dLat}, ${LNG0}, 20, 'Buenos Aires', 'CABA', 'AR');`);
-  }
+  const w = insertEligibilityWorker({ occupation: ocupacao ? 'AT' : null, sex: false, serviceArea: zona, availability: false });
+  runSQL(`UPDATE workers SET auth_uid = '${authUid}', email = '${authUid}@test.local', timezone = 'America/Argentina/Buenos_Aires',
+            sex_encrypted = ${sexo ? "'RkVNQUxF'" : 'NULL'} WHERE id = '${w.workerId}';`);
+  // A zona do helper nasce em Buenos Aires; a massa desta spec vive em (LAT0 + dLat). `location` é gerada de lat/lng (migration 625).
+  if (zona) runSQL(`UPDATE worker_service_areas SET latitude = ${LAT0 + dLat}, longitude = ${LNG0}, city = 'Buenos Aires', state = 'CABA' WHERE worker_id = '${w.workerId}';`);
   if (disponibilidade) {
     for (const day of [1, 3]) {
       runSQL(`INSERT INTO worker_availability (worker_id, day_of_week, start_time, end_time, timezone)
-              VALUES ('${id}', ${day}, '08:00', '18:00', 'America/Argentina/Buenos_Aires');`);
+              VALUES ('${w.workerId}', ${day}, '08:00', '18:00', 'America/Argentina/Buenos_Aires');`);
     }
   }
 }

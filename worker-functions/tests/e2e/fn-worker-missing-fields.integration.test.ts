@@ -223,8 +223,8 @@ describe('fn_worker_missing_fields — branches SQL (banco real)', () => {
     );
 
     await pool.query(
-      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km)
-       VALUES ($1, 'Av. Corrientes 1234', 10)`,
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Av. Corrientes 1234', 10, -34.6, -58.4)`,
       [workerId],
     );
 
@@ -273,7 +273,7 @@ async function fillRegistration(workerId: string): Promise<void> {
     [workerId, phone],
   );
   await pool.query(
-    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. Corrientes 1234', 10)`,
+    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Corrientes 1234', 10, -34.6, -58.4)`,
     [workerId],
   );
   await pool.query(
@@ -441,7 +441,7 @@ describe('Guard fn_guard_registered_status — decide pelo dono, lendo a linha n
   it('UPDATE que preenche os campos E muda status para REGISTERED no mesmo comando PASSA', async () => {
     const id = await makeWorker('INCOMPLETE_REGISTER', 'guard-mesmo-update', 'CAREGIVER');
     // satélites já existem; os campos do cadastro chegam no MESMO UPDATE que muda o status
-    await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. X 1', 5)`, [id]);
+    await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. X 1', 5, -34.6, -58.4)`, [id]);
     await pool.query(
       `INSERT INTO worker_availability (worker_id, day_of_week, start_time, end_time, timezone)
        VALUES ($1, 2, '08:00', '18:00', 'America/Argentina/Buenos_Aires')`,
@@ -555,5 +555,34 @@ describe('phone_unverified no dono da completude (fn_worker_missing_fields_of)',
     const r = await callFn(await comTelefone('d', { phone: false }));
     expect(r).toContain('phone');
     expect(r).not.toContain('phone_unverified');
+  });
+});
+
+// spec 130 / P1 — a área de atendimento só conta com ponto geográfico válido e não apagada
+describe('worker_service_areas conta só com ponto válido (spec 130)', () => {
+  async function withArea(tag: string, lat: string, lng: string, deleted: boolean): Promise<string[]> {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', tag);
+    await pool.query(
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude, deleted_at)
+       VALUES ($1, 'Av. Test 1', 10, ${lat}, ${lng}, ${deleted ? 'now()' : 'NULL'})`,
+      [workerId],
+    );
+    return callFn(workerId);
+  }
+
+  it('área com location nula (sem lat/lng) → inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-null', 'NULL', 'NULL', false)).toContain('worker_service_areas');
+  });
+
+  it('área com ponto (0,0) → inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-zero', '0', '0', false)).toContain('worker_service_areas');
+  });
+
+  it('área apagada (deleted_at preenchido) → inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-deleted', '-34.6', '-58.4', true)).toContain('worker_service_areas');
+  });
+
+  it('área com ponto válido e não apagada → NÃO inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-good', '-34.6', '-58.4', false)).not.toContain('worker_service_areas');
   });
 });

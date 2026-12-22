@@ -54,7 +54,7 @@ const TAG = '[WorkerCompletenessRepository]';
  * `criminal_record_url` fora daqui é achado de revisão).
  */
 export async function fetchWorkerDocumentRow(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   workerId: string,
 ): Promise<WorkerDocumentRow | null> {
   const { rows } = await pool.query<WorkerDocumentRow>(
@@ -87,7 +87,7 @@ export async function fetchWorkerDocumentRow(
  * ausência" que originou este módulo.
  */
 export async function readWorkerMissingFields(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   workerId: string,
 ): Promise<string[] | null> {
   let missing: string[];

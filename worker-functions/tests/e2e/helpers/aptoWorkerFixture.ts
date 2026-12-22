@@ -35,7 +35,7 @@ export async function completeWorkerProfile(pool: Pool, workerId: string, docs: 
   );
   await gravarVerificacao(pool, workerId);
   await pool.query(`DELETE FROM worker_service_areas WHERE worker_id = $1`, [workerId]);
-  await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. Test 1', 5)`, [workerId]);
+  await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Test 1', 5, -34.6037, -58.3816)`, [workerId]);
   await pool.query(`DELETE FROM worker_availability WHERE worker_id = $1`, [workerId]);
   await pool.query(
     `INSERT INTO worker_availability (worker_id, day_of_week, start_time, end_time, timezone)

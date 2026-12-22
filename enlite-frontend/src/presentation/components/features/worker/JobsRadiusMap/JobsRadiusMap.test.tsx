@@ -55,8 +55,8 @@ describe('JobsRadiusMap', () => {
     expect(screen.getAllByTestId('radius-region')).toHaveLength(1);
   });
 
-  it("cadastro incompleto ('incomplete') e sem usuário ('idle'): este componente não desenha nada (o aviso e a lista são da home)", () => {
-    const { container, rerender } = render(<JobsRadiusMap state={{ status: 'incomplete', missing: ['address'] }} radiusKm={10} onRadiusChange={vi.fn()} />);
+  it("erro ('error') e sem usuário ('idle'): este componente não desenha nada (o aviso e a lista são da home)", () => {
+    const { container, rerender } = render(<JobsRadiusMap state={{ status: 'error' }} radiusKm={10} onRadiusChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
     rerender(<JobsRadiusMap state={{ status: 'idle' }} radiusKm={10} onRadiusChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
