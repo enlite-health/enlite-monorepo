@@ -32,9 +32,12 @@ export function RadiusSlider({ value, count, onChange }: RadiusSliderProps): JSX
           <span key={r} className={r === value ? 'font-semibold text-[#180149]' : ''}>{r}</span>
         ))}
       </div>
-      <p className="mt-2 font-lexend text-base text-[#180149]" data-testid="radius-count" aria-live="polite">
-        {t('jobsRadius.count', { count })}
-      </p>
+      {/* Zero is said once, by the empty state next to this control (131 F23). */}
+      {count > 0 && (
+        <p className="mt-2 font-lexend text-base text-[#180149]" data-testid="radius-count" aria-live="polite">
+          {t('jobsRadius.count', { count })}
+        </p>
+      )}
     </div>
   );
 }
