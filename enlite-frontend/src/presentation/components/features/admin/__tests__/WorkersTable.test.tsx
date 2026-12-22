@@ -31,7 +31,8 @@ describe('WorkersTable', () => {
   it('vazio com renderAction: colSpan cobre a coluna extra', () => {
     render(<WorkersTable workers={[]} renderAction={() => null} />);
     const cell = screen.getByText('admin.workers.noWorkers').closest('td');
-    expect(cell?.getAttribute('colspan')).toBe('7');
+    // 8 = eye + 6 columns (name, cases, registration, documents, date, platform) + actions; spec 131 added "registration"
+    expect(cell?.getAttribute('colspan')).toBe('8');
   });
 
   // ── Checkbox "Mostrar desactivados" (D-2026-09-28) — badge na coluna Documentación ──

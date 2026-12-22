@@ -21,6 +21,7 @@ import {
   INITIAL_PROFILE_FILTERS,
   type WorkerProfileFilters,
 } from '@presentation/components/features/admin/workerProfileFiltersConfig';
+import { getExperienceTypeLabel } from '@presentation/components/features/admin/WorkerDetail/workerDetailLabels';
 import { getDocsStatusOptions, getValidationStatusOptions } from './workersData';
 import { ActionButton } from '@presentation/components/features/access';
 import { useActionGate } from '@presentation/hooks/useCellAccess';
@@ -55,7 +56,12 @@ export function AdminWorkersPage(): JSX.Element {
   // Filter-options for dropdowns populated from the API
   const [stateOptions, setStateOptions] = useState<ComboboxOption[]>([]);
   const [cityOptions, setCityOptions] = useState<ComboboxOption[]>([]);
-  const [experienceTypeOptions, setExperienceTypeOptions] = useState<ComboboxOption[]>([]);
+  const [experienceTypeValues, setExperienceTypeValues] = useState<string[]>([]);
+  // Labels derive at render (BO-07): the enum stays the option value, and a language switch relabels it.
+  const experienceTypeOptions = useMemo<ComboboxOption[]>(
+    () => experienceTypeValues.map((e) => ({ value: e, label: getExperienceTypeLabel(t, e) })),
+    [experienceTypeValues, t],
+  );
   const [preferredTypeOptions, setPreferredTypeOptions] = useState<ComboboxOption[]>([]);
 
   const { options: caseOptions, isLoading: isCaseOptionsLoading } = useCaseOptions();
@@ -75,7 +81,7 @@ export function AdminWorkersPage(): JSX.Element {
       .then(({ states, cities, experienceTypes, preferredTypes }) => {
         setStateOptions(states.map((s) => ({ value: s, label: s })));
         setCityOptions(cities.map((c) => ({ value: c, label: c })));
-        setExperienceTypeOptions(experienceTypes.map((e) => ({ value: e, label: e })));
+        setExperienceTypeValues(experienceTypes);
         setPreferredTypeOptions(preferredTypes.map((p) => ({ value: p, label: p })));
       })
       .catch(() => {
@@ -153,6 +159,8 @@ export function AdminWorkersPage(): JSX.Element {
           // o badge — o campo já sai da API (não é novo, `status` sempre existiu
           // no payload da lista, só não era consumido pela tela até agora).
           status: (row.status ?? '') as string,
+          // spec 131 BO-10: absent stays undefined so the table shows "could not verify", never "complete".
+          missingFields: row.missingFields as string[] | null | undefined,
         };
       }),
     [rawWorkers],
