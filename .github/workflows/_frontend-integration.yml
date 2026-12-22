@@ -1012,9 +1012,10 @@ jobs:
           tail -50 /tmp/vite-prescreening.log
           exit 1
 
-      # `--ignore-snapshots`: os prints de referência do chat-117 só existem para darwin (`*-darwin.png`); no Linux a asserção visual
-      # não tem baseline e o render difere. As asserções funcionais (oráculos no banco, medidas) rodam. DÉBITO: gerar os baselines
-      # linux e tirar a flag (lista de achados). O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
+      # Comparação de pixel LIGADA: os baselines linux (`*-prescreening-linux.png`) de prescreening-chat-117 e prescreening-aviso estão
+      # versionados (aprovados em 22/12; gerados neste mesmo job com `--update-snapshots`). Os outros specs do filtro (talentum-paridade-120,
+      # postularse-118, answers-card) não têm `toHaveScreenshot`. Regerar baseline: commit temporário com `--update-snapshots` + upload do `*-linux.png`.
+      # O passo @down (abaixo) segue com `--ignore-snapshots`: não há golden linux dele. O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
       # o aviso com aceite (T615) e o Postularse da web (118/T804), que ganharam as alternativas (recusa do aviso, cadastro incompleto, vaga sem questionario).
       - name: E2E do pre-screening (project prescreening)
         working-directory: enlite-frontend
@@ -1025,7 +1026,7 @@ jobs:
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
           E2E_BACKEND_URL: http://localhost:8091
-        run: npx playwright test --project=prescreening --ignore-snapshots --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
+        run: npx playwright test --project=prescreening --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
 
       # Caso @down do card "Notas por pregunta" (spec 116, CA-8): o serviço PARADO tem de virar 502 UNAVAILABLE e "no disponible" na tela.
       # Passo próprio e por último: matar o serviço no meio do passo anterior derrubaria os outros arquivos da mesma pilha.
