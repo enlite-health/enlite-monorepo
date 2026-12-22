@@ -1025,7 +1025,15 @@ jobs:
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
           E2E_BACKEND_URL: http://localhost:8091
-        run: npx playwright test --project=prescreening --ignore-snapshots --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
+        run: npx playwright test --project=prescreening --update-snapshots --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
+
+      - name: Upload goldens linux (tmp)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-linux-prescreening
+          path: enlite-frontend/e2e/prescreening/**/*-linux.png
+          if-no-files-found: error
 
       # Caso @down do card "Notas por pregunta" (spec 116, CA-8): o serviço PARADO tem de virar 502 UNAVAILABLE e "no disponible" na tela.
       # Passo próprio e por último: matar o serviço no meio do passo anterior derrubaria os outros arquivos da mesma pilha.
