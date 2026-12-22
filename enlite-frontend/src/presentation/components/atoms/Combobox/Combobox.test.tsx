@@ -67,9 +67,14 @@ describe('Combobox múltipla (herdada do atom antigo)', () => {
     expect(screen.getByText('Opción A')).toBeInTheDocument();
   });
 
-  it('shows count label when multiple values selected', () => {
-    renderMultiSelect({ value: ['A', 'B'] });
-    expect(screen.getByText('2 seleccionados')).toBeInTheDocument();
+  // Spec 131 F12: the closed trigger lists the chosen names instead of counting them.
+  it('lists the selected names, comma separated, when multiple values are selected', () => {
+    renderMultiSelect({
+      options: [{ value: 'adicciones', label: 'Adicciones' }, { value: 'psicosis', label: 'Psicosis' }, { value: 'x', label: 'Otra' }],
+      value: ['adicciones', 'psicosis'],
+    });
+    expect(trigger()).toHaveTextContent('Adicciones, Psicosis');
+    expect(trigger().textContent).not.toContain('seleccionados');
   });
 
   it('multi: id desconhecido não aparece cru nem entra na contagem', () => {

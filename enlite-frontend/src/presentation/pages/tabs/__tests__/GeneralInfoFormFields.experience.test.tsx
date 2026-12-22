@@ -2,7 +2,7 @@
  * Spec 130 F3: the experience combobox has the exclusive "no prior experience"
  * option; the preferences combobox must not have it.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { useForm } from 'react-hook-form';
 import es from '@infrastructure/i18n/locales/es.json';
@@ -12,14 +12,20 @@ import { GeneralInfoFormFields } from '../GeneralInfoFormFields';
 const NO_EXP_ES = 'Sin experiencia previa';
 const KEY = 'noPriorExperience';
 
+// Resolves keys from the real locale files; `locale.current` switches es / pt-BR per test.
+const locale = vi.hoisted(() => ({ current: 'es' as 'es' | 'pt' }));
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>();
+  const resolve = (key: string) =>
+    key.split('.').reduce<any>((o, k) => o?.[k], locale.current === 'pt' ? ptBR : es);
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string, def?: unknown) =>
-        key === `workerRegistration.generalInfo.${KEY}` ? 'Sin experiencia previa' : (typeof def === 'string' ? def : key),
-      i18n: { language: 'es', changeLanguage: vi.fn() },
+      t: (key: string, def?: unknown) => {
+        const v = resolve(key);
+        return typeof v === 'string' ? v : (typeof def === 'string' ? def : key);
+      },
+      i18n: { language: locale.current === 'pt' ? 'pt-BR' : 'es', changeLanguage: vi.fn() },
     }),
   };
 });
@@ -46,6 +52,8 @@ const checked = (listbox: HTMLElement) =>
   within(listbox).getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true').map((o) => o.getAttribute('data-value'));
 
 describe('GeneralInfoFormFields — no prior experience option', () => {
+  beforeEach(() => { locale.current = 'es'; });
+
   it('experience combobox has the option; preferences combobox does not', () => {
     render(<Harness initial={[]} />);
     expect(within(open('experience-types')).queryByRole('option', { name: NO_EXP_ES })).not.toBeNull();
@@ -65,5 +73,21 @@ describe('GeneralInfoFormFields — no prior experience option', () => {
   it('key is present in es and pt-BR', () => {
     expect((es as any).workerRegistration.generalInfo[KEY]).toBe(NO_EXP_ES);
     expect((ptBR as any).workerRegistration.generalInfo[KEY]).toBe('Sem experiência prévia');
+  });
+
+  // Spec 131 F11/BO-06: picking the exclusive option clears the others, and the field says so.
+  it('experience field shows the hint that "Sin experiencia previa" replaces the others', () => {
+    render(<Harness initial={[]} />);
+    expect(screen.getByText(/reemplaza las demás/i)).toBeInTheDocument();
+  });
+
+  // Spec 131 F17/BO-07: option labels follow the app language.
+  it('in pt-BR no combobox option is left in Spanish ("Trastorno ...")', () => {
+    locale.current = 'pt';
+    render(<Harness initial={[]} />);
+    for (const id of ['experience-types', 'preferred-types']) {
+      const names = within(open(id)).getAllByRole('option').map((o) => o.textContent ?? '');
+      expect(names.filter((n) => /trastorno/i.test(n))).toEqual([]);
+    }
   });
 });
