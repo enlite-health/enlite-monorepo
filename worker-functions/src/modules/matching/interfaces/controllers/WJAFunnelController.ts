@@ -199,8 +199,11 @@ export class WJAFunnelController {
              -- este sinal o card fica idêntico a um convite frio e a pessoa espera
              -- em silêncio (caso Carina: 14 vagas em 3 semanas, ninguém falou com ela).
              -- NULL = não sabemos: a autoria só é gravada desde 06/08.
+             -- The prescreening WITHDRAWN receipt also stamps worker_self: but it is the
+             -- transition TO REJECTED: a withdrawal is not an application, so it does not count.
              (SELECT h.created_at::text FROM worker_job_application_stage_history h
               WHERE h.application_id = wja.id AND h.changed_by LIKE 'worker_self:%'
+                AND h.new_value <> 'REJECTED'
               ORDER BY h.created_at ASC LIMIT 1) AS self_applied_at,
              -- PEND-14/DEC-12: último template enfileirado POR ETAPA para esta candidatura
              -- (o card mostra "Último mensaje: <template> · <data>", trilha de medição Luz × humano).

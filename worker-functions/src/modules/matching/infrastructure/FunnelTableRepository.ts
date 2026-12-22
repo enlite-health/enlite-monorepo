@@ -103,8 +103,11 @@ export class FunnelTableRepository {
          -- Subquery escalar (e não LATERAL) de propósito: o meta-teste sql-schema-sync
          -- não distingue alias de LATERAL de nome de tabela, e abrir exceção pra ele
          -- enfraquece um guard que já pegou schema drift de verdade.
+         -- The prescreening WITHDRAWN receipt also stamps worker_self: but it is the
+         -- transition TO REJECTED: a withdrawal is not an application, so it does not count.
          (SELECT h.created_at::text FROM worker_job_application_stage_history h
            WHERE h.application_id = wja.id AND h.changed_by LIKE 'worker_self:%'
+             AND h.new_value <> 'REJECTED'
            ORDER BY h.created_at ASC LIMIT 1)               AS self_applied_at,
          ${candidateDistanceKmSql('wja.worker_id', 'wja.job_posting_id')} AS distance_km
        FROM worker_job_applications wja

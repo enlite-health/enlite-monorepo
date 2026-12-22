@@ -334,6 +334,8 @@ test.describe.serial('Pré-seleção — o que a operadora vê no Kanban da vaga
       const card = await verKanban(op2.page, vagaA, cardA.card.id);
       await expect(naColuna(op2.page, 'REJECTED', cardA.card.id), 'o card desistente está na coluna REJECTED').toBeVisible();
       await expect(card.getByTestId('rejection-badge'), 'recusa "Abandonó la postulación"').toHaveText(ABANDONO);
+      // Withdrawing stamps the trail as `worker_self:` (transition to REJECTED): that is not a spontaneous application.
+      await expect(card.getByTestId('self-applied-badge'), 'a withdrawal does not light "Se postuló sola"').toHaveCount(0);
       await print(op2.page, testInfo, '06-abandono');
     } finally {
       await op2.ctx.close();
