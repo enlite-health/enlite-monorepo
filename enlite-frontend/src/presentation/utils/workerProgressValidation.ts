@@ -47,6 +47,17 @@ export function isCompletenessKnown(data: WorkerProgressResponse): boolean {
 }
 
 /**
+ * The single "registration complete" verdict, read from the server's `missingFields`.
+ * `unknown` = not an array (could not be measured), never treated as complete.
+ */
+export function registrationVerdict(
+  missingFields: string[] | null | undefined,
+): 'complete' | 'incomplete' | 'unknown' {
+  if (!Array.isArray(missingFields)) return 'unknown';
+  return missingFields.length === 0 ? 'complete' : 'incomplete';
+}
+
+/**
  * Uma etapa está completa quando o backend NÃO reportou nenhuma pendência na
  * aba correspondente.
  *

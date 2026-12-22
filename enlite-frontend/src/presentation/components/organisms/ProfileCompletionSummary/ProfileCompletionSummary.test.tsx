@@ -120,9 +120,8 @@ describe('ProfileCompletionSummary — fechar', () => {
 
 describe('ProfileCompletionSummary — pendingTabs: cada combinação step completo/incompleto', () => {
   it('registro TOTALMENTE completo (missingFields: []) + documento pendente → só a aba "documents" aparece (steps 1/2/3 NÃO entram)', async () => {
-    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: [] }));
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['doc_criminal_record'] }));
     mockGetAvailability.mockResolvedValue([]);
-    mockGetDocuments.mockResolvedValue({}); // nenhum documento → pendente
 
     const onGoToTab = vi.fn();
     render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={onGoToTab} />);

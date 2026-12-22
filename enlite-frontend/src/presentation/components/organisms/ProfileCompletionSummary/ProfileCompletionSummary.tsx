@@ -8,12 +8,9 @@ import { Text } from '@presentation/components/atoms/Text';
 import { ProfileCompletionCard } from '@presentation/components/organisms/ProfileCompletionCard';
 import { useWorkerProfileProgress } from '@presentation/hooks/useWorkerProfileProgress';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
-import { validateRegistrationSteps } from '@presentation/utils/workerProgressValidation';
-import { areAllRequiredDocsComplete } from '@presentation/utils/workerDocumentRequirements';
-import { DocumentApiService } from '@infrastructure/http/DocumentApiService';
+import { registrationVerdict, validateRegistrationSteps } from '@presentation/utils/workerProgressValidation';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
-import type { WorkerDocumentsResponse } from '@infrastructure/http/DocumentApiService';
-import { labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
+import { destinationFor, labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
 
 interface ProfileCompletionSummaryProps {
   /** Fecha o resumo e volta a editar o perfil. */
@@ -46,29 +43,18 @@ export function ProfileCompletionSummary({
   const { getProgress, getAvailability } = useWorkerApi();
 
   const [workerData, setWorkerData] = useState<WorkerProgressResponse | null>(null);
-  const [documentsData, setDocumentsData] = useState<WorkerDocumentsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const { progress, isComplete: isRegistrationComplete } = useWorkerProfileProgress(workerData);
-  // Fase 2 de postulacao-documento-pendente: `useWorkerProfileProgress` só
-  // sabe de REGISTRO desde que documentos saíram de lá (DD1). Este resumo
-  // ainda precisa do veredito COMPLETO (registro + documentos) pra decidir
-  // "¡Tu registro está completo!" — sem este AND, um worker com registro OK
-  // e documento pendente veria a tela de parabéns incorretamente, mesmo a
-  // lista de pendências logo abaixo (que já checa `areAllRequiredDocsComplete`
-  // por conta própria) continuando certa. `isRegistrationComplete` já é
-  // `false` quando `workerData` é null (hook), então o `?.` abaixo nunca
-  // precisa decidir sozinho.
-  const isComplete =
-    isRegistrationComplete && areAllRequiredDocsComplete(documentsData, workerData?.profession);
+  // spec 130: one verdict, decided by the server (`missingFields`), the same one the home uses.
+  const isComplete = registrationVerdict(workerData?.missingFields) === 'complete';
 
   useEffect(() => {
     let cancelled = false;
     const load = async (): Promise<void> => {
       try {
-        const [data, docs, availability] = await Promise.all([
+        const [data, availability] = await Promise.all([
           getProgress(),
-          DocumentApiService.getDocuments(),
           getAvailability(),
         ]);
         if (cancelled) return;
@@ -76,7 +62,6 @@ export function ProfileCompletionSummary({
           ...data,
           availability: availability.length > 0 ? { slots: availability } : undefined,
         });
-        setDocumentsData(docs);
       } catch {
         if (!cancelled) setWorkerData(null);
       } finally {
@@ -94,7 +79,7 @@ export function ProfileCompletionSummary({
     if (!steps.step1) out.push({ tab: 'general', label: t('profile.tabs.general', 'Información General') });
     if (!steps.step2) out.push({ tab: 'address', label: t('profile.tabs.address', 'Dirección de Atención') });
     if (!steps.step3) out.push({ tab: 'availability', label: t('profile.tabs.availability', 'Disponibilidad') });
-    if (!areAllRequiredDocsComplete(documentsData, workerData.profession)) {
+    if (workerData.missingFields?.some((token) => destinationFor(token).tab === 'documents')) {
       out.push({ tab: 'documents', label: t('profile.tabs.documents', 'Documentos') });
     }
     return out;
