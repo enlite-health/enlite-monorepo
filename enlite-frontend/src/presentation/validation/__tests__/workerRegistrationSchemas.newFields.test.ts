@@ -223,6 +223,28 @@ describe('generalInfoSchema - New Fields Validation', () => {
     });
   });
 
+  describe('experienceTypes - sin_experiencia (exclusive)', () => {
+    it('should accept sin_experiencia alone', () => {
+      const result = generalInfoSchema.safeParse({ ...baseValidData, experienceTypes: ['sin_experiencia'] });
+      expect(result.success).toBe(true);
+    });
+
+    it('should reject sin_experiencia mixed with a patient type', () => {
+      const result = generalInfoSchema.safeParse({ ...baseValidData, experienceTypes: ['sin_experiencia', 'adicciones'] });
+      expect(result.success).toBe(false);
+    });
+
+    it('should still reject empty experienceTypes', () => {
+      const result = generalInfoSchema.safeParse({ ...baseValidData, experienceTypes: [] });
+      expect(result.success).toBe(false);
+    });
+
+    it('should reject sin_experiencia in preferredTypes', () => {
+      const result = generalInfoSchema.safeParse({ ...baseValidData, preferredTypes: ['sin_experiencia'] });
+      expect(result.success).toBe(false);
+    });
+  });
+
   describe('yearsExperience field', () => {
     it('should accept 0_2', () => {
       const data = { ...baseValidData, yearsExperience: '0_2' };

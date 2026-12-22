@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import i18n from '../../infrastructure/i18n/config';
 import { isValidBirthDateBr } from '../hooks/useMask';
+import { NO_EXPERIENCE_VALUE } from '../utils/experienceTypes';
 
 const t = i18n.t.bind(i18n);
 
@@ -49,8 +50,10 @@ export const createGeneralInfoSchema = () => z.object({
     .transform((val) => val === '' ? undefined : val)
     .refine((val): val is 'SECONDARY' | 'TERTIARY' | 'TECNICATURA' | 'BACHELOR' | 'POSTGRADUATE' | 'MASTERS' | 'DOCTORATE' => val !== undefined && (KNOWLEDGE_LEVEL_VALUES as readonly string[]).includes(val), { message: t('validation.selectKnowledgeLevel') }),
   experienceTypes: z.array(
-    z.enum(PATIENT_TYPE_VALUES, { errorMap: () => ({ message: t('validation.selectExperienceType') }) }),
-  ).min(1, t('validation.selectExperienceType')),
+    z.enum([...PATIENT_TYPE_VALUES, NO_EXPERIENCE_VALUE], { errorMap: () => ({ message: t('validation.selectExperienceType') }) }),
+  ).min(1, t('validation.selectExperienceType'))
+    // "No experience" is exclusive: it cannot be combined with patient types.
+    .refine((v) => !v.includes(NO_EXPERIENCE_VALUE) || v.length === 1, { message: t('validation.selectExperienceType') }),
   yearsExperience: z.string({ invalid_type_error: t('validation.selectYearsExperience') })
     .transform((val) => val === '' ? undefined : val)
     .refine((val): val is '0_2' | '3_5' | '6_10' | '10_plus' => val !== undefined && (YEARS_EXPERIENCE_VALUES as readonly string[]).includes(val), { message: t('validation.selectYearsExperience') }),

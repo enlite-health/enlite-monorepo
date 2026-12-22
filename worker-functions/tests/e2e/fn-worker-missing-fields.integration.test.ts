@@ -244,6 +244,30 @@ describe('fn_worker_missing_fields — branches SQL (banco real)', () => {
 
     expect(await callFn(workerId)).toEqual([]);
   });
+
+  // Spec 130 F3: 'sin_experiencia' is a non-empty value, so it counts as filled (no migration).
+  it.each([
+    ["ARRAY['sin_experiencia']", false],
+    ["'{}'", true],
+  ])('experience_types = %s → "experience_types" missing: %s', async (value, missing) => {
+    const workerId = await makeWorker('REGISTERED', `no-exp-${missing}`, 'CAREGIVER');
+    await pool.query(
+      `UPDATE workers SET
+         first_name_encrypted = 'enc-fname', last_name_encrypted = 'enc-lname',
+         sex_encrypted = 'enc-sex', gender_encrypted = 'enc-gender',
+         birth_date_encrypted = 'enc-bd', document_number_encrypted = 'enc-doc',
+         document_type = 'DNI', languages_encrypted = 'enc-lang',
+         phone = '+5411777777${missing ? '1' : '2'}00',
+         phone_verified_normalized = normalize_phone_ar('+5411777777${missing ? '1' : '2'}00'),
+         phone_verified_at = now(), phone_verified_method = 'otp_whatsapp_template',
+         knowledge_level = 'BASIC', title_certificate = 'DEGREE', years_experience = '3-5',
+         experience_types = ${value}, preferred_types = ARRAY['TEA'],
+         preferred_age_range = ARRAY['CHILD']
+       WHERE id = $1`,
+      [workerId],
+    );
+    expect((await callFn(workerId)).includes('experience_types')).toBe(missing);
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════

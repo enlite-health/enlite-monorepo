@@ -64,6 +64,13 @@ describe('hidratação: precedência servidor × local', () => {
     });
   });
 
+  describe('sin_experiencia', () => {
+    it('experienceTypes ["sin_experiencia"] do servidor chega ao formulário sem ser descartado', () => {
+      const merged = mergeGeneralInfo(server({ experienceTypes: ['sin_experiencia'] }), local());
+      expect(merged.experienceTypes).toEqual(['sin_experiencia']);
+    });
+  });
+
   describe('depois de uma escrita (authoritative)', () => {
     it('REGRESSÃO — campo que o banco NÃO tem some da tela', () => {
       // O servidor acabou de gravar e não devolveu telefone: o banco não tem.
