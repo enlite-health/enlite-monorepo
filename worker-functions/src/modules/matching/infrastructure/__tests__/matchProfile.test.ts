@@ -80,11 +80,11 @@ describe('homeItemsFromMissingFields — SSOT tokens to home items', () => {
     expect(homeItemsFromMissingFields(['worker_availability'])).toEqual(['availability']);
   });
 
-  it('unmapped token -> registration', () => {
+  it('experience_types (unmapped token) -> registration', () => {
     expect(homeItemsFromMissingFields(['experience_types'])).toEqual(['registration']);
   });
 
-  it('sex + unmapped -> sex, registration', () => {
+  it('sex + first_name -> sex, registration', () => {
     expect(homeItemsFromMissingFields(['sex', 'first_name'])).toEqual(['sex', 'registration']);
   });
 
