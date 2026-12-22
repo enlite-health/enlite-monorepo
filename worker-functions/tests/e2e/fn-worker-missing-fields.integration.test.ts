@@ -610,3 +610,56 @@ describe('worker_service_areas conta só com ponto válido (spec 130)', () => {
     expect(await withArea('sa-good', '-34.6', '-58.4', false)).not.toContain('worker_service_areas');
   });
 });
+
+// spec 131 / BO-03 + F16 — fase 0: estes casos nascem VERMELHOS (o conserto é a migration 626).
+// Endereço sem ponto ≠ sem área: token próprio. Documento '' não conta como enviado.
+describe('área sem ponto e documento vazio (spec 131)', () => {
+  const AREA_TOKENS = ['worker_service_areas', 'worker_service_area_unlocated'];
+
+  async function areaTokens(tag: string, lat: string, lng: string): Promise<string[]> {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', `s131-${tag}`);
+    await pool.query(
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Av. Test 131', 10, ${lat}, ${lng})`,
+      [workerId],
+    );
+    return (await callFn(workerId)).filter((t) => AREA_TOKENS.includes(t));
+  }
+
+  async function withEmptyIdentityDocument(tag: string, strict: boolean): Promise<string[]> {
+    const id = await makeWorkerWithDocs('REGISTERED', `s131-${tag}`, 'CAREGIVER', 'validated');
+    await pool.query(`UPDATE worker_documents SET identity_document_url = '' WHERE worker_id = $1`, [id]);
+    return strict ? callStrict(id) : callFn(id);
+  }
+
+  it('área com linha+raio e location NULL → worker_service_area_unlocated, não worker_service_areas', async () => {
+    const tokens = await areaTokens('unlocated', 'NULL', 'NULL');
+    expect(tokens).toContain('worker_service_area_unlocated');
+    expect(tokens).not.toContain('worker_service_areas');
+  });
+
+  it('área com ponto (0,0) → worker_service_area_unlocated, não worker_service_areas', async () => {
+    const tokens = await areaTokens('zero', '0', '0');
+    expect(tokens).toContain('worker_service_area_unlocated');
+    expect(tokens).not.toContain('worker_service_areas');
+  });
+
+  it('documento de identidade vazio (\'\'), modo padrão → inclui worker_documents', async () => {
+    expect(await withEmptyIdentityDocument('doc-empty', false)).toContain('worker_documents');
+  });
+
+  it('documento de identidade vazio (\'\'), modo estrito → inclui worker_documents', async () => {
+    expect(await withEmptyIdentityDocument('doc-empty-strict', true)).toContain('worker_documents');
+  });
+
+  // controles verdes: provam que a medição distingue os três estados
+  it('controle: sem área nenhuma → worker_service_areas', async () => {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', 's131-no-area');
+    const tokens = (await callFn(workerId)).filter((t) => AREA_TOKENS.includes(t));
+    expect(tokens).toEqual(['worker_service_areas']);
+  });
+
+  it('controle: área com ponto válido → nenhum token de área', async () => {
+    expect(await areaTokens('good', '-34.6', '-58.4')).toEqual([]);
+  });
+});
