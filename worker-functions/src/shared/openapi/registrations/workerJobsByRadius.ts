@@ -16,6 +16,7 @@ export const WorkerJobByRadiusItem = z.object({
   distance_km: z.number().openapi({ description: 'Distância da zona do prestador ao ponto da vaga, em km com 1 casa, calculada no servidor.' }),
   applied_at: z.string().datetime().nullable().openapi({ description: 'Quando o próprio prestador se candidatou a esta vaga (ISO 8601); null quando não se candidatou. Derivado em leitura de worker_job_applications.applied_at.' }),
   already_applied: z.boolean().openapi({ description: 'true quando o prestador já tem candidatura nesta vaga (derivado em leitura).' }),
+  prescreening_completed: z.boolean().openapi({ description: 'true quando a sessão de pré-entrevista MAIS RECENTE do par (prestador, vaga) tem recibo COMPLETED (derivado em leitura de prescreening_event_receipt; sem sessão = false). O app troca "Continuar la entrevista" por "Entrevista enviada".' }),
 });
 
 /** `view=home` (096): ponto da zona viva do PRÓPRIO prestador (3 casas) e quais filtros do perfil de match valeram. */

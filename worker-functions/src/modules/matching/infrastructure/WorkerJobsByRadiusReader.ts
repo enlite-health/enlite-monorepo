@@ -18,6 +18,7 @@ import {
 } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { excludeTestVacancySql, sameRealmAsVacancySql } from '@shared/database/testRealmSql';
 import { matchProfileSql, type MatchProfile } from './matchProfile';
+import { latestPrescreeningSessionCompletedSql } from './prescreeningSessionSql';
 
 export interface WorkerJobByRadius {
   id: string;
@@ -37,6 +38,8 @@ export interface WorkerJobByRadius {
   applied_at: string | null;
   /** Derivado em leitura de `worker_job_applications` do próprio prestador (D516). */
   already_applied: boolean;
+  /** true quando a sessão de pré-entrevista MAIS RECENTE do par (prestador, vaga) tem recibo COMPLETED (derivado dos recibos, 608). */
+  prescreening_completed: boolean;
 }
 
 /** Zona viva do prestador com ponto (mesma régua do `FindNearbyVacanciesForWorkerUseCase`). */
@@ -94,7 +97,8 @@ export function buildJobsByRadiusSql(
               ${vacancyEffectiveRequiredProfessionsSql('jp')} AS worker_type,
               ROUND((d.meters / 1000)::numeric, 1) AS distance_km,
               (SELECT wja.applied_at FROM worker_job_applications wja WHERE wja.worker_id = ${w} AND wja.job_posting_id = jp.id) AS applied_at,
-              EXISTS (SELECT 1 FROM worker_job_applications wja WHERE wja.worker_id = ${w} AND wja.job_posting_id = jp.id) AS already_applied${profileSelect}
+              EXISTS (SELECT 1 FROM worker_job_applications wja WHERE wja.worker_id = ${w} AND wja.job_posting_id = jp.id) AS already_applied,
+              ${latestPrescreeningSessionCompletedSql(w, 'jp.id')} AS prescreening_completed${profileSelect}
        FROM job_postings jp
        ${vacancyEffectiveJoinSql('jp')}
        CROSS JOIN w
@@ -130,6 +134,7 @@ interface Row {
   distance_km: string | number;
   applied_at: Date | string | null;
   already_applied: boolean | null;
+  prescreening_completed?: boolean | null;
   required_sex?: string | null;
 }
 
@@ -160,6 +165,7 @@ function toItem(r: Row): WorkerJobByRadius {
     distance_km: Number(r.distance_km),
     applied_at: appliedAtOf(r.applied_at),
     already_applied: r.already_applied === true,
+    prescreening_completed: r.prescreening_completed === true,
   };
 }
 
