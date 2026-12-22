@@ -27,7 +27,7 @@ function renderIn(lng: 'es' | 'pt-BR', missingFields?: string[]) {
 }
 
 describe('RegistrationLockedNotice — o que falta (spec 130)', () => {
-  it.each([['es', 'Tipos de experiencia'], ['pt-BR', 'Tipos de experiência']] as const)(
+  it.each([['es', '¿Con qué tipos de pacientes tiene experiencia?'], ['pt-BR', 'Com que tipos de pacientes você tem experiência?']] as const)(
     '[experience_types] em %s -> 1 botão "%s" que leva ao campo',
     (lng, label) => {
       mockNavigate.mockClear();

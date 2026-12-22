@@ -90,7 +90,7 @@ describe('PendingTasksCard', () => {
       render(<PendingTasksCard missingFields={['doc_criminal_record']} profession="AT" />);
       const collapsed = screen.getByTestId('pending-tasks-completed');
       expect(collapsed).toHaveTextContent(
-        'Información General · Dirección de Atención · Disponibilidad · Documento de identidad · Currículum vitae · Certificado de Acompañante Terapéutico',
+        'Información General · Dirección de Atención · Disponibilidad · DNI - Frente · Currículum · Certificado de Acompañante Terapéutico',
       );
     });
   });
@@ -226,9 +226,9 @@ describe('PendingTasksCard', () => {
       // saber qual documento realmente falta. AGORA: nenhum doc_* nomeado no
       // recolhido — só os 3 passos de registro (não pendentes aqui).
       const collapsed = screen.getByTestId('pending-tasks-completed');
-      expect(collapsed).not.toHaveTextContent('Documento de identidad');
+      expect(collapsed).not.toHaveTextContent('DNI - Frente');
       expect(collapsed).not.toHaveTextContent('Antecedentes penales');
-      expect(collapsed).not.toHaveTextContent('Currículum vitae');
+      expect(collapsed).not.toHaveTextContent('Currículum');
       expect(collapsed).not.toHaveTextContent('Certificado de Acompañante Terapéutico');
     });
 
@@ -240,7 +240,7 @@ describe('PendingTasksCard', () => {
       expect(screen.getAllByTestId('pending-task-row')).toHaveLength(1);
     });
 
-    it('caso E: CAREGIVER com doc_resume_cv pendente (o servidor pede um doc que a política LOCAL de Cuidador não exige) → 1 linha "Currículum vitae", NÃO some da tela', () => {
+    it('caso E: CAREGIVER com doc_resume_cv pendente (o servidor pede um doc que a política LOCAL de Cuidador não exige) → 1 linha "Currículum", NÃO some da tela', () => {
       // Re-gate 11/09: `documentRows` (ramo não-genérico) fazia
       // `requiredDocTokens.filter((t) => documentsTokens.includes(t))` —
       // isso filtra a linha pela política LOCAL (requiredDocTypesFor), que
@@ -250,7 +250,7 @@ describe('PendingTasksCard', () => {
       // pasos", "5 de 5" — a home mentia que o cadastro estava completo.
       render(<PendingTasksCard missingFields={['doc_resume_cv']} profession="CAREGIVER" />);
       expect(screen.getByText('Te falta 1 paso para postularte')).toBeInTheDocument();
-      expect(screen.getByText('Currículum vitae')).toBeInTheDocument();
+      expect(screen.getByText('Currículum')).toBeInTheDocument();
       expect(screen.getAllByTestId('pending-task-row')).toHaveLength(1);
       // Y = linhas + concluídos, nunca um total fixo que ignora o extra do
       // servidor: 1 pendente (doc_resume_cv) + 5 concluídos (3 registro +
