@@ -1,5 +1,6 @@
 import { useEffect, useRef, forwardRef, useImperativeHandle, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useGooglePlacesAutocomplete } from '@presentation/hooks/useGooglePlacesAutocomplete';
 
 interface GooglePlacesAutocompleteProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
@@ -22,6 +23,7 @@ interface GooglePlacesAutocompleteProps extends Omit<React.InputHTMLAttributes<H
  */
 export const GooglePlacesAutocomplete = forwardRef<HTMLInputElement, GooglePlacesAutocompleteProps>(
   ({ label, error, containerClassName = '', className = '', onPlaceSelected, onChange, onValidationChange, value, requireSelection = true, ...props }, ref) => {
+    const { t } = useTranslation();
     const inputRef = useRef<HTMLInputElement>(null);
     const [inputValue, setInputValue] = useState(value || '');
     const [placeSelected, setPlaceSelected] = useState(!!value); // Se tem valor inicial, considera selecionado
@@ -95,7 +97,7 @@ export const GooglePlacesAutocomplete = forwardRef<HTMLInputElement, GooglePlace
         )}
         {showValidationError && !error && (
           <span className="absolute -bottom-5 text-red-500 text-xs">
-            Por favor, selecione um endereço da lista de sugestões
+            {t('workerRegistration.serviceAddress.selectSuggestion')}
           </span>
         )}
         {error && <span className="absolute -bottom-5 text-red-500 text-xs">{error}</span>}

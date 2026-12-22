@@ -111,6 +111,9 @@ describe('ServiceAddressTab - Auto Save & Toast', () => {
 
   it('should call saveServiceArea when auto-save function executes', async () => {
     render(<ServiceAddressTab />);
+    // Spec 131 (F03): the save needs the saved point restored from getProgress first.
+    await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
     const saveFn = vi.mocked(useAutoSave).mock.calls[0][0];
     await saveFn();
     expect(mockSaveServiceArea).toHaveBeenCalledWith(

@@ -35,6 +35,9 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
   const showToast = useToast();
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number }>({ lat: 0, lng: 0 });
   const coordinatesRef = useRef({ lat: 0, lng: 0 });
+  // True while the typed text is the one a suggestion produced (or the saved one); typing flips it off.
+  const placeValidRef = useRef(true);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [autoFilled, setAutoFilled] = useState<AutoFilledFields>({ city: '', postalCode: '', neighborhood: '' });
   const autoFilledRef = useRef<AutoFilledFields>({ city: '', postalCode: '', neighborhood: '' });
   const [, setIsLoading] = useState(true);
@@ -120,6 +123,12 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
 
   const triggerSave = useAutoSave(
     async () => {
+      const { lat, lng } = coordinatesRef.current;
+      // F03: without a chosen suggestion (or with a 0/0 point) nothing is saved and no success toast shows.
+      if (!placeValidRef.current || (lat === 0 && lng === 0)) {
+        setSuggestionError(t('workerRegistration.serviceAddress.selectSuggestion'));
+        return;
+      }
       const formData = getValues();
       await saveServiceArea({
         address: formData.address,
@@ -145,6 +154,8 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
 
   const handlePlaceSelected = (place: google.maps.places.PlaceResult): void => {
     if (place.geometry?.location) {
+      placeValidRef.current = true;
+      setSuggestionError(null);
       const lat = place.geometry.location.lat();
       const lng = place.geometry.location.lng();
       coordinatesRef.current = { lat, lng };
@@ -178,7 +189,11 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
               value={field.value}
               onChange={field.onChange}
               onPlaceSelected={handlePlaceSelected}
-              error={errors.address?.message}
+              onValidationChange={(isValid) => {
+                placeValidRef.current = isValid;
+                if (isValid) setSuggestionError(null);
+              }}
+              error={errors.address?.message ?? suggestionError ?? undefined}
               requireSelection={true}
             />
           )}

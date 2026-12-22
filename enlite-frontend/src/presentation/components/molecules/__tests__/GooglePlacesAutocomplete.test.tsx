@@ -492,7 +492,7 @@ describe('GooglePlacesAutocomplete — seleção por teclado e validação', () 
 
     fireEvent.blur(input);
     expect(
-      await screen.findByText(/selecione um endereço|seleccion/i),
+      await screen.findByText(/selectSuggestion/),
       'o campo precisa DIZER que o endereço não foi escolhido da lista',
     ).toBeInTheDocument();
   });
@@ -505,7 +505,7 @@ describe('GooglePlacesAutocomplete — seleção por teclado e validação', () 
     fireEvent.change(input, { target: { value: 'qualquer coisa' } });
     fireEvent.blur(input);
 
-    expect(screen.queryByText(/selecione um endereço|seleccion/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/selectSuggestion/)).not.toBeInTheDocument();
   });
 
   it('a prop `error` do formulário é renderizada abaixo do campo', () => {
