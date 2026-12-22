@@ -36,9 +36,15 @@ on:
         required: false
         type: string
         default: main
+      somente_prescreening:
+        description: true = só o job `prescreening` roda (PR sem mudança de frontend, só backend ligado à pré-seleção; D1038).
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   integration-e2e:
+    if: ${{ !inputs.somente_prescreening }}
     # 2 shards do Playwright (item 12 da spec 038): cada shard sobe a stack inteira na sua
     # própria VM e roda metade dos testes. `fail-fast: false` deixa o outro shard terminar
     # (o relatório de cada um fica disponível); o `gate` do pr-gate.yml reprova se qualquer
@@ -379,6 +385,7 @@ jobs:
   #                           `ANACARE_SYNC_E2E_ERROR_SCENARIO=1` os outros cenários da spec
   #                           seriam pulados por `test.skip`.
   integration-e2e-anacare-hours:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -591,6 +598,7 @@ jobs:
   # `PERMISSION_ENFORCED_ROUTES`, não só `admin.patients` do Ana Care), e não
   # há cenário de ERRO que exija recriar a API no meio do job.
   integration-e2e-group-simulation:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -906,11 +914,16 @@ jobs:
           git fetch --quiet origin "$BASE_REF"
           ALTERADOS=$(git diff --name-only "origin/$BASE_REF...HEAD")
           echo "Arquivos alterados:"; echo "$ALTERADOS"
-          if grep -qE '^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)' <<< "$ALTERADOS"; then
+          # D1038: mudança em fluxo LIGADO à entrevista de pré-seleção (Kanban, aba kanban do paciente, matching, qualquer coisa
+          # `prescreening` em src/) também roda a tela do painel desse fluxo. O 2º regex é case-insensitive só para o nome.
+          RE_DIRETO='^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)'
+          RE_LIGADOS='^(enlite-frontend/src/presentation/components/features/admin/Kanban/|enlite-frontend/src/presentation/components/features/admin/PatientDetail/kanban/|worker-functions/src/modules/matching/)'
+          RE_NOME='^(enlite-frontend|worker-functions)/src/.*prescreening'
+          if grep -qE "$RE_DIRETO|$RE_LIGADOS" <<< "$ALTERADOS" || grep -qiE "$RE_NOME" <<< "$ALTERADOS"; then
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           else
             echo "rodar=false" >> "$GITHUB_OUTPUT"
-            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh nem este workflow"
+            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh, este workflow, o Kanban (admin/Kanban/, PatientDetail/kanban/), worker-functions/src/modules/matching/ nem caminho de src/ com prescreening"
           fi
 
   prescreening:
@@ -999,9 +1012,10 @@ jobs:
           tail -50 /tmp/vite-prescreening.log
           exit 1
 
-      # `--ignore-snapshots`: os prints de referência do chat-117 só existem para darwin (`*-darwin.png`); no Linux a asserção visual
-      # não tem baseline e o render difere. As asserções funcionais (oráculos no banco, medidas) rodam. DÉBITO: gerar os baselines
-      # linux e tirar a flag (lista de achados). O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
+      # Comparação de pixel LIGADA: os baselines linux (`*-prescreening-linux.png`) de prescreening-chat-117 e prescreening-aviso estão
+      # versionados (aprovados em 22/12; gerados neste mesmo job com `--update-snapshots`). Os outros specs do filtro (talentum-paridade-120,
+      # postularse-118, answers-card) não têm `toHaveScreenshot`. Regerar baseline: commit temporário com `--update-snapshots` + upload do `*-linux.png`.
+      # O passo @down (abaixo) segue com `--ignore-snapshots`: não há golden linux dele. O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
       # o aviso com aceite (T615) e o Postularse da web (118/T804), que ganharam as alternativas (recusa do aviso, cadastro incompleto, vaga sem questionario).
       - name: E2E do pre-screening (project prescreening)
         working-directory: enlite-frontend
@@ -1012,7 +1026,7 @@ jobs:
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
           E2E_BACKEND_URL: http://localhost:8091
-        run: npx playwright test --project=prescreening --ignore-snapshots --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
+        run: npx playwright test --project=prescreening --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
 
       # Caso @down do card "Notas por pregunta" (spec 116, CA-8): o serviço PARADO tem de virar 502 UNAVAILABLE e "no disponible" na tela.
       # Passo próprio e por último: matar o serviço no meio do passo anterior derrubaria os outros arquivos da mesma pilha.
