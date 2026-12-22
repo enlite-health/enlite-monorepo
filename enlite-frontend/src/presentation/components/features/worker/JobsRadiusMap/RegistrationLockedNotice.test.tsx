@@ -5,6 +5,7 @@ import i18n from 'i18next';
 import es from '@infrastructure/i18n/locales/es.json';
 import ptBR from '@infrastructure/i18n/locales/pt-BR.json';
 import { RegistrationLockedNotice } from './RegistrationLockedNotice';
+import { KNOWN_TOKENS } from '@presentation/utils/incompleteFieldDestinations';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
@@ -22,6 +23,7 @@ function renderIn(lng: 'es' | 'pt-BR', missingFields?: string[]) {
       <RegistrationLockedNotice missingFields={missingFields} />
     </I18nextProvider>,
   );
+  return inst;
 }
 
 describe('RegistrationLockedNotice — o que falta (spec 130)', () => {
@@ -47,5 +49,37 @@ describe('RegistrationLockedNotice — o que falta (spec 130)', () => {
   it('lista da prestadora mascarada no Clarity', () => {
     renderIn('es', ['experience_types']);
     expect(screen.getByTestId('locked-missing-fields')).toHaveAttribute('data-clarity-mask', 'True');
+  });
+});
+
+/** Spec 131 (T010, F04/F06): o aviso do cadeado é só cadeado + frase; quem lista o que falta é o PendingTasksCard. */
+describe('RegistrationLockedNotice — spec 131 (F04, F06)', () => {
+  const TOKENS_21 = KNOWN_TOKENS.filter(
+    (token) => token !== 'worker_documents' && token !== 'phone_unverified' && !token.startsWith('unvalidated_'),
+  );
+
+  it('(3) F04: o botão "Completar registro" leva ao 1º campo que falta, com focus', () => {
+    mockNavigate.mockClear();
+    renderIn('es', ['knowledge_level', 'doc_criminal_record']);
+    fireEvent.click(screen.getByTestId('complete-profile-cta'));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=knowledgeLevel');
+  });
+
+  it('(4) F06: com 21 tokens o aviso não lista campo nenhum', () => {
+    const inst = renderIn('es', TOKENS_21);
+    const listed = TOKENS_21.filter(
+      (token) => screen.queryAllByText(inst.t(`publicVacancy.incompleteModal.fields.${token}`)).length > 0,
+    );
+    expect(listed).toEqual([]);
+    expect(screen.queryByTestId('locked-missing-fields')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^missing-field-/)).toHaveLength(0);
+  });
+
+  it('controle: o aviso continua com título, frase e botão', () => {
+    renderIn('es', TOKENS_21);
+    expect(screen.getByTestId('complete-profile-notice')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(screen.getByTestId('complete-profile-cta')).toBeInTheDocument();
   });
 });
