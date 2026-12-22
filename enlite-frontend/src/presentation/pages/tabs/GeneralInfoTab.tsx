@@ -10,10 +10,14 @@ import { compressImage } from '@presentation/utils/imageCompression';
 import { formatDateFromISO, parseDateToISO } from '@presentation/hooks/useMask';
 import { useAutoSave } from '@presentation/hooks/useAutoSave';
 import { useToast } from '@presentation/hooks/useToast';
+import { resolveAutosaveError } from '@presentation/utils/resolveAutosaveError';
+import { Text } from '@presentation/components/atoms/Text';
 import { GeneralInfoFormFields } from './GeneralInfoFormFields';
 import { PhoneVerificationModal } from '@presentation/components/features/auth/PhoneVerificationModal';
 import { PhoneConflictModal } from '@presentation/components/shared/PhoneConflictModal/PhoneConflictModal';
 import { WorkerApiService, AccountLinkLookupResponse } from '@infrastructure/http/WorkerApiService';
+
+const TYPING_SAVE_DELAY_MS = 1500;
 
 export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
   const { t } = useTranslation();
@@ -124,7 +128,7 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
         'El teléfono ingresado no puede ser utilizado.',
       );
     }
-    return error instanceof Error ? error.message : t('workerRegistration.generalInfo.saveError');
+    return resolveAutosaveError(error, t, 'workerRegistration.generalInfo.saveError');
   };
 
   // `PHONE_IN_USE` no start da verificação → tenta abrir o vínculo self-service via
@@ -235,6 +239,14 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
     reader.readAsDataURL(file);
   };
 
+  // Typing saves after a pause (blur keeps the short delay). A half-typed birth date never
+  // saves: `parseDateToISO` would hand the server "12/0" as if it were a date.
+  const handleInput = (event: React.FormEvent<HTMLFormElement>): void => {
+    const target = event.target as HTMLInputElement;
+    if (target.id === 'birthDate' && target.value.replace(/\D/g, '').length !== 8) return;
+    triggerSave(TYPING_SAVE_DELAY_MS);
+  };
+
   const profilePhotoElement = (
     <>
       <div className="w-16 h-16 relative flex items-center justify-center overflow-hidden rounded-full">
@@ -257,7 +269,12 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
 
   return (
     <>
-      <form onSubmit={(e) => e.preventDefault()} onBlur={triggerSave} className="flex flex-col gap-6 w-full">
+      <form
+        onSubmit={(e) => e.preventDefault()}
+        onBlur={triggerSave}
+        onInput={handleInput}
+        className="flex flex-col gap-6 w-full"
+      >
         <GeneralInfoFormFields
           form={form}
           isFieldReadonly={isFieldReadonly}
@@ -268,6 +285,9 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
           onVerifyPhone={() => setPhoneModal('verify')}
           onChangePhone={() => setPhoneModal('change')}
         />
+        <Text as="p" size="xs" color="secondary" aria-live="polite" data-testid="autosave-status">
+          {triggerSave.status && triggerSave.status !== 'idle' && t(`profile.saveStatus.${triggerSave.status}`)}
+        </Text>
       </form>
 
       {phoneModal && (
