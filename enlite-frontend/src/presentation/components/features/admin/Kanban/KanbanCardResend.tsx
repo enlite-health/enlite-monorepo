@@ -20,17 +20,19 @@ export interface KanbanCardResendProps {
   blockedReason?: { code: string; until: string } | null;
   /** ISO do último envio de WhatsApp a esta candidatura (manual ou em lote); null = nunca. */
   lastMessagedAt?: string | null;
+  /** Spec 131 BO-12: card em Bloqueados — botão desabilitado, com este motivo. */
+  disabledReason?: string;
 }
 
-export function KanbanCardResend({ onResend, status = 'idle', message, blockedReason, lastMessagedAt }: KanbanCardResendProps) {
+export function KanbanCardResend({ onResend, status = 'idle', message, blockedReason, lastMessagedAt, disabledReason }: KanbanCardResendProps) {
   const { t } = useTranslation();
   return (
     <div className="mt-2 flex flex-col gap-0.5" data-testid="resend-section">
       <button
         data-testid="resend-button"
         type="button"
-        disabled={status === 'sending' || !!blockedReason}
-        title={blockedReason ? t(`admin.messaging.blocked.${blockedReason.code}`) : undefined}
+        disabled={status === 'sending' || !!blockedReason || !!disabledReason}
+        title={disabledReason ?? (blockedReason ? t(`admin.messaging.blocked.${blockedReason.code}`) : undefined)}
         onClick={(e) => {
           e.stopPropagation();
           onResend();
@@ -45,6 +47,9 @@ export function KanbanCardResend({ onResend, status = 'idle', message, blockedRe
           ? t('admin.kanban.lastSentAt', { date: formatLastSent(lastMessagedAt) })
           : t('admin.kanban.neverSent')}
       </span>
+      {disabledReason && (
+        <span data-testid="resend-disabled-reason" className="px-2 text-[10px] text-amber-700">{disabledReason}</span>
+      )}
       {blockedReason && (
         <span data-testid="resend-blocked-reason" className="px-2 text-[10px] text-amber-700">
           {t(`admin.messaging.blocked.${blockedReason.code}`)}{' '}
