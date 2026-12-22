@@ -107,6 +107,10 @@ describe('destinationFor', () => {
       expect(dest.tab).toBe('address');
       expect(dest.focus).toBeUndefined();
     });
+
+    it('worker_service_area_unlocated → tab:address (endereço sem ponto no mapa; não cai no fallback general)', () => {
+      expect(destinationFor('worker_service_area_unlocated').tab).toBe('address');
+    });
   });
 
   describe('aba "availability"', () => {
