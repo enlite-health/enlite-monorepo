@@ -121,8 +121,8 @@ describe('GET /api/workers/me e PUT /api/workers/me/general-info — expansão d
     await gravarVerificacao(pool, id);
 
     await pool.query(
-      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km)
-       VALUES ($1, 'Av. Corrientes 1234', 10)`,
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Av. Corrientes 1234', 10, -34.6037, -58.3816)`,
       [id],
     );
 
