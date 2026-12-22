@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, screen, act } from '@testing-library/react';
 import { ServiceAddressTab } from '../ServiceAddressTab';
 import { Toaster } from '@presentation/components/molecules/Toaster';
 import { useToastStore } from '@presentation/stores/toastStore';
 import { useAutoSave } from '@presentation/hooks/useAutoSave';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
+import i18n from 'i18next';
+import esJson from '@infrastructure/i18n/locales/es.json';
 
 const mockTriggerSave = vi.fn();
 const mockSaveServiceArea = vi.fn().mockResolvedValue(undefined);
@@ -51,8 +53,14 @@ vi.mock('@presentation/stores/workerRegistrationStore', () => ({
 }));
 
 vi.mock('@presentation/components/molecules', () => ({
-  GooglePlacesAutocomplete: () => null,
-  AddressField: () => null,
+  // Spec 131 (T008): a dirección precisa ser digitável sem escolher sugestão (é o que a prestadora
+  // faz); o complemento expõe o placeholder que a tela recebe.
+  GooglePlacesAutocomplete: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+    <input data-testid="address-mock" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+  AddressField: ({ placeholder }: { placeholder?: string }) => (
+    <input data-testid="complement-mock" placeholder={placeholder} />
+  ),
   InputWithIcon: () => null,
   ServiceAreaMap: ({ lat, lng }: { lat: number; lng: number }) => (
     <div data-testid="service-area-map-mock" data-lat={lat} data-lng={lng} />
@@ -176,5 +184,61 @@ describe('ServiceAddressTab - Auto Save & Toast', () => {
         neighborhood: 'Palermo',
       }),
     );
+  });
+
+  // ── Spec 131 / T008 ───────────────────────────────────────────────────────
+  // F03: digitar a dirección e sair sem escolher sugestão gravava lat=0/lng=0 e mostrava
+  // "guardada con éxito" — e o cadastro seguia faltando a dirección.
+  describe('dirección digitada sem escolher sugestão', () => {
+    // O hook real dispara o save no blur; o mock do arquivo não. Aqui o disparo chama o save de
+    // verdade (como o hook faz depois do debounce), para medir o que a prestadora vê.
+    function runSaveOnTrigger(): void {
+      vi.mocked(useAutoSave).mockImplementation(((saveFn: () => Promise<void>, _d: number, onError?: (e: unknown) => void) =>
+        () => { void saveFn().catch((e) => onError?.(e)); }) as unknown as typeof useAutoSave);
+    }
+
+    it('sem sugestão escolhida não chama a API nem mostra "guardada con éxito"', async () => {
+      runSaveOnTrigger();
+      // Prestadora nova: nada gravado, nenhum ponto.
+      mockGetProgress.mockResolvedValueOnce({});
+      const { container } = render(<><ServiceAddressTab /><Toaster /></>);
+      await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+
+      fireEvent.change(screen.getByTestId('address-mock'), { target: { value: 'Av. Corrientes 1234' } });
+      await act(async () => { fireEvent.blur(container.querySelector('form')!); });
+
+      expect(mockSaveServiceArea).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('toast-success')).toBeNull();
+    });
+
+    // Controle (verde hoje e depois): endereço já gravado, com ponto, continua gravando — mexer no
+    // raio não pode ser bloqueado pelo conserto do F03.
+    it('controle: dirección já gravada com ponto continua gravando', async () => {
+      runSaveOnTrigger();
+      const { container } = render(<ServiceAddressTab />);
+      await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+      await act(async () => { await Promise.resolve(); });
+
+      await act(async () => { fireEvent.blur(container.querySelector('form')!); });
+
+      expect(mockSaveServiceArea).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // F18: "Apto/Bloco" é português; a tela em espanhol (Argentina) diz "Piso/Depto".
+  describe('placeholder do complemento em espanhol', () => {
+    afterEach(async () => {
+      i18n.removeResourceBundle('es', 'translation');
+      await i18n.changeLanguage('pt-BR');
+    });
+
+    it('é "Piso/Depto/etc"', async () => {
+      i18n.addResourceBundle('es', 'translation', esJson, true, true);
+      await i18n.changeLanguage('es');
+
+      render(<ServiceAddressTab />);
+
+      expect(screen.getByTestId('complement-mock').getAttribute('placeholder')).toBe('Piso/Depto/etc');
+    });
   });
 });
