@@ -165,7 +165,7 @@ function toItem(r: Row): WorkerJobByRadius {
     distance_km: Number(r.distance_km),
     applied_at: appliedAtOf(r.applied_at),
     already_applied: r.already_applied === true,
-    prescreening_completed: r.prescreening_completed === true,
+    prescreening_completed: false, // SABOTAGEM
   };
 }
 
