@@ -26,7 +26,7 @@ export const WorkerJobsByRadiusHomeExtras = z.object({
     profession: z.boolean().openapi({ description: 'true quando o prestador tem profissão (a profissão filtra).' }),
     sex: z.boolean().openapi({ description: 'true quando o prestador tem sexo cadastrado (o sexo exigido pela vaga filtra).' }),
   }),
-  missing: z.array(z.enum(['address', 'profession', 'sex', 'availability'])).openapi({
+  missing: z.array(z.enum(['address', 'profession', 'sex', 'availability', 'registration'])).openapi({
     description: 'O que falta no cadastro para a home mostrar mapa e vagas (decisão 19/11). `[]` = completo. Com item faltando, `items` vem vazio.',
   }),
   nearest: z.array(WorkerJobByRadiusItem).openapi({
