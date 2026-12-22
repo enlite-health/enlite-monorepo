@@ -12,6 +12,7 @@ import { maskDate, maskCuilCuit } from '@presentation/hooks/useMask';
 import { FormField, InputWithIcon } from '@presentation/components/molecules';
 import { Button } from '@presentation/components/atoms/Button';
 import { Text } from '@presentation/components/atoms/Text';
+import { NO_EXPERIENCE_VALUE, normalizeExperienceSelection } from '@presentation/utils/experienceTypes';
 import type { PhoneVerificationView } from '@infrastructure/http/WorkerApiService';
 import type { UseFormReturn } from 'react-hook-form';
 import type { GeneralInfoFormData } from '@presentation/validation/workerRegistrationSchemas';
@@ -88,6 +89,11 @@ export function GeneralInfoFormFields({
   phoneVerification = null, onVerifyPhone, onChangePhone,
 }: Props) {
   const { t } = useTranslation();
+  // The exclusive "no experience" option belongs to the experience field only, never to preferences.
+  const experienceOptions = [
+    { value: NO_EXPERIENCE_VALUE, label: t('workerRegistration.generalInfo.noPriorExperience') },
+    ...TRASTORNO_OPTIONS,
+  ];
   const { register, control, setValue, watch, formState: { errors } } = form;
   const phoneValue = watch('phone') || '';
   const phoneState = phoneVerification?.state ?? (phoneValue ? null : 'no_phone');
@@ -256,8 +262,8 @@ export function GeneralInfoFormFields({
           <Controller name="experienceTypes" control={control} render={({ field }) => (
             <FormField label={t('workerRegistration.generalInfo.experienceTypes')} htmlFor="experience-types-combobox">
               <Combobox multiple inputSize="compact" id="experience-types-combobox" data-testid="experience-types"
-                options={TRASTORNO_OPTIONS} value={field.value}
-                onChange={(val) => { field.onChange(val); triggerSave(); }}
+                options={experienceOptions} value={field.value}
+                onChange={(val) => { field.onChange(normalizeExperienceSelection(field.value ?? [], val)); triggerSave(); }}
                 placeholder={t('workerRegistration.generalInfo.select')} error={errors.experienceTypes?.message}
               />
             </FormField>
