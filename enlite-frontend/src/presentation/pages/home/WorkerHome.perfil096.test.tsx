@@ -9,7 +9,7 @@ import { WorkerHome } from './WorkerHome';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate, useLocation: () => ({ pathname: '/', state: null }) }));
 let missingFieldsMock: string[] | null = [];
 vi.mock('@presentation/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'w1', name: 'Ana' } }) }));
 // Funções ESTÁVEIS (o efeito da home depende delas; novas a cada render = laço de fetch).
