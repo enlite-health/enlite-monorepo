@@ -75,7 +75,7 @@ export function ChatScreen({ session, firstName, localDeviations, crises, strip,
   // The case sits next to the profession: a provider applies to several cases and must know which one this is.
   const caseLabel = strip?.caseCode ? t('prescreening.chat.entry.caseLabel', { code: strip.caseCode }) : null;
   // The case code never breaks in the middle (nowrap); the separators are plain text, so textContent stays "a · b · c".
-  const stripParts = [strip?.profession, caseLabel && <span className="whitespace-nowrap">{caseLabel}</span>, strip?.zone].filter(Boolean);
+  const stripParts = [strip?.profession, caseLabel && <span data-testid="chat-case-code" className="whitespace-nowrap">{caseLabel}</span>, strip?.zone].filter(Boolean);
   const stripText = stripParts.length ? stripParts.map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>) : null;
 
   return (
