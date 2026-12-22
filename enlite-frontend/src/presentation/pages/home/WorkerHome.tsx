@@ -100,7 +100,7 @@ export const WorkerHome = (): JSX.Element => {
       )}
 
       {isLoading && <div data-testid="radius-loading" className="mb-6 h-24 animate-pulse rounded-[20px] bg-gray-100" />}
-      {isLocked && <RegistrationLockedNotice />}
+      {isLocked && <RegistrationLockedNotice missingFields={Array.isArray(missingFields) ? missingFields : []} />}
       {!isLoading && loadFailed && <HomeLoadErrorNotice onRetry={() => setLoadAttempt((n) => n + 1)} />}
       {!isLoading && !isLocked && !loadFailed && radiusState.status === 'error' && <HomeLoadErrorNotice onRetry={() => setAttempt((n) => n + 1)} />}
       {!isLoading && !isLocked && !loadFailed && <JobsRadiusMap state={radiusState} radiusKm={radiusKm} onRadiusChange={setRadiusKm} />}
