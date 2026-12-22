@@ -29,6 +29,10 @@ describe('GET /api/admin/vacancies/:id/funnel — selo de auto-postulação', ()
   let coldWorkerId: string;
   let selfWjaId: string;
   let coldWjaId: string;
+  let withdrewWorkerId: string;
+  let withdrewWjaId: string;
+  let selfThenWithdrewWorkerId: string;
+  let selfThenWithdrewWjaId: string;
 
   const stamp = Date.now();
 
@@ -75,6 +79,36 @@ describe('GET /api/admin/vacancies/:id/funnel — selo de auto-postulação', ()
     selfWjaId = await mkWja(selfWorkerId);
     coldWjaId = await mkWja(coldWorkerId);
 
+    // Withdrawal (prescreening WITHDRAWN): the receipt moves the card to REJECTED authored by `worker_self:<id>`.
+    // That row is the withdrawal, not an application: it must not light the badge.
+    withdrewWorkerId = await mkWorker('withdrew');
+    selfThenWithdrewWorkerId = await mkWorker('selfwithdrew');
+    const mkRejectedWja = async (workerId: string): Promise<string> => {
+      const r = await pool.query(
+        `INSERT INTO worker_job_applications
+           (worker_id, job_posting_id, application_funnel_stage, source, acquisition_channel)
+         VALUES ($1, $2, 'REJECTED', 'talentum', 'site')
+         RETURNING id`,
+        [workerId, vacancyId],
+      );
+      return r.rows[0].id as string;
+    };
+    withdrewWjaId = await mkRejectedWja(withdrewWorkerId);
+    selfThenWithdrewWjaId = await mkRejectedWja(selfThenWithdrewWorkerId);
+    const addTrail = (wja: string, from: string | null, to: string, by: string) =>
+      pool.query(
+        `INSERT INTO worker_job_application_stage_history
+           (application_id, field_name, old_value, new_value, changed_by)
+         VALUES ($1, 'application_funnel_stage', $2, $3, $4)`,
+        [wja, from, to, by],
+      );
+    // Invited by the team, then withdrew: only the withdrawal row is `worker_self:`.
+    await addTrail(withdrewWjaId, null, 'INVITED', 'staff:some-recruiter-uid');
+    await addTrail(withdrewWjaId, 'INVITED', 'REJECTED', `worker_self:uid-withdrew-${stamp}`);
+    // Joined via the public link (worker_self on entry), then withdrew: the entry row keeps the badge.
+    await addTrail(selfThenWithdrewWjaId, null, 'INVITED', `worker_self:uid-selfwithdrew-${stamp}`);
+    await addTrail(selfThenWithdrewWjaId, 'INVITED', 'REJECTED', `worker_self:uid-selfwithdrew-${stamp}`);
+
     // Só a primeira candidatura tem carimbo do próprio prestador. A segunda
     // fica com o autor que o time usa ao arrastar o card.
     await pool.query(
@@ -95,11 +129,11 @@ describe('GET /api/admin/vacancies/:id/funnel — selo de auto-postulação', ()
     if (pool) {
       await pool.query(
         `DELETE FROM worker_job_application_stage_history WHERE application_id = ANY($1::uuid[])`,
-        [[selfWjaId, coldWjaId]],
+        [[selfWjaId, coldWjaId, withdrewWjaId, selfThenWithdrewWjaId]],
       );
       await pool.query(`DELETE FROM encuadres WHERE job_posting_id = $1`, [vacancyId]);
       await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id = $1`, [vacancyId]);
-      await pool.query(`DELETE FROM workers WHERE id = ANY($1::uuid[])`, [[selfWorkerId, coldWorkerId]]);
+      await pool.query(`DELETE FROM workers WHERE id = ANY($1::uuid[])`, [[selfWorkerId, coldWorkerId, withdrewWorkerId, selfThenWithdrewWorkerId]]);
       await pool.query(`DELETE FROM job_postings WHERE id = $1`, [vacancyId]);
       await pool.query(`DELETE FROM patients WHERE id = $1`, [patientId]);
       await pool.end();
@@ -143,5 +177,40 @@ describe('GET /api/admin/vacancies/:id/funnel — selo de auto-postulação', ()
     const selfCard = cards.find((c) => c.id === selfWjaId);
 
     expect(selfCard!.selfAppliedAt).toEqual(expect.any(String));
+  });
+
+  it('withdrawing is not applying: the worker_self row of the transition to REJECTED does not light the badge', async () => {
+    const res = await api.get(`/api/admin/vacancies/${vacancyId}/funnel`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const cards = Object.values(
+      res.data.data.stages as Record<string, Array<Record<string, unknown>>>,
+    ).flat();
+
+    const withdrewCard = cards.find((c) => c.id === withdrewWjaId);
+    const selfThenWithdrewCard = cards.find((c) => c.id === selfThenWithdrewWjaId);
+    expect(withdrewCard).toBeDefined();
+    expect(selfThenWithdrewCard).toBeDefined();
+
+    expect(withdrewCard!.selfAppliedAt).toBeNull();
+    // Joined via the link and then withdrew: keeps the badge (the entry row counts).
+    expect(selfThenWithdrewCard!.selfAppliedAt).toEqual(expect.any(String));
+  });
+
+  it('the funnel table applies the same rule: a withdrawal does not light the badge', async () => {
+    const res = await api.get(`/api/admin/vacancies/${vacancyId}/funnel-table`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const rows = res.data.data.rows as Array<Record<string, unknown>>;
+
+    const withdrewRow = rows.find((r) => r.workerId === withdrewWorkerId);
+    const selfThenWithdrewRow = rows.find((r) => r.workerId === selfThenWithdrewWorkerId);
+    expect(withdrewRow).toBeDefined();
+    expect(selfThenWithdrewRow).toBeDefined();
+
+    expect(withdrewRow!.selfAppliedAt).toBeNull();
+    expect(selfThenWithdrewRow!.selfAppliedAt).toEqual(expect.any(String));
   });
 });
