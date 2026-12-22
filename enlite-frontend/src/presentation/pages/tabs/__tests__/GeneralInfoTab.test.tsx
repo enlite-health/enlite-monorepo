@@ -161,11 +161,11 @@ describe('GeneralInfoTab - Auto Save & Toast', () => {
   // (worker-profile-fields-persist) confere o mesmo no banco, com stack real.
   // ───────────────────────────────────────────────────────────────────────────
   it.each([
-    // [id, rótulo exibido] — o `t` do teste devolve a chave; profession/knowledge têm rótulo fixo
+    // [id, rótulo exibido] — o `t` do teste devolve a chave; as opções também vêm por chave (F17)
     ['sex', 'workerRegistration.generalInfo.female'],
     ['gender', 'workerRegistration.generalInfo.female'],
-    ['profession', 'Cuidador(a)'], // CAREGIVER
-    ['knowledgeLevel', 'Terciario'], // TERTIARY
+    ['profession', 'workerRegistration.generalInfo.CAREGIVER'],
+    ['knowledgeLevel', 'workerRegistration.generalInfo.TERTIARY'],
     ['yearsExperience', 'workerRegistration.generalInfo.years3to5'], // 3_5
   ])('mudar o combobox #%s dispara o autosave sem precisar de blur', (id, rotulo) => {
     const { container } = render(<GeneralInfoTab />);

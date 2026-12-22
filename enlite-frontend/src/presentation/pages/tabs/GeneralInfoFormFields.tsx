@@ -52,36 +52,12 @@ const BADGE_KEY: Record<string, string> = {
   verified: 'phoneVerification.badge.verified',
 };
 
-const PROFESSION_OPTIONS = [
-  { value: 'AT', label: 'Acompañante Terapéutico' },
-  { value: 'CAREGIVER', label: 'Cuidador(a)' },
-  { value: 'NURSE', label: 'Enfermera(o)' },
-  { value: 'KINESIOLOGIST', label: 'Kinesióloga(o)' },
-  { value: 'PSYCHOLOGIST', label: 'Psicóloga(o)' },
-];
-
-const KNOWLEDGE_OPTIONS = [
-  { value: 'SECONDARY', label: 'Secundario' },
-  { value: 'TERTIARY', label: 'Terciario' },
-  { value: 'TECNICATURA', label: 'Tecnicatura' },
-  { value: 'BACHELOR', label: 'Licenciatura' },
-  { value: 'POSTGRADUATE', label: 'Posgrado' },
-  { value: 'MASTERS', label: 'Maestría' },
-  { value: 'DOCTORATE', label: 'Doctorado' },
-];
-
-const TRASTORNO_OPTIONS = [
-  { value: 'adicciones', label: 'Adicciones' },
-  { value: 'psicosis', label: 'Psicosis' },
-  { value: 'trastorno_alimentar', label: 'Trastorno Alimentar' },
-  { value: 'trastorno_bipolaridad', label: 'Trastorno Bipolaridad' },
-  { value: 'trastorno_ansiedad', label: 'Trastorno de Ansiedad' },
-  { value: 'trastorno_discapacidad_intelectual', label: 'Trastorno de Discapacidad Intelectual' },
-  { value: 'trastorno_depresivo', label: 'Trastorno Depresivo' },
-  { value: 'trastorno_neurologico', label: 'Trastorno Neurológico' },
-  { value: 'trastorno_opositor_desafiante', label: 'Trastorno Opositor Desafiante' },
-  { value: 'trastorno_psicologico', label: 'Trastorno Psicológico' },
-  { value: 'trastorno_psiquiatrico', label: 'Trastorno Psiquiátrico' },
+const PROFESSION_VALUES = ['AT', 'CAREGIVER', 'NURSE', 'KINESIOLOGIST', 'PSYCHOLOGIST'];
+const KNOWLEDGE_VALUES = ['SECONDARY', 'TERTIARY', 'TECNICATURA', 'BACHELOR', 'POSTGRADUATE', 'MASTERS', 'DOCTORATE'];
+const TRASTORNO_VALUES = [
+  'adicciones', 'psicosis', 'trastorno_alimentar', 'trastorno_bipolaridad', 'trastorno_ansiedad',
+  'trastorno_discapacidad_intelectual', 'trastorno_depresivo', 'trastorno_neurologico',
+  'trastorno_opositor_desafiante', 'trastorno_psicologico', 'trastorno_psiquiatrico',
 ];
 
 export function GeneralInfoFormFields({
@@ -89,10 +65,16 @@ export function GeneralInfoFormFields({
   phoneVerification = null, onVerifyPhone, onChangePhone,
 }: Props) {
   const { t } = useTranslation();
+  // Option labels follow the app language (F17): value -> key under workerRegistration.generalInfo.
+  const toOptions = (values: string[]) =>
+    values.map((value) => ({ value, label: t(`workerRegistration.generalInfo.${value}`) }));
+  const professionOptions = toOptions(PROFESSION_VALUES);
+  const knowledgeOptions = toOptions(KNOWLEDGE_VALUES);
+  const trastornoOptions = toOptions(TRASTORNO_VALUES);
   // The exclusive "no experience" option belongs to the experience field only, never to preferences.
   const experienceOptions = [
     { value: NO_EXPERIENCE_VALUE, label: t('workerRegistration.generalInfo.noPriorExperience') },
-    ...TRASTORNO_OPTIONS,
+    ...trastornoOptions,
   ];
   const { register, control, setValue, watch, formState: { errors } } = form;
   const phoneValue = watch('phone') || '';
@@ -231,7 +213,7 @@ export function GeneralInfoFormFields({
         {/* Profession */}
         <Controller name="profession" control={control} render={({ field }) => (
           <FormField label={t('workerRegistration.generalInfo.profession')} htmlFor="profession">
-            <Combobox inputSize="compact" id="profession" options={PROFESSION_OPTIONS}
+            <Combobox inputSize="compact" id="profession" options={professionOptions}
               placeholder={t('workerRegistration.generalInfo.select')} clearLabel={t('workerRegistration.generalInfo.select')} value={field.value ?? ''}
               onChange={(val) => { field.onChange(val); triggerSave(); }}
             />
@@ -241,7 +223,7 @@ export function GeneralInfoFormFields({
         {/* Knowledge Level */}
         <Controller name="knowledgeLevel" control={control} render={({ field }) => (
           <FormField label={t('workerRegistration.generalInfo.knowledgeLevel')} htmlFor="knowledgeLevel" error={errors.knowledgeLevel?.message}>
-            <Combobox inputSize="compact" id="knowledgeLevel" options={KNOWLEDGE_OPTIONS}
+            <Combobox inputSize="compact" id="knowledgeLevel" options={knowledgeOptions}
               placeholder={t('workerRegistration.generalInfo.select')} clearLabel={t('workerRegistration.generalInfo.select')} value={field.value ?? ''}
               onChange={(val) => { field.onChange(val); triggerSave(); }}
             />
@@ -260,7 +242,8 @@ export function GeneralInfoFormFields({
         {/* Experience Types */}
         <div id="experienceTypes">
           <Controller name="experienceTypes" control={control} render={({ field }) => (
-            <FormField label={t('workerRegistration.generalInfo.experienceTypes')} htmlFor="experience-types-combobox">
+            <FormField label={t('workerRegistration.generalInfo.experienceTypes')} htmlFor="experience-types-combobox"
+              hint={t('workerRegistration.generalInfo.experienceTypesNoneHint')} hintBelow>
               <Combobox multiple inputSize="compact" id="experience-types-combobox" data-testid="experience-types"
                 options={experienceOptions} value={field.value}
                 onChange={(val) => { field.onChange(normalizeExperienceSelection(field.value ?? [], val)); triggerSave(); }}
@@ -291,7 +274,7 @@ export function GeneralInfoFormFields({
           <Controller name="preferredTypes" control={control} render={({ field }) => (
             <FormField label={t('workerRegistration.generalInfo.preferredTypes')} htmlFor="preferred-types-combobox">
               <Combobox multiple inputSize="compact" id="preferred-types-combobox" data-testid="preferred-types"
-                options={TRASTORNO_OPTIONS} value={field.value}
+                options={trastornoOptions} value={field.value}
                 onChange={(val) => { field.onChange(val); triggerSave(); }}
                 placeholder={t('workerRegistration.generalInfo.select')} error={errors.preferredTypes?.message}
               />

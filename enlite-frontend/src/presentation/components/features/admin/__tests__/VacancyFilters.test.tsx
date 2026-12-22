@@ -237,14 +237,14 @@ describe('VacancyFilters — estado refletido nos selects', () => {
     expect(selects[1]).toHaveTextContent('admin.vacancies.filters.type.at'); // AT
   });
 
-  it('advancedFilters.days com valores mostra count no Combobox', () => {
+  it('advancedFilters.days com valores mostra os nomes no Combobox', () => {
     render(
       <VacancyFilters
         {...defaultProps({ advancedFilters: { ...INITIAL_ADVANCED, days: ['1', '3'] } })}
       />,
     );
-    // With 2 days selected, the Combobox button should show the count key
-    expect(screen.getByText('common.multiSelect.selectedCount')).toBeInTheDocument();
+    // With 2 days selected, the Combobox button lists the names (spec 131 F12), no longer the count
+    expect(screen.getByText('admin.vacancyDetail.vacancyForm.days.lun, admin.vacancyDetail.vacancyForm.days.mie')).toBeInTheDocument();
   });
 });
 
