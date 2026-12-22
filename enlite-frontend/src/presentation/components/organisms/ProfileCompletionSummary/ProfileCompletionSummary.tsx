@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '@presentation/components/atoms/Button';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
-import { ProfileCompletionCard } from '@presentation/components/organisms/ProfileCompletionCard';
-import { useWorkerProfileProgress } from '@presentation/hooks/useWorkerProfileProgress';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
 import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
+import { buildPendingRows } from '@presentation/utils/pendingRows';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
 import { MissingFieldsList } from '@presentation/components/molecules/MissingFieldsList';
 import { buildProfileUrl, destinationFor, labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
@@ -25,8 +24,9 @@ interface ProfileCompletionSummaryProps {
  *
  * Fecha o ciclo do fluxo: ao tocar "Finalizar" na última aba, o prestador vê
  * o que ainda falta (com link direto pra cada aba pendente) ou a confirmação
- * de que o cadastro está completo + CTA pra ver vacantes. Reusa o cálculo de
- * progresso canônico (`useWorkerProfileProgress`) já usado na Home.
+ * de que o cadastro está completo + CTA pra ver vacantes. Spec 131 (F14): usa o
+ * MESMO modelo da home (`buildPendingRows`, "Te faltan N pasos", sem percentual).
+ * F15: é um diálogo acessível (`role="dialog"`, Esc fecha).
  *
  * Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
  */
@@ -41,10 +41,19 @@ export function ProfileCompletionSummary({
   const [workerData, setWorkerData] = useState<WorkerProgressResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const { progress, isComplete: isRegistrationComplete } = useWorkerProfileProgress(workerData);
   // spec 130: one verdict, decided by the server (`missingFields`), the same one the home uses.
   const verdict = registrationVerdict(workerData?.missingFields);
   const isComplete = verdict === 'complete';
+  const titleId = useId();
+
+  // F15: Esc closes the dialog from anywhere (focus may still be on the page behind it).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +79,8 @@ export function ProfileCompletionSummary({
   }, [getProgress, getAvailability]);
 
   // `phone_unverified` has its own row below (verify button); the list shows everything else.
+  // F14: N counts the rows the home shows (same function, same server `missingFields`), never tokens or a percentage.
+  const pendingCount = buildPendingRows(workerData?.missingFields ?? [], workerData?.profession).length;
   const listedTokens = (workerData?.missingFields ?? []).filter((token) => token !== 'phone_unverified');
 
   const goToField = (token: string): void => {
@@ -110,11 +121,14 @@ export function ProfileCompletionSummary({
       data-testid="profile-completion-summary"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-4">
-          <Heading level={2} weight="semibold" color="primary">
+          <Heading level={2} weight="semibold" color="primary" id={titleId}>
             {t('profile.summary.title', 'Resumen de tu registro')}
           </Heading>
           <button
@@ -122,7 +136,7 @@ export function ProfileCompletionSummary({
             onClick={onClose}
             aria-label={t('common.close', 'Cerrar')}
             data-testid="summary-close"
-            className="p-1 rounded-full hover:bg-gray-100 transition-colors"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
           >
             <X className="w-5 h-5 text-gray-500" />
           </button>
@@ -156,19 +170,9 @@ export function ProfileCompletionSummary({
           </div>
         ) : (
           <div className="flex flex-col gap-4" data-testid="summary-pending">
-            {/*
-              BLOCKER 2 (gate 11/09): este card mostra SÓ o percentual de
-              REGISTRO (useWorkerProfileProgress não sabe de documentos
-              desde a Fase 2, DD1). Renderizar sempre fazia quem só tinha
-              documento pendente ver "100%" em cima de "Te falta completar:
-              Documentos" — mentira visual. Só faz sentido mostrar a barra
-              de registro quando o registro em si ainda está incompleto.
-            */}
-            {!isRegistrationComplete && <ProfileCompletionCard progress={progress} />}
-
             <div className="flex flex-col gap-2">
-              <Text size="sm" weight="semibold" color="primary">
-                {t('profile.summary.pendingIntro', 'Te falta completar:')}
+              <Text size="sm" weight="semibold" color="primary" data-testid="summary-pending-title">
+                {t('profile.pendingTasks.title', { count: pendingCount })}
               </Text>
               {verdict === 'unknown' ? (
                 <Text size="sm" color="muted" data-testid="summary-unknown">
@@ -181,12 +185,14 @@ export function ProfileCompletionSummary({
               )}
               {phoneRow}
             </div>
+          </div>
+        )}
 
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="ghost" size="sm" onClick={onClose} data-testid="summary-keep-editing">
-                {t('profile.summary.keepEditing', 'Seguir editando')}
-              </Button>
-            </div>
+        {!isLoading && (
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose} data-testid="summary-keep-editing">
+              {t('profile.summary.keepEditing', 'Seguir editando')}
+            </Button>
           </div>
         )}
       </div>

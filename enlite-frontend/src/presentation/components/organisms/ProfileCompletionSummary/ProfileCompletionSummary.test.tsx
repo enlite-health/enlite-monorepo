@@ -101,8 +101,8 @@ describe('ProfileCompletionSummary — fechar', () => {
     render(<ProfileCompletionSummary onClose={onClose} onGoToTab={vi.fn()} />);
     await waitFor(() => screen.getByTestId('summary-pending'));
 
-    // "Te falta completar:" fica dentro do card interno (o que tem stopPropagation).
-    fireEvent.click(screen.getByText('Te falta completar:'));
+    // The "Te faltan N" title (131 F14 replaced "Te falta completar:") sits inside the inner card (the one with stopPropagation).
+    fireEvent.click(screen.getByTestId('summary-pending-title'));
     expect(onClose).not.toHaveBeenCalled();
   });
 
