@@ -36,9 +36,15 @@ on:
         required: false
         type: string
         default: main
+      somente_prescreening:
+        description: true = só o job `prescreening` roda (PR sem mudança de frontend, só backend ligado à pré-seleção; D1038).
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   integration-e2e:
+    if: ${{ !inputs.somente_prescreening }}
     # 2 shards do Playwright (item 12 da spec 038): cada shard sobe a stack inteira na sua
     # própria VM e roda metade dos testes. `fail-fast: false` deixa o outro shard terminar
     # (o relatório de cada um fica disponível); o `gate` do pr-gate.yml reprova se qualquer
@@ -379,6 +385,7 @@ jobs:
   #                           `ANACARE_SYNC_E2E_ERROR_SCENARIO=1` os outros cenários da spec
   #                           seriam pulados por `test.skip`.
   integration-e2e-anacare-hours:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -591,6 +598,7 @@ jobs:
   # `PERMISSION_ENFORCED_ROUTES`, não só `admin.patients` do Ana Care), e não
   # há cenário de ERRO que exija recriar a API no meio do job.
   integration-e2e-group-simulation:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
