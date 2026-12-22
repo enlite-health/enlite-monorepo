@@ -1,27 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ChevronRight, X, AlertCircle } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '@presentation/components/atoms/Button';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { ProfileCompletionCard } from '@presentation/components/organisms/ProfileCompletionCard';
 import { useWorkerProfileProgress } from '@presentation/hooks/useWorkerProfileProgress';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
-import { registrationVerdict, validateRegistrationSteps } from '@presentation/utils/workerProgressValidation';
+import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
-import { destinationFor, labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
+import { MissingFieldsList } from '@presentation/components/molecules/MissingFieldsList';
+import { buildProfileUrl, destinationFor, labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
 
 interface ProfileCompletionSummaryProps {
   /** Fecha o resumo e volta a editar o perfil. */
   onClose: () => void;
   /** Leva direto à aba pendente dentro do perfil. */
   onGoToTab: (tab: TabId) => void;
-}
-
-interface PendingTab {
-  tab: TabId;
-  label: string;
 }
 
 /**
@@ -47,7 +43,8 @@ export function ProfileCompletionSummary({
 
   const { progress, isComplete: isRegistrationComplete } = useWorkerProfileProgress(workerData);
   // spec 130: one verdict, decided by the server (`missingFields`), the same one the home uses.
-  const isComplete = registrationVerdict(workerData?.missingFields) === 'complete';
+  const verdict = registrationVerdict(workerData?.missingFields);
+  const isComplete = verdict === 'complete';
 
   useEffect(() => {
     let cancelled = false;
@@ -72,18 +69,13 @@ export function ProfileCompletionSummary({
     return () => { cancelled = true; };
   }, [getProgress, getAvailability]);
 
-  const pendingTabs: PendingTab[] = (() => {
-    if (!workerData) return [];
-    const steps = validateRegistrationSteps(workerData);
-    const out: PendingTab[] = [];
-    if (!steps.step1) out.push({ tab: 'general', label: t('profile.tabs.general', 'Información General') });
-    if (!steps.step2) out.push({ tab: 'address', label: t('profile.tabs.address', 'Dirección de Atención') });
-    if (!steps.step3) out.push({ tab: 'availability', label: t('profile.tabs.availability', 'Disponibilidad') });
-    if (workerData.missingFields?.some((token) => destinationFor(token).tab === 'documents')) {
-      out.push({ tab: 'documents', label: t('profile.tabs.documents', 'Documentos') });
-    }
-    return out;
-  })();
+  // `phone_unverified` has its own row below (verify button); the list shows everything else.
+  const listedTokens = (workerData?.missingFields ?? []).filter((token) => token !== 'phone_unverified');
+
+  const goToField = (token: string): void => {
+    onClose();
+    navigate(buildProfileUrl(destinationFor(token)));
+  };
 
   // Passo "Tu celular" (emenda 077 §7.4): pendente na ficha nova; PRONTO com selo "Sin verificar"
   // e botão "Verificar" na ficha legada (o servidor tirou `phone_unverified`, o estado segue `unverified`).
@@ -178,21 +170,15 @@ export function ProfileCompletionSummary({
               <Text size="sm" weight="semibold" color="primary">
                 {t('profile.summary.pendingIntro', 'Te falta completar:')}
               </Text>
-              {pendingTabs.map((p) => (
-                <button
-                  key={p.tab}
-                  type="button"
-                  data-testid={`summary-pending-${p.tab}`}
-                  onClick={() => onGoToTab(p.tab)}
-                  className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left transition-colors hover:bg-amber-100 group"
-                >
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900 flex-1">
-                    {p.label}
-                  </Text>
-                  <ChevronRight className="w-4 h-4 text-amber-500 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-              ))}
+              {verdict === 'unknown' ? (
+                <Text size="sm" color="muted" data-testid="summary-unknown">
+                  {t('profile.summary.unknown', 'No pudimos verificar tu registro ahora. Intentá de nuevo en unos minutos.')}
+                </Text>
+              ) : (
+                <div data-clarity-mask="True" data-testid="summary-missing-fields">
+                  <MissingFieldsList tokens={listedTokens} onSelect={goToField} />
+                </div>
+              )}
               {phoneRow}
             </div>
 

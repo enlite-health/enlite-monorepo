@@ -2,18 +2,23 @@
  * spec 130: the summary modal decides "complete" only from the server's
  * `missingFields` (registrationVerdict) and never fetches documents.
  */
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 const mockGetProgress = vi.hoisted(() => vi.fn());
+// stable identity: a fresh vi.fn() per render re-triggers the component's fetch effect forever
+const mockGetAvailability = vi.hoisted(() => vi.fn());
+
+const mockNavigate = vi.hoisted(() => vi.fn());
 
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mockNavigate,
 }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_key: string, defaultValue?: string) => defaultValue ?? _key,
+    t: (key: string, d?: string | { defaultValue?: string }) =>
+      (typeof d === 'string' ? d : d?.defaultValue) ?? key,
   }),
 }));
 
@@ -32,7 +37,7 @@ vi.mock('@presentation/hooks/useWorkerProfileProgress', () => ({
 vi.mock('@presentation/hooks/useWorkerApi', () => ({
   useWorkerApi: () => ({
     getProgress: mockGetProgress,
-    getAvailability: vi.fn().mockResolvedValue([]),
+    getAvailability: mockGetAvailability,
   }),
 }));
 
@@ -41,13 +46,17 @@ import { makeWorkerProgress } from '../../../../test/workerProgressFixtures';
 import { ProfileCompletionSummary } from './ProfileCompletionSummary';
 
 describe('ProfileCompletionSummary — completeness comes from missingFields', () => {
+  beforeEach(() => {
+    mockGetAvailability.mockResolvedValue([]);
+  });
+
   it("server says ['doc_criminal_record'] → PENDING screen with the documents row, not the congratulations", async () => {
     mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['doc_criminal_record'] }));
 
     render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByTestId('summary-pending')).toBeInTheDocument());
-    expect(screen.getByTestId('summary-pending-documents')).toBeInTheDocument();
+    expect(screen.getByTestId('incomplete-modal-pending-list')).toBeInTheDocument();
     expect(screen.queryByTestId('summary-complete')).not.toBeInTheDocument();
     expect(screen.queryByTestId('summary-view-vacancies')).not.toBeInTheDocument();
     // registration part is complete here: no registration percentage may be shown
@@ -61,6 +70,32 @@ describe('ProfileCompletionSummary — completeness comes from missingFields', (
 
     await waitFor(() => expect(screen.getByTestId('summary-complete')).toBeInTheDocument());
     expect(screen.queryByTestId('summary-pending')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
+  });
+
+  it("server says ['experience_types'] → list with 1 item, masked, and no congratulations", async () => {
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['experience_types'] }));
+
+    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+
+    const list = await screen.findByTestId('incomplete-modal-pending-list');
+    expect(list.querySelectorAll('button')).toHaveLength(1);
+    expect(screen.getByTestId('summary-missing-fields')).toHaveAttribute('data-clarity-mask', 'True');
+    expect(screen.queryByTestId('summary-complete')).not.toBeInTheDocument();
+  });
+
+  it('clicking the field closes the modal and navigates to the exact field', async () => {
+    mockNavigate.mockClear();
+    const onClose = vi.fn();
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['experience_types'] }));
+
+    render(<ProfileCompletionSummary onClose={onClose} onGoToTab={vi.fn()} />);
+
+    const list = await screen.findByTestId('incomplete-modal-pending-list');
+    fireEvent.click(list.querySelector('button') as HTMLElement);
+
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=experienceTypes');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('server says null (unknown) → never the congratulations', async () => {
@@ -69,6 +104,8 @@ describe('ProfileCompletionSummary — completeness comes from missingFields', (
     render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByTestId('summary-pending')).toBeInTheDocument());
+    expect(screen.getByTestId('summary-unknown')).toBeInTheDocument();
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('summary-complete')).not.toBeInTheDocument();
   });
 });
