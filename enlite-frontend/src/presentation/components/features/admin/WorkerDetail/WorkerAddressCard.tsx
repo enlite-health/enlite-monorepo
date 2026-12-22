@@ -58,7 +58,10 @@ export function WorkerAddressCard({ serviceAreas, location }: WorkerAddressCardP
           <div className="flex flex-col gap-3 flex-1">
             {serviceAreas.map((sa) => (
               <div key={sa.id} className="flex flex-col gap-1">
-                <Field label={`${t('admin.workerDetail.address')}:`} value={sa.address} />
+                {/* BO-13: the service-area address shows only when it differs from the location one */}
+                {sa.address !== location?.address && (
+                  <Field label={`${t('admin.workerDetail.address')}:`} value={sa.address} />
+                )}
                 {sa.serviceRadiusKm != null && (
                   <Field label={`${t('admin.workerDetail.serviceRadius')}:`} value={`${sa.serviceRadiusKm}km`} />
                 )}
@@ -69,10 +72,6 @@ export function WorkerAddressCard({ serviceAreas, location }: WorkerAddressCardP
           {/* Map placeholder - service area visualization */}
           {serviceAreas[0]?.lat != null && serviceAreas[0]?.lng != null && (
             <div className="flex flex-col gap-2 shrink-0">
-              <p className="leading-snug">
-                <Text as="span" size="sm" weight="medium" color="secondary">{t('admin.workerDetail.serviceRadius')}: </Text>
-                <Text as="span" size="sm" color="muted">{serviceAreas[0].serviceRadiusKm ?? '—'}km</Text>
-              </p>
               <div className="w-full sm:w-[408px] h-[109px] bg-gray-300 rounded-lg flex items-center justify-center relative overflow-hidden">
                 <div className="w-24 h-24 rounded-full border-2 border-coordination bg-coordination/20" />
                 <Text as="span" size="xs" color="secondary" className="absolute bottom-2 right-2">

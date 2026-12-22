@@ -111,6 +111,7 @@ export function WorkerDetailContent({ workerId, header, renderError, allowEdit =
           dataSources={worker.dataSources}
           createdAt={worker.createdAt}
           updatedAt={worker.updatedAt}
+          missingFields={worker.missingFields}
         />
         </ContainerGate>
         <WorkerPersonalInfoCard
