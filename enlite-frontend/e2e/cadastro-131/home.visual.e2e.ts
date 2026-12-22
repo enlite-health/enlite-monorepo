@@ -14,7 +14,7 @@ import { runSQL } from '../helpers/patient-detail-a-helper';
 import { readTextContrastRatio, scanContrastViolations } from '../helpers/contrast-helper';
 import { buildMockToken } from '../helpers/worker-auth-helper';
 import { gotoHomeInternally } from '../helpers/home-navigation-helper';
-import { seed131, cleanup131, loginWorker131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginWorker131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 // ── rótulos: lidos de es.json (resolvendo o aninhamento `$t(...)` que o conserto de F05 introduz) ─────────────────────────
 const ES = JSON.parse(
@@ -207,6 +207,8 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
     const hiddenArrows = await arrows.evaluateAll((els) => els.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.99).length);
     expect.soft(hiddenArrows, 'F10: setas com opacity < 1 fora do hover').toBe(0);
 
+    await expectMaskBudget131(page, 'P01');
+    await expect(page).toHaveScreenshot('p01.png', { animations: 'disabled', mask: masks131(page) });
     // F04 — o botão principal leva à aba E ao campo (hoje: só `?tab=general`)
     await card.getByRole('button', { name: /Completar/i }).first().click();
     await page.waitForURL(/\/worker\/profile/, { timeout: 15_000 });
@@ -246,6 +248,8 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
     // F06 — a home cabe em < 1200 px de rolagem (hoje ~1780)
     const scrollHeight = await main.evaluate((el) => el.scrollHeight);
     expect.soft(scrollHeight, 'F06: scrollHeight da home').toBeLessThan(1200);
+    await expectMaskBudget131(page, 'P02');
+    await expect(page).toHaveScreenshot('p02.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P03 — entrada por "/" · faltam dados + documentos: cai na home', async ({ page }) => {
@@ -259,6 +263,8 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
 
     const url = new URL(page.url());
     expect(url.pathname + url.search, 'F07: pendência mista não pode desviar para Documentos').toBe('/');
+    await expectMaskBudget131(page, 'P03');
+    await expect(page).toHaveScreenshot('p03.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P04 — entrada por "/" · só documentos: vai a Documentos (controle negativo de F07)', async ({ page }) => {
@@ -272,6 +278,8 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
 
     const url = new URL(page.url());
     expect(url.pathname + url.search).toBe('/worker/profile?tab=documents');
+    await expectMaskBudget131(page, 'P04');
+    await expect(page).toHaveScreenshot('p04.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P05 — home · completa, voltando do resumo, 0 vagas: sem toast velho, "registro completo" 1×, só radius-empty', async ({ page }) => {
@@ -309,6 +317,9 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
     // F20 — a confirmação de registro completo aparece 1× ao voltar do resumo
     const allDone = lookup('profile.summary.allDone');
     await expect.soft(page.getByText(allDone, { exact: true }), 'F20: confirmação "registro completo"').toHaveCount(1, { timeout: 5_000 });
+
+    await expectMaskBudget131(page, 'P05');
+    await expect(page).toHaveScreenshot('p05.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P06 — home · host externo bloqueado: o ícone Home é svg visível', async ({ page }) => {
@@ -322,6 +333,9 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
     const homeLink = bottomNav(page).locator('a[href="/"]');
     await expect(homeLink).toBeVisible();
     await expect(homeLink.locator('svg'), 'F22: o ícone Home depende de host de terceiro (img)').toBeVisible({ timeout: 5_000 });
+
+    await expectMaskBudget131(page, 'P06');
+    await expect(page).toHaveScreenshot('p06.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P07 — home · endereço sem ponto: item "Dirección sin ubicar"', async ({ page }) => {
@@ -342,5 +356,8 @@ test.describe('Spec 131 — home da prestadora (390×844)', () => {
       page.locator('main').getByText('Dirección sin ubicar', { exact: true }),
       'BO-03 (lado app): endereço sem ponto tem rótulo próprio',
     ).toBeVisible({ timeout: 5_000 });
+
+    await expectMaskBudget131(page, 'P07');
+    await expect(page).toHaveScreenshot('p07.png', { animations: 'disabled', mask: masks131(page) });
   });
 });

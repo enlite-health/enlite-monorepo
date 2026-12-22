@@ -60,11 +60,42 @@ export async function loginStaff131(page: Page, u: MockUser, displayName = 'W131
   await loginComoStaffMock(page, u, displayName);
 }
 
-/** Regiões instáveis a mascarar em `toHaveScreenshot({ mask })`: mapa do Google, datas/horas, avatares. */
+/**
+ * Regiões instáveis a mascarar em `toHaveScreenshot({ mask })`. Cada máscara tem o seu motivo; sem motivo escrito, não entra.
+ */
 export function masks131(page: Page): Locator[] {
   return [
+    // mapa do Google: tiles e rótulos vêm da rede do Google e mudam sem que o app tenha mudado
     page.locator('.gm-style, [data-testid="jobs-radius-map"]'),
+    // datas e horas: dependem do relógio de quem roda, não do estado da tela
     page.locator('time, [data-testid$="-date"], [data-testid$="-timestamp"]'),
+    // avatares: imagem externa/gerada (iniciais, foto) que varia por conta
     page.locator('[data-testid*="avatar"], img[alt*="avatar" i]'),
+    // ids seriais (caso, vaga, tentativa) criados pelo banco: o seed fixa o UUID da prestadora, não o serial dos satélites
+    page.locator('[data-testid$="-id"], [data-testid*="case-number"]'),
   ];
+}
+
+/** Teto da soma das áreas mascaradas, em fração da janela (regra de T402–T407: máscara não pode esconder a tela). */
+export const MASK_BUDGET_131 = 0.1;
+
+/**
+ * Mede a soma das áreas das máscaras de `masks131` (só as visíveis, recortadas à janela), imprime `MASK131 <id> area=<x>%`
+ * e falha acima de 10%. Vai ANTES do `toHaveScreenshot`, com a tela já no estado a fotografar.
+ */
+export async function expectMaskBudget131(page: Page, id: string): Promise<void> {
+  const vp = page.viewportSize() ?? { width: 0, height: 0 };
+  let area = 0;
+  for (const loc of masks131(page)) {
+    for (const el of await loc.all()) {
+      const b = await el.boundingBox();
+      if (!b) continue;
+      const w = Math.max(0, Math.min(b.x + b.width, vp.width) - Math.max(b.x, 0));
+      const h = Math.max(0, Math.min(b.y + b.height, vp.height) - Math.max(b.y, 0));
+      area += w * h;
+    }
+  }
+  const ratio = area / (vp.width * vp.height);
+  console.log(`MASK131 ${id} area=${(ratio * 100).toFixed(2)}%`);
+  if (ratio > MASK_BUDGET_131) throw new Error(`MASK131 ${id}: máscaras cobrem ${(ratio * 100).toFixed(1)}% da tela (teto 10%)`);
 }
