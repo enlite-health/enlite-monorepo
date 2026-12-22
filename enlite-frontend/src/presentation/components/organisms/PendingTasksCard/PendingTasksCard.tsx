@@ -32,6 +32,8 @@ interface TaskRow {
   label: string;
   actionLabel: string;
   url: string;
+  /** Rótulos dos campos que faltam nesta aba (só linha de registro; documento é a própria linha). */
+  fields?: string[];
   /** Fase 3/DD4 — só `true` na linha do `doc_criminal_record`, país AR. */
   showAntecedentesHelp?: boolean;
 }
@@ -106,13 +108,19 @@ export function PendingTasksCard({
     pendingRows.filter((row) => row.kind === 'document').map((row) => row.token!),
   );
 
+  // Spec 131 (F04): o botão de cada linha leva ao 1º campo que falta nela (aba + focus), não só à aba.
+  const urlOf = (row: PendingRow): string => buildProfileUrl(destinationFor(row.firstToken));
+
   const rows: TaskRow[] = pendingRows.map((row) => {
     if (row.kind === 'registration') {
+      const label = t(`profile.tabs.${row.tab}`);
       return {
         key: row.key,
-        label: t(`profile.tabs.${row.tab}`),
+        label,
         actionLabel: t('profile.pendingTasks.completeAction'),
-        url: buildProfileUrl({ tab: row.tab! }),
+        url: urlOf(row),
+        // Spec 131 (F06): a lista por campo vive dentro da linha; rótulo igual ao da aba não repete.
+        fields: row.tokens.map(docLabel).filter((field) => field !== label),
       };
     }
     if (row.kind === 'document-generic') {
@@ -120,7 +128,7 @@ export function PendingTasksCard({
         key: row.key,
         label: t('profile.tabs.documents'),
         actionLabel: t('profile.pendingTasks.uploadAction'),
-        url: buildProfileUrl({ tab: 'documents' }),
+        url: urlOf(row),
       };
     }
     // row.kind === 'document'
@@ -128,7 +136,7 @@ export function PendingTasksCard({
       key: row.key,
       label: docLabel(row.token!),
       actionLabel: t('profile.pendingTasks.uploadAction'),
-      url: buildProfileUrl(destinationFor(row.token!)),
+      url: urlOf(row),
       // Fase 3/DD4: só o item ESPECÍFICO `doc_criminal_record` (nunca o
       // fallback genérico — ali não dá pra saber se antecedentes é o que
       // falta), e só Argentina (F12: trâmite argentino). `country` sem
@@ -176,13 +184,27 @@ export function PendingTasksCard({
               className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"
             >
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900 flex-1">
-                {row.label}
-              </Text>
+              <div className="min-w-0 flex-1">
+                <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900">
+                  {row.label}
+                </Text>
+                {row.fields && row.fields.length > 0 && (
+                  <ul className="mt-1 list-disc pl-4" data-testid="pending-task-fields">
+                    {row.fields.map((field) => (
+                      <li key={field}>
+                        <Text as="span" size="xs" color="inherit" className="text-neutral-800">
+                          {field}
+                        </Text>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
+                className="min-h-[44px]"
                 aria-label={`${row.actionLabel} — ${row.label}`}
                 onClick={() => navigate(row.url)}
               >

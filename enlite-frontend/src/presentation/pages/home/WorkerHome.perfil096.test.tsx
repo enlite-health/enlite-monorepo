@@ -57,12 +57,12 @@ describe('WorkerHome — cadastro para o mapa (096)', () => {
     expect(enabledCalls).not.toContain(true);
   });
 
-  it('botão do bloco leva a /worker/profile (mesmo destino do "Completar" do banner)', async () => {
+  it('botão do bloco leva ao 1º campo que falta (spec 131 F04; token desconhecido cai na aba general)', async () => {
     missingFieldsMock = ['address'];
     render(<WorkerHome />);
     await lockedBlock();
     fireEvent.click(screen.getByTestId('complete-profile-cta'));
-    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile');
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general');
   });
 
   it("servidor `[]` e rota em `error` → cartão de erro com Reintentar, nunca o bloco de cadastro", async () => {

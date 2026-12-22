@@ -115,10 +115,10 @@ describe('PendingTasksCard', () => {
       ).toBeInTheDocument();
     });
 
-    it('clicar no botão de registro navega SEM focus (aba inteira, vários campos podem faltar)', () => {
+    it('clicar no botão de registro navega ao 1º campo que falta (spec 131 F04: aba + focus)', () => {
       render(<PendingTasksCard missingFields={['phone']} profession="CAREGIVER" />);
       screen.getByRole('button', { name: /Completar — Información General/i }).click();
-      expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general');
+      expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=phone');
     });
   });
 
@@ -342,7 +342,11 @@ describe('PendingTasksCard — spec 131 (F04, F06)', () => {
   // 21 = tokens do modo padrão da função SSOT: sem o token grosso `worker_documents`, sem
   // `phone_unverified` e sem `unvalidated_*` (esses três só existem no modo estrito).
   const TOKENS_21 = KNOWN_TOKENS.filter(
-    (token) => token !== 'worker_documents' && token !== 'phone_unverified' && !token.startsWith('unvalidated_'),
+    (token) =>
+      token !== 'worker_documents' &&
+      token !== 'phone_unverified' &&
+      token !== 'worker_service_area_unlocated' && // substitui worker_service_areas (nunca os dois juntos)
+      !token.startsWith('unvalidated_'),
   );
 
   it('controle: o conjunto de teste tem 21 tokens', () => {

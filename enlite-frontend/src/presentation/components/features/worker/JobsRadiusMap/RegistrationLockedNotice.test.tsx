@@ -26,36 +26,33 @@ function renderIn(lng: 'es' | 'pt-BR', missingFields?: string[]) {
   return inst;
 }
 
-describe('RegistrationLockedNotice — o que falta (spec 130)', () => {
-  it.each([['es', '¿Con qué tipos de pacientes tiene experiencia?'], ['pt-BR', 'Com que tipos de pacientes você tem experiência?']] as const)(
-    '[experience_types] em %s -> 1 botão "%s" que leva ao campo',
-    (lng, label) => {
-      mockNavigate.mockClear();
-      renderIn(lng, ['experience_types']);
-      const btn = screen.getByText(label).closest('button') as HTMLElement;
-      fireEvent.click(btn);
-      expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=experienceTypes');
-      expect(screen.getByTestId('complete-profile-cta')).toBeInTheDocument();
-    },
-  );
-
-  it('[] -> só o botão genérico, sem lista', () => {
-    renderIn('es', []);
-    expect(screen.getByTestId('complete-profile-cta')).toBeInTheDocument();
-    expect(screen.queryByTestId('locked-missing-fields')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
+describe('RegistrationLockedNotice — o que falta (spec 130, movido pela spec 131)', () => {
+  it.each([['es'], ['pt-BR']] as const)('[experience_types] em %s -> sem lista no aviso; o botão leva ao campo', (lng) => {
+    mockNavigate.mockClear();
+    renderIn(lng, ['experience_types']);
+    expect(screen.queryAllByTestId(/^missing-field-/)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('complete-profile-cta'));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=experienceTypes');
   });
 
-  it('lista da prestadora mascarada no Clarity', () => {
-    renderIn('es', ['experience_types']);
-    expect(screen.getByTestId('locked-missing-fields')).toHaveAttribute('data-clarity-mask', 'True');
+  it('[] -> só o botão genérico, sem lista, e ele leva ao perfil', () => {
+    mockNavigate.mockClear();
+    renderIn('es', []);
+    expect(screen.queryByTestId('locked-missing-fields')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('incomplete-modal-pending-list')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('complete-profile-cta'));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile');
   });
 });
 
 /** Spec 131 (T010, F04/F06): o aviso do cadeado é só cadeado + frase; quem lista o que falta é o PendingTasksCard. */
 describe('RegistrationLockedNotice — spec 131 (F04, F06)', () => {
   const TOKENS_21 = KNOWN_TOKENS.filter(
-    (token) => token !== 'worker_documents' && token !== 'phone_unverified' && !token.startsWith('unvalidated_'),
+    (token) =>
+      token !== 'worker_documents' &&
+      token !== 'phone_unverified' &&
+      token !== 'worker_service_area_unlocated' && // substitui worker_service_areas (nunca os dois juntos)
+      !token.startsWith('unvalidated_'),
   );
 
   it('(3) F04: o botão "Completar registro" leva ao 1º campo que falta, com focus', () => {
