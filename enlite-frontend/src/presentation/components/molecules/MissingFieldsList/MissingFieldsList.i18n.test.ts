@@ -84,6 +84,10 @@ const FORM_LABEL_PREFIX_KEY: Record<string, string> = {
 };
 // The form shows a literal (not an i18n key) for this one: GeneralInfoFormFields.tsx label="CUIL/CUIT".
 const FORM_LABEL_LITERAL: Record<string, string> = { document_number: 'CUIL/CUIT' };
+// No form field exists for it (the point is derived from the address): the label is fixed by the spec (defeitos.md, BO-03).
+const SPEC_LABEL: Record<string, Record<'es' | 'pt-BR', string>> = {
+  worker_service_area_unlocated: { es: 'Dirección sin ubicar', 'pt-BR': 'Endereço sem localização' },
+};
 
 function labelProblems(lng: 'es' | 'pt-BR', json: unknown, tokens: string[]): string[] {
   const inst = i18next.createInstance();
@@ -102,6 +106,8 @@ function labelProblems(lng: 'es' | 'pt-BR', json: unknown, tokens: string[]): st
       if (!listLabel.startsWith(form)) problems.push(`${lng} ${token}: list "${listLabel}" does not start with form "${form}"`);
     } else if (token in FORM_LABEL_LITERAL) {
       if (listLabel !== FORM_LABEL_LITERAL[token]) problems.push(`${lng} ${token}: list "${listLabel}" != form "${FORM_LABEL_LITERAL[token]}"`);
+    } else if (token in SPEC_LABEL) {
+      if (listLabel !== SPEC_LABEL[token][lng]) problems.push(`${lng} ${token}: list "${listLabel}" != spec "${SPEC_LABEL[token][lng]}"`);
     } else {
       problems.push(`${lng} ${token}: no form-label rule in this test (add one)`);
     }
@@ -111,7 +117,7 @@ function labelProblems(lng: 'es' | 'pt-BR', json: unknown, tokens: string[]): st
 
 describe('MissingFieldsList i18n — spec 131 (F05, BO-03)', () => {
   it('control: every KNOWN_TOKENS token has a form-label rule, and the instrument detects a mismatch', () => {
-    const ruled = new Set([...Object.keys(FORM_LABEL_KEY), ...Object.keys(FORM_LABEL_PREFIX_KEY), ...Object.keys(FORM_LABEL_LITERAL)]);
+    const ruled = new Set([...Object.keys(FORM_LABEL_KEY), ...Object.keys(FORM_LABEL_PREFIX_KEY), ...Object.keys(FORM_LABEL_LITERAL), ...Object.keys(SPEC_LABEL)]);
     expect(KNOWN_TOKENS.filter((tk) => !ruled.has(tk))).toEqual([]);
     const broken = { ...(esJson as object), publicVacancy: { incompleteModal: { fields: { first_name: 'X' } } } };
     expect(labelProblems('es', { ...(esJson as object), ...broken }, ['first_name'])).toHaveLength(1);
