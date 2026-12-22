@@ -5,7 +5,6 @@ import { X } from 'lucide-react';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import {
   WorkerDetail,
-  WorkerProfileUpdatePayload,
   WORKER_PROFESSIONS,
   WORKER_DOCUMENT_TYPES,
 } from '@domain/entities/Worker';
@@ -19,6 +18,8 @@ import { GooglePlacesAutocomplete } from '@presentation/components/molecules/Goo
 import { extractAddressComponents } from '@application/use-cases/extractAddressComponents';
 import { WorkerEditProfessionalFields } from './WorkerEditProfessionalFields';
 import { WorkerEditDossierFields } from './WorkerEditDossierFields';
+import { WorkerEditAlerts } from './WorkerEditAlerts';
+import { buildProfilePatch, toDateInput } from './workerEditPatch';
 
 interface WorkerEditModalProps {
   worker: WorkerDetail;
@@ -57,12 +58,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RADIUS_OPTIONS = [5, 10, 20, 50];
 const CLOSE_MS = 300;
 
-/** yyyy-MM-dd for <input type="date"> (worker.birthDate is an ISO string or null). */
-function toDateInput(iso: string | null): string {
-  if (!iso) return '';
-  return iso.slice(0, 10);
-}
-
 /**
  * Admin-only worker edit — side drawer (slides in from the right, mirroring the
  * VacancyModal design-system pattern). Mounted only when the viewer is ADMIN.
@@ -85,6 +80,7 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
   const [addressDirty, setAddressDirty] = useState(false);
   const [placeSelected, setPlaceSelected] = useState<boolean>(!!primaryArea?.lat && !!primaryArea?.lng);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [demotePending, setDemotePending] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   // slide-in animation: mount off-screen, then transition in on next tick
   const [show, setShow] = useState(false);
@@ -94,6 +90,7 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
     handleSubmit,
     control,
     setError,
+    watch,
     formState: { errors },
   } = useForm<WorkerEditFormValues>({
     defaultValues: {
@@ -156,39 +153,9 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
     }
   };
 
-  const buildProfilePatch = (values: WorkerEditFormValues): WorkerProfileUpdatePayload => {
-    const patch: WorkerProfileUpdatePayload = {};
-    if (values.firstName.trim() && values.firstName.trim() !== (worker.firstName ?? '')) patch.firstName = values.firstName.trim();
-    if (values.lastName.trim() && values.lastName.trim() !== (worker.lastName ?? '')) patch.lastName = values.lastName.trim();
-    if (values.email.trim() && values.email.trim() !== (worker.email ?? '')) patch.email = values.email.trim();
-    if (values.documentNumber.trim() && values.documentNumber.trim() !== (worker.documentNumber ?? '')) patch.documentNumber = values.documentNumber.trim();
-    if (values.documentType && values.documentType !== (worker.documentType ?? '') && (WORKER_DOCUMENT_TYPES as readonly string[]).includes(values.documentType)) {
-      patch.documentType = values.documentType as WorkerProfileUpdatePayload['documentType'];
-    }
-    if (values.profession && values.profession !== (worker.profession ?? '') && (WORKER_PROFESSIONS as readonly string[]).includes(values.profession)) {
-      patch.profession = values.profession as WorkerProfileUpdatePayload['profession'];
-    }
-    // professional scalars — send only when non-empty and changed
-    if (values.occupation && values.occupation !== (worker.occupation ?? '')) patch.occupation = values.occupation;
-    if (values.knowledgeLevel && values.knowledgeLevel !== (worker.knowledgeLevel ?? '')) patch.knowledgeLevel = values.knowledgeLevel;
-    if (values.yearsExperience && values.yearsExperience !== (worker.yearsExperience ?? '')) patch.yearsExperience = values.yearsExperience;
-    if (values.titleCertificate.trim() && values.titleCertificate.trim() !== (worker.titleCertificate ?? '')) patch.titleCertificate = values.titleCertificate.trim();
-    if (values.linkedinUrl.trim() && values.linkedinUrl.trim() !== (worker.linkedinUrl ?? '')) patch.linkedinUrl = values.linkedinUrl.trim();
-    // professional arrays — send (incl. empty to clear) when changed
-    const arrChanged = (a: string[], b: string[]) => JSON.stringify(a) !== JSON.stringify(b);
-    if (arrChanged(values.experienceTypes, worker.experienceTypes ?? [])) patch.experienceTypes = values.experienceTypes;
-    if (arrChanged(values.preferredTypes, worker.preferredTypes ?? [])) patch.preferredTypes = values.preferredTypes;
-    if (arrChanged(values.preferredAgeRange, worker.preferredAgeRange ?? [])) patch.preferredAgeRange = values.preferredAgeRange;
-    if (arrChanged(values.languages, worker.languages ?? [])) patch.languages = values.languages;
-    // Dossiê: só envia se PREENCHIDA e MUDOU — o schema do backend não aceita `null` para
-    // limpar (achado fora de escopo desta spec; T6.3 só cobre gravar uma data válida).
-    const birthDate = values.birthDate.trim();
-    if (birthDate && birthDate !== toDateInput(worker.birthDate)) patch.birthDate = birthDate;
-    return patch;
-  };
-
-  const onSubmit = async (values: WorkerEditFormValues): Promise<void> => {
+  const onSubmit = async (values: WorkerEditFormValues, demoteConfirmed = false): Promise<void> => {
     setSubmitError(null);
+    setDemotePending(null);
 
     if (values.email.trim() && !EMAIL_RE.test(values.email.trim())) {
       setError('email', { message: tm('invalidEmail', 'E-mail inválido') });
@@ -199,16 +166,28 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
     const addressLineChanged = values.address.trim() !== initialAddress.trim();
     const mustSaveAddress = addressDirty || radiusChanged || addressLineChanged || !!values.addressComplement.trim();
 
+    if (initialAddress.trim() && !values.address.trim()) {
+      setError('address', { message: tm('addressRequired', 'La dirección no puede quedar vacía') });
+      return;
+    }
+
     if (mustSaveAddress && values.address.trim() && !placeSelected) {
       setError('address', { message: tm('selectAddress', 'Seleccioná una dirección de la lista') });
       return;
     }
 
-    const profilePatch = buildProfilePatch(values);
+    const profilePatch = buildProfilePatch(values, worker);
     const hasProfileChange = Object.keys(profilePatch).length > 0;
 
     if (!hasProfileChange && !(mustSaveAddress && values.address.trim())) {
       handleClose();
+      return;
+    }
+
+    // Any save recalculates the status by the single rule (backend); warn before a REGISTERED worker with pendings is demoted.
+    const pending = worker.missingFields ?? [];
+    if (!demoteConfirmed && worker.status === 'REGISTERED' && pending.length > 0) {
+      setDemotePending(pending);
       return;
     }
 
@@ -268,7 +247,7 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
               type="button"
               variant="primary"
               size="sm"
-              onClick={handleSubmit(onSubmit)}
+              onClick={handleSubmit((v) => onSubmit(v))}
               isLoading={busy}
               className="w-32"
               data-testid="we-save"
@@ -286,8 +265,16 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
           </div>
         </div>
 
-        {/* Scrollable body */}
-        <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto px-8 py-6 flex flex-col gap-5">
+        <WorkerEditAlerts
+          addressError={errors.address?.message}
+          showNoPointWarning={!placeSelected && !!watch('address').trim()}
+          demotePending={demotePending}
+          onConfirmDemote={() => { void handleSubmit((v) => onSubmit(v, true))(); }}
+          onCancelDemote={() => setDemotePending(null)}
+        />
+
+        {/* Scrollable body — pb-56: room for the last dropdown to open without covering its own field */}
+        <form onSubmit={handleSubmit((v) => onSubmit(v))} className="flex-1 overflow-y-auto px-8 py-6 pb-56 flex flex-col gap-5">
           {/* Identidade */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label={tm('firstName', 'Nombre')} htmlFor="we-firstName">
@@ -374,7 +361,7 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
                     <Combobox
                       inputSize="compact"
                       options={RADIUS_OPTIONS.map((r) => ({ value: String(r), label: `${r} km` }))}
-                      placeholder={tm('unset', '—')} clearLabel={tm('unset', '—')}
+                      placeholder={tm('unset', '—')}
                       value={String(field.value)}
                       onChange={(v) => { field.onChange(Number(v)); setAddressDirty(true); }}
                       data-testid="we-radius"
