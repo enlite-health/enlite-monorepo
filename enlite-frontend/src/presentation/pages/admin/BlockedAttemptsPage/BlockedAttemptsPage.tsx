@@ -28,6 +28,7 @@ import {
   TableCell,
 } from '@presentation/components/atoms/Table';
 import { useBlockedAttempts } from '@hooks/admin/useBlockedAttempts';
+import { MissingFieldsBadges } from '@presentation/components/molecules/MissingFieldsBadges';
 import { BlockedAggregatesBar } from './BlockedAggregatesBar';
 import { BlockedAttemptsFilters } from './BlockedAttemptsFilters';
 import type { BlockedReason } from '@domain/entities/BlockedAttempt';
@@ -64,30 +65,6 @@ function LoadingSkeleton(): JSX.Element {
   );
 }
 
-interface MissingFieldsBadgesProps {
-  fields: string[];
-}
-
-function MissingFieldsBadges({ fields }: MissingFieldsBadgesProps): JSX.Element {
-  const { t } = useTranslation();
-  if (fields.length === 0) return <span className="text-slate-400">—</span>;
-
-  return (
-    <div className="flex flex-wrap gap-1">
-      {fields.map((f) => (
-        <span
-          key={f}
-          className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full"
-        >
-          <Text as="span" size="xs" weight="medium" color="inherit">
-            {t(`admin.blockedAttempts.missingField.${f}`, { defaultValue: f })}
-          </Text>
-        </span>
-      ))}
-    </div>
-  );
-}
-
 interface AttemptRowProps {
   attempt: ResolvedAttempt;
 }
@@ -99,38 +76,47 @@ function AttemptRow({ attempt }: AttemptRowProps): JSX.Element {
   const reasonColor =
     REASON_BADGE_COLORS[attempt.blockedReason] ?? 'bg-slate-100 text-slate-700';
 
-  const workerLabel =
-    attempt.workerName ??
-    attempt.workerPhone ??
-    t('admin.blockedAttempts.table.noName', { id: attempt.workerId.slice(0, 8) });
+  const isOrphan = attempt.blockedReason === 'worker_not_found';
+  const noName = t('admin.blockedAttempts.table.noName', { id: attempt.workerId.slice(0, 8) });
+  const workerLabel = isOrphan ? noName : (attempt.workerName ?? attempt.workerPhone ?? noName);
   const vacancyLabel =
     attempt.vacancyTitle ??
-    (attempt.vacancyCaseNumber
-      ? `Caso #${attempt.vacancyCaseNumber}`
-      : ba('table.unknownVacancy'));
+    (attempt.vacancyCaseNumber ? `Caso #${attempt.vacancyCaseNumber}` : ba('table.unknownVacancy'));
 
   return (
     <TableRow>
       <TableCell unwrapped>
-        <Link
-          to={`/admin/workers/${attempt.workerId}`}
-          className="text-primary hover:underline"
-        >
-          <Text as="span" size="sm" weight="medium" color="primary">
+        {isOrphan ? (
+          <Text as="span" size="sm" weight="medium">
             {workerLabel}
           </Text>
-        </Link>
+        ) : (
+          <Link
+            to={`/admin/workers/${attempt.workerId}`}
+            className="text-primary hover:underline"
+          >
+            <Text as="span" size="sm" weight="medium" color="primary">
+              {workerLabel}
+            </Text>
+          </Link>
+        )}
       </TableCell>
 
       <TableCell unwrapped>
-        <Link
-          to={`/admin/vacancies/${attempt.jobPostingId}`}
-          className="text-primary hover:underline"
-        >
-          <Text as="span" size="sm" color="primary">
+        {attempt.vacancyTitle ? (
+          <Link
+            to={`/admin/vacancies/${attempt.jobPostingId}`}
+            className="text-primary hover:underline"
+          >
+            <Text as="span" size="sm" color="primary">
+              {vacancyLabel}
+            </Text>
+          </Link>
+        ) : (
+          <Text as="span" size="sm">
             {vacancyLabel}
           </Text>
-        </Link>
+        )}
       </TableCell>
 
       <TableCell unwrapped>
