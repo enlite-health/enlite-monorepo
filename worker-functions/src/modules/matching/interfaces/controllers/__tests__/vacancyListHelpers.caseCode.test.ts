@@ -15,9 +15,23 @@ describe('buildListVacanciesQuery — filtro `caseCode` (spec 113)', () => {
   it('EN1234#01 tira o prefixo de exibição; 616 sem posição filtra só o número', () => {
     expect(build({ caseCode: 'EN1234#01' }).params.slice(0, 2)).toEqual([1234, 1]);
     const q = build({ caseCode: '616' });
-    expect(q.baseQuery).toContain('AND p.case_number = $1');
+    expect(q.baseQuery).toContain('AND (p.case_number = $1 OR jp.vacancy_number = $1)');
     expect(q.baseQuery).not.toContain('jp.case_ordinal = $');
     expect(q.params[0]).toBe(616);
+  });
+
+  it('número da vacante (7019) acha a vaga: o número solto casa o caso OU o número da vacante, por igualdade', () => {
+    const q = build({ caseCode: '7019' });
+    expect(q.baseQuery).toContain('AND (p.case_number = $1 OR jp.vacancy_number = $1)');
+    expect(q.params[0]).toBe(7019);
+  });
+
+  it('código completo EN1405-7019 (como a vaga aparece no app) → caso E número da vacante', () => {
+    for (const code of ['EN1405-7019', 'CASO EN1405-7019', 'en1405 - 7019']) {
+      const q = build({ caseCode: code });
+      expect(q.baseQuery).toContain('AND p.case_number = $1 AND jp.vacancy_number = $2');
+      expect(q.params.slice(0, 2)).toEqual([1405, 7019]);
+    }
   });
 
   it('texto sem número de caso não vira "sem filtro": devolve 0 linhas', () => {
