@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
-import { getSexLabel, getGenderLabel } from '../workerDetailLabels';
+import { getSexLabel, getGenderLabel, getExperienceTypeLabel } from '../workerDetailLabels';
 
 /**
  * Defeito 3 (21/09/2026, autorizado pelo Gabriel): `resolve()` fazia `map[raw]`
@@ -36,5 +36,13 @@ describe('workerDetailLabels — resolve() normaliza caixa (defeito 3)', () => {
 
   it('null continua null', () => {
     expect(getSexLabel(identityT, null)).toBeNull();
+  });
+});
+
+describe('workerDetailLabels — no-experience value', () => {
+  it('getExperienceTypeLabel("sin_experiencia") resolves to the i18n key, never the raw value', () => {
+    const result = getExperienceTypeLabel(identityT, 'sin_experiencia');
+    expect(result).toBe('workerRegistration.generalInfo.noPriorExperience');
+    expect(result).not.toBe('sin_experiencia');
   });
 });

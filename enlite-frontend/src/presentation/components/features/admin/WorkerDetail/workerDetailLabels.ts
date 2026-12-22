@@ -1,5 +1,7 @@
 import { TFunction } from 'i18next';
 
+import { NO_EXPERIENCE_VALUE } from '@presentation/utils/experienceTypes';
+
 const GI = 'workerRegistration.generalInfo';
 
 const DOCUMENT_TYPE_KEYS: Record<string, string> = {
@@ -62,6 +64,7 @@ const KNOWLEDGE_LEVEL_KEYS: Record<string, string> = {
 };
 
 const EXPERIENCE_TYPE_KEYS: Record<string, string> = {
+  [NO_EXPERIENCE_VALUE]: `${GI}.noPriorExperience`,
   adicciones: `${GI}.adicciones`,
   psicosis: `${GI}.psicosis`,
   trastorno_alimentar: `${GI}.trastorno_alimentar`,

@@ -1,3 +1,4 @@
+import { NO_EXPERIENCE_VALUE, normalizeExperienceSelection } from '@presentation/utils/experienceTypes';
 import { Controller, type Control, type UseFormRegister } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import {
@@ -44,6 +45,8 @@ export function WorkerEditProfessionalFields({ control, register }: Props): JSX.
   const ageOpts: ComboboxOption[] = WORKER_AGE_RANGES.map((v) => ({ value: v, label: getAgeRangeLabel(t, v) }));
   const langOpts: ComboboxOption[] = WORKER_LANGUAGES.map((v) => ({ value: v, label: getLanguageLabel(t, v) }));
   const trastornoOpts: ComboboxOption[] = WORKER_TRASTORNO_TYPES.map((v) => ({ value: v, label: getExperienceTypeLabel(t, v) }));
+  // The no-experience option exists only on the experience field, never on preferences.
+  const experienceOpts: ComboboxOption[] = [{ value: NO_EXPERIENCE_VALUE, label: getExperienceTypeLabel(t, NO_EXPERIENCE_VALUE) }, ...trastornoOpts];
 
   return (
     <div className="flex flex-col gap-4 pt-2 border-t border-slate-100">
@@ -74,7 +77,7 @@ export function WorkerEditProfessionalFields({ control, register }: Props): JSX.
 
       <FormField label={t('admin.workerDetail.experienceTypes')}>
         <Controller control={control} name="experienceTypes" render={({ field }) => (
-          <Combobox multiple options={trastornoOpts} value={field.value} onChange={field.onChange} placeholder={tm('unset', '—')} id="we-experienceTypes" inputSize="compact" />
+          <Combobox multiple options={experienceOpts} value={field.value} onChange={(val) => field.onChange(normalizeExperienceSelection(field.value ?? [], val))} placeholder={tm('unset', '—')} id="we-experienceTypes" inputSize="compact" />
         )} />
       </FormField>
       <FormField label={t('admin.workerDetail.preferredTypes')}>
