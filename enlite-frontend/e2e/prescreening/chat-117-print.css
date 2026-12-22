@@ -1,7 +1,7 @@
 /* So nos prints da spec 117: o aviso fixo do emulador do Firebase cobre o rodape da tela e nao e parte dela. */
 .firebase-emulator-warning { display: none !important; }
 
-/* Alvos do mask: o numero do caso (muda a cada rodada) e a hora mudam a LARGURA do texto e deslocariam o vizinho 1-2 px.
-   Largura constante => o retangulo do mask e fixo e nada ao lado se mexe. So nos prints; o produto nao muda. */
-[data-testid='chat-case-code'] { display: inline-block !important; width: 20ch !important; white-space: nowrap !important; overflow: hidden !important; vertical-align: bottom; }
-[data-testid='chat-bubble-time'] { display: inline-block !important; width: 6ch !important; white-space: nowrap !important; overflow: hidden !important; vertical-align: bottom; }
+/* A hora do balao vem do relogio do SERVIDOR (turn.at) e muda a cada rodada; o numero do caso/vaga agora e fixo na fixture.
+   Largura constante e texto transparente: o print nao leva tarja (um mask de bolha rolada para tras do cabecalho a cobria) e nada desloca.
+   So nos prints; o produto nao muda. As asserções de hora ficam nos testes (toHaveText/contagem). */
+[data-testid='chat-bubble-time'] { display: inline-block !important; width: 6ch !important; white-space: nowrap !important; overflow: hidden !important; vertical-align: bottom; color: transparent !important; }

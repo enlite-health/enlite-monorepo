@@ -70,7 +70,7 @@ test('117 layout: so a lista rola, cabecalho no topo e barra no fundo, em 360, 7
     }
     expect(await list.evaluate((el) => el.scrollTop), `controle: a lista rolou ${size.width}`).toBeGreaterThan(0);
   }
-  await expect(page).toHaveScreenshot('layout-1280.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('layout-1280.png', { ...SHOT });
 });
 
 test('117 baloes: todo balao da pessoa, resposta ou desvio, tem o mesmo fundo escuro da regua', async ({ page }) => {
@@ -86,7 +86,7 @@ test('117 baloes: todo balao da pessoa, resposta ou desvio, tem o mesmo fundo es
   expect(new Set(fundos), 'um unico fundo para toda mensagem da pessoa').toEqual(new Set([hexToRgb(String(medida('user.bg')))]));
   await page.setViewportSize({ width: 360, height: 740 });
   await scrollToEnd(page);
-  await expect(page).toHaveScreenshot('baloes-desvio-360.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('baloes-desvio-360.png', { ...SHOT });
 });
 
 test('117 aberta: um unico balao da Luz com a borda de destaque na sessao ativa e nenhum com a sessao concluida', async ({ page }) => {
@@ -102,7 +102,7 @@ test('117 aberta: um unico balao da Luz com a borda de destaque na sessao ativa 
   const concluida = await luzBorders(page);
   expect(concluida.length).toBeGreaterThan(ativa.length);
   expect(concluida.filter((c) => c === open), 'COMPLETED: nenhum balao de destaque').toHaveLength(0);
-  await expect(page).toHaveScreenshot('aberta-concluida-1280.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('aberta-concluida-1280.png', { ...SHOT });
 });
 
 test('117 responsiva: sem rolagem horizontal e sem nada fora da janela em 360, 768 e 1280', async ({ page }) => {
@@ -137,7 +137,7 @@ test('117 responsiva: sem rolagem horizontal e sem nada fora da janela em 360, 7
     expect(cortados, `texto nao cortado em ${size.width}`).toEqual([['vaga', false], ['cabecalho', false], ['progresso', false], ['pilula', false]]);
     await expect(page.getByTestId('chat-composer').getByRole('textbox')).toBeVisible();
   }
-  await expect(page).toHaveScreenshot('responsiva-1280.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('responsiva-1280.png', { ...SHOT });
 });
 
 test('117 teclado: com a janela de 360x320 (teclado aberto) o campo e a ultima mensagem seguem visiveis', async ({ page }) => {
@@ -159,7 +159,7 @@ test('117 teclado: com a janela de 360x320 (teclado aberto) o campo e a ultima m
   await expect(composer(page)).toHaveValue('', { timeout: 30_000 });
   await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 30_000 });
   await visiveis('mensagem nova');
-  await expect(page).toHaveScreenshot('teclado-360x320.png', { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('teclado-360x320.png', { ...SHOT });
 });
 
 test('117 teclado encolhe: abrindo o teclado com a conversa aberta (360x640 para 360x320) o campo e o ultimo balao seguem visiveis', async ({ page }) => {
@@ -279,7 +279,7 @@ for (const lang of ['es', 'pt-BR'] as const) {
       await page.setViewportSize(size);
       await scrollToEnd(page);
       await eyePrint(page, `jornada-${lang}-${size.width}`);
-      await expect(page).toHaveScreenshot(`jornada-${lang}-${size.width}.png`, { ...SHOT, mask: [page.getByTestId('chat-bubble-time'), page.getByTestId('chat-case-code')] });
+      await expect(page).toHaveScreenshot(`jornada-${lang}-${size.width}.png`, { ...SHOT });
     }
   });
 }
@@ -301,7 +301,7 @@ test('117 jornada volta: sair e voltar mostra o historico com a hora so nos balo
   expect(await page.locator('[data-kind=deviation]').count(), 'o desvio nao volta (114 DF-38)').toBe(0);
   await page.setViewportSize({ width: 360, height: 740 });
   await scrollToEnd(page);
-  await expect(page).toHaveScreenshot('volta-360.png', { ...SHOT, mask: [horas, page.getByTestId('chat-case-code')] });
+  await expect(page).toHaveScreenshot('volta-360.png', SHOT);
 });
 
 // ---- CA-9: cada id da regua, medido em 1510x738 (tolerancia 2 px, cor exata) ----
