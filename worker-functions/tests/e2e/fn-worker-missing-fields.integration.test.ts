@@ -594,12 +594,12 @@ describe('worker_service_areas conta só com ponto válido (spec 130)', () => {
     return callFn(workerId);
   }
 
-  it('área com location nula (sem lat/lng) → inclui "worker_service_areas"', async () => {
-    expect(await withArea('sa-null', 'NULL', 'NULL', false)).toContain('worker_service_areas');
+  it('área com location nula (sem lat/lng) → inclui "worker_service_area_unlocated"', async () => {
+    expect(await withArea('sa-null', 'NULL', 'NULL', false)).toContain('worker_service_area_unlocated');
   });
 
-  it('área com ponto (0,0) → inclui "worker_service_areas"', async () => {
-    expect(await withArea('sa-zero', '0', '0', false)).toContain('worker_service_areas');
+  it('área com ponto (0,0) → inclui "worker_service_area_unlocated"', async () => {
+    expect(await withArea('sa-zero', '0', '0', false)).toContain('worker_service_area_unlocated');
   });
 
   it('área apagada (deleted_at preenchido) → inclui "worker_service_areas"', async () => {
