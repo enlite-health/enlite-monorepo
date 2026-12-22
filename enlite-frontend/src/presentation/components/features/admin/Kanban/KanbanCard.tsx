@@ -256,7 +256,8 @@ export function KanbanCard({
         </span>
       )}
 
-      {(stage === 'COMPLETED' || stage === 'BLOQUEADO') && internalStage && completadoBadgeStyle(internalStage) && (
+      {/* The talentum badge already shows this same funnel stage; only one of the two is rendered. */}
+      {(stage === 'COMPLETED' || stage === 'BLOQUEADO') && internalStage && completadoBadgeStyle(internalStage) && !(talentumStyle && talentumStatus === internalStage) && (
         <span
           data-testid="completado-badge"
           className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${completadoBadgeStyle(internalStage)}`}

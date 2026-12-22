@@ -326,6 +326,7 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
       const kanban = new KanbanVagaPage(admin, vaga);
       await kanban.esperarCard(wja, 'COMPLETED');
       await expect(kanban.selo(wja)).toHaveText('Preselección: Calificado');
+      await expect(kanban.seloCompletado(wja), 'sem o segundo selo repetido').toHaveCount(0);
     });
   });
 
@@ -343,7 +344,11 @@ test.describe('@prescreening paridade 120: operador publica, prestadora responde
         const kanban = new KanbanVagaPage(admin, servico.vaga);
         await kanban.esperarCard(id, c.coluna);
         if (c.selo === null) await expect(kanban.selo(id), `${c.nome}: card sem selo`).toHaveCount(0);
-        else await expect(kanban.selo(id), `${c.nome}: selo do card`).toHaveText(c.selo);
+        else {
+          await expect(kanban.selo(id), `${c.nome}: selo do card`).toBeVisible();
+          await expect(kanban.selo(id), `${c.nome}: selo do card`).toHaveText(c.selo);
+          await expect(kanban.seloCompletado(id), `${c.nome}: sem o segundo selo repetido`).toHaveCount(0);
+        }
         if (c.motivo === null) await expect(kanban.motivo(id), `${c.nome}: card sem motivo`).toHaveCount(0);
         else await expect(kanban.motivo(id), `${c.nome}: motivo do card`).toHaveText(c.motivo);
       });
