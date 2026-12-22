@@ -334,3 +334,29 @@ describe('BlockedAttemptsPage — refresh button', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// ── spec 131 BO-14 — tentativa órfã (prestadora inexistente) não linka para 404 ──
+describe('BlockedAttemptsPage — tentativa órfã (spec 131)', () => {
+  const ORPHAN_ID = '3f2a9c1e-5b7d-4e8a-9c10-0a1b2c3d4e5f';
+  const workerLinks = () =>
+    screen.queryAllByRole('link').filter((el) => (el.getAttribute('href') ?? '').startsWith('/admin/workers/'));
+
+  it('(6) worker_not_found: a linha existe mas nenhum link aponta para /admin/workers/… (o id curto vai por i18n, que este mock não interpola)', async () => {
+    mockUseBlockedAttempts.mockReturnValue({
+      ...POPULATED_STATE,
+      attempts: [{ ...MOCK_ATTEMPT, workerId: ORPHAN_ID, blockedReason: 'worker_not_found' as const, workerName: null, workerPhone: null }],
+    });
+    await renderAndWait();
+    expect(document.body.textContent).toContain('worker_not_found'); // a linha renderizou (o mock devolve o defaultValue)
+    expect(workerLinks()).toHaveLength(0);
+  });
+
+  it('controle verde: prestadora válida (registration_incomplete) mantém o link', async () => {
+    mockUseBlockedAttempts.mockReturnValue({
+      ...POPULATED_STATE,
+      attempts: [{ ...MOCK_ATTEMPT, workerId: ORPHAN_ID }],
+    });
+    await renderAndWait();
+    expect(workerLinks().map((el) => el.getAttribute('href'))).toEqual([`/admin/workers/${ORPHAN_ID}`]);
+  });
+});

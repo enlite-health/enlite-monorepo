@@ -4,8 +4,14 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import esJson from '@infrastructure/i18n/locales/es.json';
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, f?: string) => (typeof f === 'string' ? f : k), i18n: { language: 'es' } }) }));
+// spec 131 BO-07: as chaves do catálogo de experiência resolvem pelo es.json real; o resto segue devolvendo a chave.
+const esLabel = (k: string): string | undefined =>
+  k.startsWith('workerRegistration.generalInfo.')
+    ? (k.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], esJson) as string | undefined)
+    : undefined;
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, f?: string) => esLabel(k) ?? (typeof f === 'string' ? f : k), i18n: { language: 'es' } }) }));
 const navigate = vi.fn();
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
 vi.mock('@presentation/hooks/useAdminAuth', () => ({ useAdminAuth: () => ({ adminProfile: {}, isAuthenticated: true, isLoading: false }) }));
@@ -21,9 +27,16 @@ vi.mock('@hooks/admin/useWorkersData', () => ({
   }),
 }));
 vi.mock('@infrastructure/http/AdminApiService', () => ({
-  AdminApiService: new Proxy({}, { get: () => vi.fn().mockResolvedValue([]) }),
+  AdminApiService: new Proxy({}, {
+    get: (_t, prop) => (prop === 'getWorkerFilterOptions'
+      ? vi.fn().mockResolvedValue({ states: [], cities: [], experienceTypes: ['sin_experiencia', 'adicciones'], preferredTypes: [] })
+      : vi.fn().mockResolvedValue([])),
+  }),
 }));
-vi.mock('@presentation/components/features/admin/WorkerFilters', () => ({ WorkerFilters: () => null }));
+const filtersProps = vi.fn();
+vi.mock('@presentation/components/features/admin/WorkerFilters', () => ({
+  WorkerFilters: (p: unknown) => { filtersProps(p); return null; },
+}));
 vi.mock('@presentation/components/features/admin/WorkerStatsCards', () => ({ WorkerStatsCards: () => null }));
 vi.mock('@presentation/components/features/admin/WorkerExport/WorkerExportModal', () => ({ WorkerExportModal: () => null }));
 const invite = vi.fn(); const last = vi.fn();
@@ -75,5 +88,26 @@ describe('AdminWorkersPage — convite à reunión de presentación por linha', 
     await waitFor(() => expect(screen.getAllByTestId('presentation-invite-button').length).toBeGreaterThan(0));
     fireEvent.click(rowOf('Ok').querySelector('[data-testid="presentation-invite-button"]')!);
     await waitFor(() => expect(rowOf('Ok').querySelector('[data-testid="presentation-invite-feedback"]')).toHaveTextContent('admin.presentationInvite.error'));
+  });
+});
+
+// ── spec 131 BO-07 — o filtro de experiência mostra rótulos, nunca o enum cru ─
+describe('AdminWorkersPage — filtro de tipos de experiência (spec 131)', () => {
+  const lastExperienceOptions = () => {
+    const calls = filtersProps.mock.calls as Array<[{ experienceTypeOptions: Array<{ value: string; label: string }> }]>;
+    return calls[calls.length - 1][0].experienceTypeOptions;
+  };
+
+  it('"sin_experiencia" aparece como "Sin experiencia previa" (valor segue o enum, rótulo não)', async () => {
+    render(<AdminWorkersPage />);
+    await waitFor(() => expect(lastExperienceOptions()).toHaveLength(2));
+    const none = lastExperienceOptions().find((o) => o.value === 'sin_experiencia');
+    expect(none?.label).toBe('Sin experiencia previa');
+    expect(lastExperienceOptions().map((o) => o.label)).not.toContain('sin_experiencia');
+  });
+
+  it('controle verde: as opções chegam com os dois valores do catálogo', async () => {
+    render(<AdminWorkersPage />);
+    await waitFor(() => expect(lastExperienceOptions().map((o) => o.value)).toEqual(['sin_experiencia', 'adicciones']));
   });
 });
