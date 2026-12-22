@@ -8,6 +8,7 @@
 import { Pool } from 'pg';
 import { AxiosInstance } from 'axios';
 import { createApiClient, waitForBackend } from './helpers';
+import { cleanWorkerProfile, completeWorkerProfile } from './helpers/aptoWorkerFixture';
 import {
   COMPLETE_AVAILABILITY,
   COMPLETE_SERVICE_AREA,
@@ -58,6 +59,9 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     pool = new Pool({ connectionString: DATABASE_URL });
     worker = await createWorker(api, '096');
     token = await getWorkerToken(api, worker);
+    // Completo NA SSOT (fn_worker_missing_fields = []): a home trava com QUALQUER item faltando (spec 130), então o seed parte do
+    // helper único do cadastro completo e só então fixa a zona/disponibilidade que esta spec mede (dias 1 e 3).
+    await completeWorkerProfile(pool, worker.id);
     await saveServiceArea(api, token);
     await saveAvailability(api, token);
     expect(COMPLETE_AVAILABILITY.map((a) => a.dayOfWeek)).toEqual([1, 3]);
@@ -92,12 +96,8 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     await pool.query(`DELETE FROM job_postings WHERE title LIKE $1`, [`${PREFIXO}%`]);
     await pool.query(`DELETE FROM patient_addresses WHERE patient_id = ANY($1::uuid[])`, [patientIds]);
     await pool.query(`DELETE FROM patients WHERE clickup_task_id LIKE $1`, [`${PREFIXO}%`]);
-    await pool.query(`DELETE FROM worker_availability WHERE worker_id = $1`, [worker.id]).catch(() => {});
-    await pool.query(`DELETE FROM worker_service_areas WHERE worker_id = $1`, [worker.id]).catch(() => {});
-    await pool.query(`DELETE FROM workers WHERE id = $1`, [worker.id]).catch(() => {});
-    for (const w of extras) {
-      await pool.query(`DELETE FROM worker_availability WHERE worker_id = $1`, [w.id]).catch(() => {});
-      await pool.query(`DELETE FROM worker_service_areas WHERE worker_id = $1`, [w.id]).catch(() => {});
+    for (const w of [worker, ...extras]) {
+      await cleanWorkerProfile(pool, [w.id]).catch(() => {});
       await pool.query(`DELETE FROM workers WHERE id = $1`, [w.id]).catch(() => {});
     }
     expect(await contagemDeTeste()).toBe(0);
@@ -145,14 +145,21 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
   });
 
   // Decisão 19/11: sem cadastro completo (endereço, profissão, sexo, disponibilidade) não há mapa nem vaga.
+  // Parte do cadastro completo na SSOT e tira EXATAMENTE o item da flag `false` (a SSOT lê `profession`, não `occupation`).
   async function incompleto(tag: string, opts: { zona: boolean; disponibilidade: boolean; sexo: boolean; ocupacao: boolean }) {
     const w = await createWorker(api, tag);
     extras.push(w);
     const t = await getWorkerToken(api, w);
-    if (opts.zona) await saveServiceArea(api, t);
-    if (opts.disponibilidade) await saveAvailability(api, t);
-    await pool.query(`UPDATE workers SET occupation = $2, sex_encrypted = $3 WHERE id = $1`, [
-      w.id, opts.ocupacao ? 'AT' : null, opts.sexo ? Buffer.from('FEMALE', 'utf8').toString('base64') : null,
+    await completeWorkerProfile(pool, w.id);
+    if (!opts.zona) await pool.query(`DELETE FROM worker_service_areas WHERE worker_id = $1`, [w.id]);
+    if (!opts.disponibilidade) await pool.query(`DELETE FROM worker_availability WHERE worker_id = $1`, [w.id]);
+    // Profissão NULL na SSOT também deixa `worker_documents` pendente (migration 212: `profession != 'AT'` é NULL), então aqui os
+    // documentos de AT entram para que a flag tire SÓ a profissão. `profession` fica CAREGIVER quando há (AT exigiria CV+certificado).
+    if (!opts.ocupacao) {
+      await pool.query(`UPDATE worker_documents SET resume_cv_url = 'http://e.example.test/cv', at_certificate_url = 'http://e.example.test/at' WHERE worker_id = $1`, [w.id]);
+    }
+    await pool.query(`UPDATE workers SET profession = $2, occupation = $3, sex_encrypted = $4 WHERE id = $1`, [
+      w.id, opts.ocupacao ? 'CAREGIVER' : null, opts.ocupacao ? 'AT' : null, opts.sexo ? Buffer.from('FEMALE', 'utf8').toString('base64') : null,
     ]);
     return api.get('/api/workers/me/jobs?radius_km=100&view=home', { headers: { Authorization: `Bearer ${t}` } });
   }
@@ -175,8 +182,7 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     const w = await createWorker(api, 'longe');
     extras.push(w);
     const t = await getWorkerToken(api, w);
-    await saveServiceArea(api, t);
-    await saveAvailability(api, t);
+    await completeWorkerProfile(pool, w.id);
     await pool.query(`UPDATE workers SET occupation = 'AT', sex_encrypted = $2 WHERE id = $1`, [w.id, Buffer.from('FEMALE', 'utf8').toString('base64')]);
     // move a zona viva para Mendoza; `location` é coluna GERADA de lat/lng (migration 084), então só lat/lng se atualizam
     await pool.query(
