@@ -16,8 +16,9 @@ import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiServi
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, d?: string | { defaultValue?: string }) =>
-      (typeof d === 'string' ? d : d?.defaultValue) ?? key,
+    // `{ count }` is rendered as `key:count` so a test can read the "Te faltan N" the person sees.
+    t: (key: string, d?: string | { defaultValue?: string; count?: number }) =>
+      typeof d === 'object' && d?.count !== undefined ? `${key}:${d.count}` : (typeof d === 'string' ? d : d?.defaultValue) ?? key,
   }),
 }));
 
@@ -229,5 +230,55 @@ describe('ProfileCompletionSummary — erro no fetch (linha 81 do catch)', () =>
     );
     expect(updateOnUnmountedWarning).toBe(false);
     errorSpy.mockRestore();
+  });
+});
+
+// 131 F14/F15: the summary uses the same model as the home and is an accessible dialog.
+describe('ProfileCompletionSummary — same model as the home (F14)', () => {
+  it('same missingFields as the home → same "Te faltan N" (rows, not tokens) and no percentage', async () => {
+    // 3 tokens → 2 rows (general + documents): the home title counts rows.
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['phone', 'first_name', 'doc_criminal_record'] }));
+    mockGetAvailability.mockResolvedValue([]);
+
+    const { container } = render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+    await screen.findByTestId('summary-pending');
+
+    expect(container.textContent).not.toMatch(/\d+\s*%/);
+    expect(container.textContent).not.toMatch(/\(\d+\/\d+\)/);
+    expect(screen.queryByText('profile.pendingTasks.title:2')).toBeInTheDocument();
+  });
+});
+
+describe('ProfileCompletionSummary — accessible dialog (F15)', () => {
+  it('has role="dialog" named by its title', async () => {
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['phone'] }));
+    mockGetAvailability.mockResolvedValue([]);
+
+    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+    await screen.findByTestId('summary-pending');
+
+    expect(screen.getByRole('dialog', { name: 'Resumen de tu registro' })).toBeInTheDocument();
+  });
+
+  it('Escape calls onClose', async () => {
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: ['phone'] }));
+    mockGetAvailability.mockResolvedValue([]);
+    const onClose = vi.fn();
+
+    render(<ProfileCompletionSummary onClose={onClose} onGoToTab={vi.fn()} />);
+    await screen.findByTestId('summary-pending');
+
+    fireEvent.keyDown(screen.getByTestId('profile-completion-summary'), { key: 'Escape', code: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the complete branch also has "Seguir editando"', async () => {
+    mockGetProgress.mockResolvedValue(makeWorkerProgress({ missingFields: [] }));
+    mockGetAvailability.mockResolvedValue([]);
+
+    render(<ProfileCompletionSummary onClose={vi.fn()} onGoToTab={vi.fn()} />);
+    await screen.findByTestId('summary-complete');
+
+    expect(screen.getByTestId('summary-keep-editing')).toBeInTheDocument();
   });
 });
