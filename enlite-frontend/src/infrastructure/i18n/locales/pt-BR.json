@@ -476,7 +476,7 @@
       "AT": "Acompanhante Terapêutico",
       "CAREGIVER": "Cuidador(a)",
       "NURSE": "Enfermeira(o)",
-      "KINESIOLOGIST": "Kinesióloga(o)",
+      "KINESIOLOGIST": "Fisioterapeuta",
       "PSYCHOLOGIST": "Psicóloga(o)",
       "knowledgeLevel": "Nível de Estudos Alcançados",
       "SECONDARY": "Ensino Médio",
@@ -754,6 +754,7 @@
       "title_other": "Faltam {{count}} passos para você se candidatar",
       "completedOf": "Você já completou {{done}} de {{total}}",
       "completeAction": "Completar",
+      "toggleFields": "{{label}}: ver os {{count}} campos",
       "uploadAction": "Enviar agora"
     },
     "wizard": {

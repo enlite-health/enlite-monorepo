@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@presentation/components/atoms/Button';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
@@ -32,10 +33,84 @@ interface TaskRow {
   label: string;
   actionLabel: string;
   url: string;
-  /** Rótulos dos campos que faltam nesta aba (só linha de registro; documento é a própria linha). */
-  fields?: string[];
+  /** Campos que faltam nesta aba (só linha de registro; documento é a própria linha). */
+  fields?: Array<{ token: string; label: string }>;
   /** Fase 3/DD4 — só `true` na linha do `doc_criminal_record`, país AR. */
   showAntecedentesHelp?: boolean;
+}
+
+/** More fields than this fold behind the row label, so a nearly empty registration keeps the home short (F06). */
+const FOLD_FIELDS_ABOVE = 3;
+
+function PendingRowView({ row }: { row: TaskRow }): JSX.Element {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const fields = row.fields ?? [];
+  const folds = fields.length > FOLD_FIELDS_ABOVE;
+  const listId = `pending-fields-${row.key}`;
+
+  return (
+    <div data-testid="pending-task-row" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+      <div className="flex items-center gap-2">
+        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+        {folds ? (
+          <button
+            type="button"
+            data-testid="pending-task-fields-toggle"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-label={t('profile.pendingTasks.toggleFields', { label: row.label, count: fields.length })}
+            onClick={() => setOpen((v) => !v)}
+            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1 text-left focus:outline-none focus:ring-2 focus:ring-neutral-400 rounded"
+          >
+            <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900">
+              {row.label}
+            </Text>
+            <Text as="span" size="xs" weight="medium" color="inherit" className="rounded-full bg-white px-2 text-neutral-800">
+              {fields.length}
+            </Text>
+            <ChevronDown className={`w-4 h-4 shrink-0 text-neutral-600 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          <Text as="span" size="sm" weight="medium" color="inherit" className="min-w-0 flex-1 text-amber-900">
+            {row.label}
+          </Text>
+        )}
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          className="min-h-[44px]"
+          aria-label={`${row.actionLabel} — ${row.label}`}
+          onClick={() => navigate(row.url)}
+        >
+          {row.actionLabel}
+        </Button>
+      </div>
+      {fields.length > 0 && (
+        // Spec 131 (F04/F06/F10): one neutral 44 px button per missing field. Folded lists stay in the DOM (`hidden` class: Tailwind `flex` would beat the HTML attribute).
+        <ul id={listId} className={`mt-2 flex-wrap gap-1.5 ${folds && !open ? 'hidden' : 'flex'}`} data-testid="pending-task-fields">
+          {fields.map((field) => (
+            <li key={field.token} className="max-w-full">
+              <button
+                type="button"
+                data-testid={`missing-field-${field.token}`}
+                aria-label={t('publicVacancy.incompleteModal.goToField', { field: field.label })}
+                onClick={() => navigate(buildProfileUrl(destinationFor(field.token)))}
+                className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full border border-neutral-300 bg-white px-3 text-left transition-colors hover:bg-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-400"
+              >
+                <Text as="span" size="xs" weight="medium" color="inherit" className="text-neutral-800">
+                  {field.label}
+                </Text>
+                <ChevronRight className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -90,7 +165,6 @@ export function PendingTasksCard({
   className = '',
 }: PendingTasksCardProps): JSX.Element | null {
   const { t } = useTranslation();
-  const navigate = useNavigate();
 
   /** Nome legível de um token doc_* (ex.: doc_resume_cv → "Currículum vitae"). */
   const docLabel = (token: string): string =>
@@ -120,7 +194,7 @@ export function PendingTasksCard({
         actionLabel: t('profile.pendingTasks.completeAction'),
         url: urlOf(row),
         // Spec 131 (F06): a lista por campo vive dentro da linha; rótulo igual ao da aba não repete.
-        fields: row.tokens.map(docLabel).filter((field) => field !== label),
+        fields: row.tokens.map((token) => ({ token, label: docLabel(token) })).filter((field) => field.label !== label),
       };
     }
     if (row.kind === 'document-generic') {
@@ -176,41 +250,10 @@ export function PendingTasksCard({
         {t('profile.pendingTasks.completedOf', { done: completedCount, total })}
       </Text>
 
-      <div className="flex flex-col gap-3" data-testid="pending-tasks-rows" data-clarity-mask="True">
+      <div className="flex flex-col gap-2" data-testid="pending-tasks-rows" data-clarity-mask="True">
         {rows.map((row) => (
           <div key={row.key}>
-            <div
-              data-testid="pending-task-row"
-              className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2"
-            >
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900">
-                  {row.label}
-                </Text>
-                {row.fields && row.fields.length > 0 && (
-                  <ul className="mt-1 list-disc pl-4" data-testid="pending-task-fields">
-                    {row.fields.map((field) => (
-                      <li key={field}>
-                        <Text as="span" size="xs" color="inherit" className="text-neutral-800">
-                          {field}
-                        </Text>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                className="min-h-[44px]"
-                aria-label={`${row.actionLabel} — ${row.label}`}
-                onClick={() => navigate(row.url)}
-              >
-                {row.actionLabel}
-              </Button>
-            </div>
+            <PendingRowView row={row} />
             {row.showAntecedentesHelp && <AntecedentesHelpExpandable className="mt-1 pl-1" />}
           </div>
         ))}

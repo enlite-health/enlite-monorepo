@@ -754,6 +754,7 @@
       "title_other": "Te faltan {{count}} pasos para postularte",
       "completedOf": "Ya completaste {{done}} de {{total}}",
       "completeAction": "Completar",
+      "toggleFields": "{{label}}: ver los {{count}} campos",
       "uploadAction": "Subir ahora"
     },
     "wizard": {

@@ -129,9 +129,9 @@ export function GeneralInfoFormFields({
 
         {/* Sex */}
         <Controller name="sex" control={control} render={({ field }) => (
-          <FormField label={t('workerRegistration.generalInfo.sex')} htmlFor="sex" error={errors.sex?.message}
+          <FormField label={t('workerRegistration.generalInfo.sex')} htmlFor="sex"
             hint={t('workerRegistration.generalInfo.sexHint')}>
-            <Combobox inputSize="compact" id="sex"
+            <Combobox inputSize="compact" id="sex" error={errors.sex?.message}
               options={[
                 { value: 'male', label: t('workerRegistration.generalInfo.male') },
                 { value: 'female', label: t('workerRegistration.generalInfo.female') },
@@ -146,7 +146,7 @@ export function GeneralInfoFormFields({
         <Controller name="gender" control={control} render={({ field }) => (
           <FormField label={t('workerRegistration.generalInfo.gender')} htmlFor="gender"
             hint={t('workerRegistration.generalInfo.genderHint')}>
-            <Combobox inputSize="compact" id="gender"
+            <Combobox inputSize="compact" id="gender" error={errors.gender?.message}
               options={[
                 { value: 'male', label: t('workerRegistration.generalInfo.male') },
                 { value: 'female', label: t('workerRegistration.generalInfo.female') },
@@ -213,7 +213,7 @@ export function GeneralInfoFormFields({
         {/* Profession */}
         <Controller name="profession" control={control} render={({ field }) => (
           <FormField label={t('workerRegistration.generalInfo.profession')} htmlFor="profession">
-            <Combobox inputSize="compact" id="profession" options={professionOptions}
+            <Combobox inputSize="compact" id="profession" error={errors.profession?.message} options={professionOptions}
               placeholder={t('workerRegistration.generalInfo.select')} clearLabel={t('workerRegistration.generalInfo.select')} value={field.value ?? ''}
               onChange={(val) => { field.onChange(val); triggerSave(); }}
             />
@@ -222,8 +222,8 @@ export function GeneralInfoFormFields({
 
         {/* Knowledge Level */}
         <Controller name="knowledgeLevel" control={control} render={({ field }) => (
-          <FormField label={t('workerRegistration.generalInfo.knowledgeLevel')} htmlFor="knowledgeLevel" error={errors.knowledgeLevel?.message}>
-            <Combobox inputSize="compact" id="knowledgeLevel" options={knowledgeOptions}
+          <FormField label={t('workerRegistration.generalInfo.knowledgeLevel')} htmlFor="knowledgeLevel">
+            <Combobox inputSize="compact" id="knowledgeLevel" error={errors.knowledgeLevel?.message} options={knowledgeOptions}
               placeholder={t('workerRegistration.generalInfo.select')} clearLabel={t('workerRegistration.generalInfo.select')} value={field.value ?? ''}
               onChange={(val) => { field.onChange(val); triggerSave(); }}
             />
@@ -255,8 +255,8 @@ export function GeneralInfoFormFields({
 
         {/* Years Experience */}
         <Controller name="yearsExperience" control={control} render={({ field }) => (
-          <FormField label={t('workerRegistration.generalInfo.yearsExperience')} htmlFor="yearsExperience" error={errors.yearsExperience?.message}>
-            <Combobox inputSize="compact" id="yearsExperience"
+          <FormField label={t('workerRegistration.generalInfo.yearsExperience')} htmlFor="yearsExperience">
+            <Combobox inputSize="compact" id="yearsExperience" error={errors.yearsExperience?.message}
               options={[
                 { value: '0_2', label: t('workerRegistration.generalInfo.years0to2') },
                 { value: '3_5', label: t('workerRegistration.generalInfo.years3to5') },

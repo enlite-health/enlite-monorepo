@@ -1,5 +1,5 @@
-import { useState, useRef, memo } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState, useRef, useEffect, memo } from 'react';
+import { useForm, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
 import { useWorkerRegistrationStore } from '@presentation/stores/workerRegistrationStore';
@@ -73,6 +73,15 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
   });
 
   const { getValues } = form;
+
+  // F13: a failed save marks the field the person just touched (border + message); the next successful save clears it.
+  const lastEditedRef = useRef<FieldPath<GeneralInfoFormData>>();
+  useEffect(() => {
+    const subscription = form.watch((_values, { name }) => {
+      if (name) lastEditedRef.current = name;
+    });
+    return () => subscription.unsubscribe();
+  }, [form]);
 
   // O formulário é populado pelos `defaultValues` acima, que leem do store
   // (Zustand). A WorkerProfilePage já fez `getProgress()` + `hydrateFromServer()`
@@ -174,6 +183,8 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
     async () => {
       const values = getValues();
       const saved = await saveGeneralInfo(buildSavePayload(values));
+      const edited = lastEditedRef.current;
+      if (edited && form.getFieldState(edited).error?.type === 'save') form.clearErrors(edited);
 
       // O 200 desta rota tem DOIS ramos (contrato: `WorkerGeneralInfoOk200`).
       // O degradado — `{ message, missingFields: null }` — significa "gravei,
@@ -214,7 +225,9 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
     500,
     (error) => {
       if (phoneConflictOpenRef.current) return; // modal aberta → sem toasts
-      showToast(resolveSaveErrorMessage(error), 'error', 'profile-save');
+      const message = resolveSaveErrorMessage(error);
+      if (lastEditedRef.current) form.setError(lastEditedRef.current, { type: 'save', message });
+      showToast(message, 'error', 'profile-save');
     },
   );
 

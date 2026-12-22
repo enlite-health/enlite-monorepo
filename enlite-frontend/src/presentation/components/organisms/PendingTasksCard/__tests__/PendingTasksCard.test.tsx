@@ -379,4 +379,22 @@ describe('PendingTasksCard — spec 131 (F04, F06)', () => {
     const titleCount = Number(screen.getByRole('heading', { level: 2 }).textContent?.match(/\d+/)?.[0]);
     expect(titleCount).toBe(rows.length);
   });
+
+  it('(3) F06: aba com mais de 3 campos dobra a lista atrás do rótulo; 1 campo aparece direto', () => {
+    const { unmount } = render(<PendingTasksCard missingFields={TOKENS_21} profession="AT" />);
+    const toggle = screen.getAllByTestId('pending-task-fields-toggle')[0];
+    const list = document.getElementById(toggle.getAttribute('aria-controls') as string) as HTMLElement;
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(list).toHaveClass('hidden');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(list).not.toHaveClass('hidden');
+    unmount();
+
+    render(<PendingTasksCard missingFields={['knowledge_level']} profession="AT" />);
+    expect(screen.queryByTestId('pending-task-fields-toggle')).toBeNull();
+    expect(screen.getByTestId('pending-task-fields')).not.toHaveClass('hidden');
+    fireEvent.click(screen.getByTestId('missing-field-knowledge_level'));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=knowledgeLevel');
+  });
 });

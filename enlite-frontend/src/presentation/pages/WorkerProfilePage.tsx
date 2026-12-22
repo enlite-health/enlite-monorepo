@@ -148,6 +148,8 @@ export function WorkerProfilePage(): JSX.Element {
       if (!target) return;
 
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // 131 F04: the home button lands ON the field, so keyboard focus goes there too (no-op on non-focusable wrappers).
+      if (activeTab !== 'documents') (target as HTMLElement).focus({ preventScroll: true });
 
       // Apply transitional highlight
       target.classList.add(...HIGHLIGHT_CLASS.split(' '));
