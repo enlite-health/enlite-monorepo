@@ -273,8 +273,8 @@ export function WorkerEditModal({ worker, onClose, onSaved }: WorkerEditModalPro
           onCancelDemote={() => setDemotePending(null)}
         />
 
-        {/* Scrollable body — pb-56: room for the last dropdown to open without covering its own field */}
-        <form onSubmit={handleSubmit((v) => onSubmit(v))} className="flex-1 overflow-y-auto px-8 py-6 pb-56 flex flex-col gap-5">
+        {/* Scrollable body — pb-80 (320 px = Combobox PANEL_ROOM_PX): the last dropdown opens downward instead of covering its own field */}
+        <form onSubmit={handleSubmit((v) => onSubmit(v))} className="flex-1 overflow-y-auto px-8 py-6 pb-80 flex flex-col gap-5">
           {/* Identidade */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label={tm('firstName', 'Nombre')} htmlFor="we-firstName">

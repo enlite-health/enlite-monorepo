@@ -197,7 +197,7 @@ export function AdminWorkersPage(): JSX.Element {
           <img
             className="w-7 h-5"
             alt="Argentina"
-            src="https://c.animaapp.com/UVSSEdVv/img/group-237688.svg"
+            src="/flags/ar.svg"
           />
           <Typography variant="body" weight="medium" className="text-[#737373]">
             {t('common.country')}
