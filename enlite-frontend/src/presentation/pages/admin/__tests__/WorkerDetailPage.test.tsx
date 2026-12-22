@@ -1,5 +1,6 @@
+import { useCallback, useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import WorkerDetailPage from '../WorkerDetailPage';
 import type { WorkerDetail } from '@domain/entities/Worker';
@@ -54,8 +55,17 @@ vi.mock('@presentation/components/features/admin/WorkerDetail/WorkerContactCard'
 }));
 
 vi.mock('@presentation/components/features/admin/WorkerDetail/WorkerPersonalInfoCard', () => ({
-  WorkerPersonalInfoCard: (props: Record<string, unknown>) => (
-    <div data-testid="worker-personal-info-card" data-props={JSON.stringify(props)} />
+  WorkerPersonalInfoCard: (props: Record<string, unknown> & { onEdit?: () => void }) => (
+    <div data-testid="worker-personal-info-card" data-props={JSON.stringify(props)}>
+      {props.onEdit && <button data-testid="open-edit" onClick={props.onEdit} />}
+    </div>
+  ),
+}));
+
+// The drawer's own save flow is covered in WorkerEditModal.test; here only its `onSaved` contract matters.
+vi.mock('@presentation/components/features/admin/WorkerDetail/WorkerEditModal', () => ({
+  WorkerEditModal: ({ onSaved }: { onSaved: () => void }) => (
+    <button data-testid="save-edit" onClick={() => onSaved()} />
   ),
 }));
 
@@ -480,5 +490,29 @@ describe('WorkerDetailPage — id de worker fundido na rota', () => {
     render(<WorkerDetailPage />);
 
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+// ── Spec 131 BO-15: title follows the saved name ──────────────────────────────
+
+describe('WorkerDetailPage — título após salvar no drawer (spec 131 BO-15)', () => {
+  it('(7) salvar o sobrenome no drawer atualiza o h1 sem recarregar a página', async () => {
+    // Page and WorkerDetailContent each call useWorkerDetail → two independent instances, like the real hook:
+    // an instance only sees new data when ITS OWN refetch runs.
+    let server: WorkerDetail = { ...MOCK_WORKER };
+    mockUseWorkerDetail.mockImplementation(() => {
+      const [worker, setWorker] = useState<WorkerDetail>(server);
+      const refetch = useCallback(async () => setWorker({ ...server }), []);
+      return { worker, isLoading: false, error: null, refetch, fetchedForId: 'worker-123' };
+    });
+
+    render(<WorkerDetailPage />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ana Silva');
+
+    await userEvent.click(screen.getByTestId('open-edit'));
+    server = { ...server, lastName: 'Souza' };
+    await userEvent.click(screen.getByTestId('save-edit'));
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ana Souza'));
   });
 });
