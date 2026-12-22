@@ -146,6 +146,18 @@ describe('ServiceAddressTab - Auto Save & Toast', () => {
     expect(await screen.findByTestId('toast-error')).toBeTruthy();
   });
 
+  it('F01: a network failure shows the friendly offline text, not "Failed to fetch"', async () => {
+    render(<><ServiceAddressTab /><Toaster /></>);
+    await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+
+    const onError = vi.mocked(useAutoSave).mock.calls[0][2]!;
+    act(() => onError(new TypeError('Failed to fetch')));
+
+    const toast = await screen.findByTestId('toast-error');
+    expect(toast.textContent).toContain(esJson.profile.saveOffline);
+    expect(toast.textContent).not.toContain('Failed to fetch');
+  });
+
   it('should render read-only city and postal code fields', async () => {
     const { getByTestId } = render(<ServiceAddressTab />);
     await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());

@@ -10,6 +10,7 @@ import { DistanceSlider } from '@presentation/components/shared/DistanceSlider';
 import { InputWithIcon } from '@presentation/components/molecules';
 import { useAutoSave } from '@presentation/hooks/useAutoSave';
 import { useToast } from '@presentation/hooks/useToast';
+import { resolveAutosaveError } from '@presentation/utils/resolveAutosaveError';
 import { Checkbox, Typography } from '@presentation/components/atoms';
 import { extractAddressComponents } from '@application/use-cases/extractAddressComponents';
 
@@ -145,7 +146,7 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
     500,
     (error) => {
       showToast(
-        error instanceof Error ? error.message : t('workerRegistration.serviceAddress.saveError'),
+        resolveAutosaveError(error, t, 'workerRegistration.serviceAddress.saveError'),
         'error',
         'profile-save',
       );
