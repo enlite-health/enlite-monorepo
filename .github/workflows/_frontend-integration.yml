@@ -906,11 +906,16 @@ jobs:
           git fetch --quiet origin "$BASE_REF"
           ALTERADOS=$(git diff --name-only "origin/$BASE_REF...HEAD")
           echo "Arquivos alterados:"; echo "$ALTERADOS"
-          if grep -qE '^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)' <<< "$ALTERADOS"; then
+          # D1038: mudança em fluxo LIGADO à entrevista de pré-seleção (Kanban, aba kanban do paciente, matching, qualquer coisa
+          # `prescreening` em src/) também roda a tela do painel desse fluxo. O 2º regex é case-insensitive só para o nome.
+          RE_DIRETO='^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)'
+          RE_LIGADOS='^(enlite-frontend/src/presentation/components/features/admin/Kanban/|enlite-frontend/src/presentation/components/features/admin/PatientDetail/kanban/|worker-functions/src/modules/matching/)'
+          RE_NOME='^(enlite-frontend|worker-functions)/src/.*prescreening'
+          if grep -qE "$RE_DIRETO|$RE_LIGADOS" <<< "$ALTERADOS" || grep -qiE "$RE_NOME" <<< "$ALTERADOS"; then
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           else
             echo "rodar=false" >> "$GITHUB_OUTPUT"
-            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh nem este workflow"
+            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh, este workflow, o Kanban (admin/Kanban/, PatientDetail/kanban/), worker-functions/src/modules/matching/ nem caminho de src/ com prescreening"
           fi
 
   prescreening:
