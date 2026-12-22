@@ -593,6 +593,36 @@ describe('KanbanCard — completado badge', () => {
     expect(screen.queryByTestId('completado-badge')).not.toBeInTheDocument();
   });
 
+  it.each(['QUALIFIED', 'IN_DOUBT', 'COMPLETED'])(
+    'duplicate prescreening badge: talentum card in COMPLETED with %s shows only talentum-badge',
+    (status) => {
+      render(<KanbanCard {...defaultProps} stage="COMPLETED" talentumStatus={status} internalStage={status} />);
+      expect(screen.getByTestId('talentum-badge')).toHaveTextContent(`admin.kanban.talentumStatus.${status}`);
+      expect(screen.queryByTestId('completado-badge')).not.toBeInTheDocument();
+    },
+  );
+
+  it('duplicate prescreening badge: talentum card in BLOQUEADO with QUALIFIED shows only talentum-badge', () => {
+    render(<KanbanCard {...defaultProps} stage="BLOQUEADO" talentumStatus="QUALIFIED" internalStage="QUALIFIED" />);
+    expect(screen.getByTestId('talentum-badge')).toBeInTheDocument();
+    expect(screen.queryByTestId('completado-badge')).not.toBeInTheDocument();
+  });
+
+  it.each(['COMPLETED', 'BLOQUEADO'])(
+    'duplicate prescreening badge: non-talentum card (talentumStatus null) in %s keeps completado-badge',
+    (stage) => {
+      render(<KanbanCard {...defaultProps} stage={stage} talentumStatus={null} internalStage="QUALIFIED" />);
+      expect(screen.queryByTestId('talentum-badge')).not.toBeInTheDocument();
+      expect(screen.getByTestId('completado-badge')).toHaveTextContent('admin.kanban.completadoBadge.QUALIFIED');
+    },
+  );
+
+  it('keeps completado-badge when talentum-badge shows a different stage (PENDING = still analysing)', () => {
+    render(<KanbanCard {...defaultProps} stage="COMPLETED" talentumStatus="PENDING" internalStage="COMPLETED" />);
+    expect(screen.getByTestId('talentum-badge')).toHaveTextContent('admin.kanban.talentumStatus.PENDING');
+    expect(screen.getByTestId('completado-badge')).toBeInTheDocument();
+  });
+
   it('does NOT render completado badge when stage is not COMPLETED', () => {
     render(<KanbanCard {...defaultProps} stage="SELECTED" internalStage="QUALIFIED" />);
     expect(screen.queryByTestId('completado-badge')).not.toBeInTheDocument();
