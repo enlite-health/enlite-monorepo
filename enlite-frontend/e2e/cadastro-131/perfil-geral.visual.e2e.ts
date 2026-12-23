@@ -225,6 +225,8 @@ test.describe('Spec 131 — perfil geral da prestadora (390×844)', () => {
     });
     expect.soft(red, 'F13: sem borda vermelha depois de salvar').toBe(false);
 
+    // o toast de sucesso (3 s) é transitório: no CI ainda estava no topo quando o print saiu
+    await expect(page.getByTestId('toast-success'), 'o toast "guardada con éxito" some antes do pixel').toBeHidden({ timeout: 10_000 });
     await page.getByTestId('autosave-status').scrollIntoViewIfNeeded(); // o status mora no pé do formulário
     await expectMaskBudget131(page, 'P12');
     await expect(page).toHaveScreenshot('p12.png', { animations: 'disabled', mask: masks131(page) });
