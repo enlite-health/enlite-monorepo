@@ -4,6 +4,8 @@
  * Real frontend + real API + real Postgres: no data mock. The only mock is the staff IDENTITY (`loginStaff131`); the Google
  * host is aborted (third-party block, nothing billed). Requests are COUNTED (`page.on('request')`), never intercepted.
  *
+ * Phase 4 adds the pixel rule: `toHaveScreenshot` AFTER the behavior assertions of each state (mask budget measured first).
+ *
  * Phase 0: B04–B08 are RED today, each by the defect of its row in `testes-visuais.md`:
  *   B04 BO-04 · B05 BO-09 · B06 BO-08 · B07 BO-06/F12 · B08 BO-16.
  * They go green when the fixes land. Soft assertions list every broken rule of a state in one run.
@@ -13,7 +15,7 @@ import { runSQL } from '../helpers/patient-detail-a-helper';
 import type { MockUser } from '../helpers/abac-stack-helper';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import { ABAC_TENANT } from '../helpers/abac-stack-helper';
-import { seed131, cleanup131, loginStaff131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginStaff131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 // Copy of the unit-test strings of T015 (the keys do not exist yet): literal on purpose.
 const NO_POINT_WARNING = 'Sin ubicar, la prestadora queda bloqueada para postularse';
@@ -131,6 +133,13 @@ async function retype(page: Page, field: Locator, text: string): Promise<void> {
   else await page.keyboard.press('Backspace');
 }
 
+/**
+ * Mask of the sheet rows behind the drawer's backdrop: "Registrado en"/"Actualizado en" print the seed's NOW() (the day the suite
+ * runs), not the state under test, and the card gives them no testid. The row (label + value) is masked; the drawer stays in the photo.
+ */
+const clockRows131 = (page: Page): Locator[] =>
+  ['Registrado en:', 'Actualizado en:'].map((l) => page.getByTestId('worker-contact-card').getByText(l, { exact: true }).locator('..'));
+
 const overlapArea = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }): number => {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
@@ -156,6 +165,8 @@ test.describe('drawer de edição do admin (B04–B08)', () => {
     await soft(page.getByTestId('we-demote-confirm'), 'BO-04: confirmação de rebaixamento visível').toBeVisible();
     // Today the PATCH leaves right after the click (and the drawer closes): the 3 s above already covered that window.
     soft(patches.n(), 'BO-04: PATCH …/profile enviados antes de confirmar').toBe(0);
+    await expectMaskBudget131(page, 'B04', clockRows131(page));
+    await expect(page).toHaveScreenshot('b04.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B05 — drawer · endereço sem sugestão: erro na área do cabeçalho sem rolar e aviso de bloqueio', async ({ page }) => {
@@ -178,6 +189,8 @@ test.describe('drawer de edição do admin (B04–B08)', () => {
     soft(errorBox?.y ?? Number.POSITIVE_INFINITY, `BO-09: erro a ${errorBox?.y ?? 'n/a'} px do topo, limite ${budget} px`).toBeLessThan(budget);
     await soft(drawer.getByTestId('we-error-banner'), 'BO-09: faixa de erro sob o cabeçalho').toBeVisible();
     await soft(drawer.getByText(NO_POINT_WARNING).first(), 'BO-09: aviso de bloqueio').toBeVisible();
+    await expectMaskBudget131(page, 'B05', clockRows131(page));
+    await expect(page).toHaveScreenshot('b05.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B06 — drawer · endereço apagado: drawer aberto, erro visível e 0 PUT …/service-area', async ({ page }) => {
@@ -196,6 +209,8 @@ test.describe('drawer de edição do admin (B04–B08)', () => {
     await soft(page.getByTestId('worker-edit-modal'), 'BO-08: drawer segue aberto').toBeVisible();
     await soft(page.getByText(ADDRESS_REQUIRED_ERROR).first(), 'BO-08: erro "La dirección no puede quedar vacía"').toBeVisible();
     soft(puts.n(), 'BO-08: PUT …/service-area enviados').toBe(0);
+    await expectMaskBudget131(page, 'B06', clockRows131(page));
+    await expect(page).toHaveScreenshot('b06.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
     // O endereço gravado não muda (vale hoje e depois do conserto).
     expect(runSQL(`SELECT address_line FROM worker_service_areas WHERE worker_id = '${w.workerId}'`), 'o endereço no banco não mudou').toBe(ADDRESS_LINE);
   });
@@ -212,6 +227,8 @@ test.describe('drawer de edição do admin (B04–B08)', () => {
     const triggerText = (await trigger.innerText()).trim();
     soft(triggerText, 'F12: gatilho mostra os 2 nomes').toBe('Adicciones, Psicosis');
     soft(triggerText, 'F12: gatilho não conta').not.toMatch(/seleccionados/i);
+    await expectMaskBudget131(page, 'B07', clockRows131(page));
+    await expect(page).toHaveScreenshot('b07.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B08 — drawer · raio aberto: sem opção "—" e o painel não cobre o campo "Dirección"', async ({ page }) => {
@@ -238,5 +255,7 @@ test.describe('drawer de edição do admin (B04–B08)', () => {
     const field = await address.boundingBox();
     expect(panel && field, 'controle: painel e campo têm caixa').toBeTruthy();
     soft(overlapArea(panel!, field!), 'BO-16: área (px²) do painel sobre o campo "Dirección"').toBe(0);
+    await expectMaskBudget131(page, 'B08', clockRows131(page));
+    await expect(page).toHaveScreenshot('b08.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 });
