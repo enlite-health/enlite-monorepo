@@ -2,6 +2,11 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { Pool } from 'pg';
 import { WorkerDocExpiry, UpdateDocExpiryDTO } from '@modules/worker';
 
+/** `undefined` quando a linha não vem da view (`findByWorkerId` lê `worker_documents`): a flag some do JSON. */
+function statusIs(status: unknown, expected: 'EXPIRED' | 'EXPIRING_SOON'): boolean | undefined {
+  return status === undefined ? undefined : status === expected;
+}
+
 // =====================================================
 // DocExpiryRepository
 // Gerencia vencimentos de documentos (migration 015)
@@ -53,15 +58,14 @@ export class DocExpiryRepository {
     return this.mapRow(result.rows[0]);
   }
 
+  // `_daysAhead` é ignorado: a janela de 30 dias é fixa na view.
   async findExpiringSoon(_daysAhead = 30): Promise<WorkerDocExpiry[]> {
+    // A view (096) expõe o estado por documento: EXPIRED | EXPIRING_SOON | VALID (sem data também é VALID).
     const result = await this.pool.query(
       `SELECT * FROM workers_docs_expiry_alert
-       WHERE criminal_expiring_soon = true
-          OR insurance_expiring_soon = true
-          OR profreg_expiring_soon = true
-          OR criminal_expired = true
-          OR insurance_expired = true
-          OR profreg_expired = true`,
+       WHERE criminal_record_status <> 'VALID'
+          OR insurance_status <> 'VALID'
+          OR professional_reg_status <> 'VALID'`,
     );
     return result.rows.map(this.mapRow);
   }
@@ -72,12 +76,12 @@ export class DocExpiryRepository {
       criminalRecordExpiry: row.criminal_record_expiry ? new Date(row.criminal_record_expiry as string) : null,
       insuranceExpiry: row.insurance_expiry ? new Date(row.insurance_expiry as string) : null,
       professionalRegExpiry: row.professional_reg_expiry ? new Date(row.professional_reg_expiry as string) : null,
-      criminalExpiringSoon: row.criminal_expiring_soon as boolean | undefined,
-      insuranceExpiringSoon: row.insurance_expiring_soon as boolean | undefined,
-      profregExpiringSoon: row.profreg_expiring_soon as boolean | undefined,
-      criminalExpired: row.criminal_expired as boolean | undefined,
-      insuranceExpired: row.insurance_expired as boolean | undefined,
-      profregExpired: row.profreg_expired as boolean | undefined,
+      criminalExpiringSoon: statusIs(row.criminal_record_status, 'EXPIRING_SOON'),
+      insuranceExpiringSoon: statusIs(row.insurance_status, 'EXPIRING_SOON'),
+      profregExpiringSoon: statusIs(row.professional_reg_status, 'EXPIRING_SOON'),
+      criminalExpired: statusIs(row.criminal_record_status, 'EXPIRED'),
+      insuranceExpired: statusIs(row.insurance_status, 'EXPIRED'),
+      profregExpired: statusIs(row.professional_reg_status, 'EXPIRED'),
     };
   }
 }

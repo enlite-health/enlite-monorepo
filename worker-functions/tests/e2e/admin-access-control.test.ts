@@ -272,16 +272,14 @@ describe('Admin Access Control E2E', () => {
     // Antes usavam requireAuth() genérico — qualquer worker autenticado alcançava.
     // knownBroken: endpoints que respondem 500 HOJE por drift de schema PRÉ-EXISTENTE
     // (nada a ver com o guard): by-status seleciona first_name/last_name, colunas que
-    // viraram *_encrypted; docs-expiring filtra a view workers_docs_expiry_alert por
-    // colunas (criminal_expiring_soon etc.) que a view não tem. Zero tráfego em 30d de
-    // prod — quebrados e sem uso. Quando alguém consertar (ou remover), o toBe(500)
+    // viraram *_encrypted. Zero tráfego em 30d de prod — quebrado e sem uso. Quando alguém consertar (ou remover), o toBe(500)
     // abaixo falha de propósito para esta exceção ser limpa junto.
     const encuadreRoutes: Array<{ method: 'get' | 'put'; path: string; knownBroken?: boolean }> = [
       { method: 'get', path: '/api/workers/status-dashboard' },
       { method: 'get', path: '/api/workers/by-status/REGISTERED', knownBroken: true },
       { method: 'put', path: '/api/workers/00000000-0000-0000-0000-000000000001/status' },
       { method: 'put', path: '/api/workers/00000000-0000-0000-0000-000000000001/occupation' },
-      { method: 'get', path: '/api/workers/docs-expiring', knownBroken: true },
+      { method: 'get', path: '/api/workers/docs-expiring' },
       { method: 'put', path: '/api/workers/00000000-0000-0000-0000-000000000001/doc-expiry' },
       { method: 'get', path: '/api/workers/00000000-0000-0000-0000-000000000001/encuadres' },
       { method: 'get', path: '/api/workers/00000000-0000-0000-0000-000000000001/cases' },
