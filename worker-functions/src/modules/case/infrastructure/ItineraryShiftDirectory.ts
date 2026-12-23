@@ -14,6 +14,13 @@ import type { WorkerDayShiftLister } from '../application/ports/PresenceTimePort
 import { readOccurrenceInputsByPatient } from './occurrenceInputs';
 import { occurrenceIdOf, WORKER_SCOPE_SQL } from './WorkerItineraryReader';
 
+/** A shift plus how the worker holds it: by the assignment (titular) or by the open absence she covers (substitute). */
+export interface WorkerShiftFacts extends ShiftFacts {
+  assignmentId: string;
+  absenceId: string | null;
+  isSubstitute: boolean;
+}
+
 export class ItineraryShiftDirectory implements ShiftDirectory, WorkerDayShiftLister {
   private poolMemo?: Pool;
 
@@ -27,19 +34,27 @@ export class ItineraryShiftDirectory implements ShiftDirectory, WorkerDayShiftLi
   }
 
   async resolve(candidates: ReadonlyArray<{ occurrenceId: string; workerId: string }>, window: { from: string; to: string }): Promise<Map<string, ShiftFacts>> {
+    if (candidates.length === 0) return new Map();
+    return withActorContext(this.pool, (client) => this.resolveWith(client, candidates, window));
+  }
+
+  /** Body of `resolve` on the received client: a caller inside a transaction must not take a second connection from the pool. */
+  async resolveWith(
+    client: PoolClient,
+    candidates: ReadonlyArray<{ occurrenceId: string; workerId: string }>,
+    window: { from: string; to: string },
+  ): Promise<Map<string, WorkerShiftFacts>> {
     const wanted = new Map(candidates.map((c) => [c.occurrenceId, c.workerId]));
     const workerIds = [...new Set(candidates.map((c) => c.workerId))];
-    const found = new Map<string, ShiftFacts>();
+    const found = new Map<string, WorkerShiftFacts>();
     if (workerIds.length === 0) return found;
 
-    await withActorContext(this.pool, async (client) => {
-      const workerTest = await this.workerTestFlags(client, workerIds);
-      for (const workerId of workerIds) {
-        for (const facts of await this.shiftsOfWorker(client, workerId, window, workerTest.get(workerId) === true)) {
-          if (wanted.get(facts.occurrenceId) === workerId) found.set(facts.occurrenceId, facts);
-        }
+    const workerTest = await this.workerTestFlags(client, workerIds);
+    for (const workerId of workerIds) {
+      for (const facts of await this.shiftsOfWorker(client, workerId, window, workerTest.get(workerId) === true)) {
+        if (wanted.get(facts.occurrenceId) === workerId) found.set(facts.occurrenceId, facts);
       }
-    });
+    }
     return found;
   }
 
@@ -51,8 +66,8 @@ export class ItineraryShiftDirectory implements ShiftDirectory, WorkerDayShiftLi
     });
   }
 
-  private async shiftsOfWorker(client: PoolClient, workerId: string, window: { from: string; to: string }, workerIsTest: boolean): Promise<ShiftFacts[]> {
-    const out: ShiftFacts[] = [];
+  private async shiftsOfWorker(client: PoolClient, workerId: string, window: { from: string; to: string }, workerIsTest: boolean): Promise<WorkerShiftFacts[]> {
+    const out: WorkerShiftFacts[] = [];
     const byPatient = await readOccurrenceInputsByPatient(client, {
       scopeSql: WORKER_SCOPE_SQL,
       extraJoin: 'JOIN patients p ON p.id = pcs.patient_id AND p.deleted_at IS NULL',
@@ -70,6 +85,7 @@ export class ItineraryShiftDirectory implements ShiftDirectory, WorkerDayShiftLi
         out.push({
           occurrenceId: occurrenceIdOf(o.slotId, o.date, workerId), slotId: o.slotId, onDate: o.date, workerId, serviceId: o.serviceId, patientId, country: patient.country,
           startsAt, endsAt, startTime: o.startTime, endTime: o.endTime, isTest: patient.isTest || workerIsTest,
+          assignmentId: o.assignmentId, absenceId: o.absenceId, isSubstitute: o.substituteWorkerId === workerId,
         });
       }
     }

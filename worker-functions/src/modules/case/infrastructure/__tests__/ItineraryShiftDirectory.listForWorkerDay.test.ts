@@ -44,3 +44,41 @@ describe('ItineraryShiftDirectory.listForWorkerDay', () => {
     expect(await new ItineraryShiftDirectory({} as Pool).listForWorkerDay(WORKER, '2026-11-26')).toEqual([]);
   });
 });
+
+describe('ItineraryShiftDirectory.resolveWith (spec 133 B2)', () => {
+  const TITULAR = 'a1b2c3d4-0000-4000-8000-000000000005';
+  const callerClient = { query: jest.fn(clientDouble.query.getMockImplementation()) };
+  const window = { from: DATE, to: DATE };
+  const candidates = [{ occurrenceId: EXPECTED_OCCURRENCE_ID, workerId: WORKER }];
+  const resolveWith = () => new ItineraryShiftDirectory({} as Pool).resolveWith(callerClient as never, candidates, window);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (readOccurrenceInputsByPatient as jest.Mock).mockResolvedValue(new Map([[PATIENT, inputs]]));
+  });
+
+  it('titular: reads only on the received client and says which assignment holds the shift', async () => {
+    const out = await resolveWith();
+    expect([...out.keys()]).toEqual([EXPECTED_OCCURRENCE_ID]);
+    expect(out.get(EXPECTED_OCCURRENCE_ID)).toMatchObject({ assignmentId: 'as1', absenceId: null, isSubstitute: false });
+    expect(readOccurrenceInputsByPatient).toHaveBeenCalledWith(callerClient, expect.anything());
+    expect(callerClient.query).toHaveBeenCalledTimes(2);
+    expect(clientDouble.query).not.toHaveBeenCalled();
+  });
+
+  it('substitute of the day: same shift, with the open absence she covers', async () => {
+    const covered = {
+      ...inputs,
+      assignments: [{ ...inputs.assignments[0], workerId: TITULAR }],
+      absences: [{ absenceId: 'ab1', assignmentId: 'as1', onDate: DATE, substituteWorkerId: WORKER, requestId: null }],
+    };
+    (readOccurrenceInputsByPatient as jest.Mock).mockResolvedValue(new Map([[PATIENT, covered]]));
+    expect((await resolveWith()).get(EXPECTED_OCCURRENCE_ID)).toMatchObject({ assignmentId: 'as1', absenceId: 'ab1', isSubstitute: true });
+  });
+
+  it('shift of another worker is not resolved', async () => {
+    const other = { ...inputs, assignments: [{ ...inputs.assignments[0], workerId: TITULAR }] };
+    (readOccurrenceInputsByPatient as jest.Mock).mockResolvedValue(new Map([[PATIENT, other]]));
+    expect((await resolveWith()).size).toBe(0);
+  });
+});
