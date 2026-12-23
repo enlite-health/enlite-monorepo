@@ -4765,6 +4765,20 @@
   },
   {
    "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/shift-change-requests",
+   "declaracao": "worker-functions/src/index.ts:619",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/shift-change-requests/:requestId",
+   "declaracao": "worker-functions/src/index.ts:622",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
    "method": "POST",
    "path": "/api/webhooks/google-calendar",
    "declaracao": "worker-functions/src/index.ts:1122",

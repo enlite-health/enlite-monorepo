@@ -18,6 +18,8 @@ export interface NewShiftChangeRequest {
 }
 
 export interface StoredShiftChangeRequest extends NewShiftChangeRequest {
+  /** Start of the shift, derived from the slot: it is known even when the shift is no longer hers. */
+  startsAt: Date;
   receivedAt: Date;
   decision: ShiftChangeDecision | null;
   decidedAt: Date | null;
@@ -59,6 +61,21 @@ export interface ShiftChangeRequestPort {
   listByWorkers(client: PoolClient, workerIds: readonly string[], fromDate: string, toDate: string): Promise<StoredShiftChangeRequest[]>;
   queue(client: PoolClient, query: { country: string; filter: ShiftChangeQueueFilter; cursor?: string }): Promise<ShiftChangeQueuePage>;
   decide(client: PoolClient, id: string, answer: ShiftChangeAnswer): Promise<void>;
+}
+
+export interface CaregiverShift {
+  slotId: string;
+  onDate: string;
+  startsAt: Date;
+}
+
+/** Who the caregiver is and which shifts are hers now, on the caller's client. */
+export interface CaregiverItineraryPort {
+  /** The live account first, then the ones it absorbed. `null` = no active account for this token. */
+  accountIdsOf(client: PoolClient, uid: string): Promise<string[] | null>;
+  /** Same window and same shifts as `GET /api/workers/me/itinerary`: a cancelled shift is not here. */
+  windowOf(client: PoolClient, workerId: string, today: string): Promise<{ from: string; to: string; shifts: CaregiverShift[] }>;
+  occurrenceIdOf(slotId: string, onDate: string, workerId: string): string;
 }
 
 /** 23505 on the primary key: roll back, read the stored request and answer as a resend. */

@@ -48,4 +48,5 @@ import './workerDailyReport';
 import './workerItinerary';
 import './workerJobs';
 import './workerJobsByRadius';
+import './workerShiftChangeRequest';
 import './workerStatus';

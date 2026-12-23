@@ -70,6 +70,7 @@ import {
 } from '@modules/case';
 import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
 import { buildWorkerDailyReportController } from '@modules/case/interfaces/controllers/buildWorkerDailyReportController';
+import { buildWorkerShiftChangeRequestController } from '@modules/case/interfaces/controllers/buildWorkerShiftChangeRequestController';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
@@ -359,6 +360,7 @@ const jobsController = new JobsController(new JobScraperService());
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerDailyReportMeController = buildWorkerDailyReportController();
+const workerShiftChangeRequestMeController = buildWorkerShiftChangeRequestController();
 const workerJobsByRadiusController = new WorkerJobsByRadiusController();
 const adminWorkerDocumentsController = new AdminWorkerDocumentsController();
 const workerAdditionalDocsMeController = new WorkerAdditionalDocsMeController();
@@ -612,6 +614,13 @@ app.get('/api/workers/me/daily-report-templates', routeClass('client-policy'), a
 });
 app.put('/api/workers/me/daily-reports/:reportId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
   workerDailyReportMeController.put(req, res);
+});
+// spec 133: the caregiver asks to change or cancel a shift. Identity only from the token; `:requestId` and never `:id`, for the reason above.
+app.get('/api/workers/me/shift-change-requests', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerShiftChangeRequestMeController.list(req, res);
+});
+app.put('/api/workers/me/shift-change-requests/:requestId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerShiftChangeRequestMeController.put(req, res);
 });
 app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveGeneralInfo(req, res);
