@@ -38,8 +38,7 @@ async function newWorker(): Promise<string> {
 async function scene(): Promise<{ g: Guarda; absorbed: string; survivor: string }> {
   return { g: await semearGuarda(admin, `${TAG}-g${(seq += 1)}`), absorbed: await newWorker(), survivor: await newWorker() };
 }
-async function ask(workerId: string, g: Guarda, receivedAt = OLDER): Promise<string> {
-  const id = randomUUID();
+async function ask(workerId: string, g: Guarda, receivedAt = OLDER, id: string = randomUUID()): Promise<string> {
   await admin.query(
     `INSERT INTO ${TABLE} (id, worker_id, slot_id, on_date, kind, device_submitted_at, received_at, app_version)
      VALUES ($1, $2, $3, $4, 'CANCEL', $5, $5, '1.2.3')`, [id, workerId, g.slotSegId, g.onDate, receivedAt]);
@@ -127,6 +126,29 @@ describe('merge', () => {
       await merge(survivor, absorbed);
       expect(await row(fromAbsorbed)).toMatchObject({ owner: survivor, replaced: newer !== 'absorbed' });
       expect(await row(fromSurvivor)).toMatchObject({ owner: survivor, replaced: newer !== 'survivor' });
+    },
+  );
+
+  it.each(['absorbed', 'survivor'])('(b) both asked at the same instant: the greater id, from the %s, stays open', async (winner) => {
+    const { g, absorbed, survivor } = await scene();
+    const [low, high] = [randomUUID(), randomUUID()].sort();
+    const fromAbsorbed = await ask(absorbed, g, OLDER, winner === 'absorbed' ? high : low);
+    const fromSurvivor = await ask(survivor, g, OLDER, winner === 'survivor' ? high : low);
+    await merge(survivor, absorbed);
+    expect(await row(fromAbsorbed)).toMatchObject({ owner: survivor, replaced: winner !== 'absorbed' });
+    expect(await row(fromSurvivor)).toMatchObject({ owner: survivor, replaced: winner !== 'survivor' });
+  });
+
+  it.each([['absorbed', OLDER, NEWER], ['absorbed', NEWER, OLDER], ['survivor', OLDER, NEWER], ['survivor', NEWER, OLDER]])(
+    '(c) same shift, answered in the %s account (absorbed asked %s, survivor %s): the answer stays and the other request stays open',
+    async (answeredIn, absorbedAt, survivorAt) => {
+      const { g, absorbed, survivor } = await scene();
+      const [fromAbsorbed, fromSurvivor] = [await ask(absorbed, g, absorbedAt), await ask(survivor, g, survivorAt)];
+      await answer(answeredIn === 'absorbed' ? fromAbsorbed : fromSurvivor, 'DECLINED', g);
+      const [a, b] = [await row(fromAbsorbed), await row(fromSurvivor)];
+      await merge(survivor, absorbed);
+      expect(await row(fromAbsorbed)).toEqual({ ...a, owner: survivor });
+      expect(await row(fromSurvivor)).toEqual(b);
     },
   );
 

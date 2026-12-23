@@ -198,6 +198,11 @@ describe('628: what the guard trigger refuses', () => {
 });
 
 describe('628: who can do what', () => {
+  it('the guard runs as its owner, whatever the grants of who merges, and looks at temporary tables last', async () => {
+    const r = await pool.query(`SELECT prosecdef, proconfig FROM pg_proc WHERE oid = 'fn_piwr_guard_update'::regproc`);
+    expect(r.rows).toEqual([{ prosecdef: true, proconfig: ['search_path=pg_catalog, public, pg_temp'] }]);
+  });
+
   it.each(['app_runtime', 'app_system'])('%s reads, inserts and updates, and never deletes', async (role) => {
     await tx(async (c) => {
       const { id } = await ask(c);
