@@ -699,6 +699,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.patient_itinerary_worker_request": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false
+  },
   "public.patient_photo_orphans": {
    "owner": "media",
    "origem": "classify",
