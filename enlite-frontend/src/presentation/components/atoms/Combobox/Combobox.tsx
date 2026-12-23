@@ -305,10 +305,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
   const knownLabels = (props.multiple ? props.value : props.value === '' ? [] : [props.value])
     .map(labelOf)
     .filter((l): l is string => l !== undefined);
-  const buttonLabel =
-    knownLabels.length === 0
-      ? placeholder
-      : knownLabels.join(', ');
+  const buttonLabel = knownLabels.length === 0 ? placeholder : knownLabels.join(', ');
 
   const triggerTint = knownLabels.length > 0 ? valueClassName : placeholderClassName;
 
