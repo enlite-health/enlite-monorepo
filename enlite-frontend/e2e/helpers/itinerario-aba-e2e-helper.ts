@@ -17,6 +17,7 @@ import { backendUrl } from './lancamento-e2e-helper';
 
 /** Rótulo es-AR da aba (i18n `admin.patients.detail.tabs.itinerary`) — os specs rodam em es-AR. */
 export const ITINERARY_TAB_LABEL = 'Itinerario';
+const TAB_LABEL = { es: ITINERARY_TAB_LABEL, 'pt-BR': 'Itinerário' } as const;
 
 /** `true` para o `GET /api/admin/patients/<id>/itinerary` servido pela API do e2e (não pelo Vite). */
 export function isItineraryGet(r: Response, patientId: string): boolean {
@@ -30,20 +31,20 @@ export function isItineraryGet(r: Response, patientId: string): boolean {
 /**
  * Ficha do paciente → clique real na aba "Itinerario" (`patient-profile-tabs`) → espera o
  * `GET …/itinerary` 200 e a raiz da aba (`itinerario-aba`) visível. Devolve a resposta do GET
- * (o chamador pode ler o corpo na MESMA execução para comparar DOM × rota).
+ * (o chamador pode ler o corpo na MESMA execução para comparar DOM × rota). `lng`: idioma do painel, pela URL (`?lng=`).
  */
-export async function openItineraryTab(page: Page, patientId: string): Promise<Response> {
+export async function openItineraryTab(page: Page, patientId: string, lng: keyof typeof TAB_LABEL = 'es'): Promise<Response> {
   const isDetail = new RegExp(`/api/admin/patients/${patientId}(\\?|$)`);
   const detailLoaded = page
     .waitForResponse((r) => r.request().method() === 'GET' && isDetail.test(r.url()), { timeout: 20_000 })
     .catch(() => null);
-  await page.goto(`/admin/patients/${patientId}`);
+  await page.goto(`/admin/patients/${patientId}${lng === 'es' ? '' : `?lng=${lng}`}`);
   await detailLoaded;
   const tabs = page.getByTestId('patient-profile-tabs');
   await expect(tabs).toBeVisible({ timeout: 15_000 });
   const [itinerary] = await Promise.all([
     page.waitForResponse((r) => isItineraryGet(r, patientId) && r.status() === 200, { timeout: 20_000 }),
-    tabs.getByRole('button', { name: ITINERARY_TAB_LABEL }).click(),
+    tabs.getByRole('button', { name: TAB_LABEL[lng] }).click(),
   ]);
   await expect(page.getByTestId('itinerario-aba')).toBeVisible({ timeout: 15_000 });
   return itinerary;

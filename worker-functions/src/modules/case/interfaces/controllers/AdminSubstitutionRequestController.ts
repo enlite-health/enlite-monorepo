@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { CheckInAlreadyRegisteredError } from '../../application/todayCheckIn';
 import { reportError } from '@shared/logging';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
 import { AuthMiddleware } from '@modules/identity';
@@ -206,6 +207,7 @@ export class AdminSubstitutionRequestController {
     if (err instanceof ServiceTeamAlreadyRejectedError) return void res.status(409).json({ success: false, code: 'SERVICE_TEAM_ALREADY_REJECTED' });
     if (err instanceof WorkerHasPendingEntryError) return void res.status(409).json({ success: false, code: 'WORKER_HAS_PENDING_ENTRY' });
     if (err instanceof WorkerHasScheduledExitError) return void res.status(409).json({ success: false, code: 'WORKER_HAS_SCHEDULED_EXIT', exitDate: err.exitDate });
+    if (err instanceof CheckInAlreadyRegisteredError) return void res.status(409).json({ success: false, code: 'CHECK_IN_ALREADY_REGISTERED' });
     if (err instanceof AbsenceCancelledError) return void res.status(409).json({ success: false, code: 'ABSENCE_CANCELLED' });
     if (err instanceof AbsenceAlreadyCoveredError) return void res.status(409).json({ success: false, code: 'ALREADY_COVERED' });
     if (err instanceof SubstitutionRequestAlreadyUndoneError) return void res.status(409).json({ success: false, code: 'REQUEST_ALREADY_UNDONE' });

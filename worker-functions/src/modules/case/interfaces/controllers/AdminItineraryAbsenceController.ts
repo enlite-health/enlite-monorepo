@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { CheckInAlreadyRegisteredError } from '../../application/todayCheckIn';
 import { reportError } from '@shared/logging';
 import { AuthMiddleware } from '@modules/identity';
 import { ItineraryAbsenceUseCase, AbsenceNotFoundError, AbsenceCancelledError, AbsenceDateInPastError, AbsenceAlreadyExistsError, AbsenceWeekdayMismatchError, AbsenceOutsideAllocationError, SubstituteIsTitularError } from '../../application/ItineraryAbsenceUseCase';
@@ -140,6 +141,10 @@ export class AdminItineraryAbsenceController {
     }
     if (err instanceof AbsenceDateInPastError) {
       res.status(422).json({ success: false, code: 'ABSENCE_DATE_IN_PAST' });
+      return;
+    }
+    if (err instanceof CheckInAlreadyRegisteredError) {
+      res.status(409).json({ success: false, code: 'CHECK_IN_ALREADY_REGISTERED' });
       return;
     }
     if (err instanceof AbsenceAlreadyExistsError) {

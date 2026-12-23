@@ -197,6 +197,10 @@ services:
       # nenhuma vaga publica. `PRESCREENING_AUTH=none` dispensa o ID token (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`).
       PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://prescreening-stub:9916}
       PRESCREENING_AUTH: "none"
+      # attendance-service (spec 133 C4: a falta de hoje consulta a entrada): STUB local na porta 9917, aberto pelo próprio spec do painel. Sem ele a
+      # conexão é recusada, o mesmo "presença indisponível" de quando a URL não existia. `docker-compose.attendance-stub.yml` (backend) sobrescreve.
+      ATTENDANCE_SERVICE_URL: ${ATTENDANCE_SERVICE_URL:-http://host.docker.internal:9917}
+      ATTENDANCE_AUTH: "none"
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).
       #
       # LIGADO aqui, que é arquivo só de teste, pelo mesmo motivo do bloco
