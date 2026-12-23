@@ -1,6 +1,7 @@
 /**
  * Spec 131 T022 — visual rule for the ADMIN lists (workers list, experience filter, vacancy Kanban, blocked attempts),
- * B10–B13, BEHAVIOR part (the screenshot enters in phase 4). Each state is an independent `test()` with its own synthetic
+ * B10–B13. Phase 4 adds the pixel rule: `toHaveScreenshot` AFTER the behavior assertions of each state (mask budget measured
+ * first). Each state is an independent `test()` with its own synthetic
  * data ("W131 QA <state>", fixed ids) seeded by `runSQL`. Real frontend + real API + real Postgres: no data mock. The only
  * mock is the staff IDENTITY (`loginStaff131`); the Google host is aborted (third-party block, nothing billed).
  *
@@ -17,7 +18,7 @@ import { runSQL } from '../helpers/patient-detail-a-helper';
 import type { MockUser } from '../helpers/abac-stack-helper';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import { ABAC_TENANT } from '../helpers/abac-stack-helper';
-import { seed131, cleanup131, loginStaff131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginStaff131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 // Copy of the unit-test strings of T016 / T200 (the keys do not exist yet): literal on purpose.
 const UNLOCATED_LABEL = 'Dirección sin ubicar';
@@ -102,6 +103,8 @@ function seedProvider(estado: string, suffix: number, shape: ProviderShape): See
       `document_validations = ${validations}, documents_status = '${shape.docs === 'validated' ? 'approved' : 'pending'}' WHERE worker_id = '${w.workerId}'`,
   );
   runSQL(`SELECT set_config('app.status_flow', 'TEST_FIXTURE', true); UPDATE workers SET status = 'REGISTERED' WHERE id = '${w.workerId}'`);
+  // Fixed registration instant (not NOW()): the list prints it in "Registro" and a clock-dependent text changes the width of its column.
+  runSQL(`UPDATE workers SET created_at = '2026-01-15 12:00:00+00' WHERE id = '${w.workerId}'`);
   if (shape.area === 'unlocated') runSQL(`UPDATE worker_service_areas SET latitude = NULL, longitude = NULL WHERE worker_id = '${w.workerId}'`);
   return w;
 }
@@ -167,6 +170,14 @@ async function login(page: Page): Promise<void> {
   await loginStaff131(page, STAFF);
 }
 
+/**
+ * Mask of the workers list (B10, B11): the 3 counters ("Registros Hoy/Ayer/hace 7 días") count rows by the day of the run and
+ * flip between buckets with the hour. Only the number block is masked (label and card stay in the photo).
+ */
+const listClock131 = (page: Page): Locator[] => [
+  page.locator('[data-testid^="worker-stats-"] > div.flex-col'),
+];
+
 /** The providers list, narrowed to ONE synthetic provider by e-mail (a plain-text column: `ILIKE`), human typing. */
 async function openWorkersList(page: Page, email: string): Promise<Locator> {
   await login(page);
@@ -213,6 +224,10 @@ test.describe('listas, filtro, Kanban e tentativas do admin (B10–B13)', () => 
     await page.waitForLoadState('networkidle');
     const naturalWidth = await flag.evaluate((img: HTMLImageElement) => img.naturalWidth);
     soft(naturalWidth, 'BO-16: bandeira (naturalWidth) com o host externo bloqueado').toBeGreaterThan(0);
+    // The photo must hold the row under test ("Registro" + "Documentación"), which starts below the fold at 1440x900.
+    await row.scrollIntoViewIfNeeded();
+    await expectMaskBudget131(page, 'B10', listClock131(page));
+    await expect(page).toHaveScreenshot('b10.png', { animations: 'disabled', mask: masks131(page, listClock131(page)) });
   });
 
   test('B11 — lista · filtro "Tipo experiencia" aberto: rótulo traduzido, sem "sin_experiencia" cru', async ({ page }) => {
@@ -230,6 +245,8 @@ test.describe('listas, filtro, Kanban e tentativas do admin (B10–B13)', () => 
     const labels = (await options.allInnerTexts()).map((s) => s.trim());
     soft(labels, 'BO-07: nenhuma opção com o valor cru "sin_experiencia"').not.toContain(RAW_NO_EXPERIENCE);
     soft(labels, 'BO-07: a opção "Sin experiencia previa" existe').toContain(NO_EXPERIENCE_LABEL);
+    await expectMaskBudget131(page, 'B11', listClock131(page));
+    await expect(page).toHaveScreenshot('b11.png', { animations: 'disabled', mask: masks131(page, listClock131(page)) });
   });
 
   test('B12 — Kanban · card em Bloqueados: tag "Dirección sin ubicar", Invitar/Reenviar desabilitados e 0 requisições de envio', async ({ page }) => {
@@ -269,6 +286,10 @@ test.describe('listas, filtro, Kanban e tentativas do admin (B10–B13)', () => 
     // 0 requisições de envio (impresso): ninguém clicou, e a rota abortaria se alguém clicasse.
     console.log(`[B12] requisicoes de envio = ${sent}`);
     expect(sent, 'nenhuma requisição de envio (presentation-invite / whatsapp/vacancy-match)').toBe(0);
+    await expectMaskBudget131(page, 'B12');
+    await expect(page).toHaveScreenshot('b12.png', { animations: 'disabled', mask: masks131(page) });
+    // Same count again AFTER the photo: the screenshot path clicks nothing either.
+    expect(sent, 'nenhuma requisição de envio depois do screenshot').toBe(0);
   });
 
   test('B13 — postulaciones bloqueadas · tentativa órfã: sem link para /admin/workers/… na linha órfã, link mantido na válida', async ({ page }) => {
@@ -278,9 +299,11 @@ test.describe('listas, filtro, Kanban e tentativas do admin (B10–B13)', () => 
     runSQL(`DELETE FROM workers WHERE id = '${orphanId}'`);
     expect(runSQL(`SELECT count(*) FROM workers WHERE id = '${orphanId}'`), 'controle: a prestadora órfã não existe').toBe('0');
     runSQL(
-      `INSERT INTO worker_blocked_applications (worker_id, job_posting_id, blocked_reason, blocked_reason_at_attempt, missing_fields, attempt_count) ` +
-        `VALUES ('${orphanId}', '${vacancyId}', 'worker_not_found', 'worker_not_found', '[]'::jsonb, 1), ` +
-        `('${valid.workerId}', '${vacancyId}', 'registration_incomplete', 'registration_incomplete', '["worker_service_areas"]'::jsonb, 1)`,
+      `INSERT INTO worker_blocked_applications (worker_id, job_posting_id, blocked_reason, blocked_reason_at_attempt, missing_fields, attempt_count, last_attempted_at) ` +
+        // Fixed instants (not NOW()): "Último intento" prints them, and a clock-dependent text changes the width of its column
+        // and shifts the neighbors by 1px (measured 3 of 5 repeats). Distinct instants also fix the row order (orphan first).
+        `VALUES ('${orphanId}', '${vacancyId}', 'worker_not_found', 'worker_not_found', '[]'::jsonb, 1, '2026-12-01 10:00:00+00'), ` +
+        `('${valid.workerId}', '${vacancyId}', 'registration_incomplete', 'registration_incomplete', '["worker_service_areas"]'::jsonb, 1, '2026-12-01 09:00:00+00')`,
     );
 
     await login(page);
@@ -301,5 +324,7 @@ test.describe('listas, filtro, Kanban e tentativas do admin (B10–B13)', () => 
     await soft(orphanRow.locator('a[href^="/admin/workers/"]'), 'BO-14: linha órfã sem link para /admin/workers/…').toHaveCount(0);
     // Negativo: a prestadora válida mantém o link.
     await soft(validRow.locator(`a[href="/admin/workers/${valid.workerId}"]`), 'BO-14: prestadora válida mantém o link').toHaveCount(1);
+    await expectMaskBudget131(page, 'B13');
+    await expect(page).toHaveScreenshot('b13.png', { animations: 'disabled', mask: masks131(page) });
   });
 });
