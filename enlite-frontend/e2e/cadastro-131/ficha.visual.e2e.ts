@@ -1,6 +1,6 @@
 /**
- * Spec 131 T020 — visual rule for the ADMIN worker sheet (B01, B02, B03, B09), BEHAVIOR part
- * (the screenshot enters in phase 4). Each state is an independent `test()` with its own synthetic data ("W131 QA <state>",
+ * Spec 131 T020 — visual rule for the ADMIN worker sheet (B01, B02, B03, B09), BEHAVIOR + PIXEL part
+ * (`toHaveScreenshot` after the behavior assertions; amd64 `*-linux.png` baselines, T405). Each state is an independent `test()` with its own synthetic data ("W131 QA <state>",
  * fixed ids) seeded by `runSQL`. Real frontend + real API + real Postgres: no data mock. The only mock is the staff IDENTITY
  * (`loginStaff131`); the Google host is aborted (third-party block, nothing billed). No test clicks anything that sends a message.
  *
@@ -15,7 +15,7 @@ import { runSQL } from '../helpers/patient-detail-a-helper';
 import type { MockUser } from '../helpers/abac-stack-helper';
 import { seedMockStaff, cleanupMockStaff } from '../helpers/vacancy-notes-e2e-helper';
 import { ABAC_TENANT } from '../helpers/abac-stack-helper';
-import { seed131, cleanup131, loginStaff131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginStaff131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 const ES = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../src/infrastructure/i18n/locales/es.json', import.meta.url)), 'utf8'),
@@ -133,6 +133,15 @@ async function openSheet(page: Page, workerId: string): Promise<void> {
 /** Soft + short timeout: each broken rule of a state is listed in one run without the sum of timeouts killing the test. */
 const soft = expect.configure({ soft: true, timeout: 3_000 });
 
+/**
+ * Mask of the sheet's clock-dependent rows: "Registrado en"/"Actualizado en" print the seed's NOW() (the day the suite runs), not
+ * the state under test, and the card gives them no testid. The row (label + value) is masked, the rest of the card stays in the photo.
+ */
+const clockRows131 = (page: Page) =>
+  ['Registrado en:', 'Actualizado en:'].map((l) =>
+    page.getByTestId('worker-contact-card').getByText(l, { exact: true }).locator('..'),
+  );
+
 const badgeClass = (card: ReturnType<Page['getByTestId']>, text: string) =>
   card.getByText(text, { exact: true }).locator('xpath=ancestor-or-self::*[contains(@class,"bg-")][1]').getAttribute('class', { timeout: 3_000 });
 
@@ -157,6 +166,8 @@ test.describe('ficha do admin (B01–B03, B09)', () => {
     soft(cls, 'BO-01: selo não é verde').not.toMatch(/turquoise|green/);
     await soft(contact.getByText(UNLOCATED_LABEL, { exact: true }), 'BO-02/BO-03: motivo "Dirección sin ubicar" na ficha').toBeVisible();
     await soft(address.getByText('Dirección:', { exact: true }), 'BO-13: "Dirección:" 1×').toHaveCount(1);
+    await expectMaskBudget131(page, 'B01', clockRows131(page));
+    await expect(page).toHaveScreenshot('b01.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B02 — ficha · incompleta: pendências = fn_worker_missing_fields; profissão "Cuidador/a", não CAREGIVER', async ({ page }) => {
@@ -183,6 +194,9 @@ test.describe('ficha do admin (B01–B03, B09)', () => {
     const prof = page.getByTestId('worker-professional-card');
     await soft(prof, 'BO-11: sem enum cru').not.toContainText('CAREGIVER');
     await soft(prof.getByText('Cuidador/a', { exact: true }), 'BO-11: rótulo "Cuidador/a"').toBeVisible();
+
+    await expectMaskBudget131(page, 'B02', clockRows131(page));
+    await expect(page).toHaveScreenshot('b02.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B03 — ficha · completa: selo verde na linha "Estado"; "Dirección" e "Radio" 1× (controle negativo de BO-01)', async ({ page }) => {
@@ -203,6 +217,9 @@ test.describe('ficha do admin (B01–B03, B09)', () => {
     await soft(row, 'BO-13: sem "Estado: —"').not.toContainText('—');
     await soft(address.getByText('Dirección:', { exact: true }), 'BO-13: "Dirección:" 1×').toHaveCount(1);
     await soft(address.getByText('Radio de atención:', { exact: true }), 'BO-13: "Radio de atención:" 1×').toHaveCount(1);
+
+    await expectMaskBudget131(page, 'B03', clockRows131(page));
+    await expect(page).toHaveScreenshot('b03.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
   });
 
   test('B09 — ficha · após salvar o sobrenome: h1 com o nome novo sem recarregar', async ({ page }) => {
@@ -225,6 +242,9 @@ test.describe('ficha do admin (B01–B03, B09)', () => {
     await patched;
 
     await soft(title, 'BO-15: título com o sobrenome novo sem recarregar').toContainText('W131 Souza', { timeout: 10_000 });
+
+    await expectMaskBudget131(page, 'B09', clockRows131(page));
+    await expect(page).toHaveScreenshot('b09.png', { animations: 'disabled', mask: masks131(page, clockRows131(page)) });
     // Controle positivo: o salvar valeu (recarregando, o nome novo aparece), então o vermelho acima é só o título velho.
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('W131 Souza', { timeout: 30_000 });

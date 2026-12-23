@@ -63,8 +63,10 @@ export async function loginStaff131(page: Page, u: MockUser, displayName = 'W131
 /**
  * Regiões instáveis a mascarar em `toHaveScreenshot({ mask })`. Cada máscara tem o seu motivo; sem motivo escrito, não entra.
  */
-export function masks131(page: Page): Locator[] {
+export function masks131(page: Page, extra: Locator[] = []): Locator[] {
   return [
+    // per-screen masks (each caller states its own reason at the call site)
+    ...extra,
     // mapa do Google: tiles e rótulos vêm da rede do Google e mudam sem que o app tenha mudado
     page.locator('.gm-style, [data-testid="jobs-radius-map"]'),
     // datas e horas: dependem do relógio de quem roda, não do estado da tela
@@ -83,10 +85,10 @@ export const MASK_BUDGET_131 = 0.1;
  * Mede a soma das áreas das máscaras de `masks131` (só as visíveis, recortadas à janela), imprime `MASK131 <id> area=<x>%`
  * e falha acima de 10%. Vai ANTES do `toHaveScreenshot`, com a tela já no estado a fotografar.
  */
-export async function expectMaskBudget131(page: Page, id: string): Promise<void> {
+export async function expectMaskBudget131(page: Page, id: string, extra: Locator[] = []): Promise<void> {
   const vp = page.viewportSize() ?? { width: 0, height: 0 };
   let area = 0;
-  for (const loc of masks131(page)) {
+  for (const loc of masks131(page, extra)) {
     for (const el of await loc.all()) {
       const b = await el.boundingBox();
       if (!b) continue;
