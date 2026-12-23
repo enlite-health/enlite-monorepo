@@ -357,9 +357,9 @@ describe('restoreSnapshot', () => {
 
     expect(result.alreadyUndone).toBe(false);
 
-    // 6 chamadas: SELECT snapshot, UPDATE merged_into_id=NULL, SELECT survivor (clearMovedFieldsFromSurvivor),
-    // UPDATE undone_at, SET CONSTRAINTS DEFERRED, SET CONSTRAINTS IMMEDIATE
-    expect((clientSkipCols.query as jest.Mock)).toHaveBeenCalledTimes(6);
+    // 7 chamadas: SELECT snapshot, UPDATE merged_into_id=NULL, SELECT survivor (clearMovedFieldsFromSurvivor),
+    // UPDATE undone_at, SET CONSTRAINTS DEFERRED, UPDATE das candidaturas do itinerário, SET CONSTRAINTS IMMEDIATE
+    expect((clientSkipCols.query as jest.Mock)).toHaveBeenCalledTimes(7);
   });
 
   it('skip quando information_schema falha ao buscar colunas da tabela FK (branch 270-271)', async () => {
@@ -550,6 +550,45 @@ describe('restoreSnapshot', () => {
     const calls = (clientMinimal.query as jest.Mock).mock.calls;
     const deleteCall = calls.find((c: [string, unknown[]]) => c[0].includes('DELETE FROM some_table'));
     expect(deleteCall).toBeUndefined();
+  });
+
+  it('itinerary applications change owner first; an application is only re-inserted after its encuadre', async () => {
+    const row = (id: string) => [{ id, worker_id: 'absorbed-uuid' }];
+    const fk_rows = {
+      'encuadres:worker_id': row('enc-1'),
+      'patient_itinerary_assignment:worker_id': row('asg-1'),
+      'patient_itinerary_absence:substitute_worker_id': [{ id: 'abs-1', substitute_worker_id: 'absorbed-uuid' }],
+      'worker_job_applications:worker_id': [...row('wja-linked'), ...row('wja-plain')],
+    };
+    const statements: string[] = [];
+    const client = {
+      query: jest.fn().mockImplementation((sql: string, params: unknown[] = []) => {
+        const write = /^\s*(UPDATE|INSERT INTO) (encuadres|patient_itinerary_\w+|worker_job_applications)\b/.exec(sql);
+        if (write) statements.push(`${write[1]} ${write[2]}`);
+        if (write?.[1] === 'UPDATE' && write[2] === 'worker_job_applications') {
+          expect(sql).toMatch(/a\.application_id = t\.id[\s\S]*b\.substitute_application_id = t\.id/);
+          expect(params).toEqual(['absorbed-uuid', ['wja-linked', 'wja-plain'], 'survivor-uuid']);
+        }
+        if (sql.includes('FROM worker_merge_snapshots')) {
+          return Promise.resolve({ rows: [{ id: 'snap-o', payload: { worker_row: { id: 'absorbed-uuid' }, fk_rows }, undone_at: null }] });
+        }
+        if (sql.includes('information_schema.columns')) {
+          return Promise.resolve({ rows: ['id', 'worker_id', 'substitute_worker_id'].map(column_name => ({ column_name })) });
+        }
+        return Promise.resolve({ rows: [], rowCount: write?.[1] === 'UPDATE' ? 1 : 0 });
+      }),
+    } as unknown as PoolClient;
+
+    await restoreSnapshot(client, { mergeAuditId: 18, survivorId: 'survivor-uuid', absorbedId: 'absorbed-uuid' });
+
+    expect(statements).toEqual([
+      'UPDATE worker_job_applications',
+      'INSERT INTO encuadres',
+      'UPDATE patient_itinerary_assignment',
+      'UPDATE patient_itinerary_absence',
+      'INSERT INTO worker_job_applications',
+      'INSERT INTO worker_job_applications',
+    ]);
   });
 
   it('lança erro quando snapshot não encontrado', async () => {

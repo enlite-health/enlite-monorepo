@@ -45,7 +45,7 @@ export const DEFER_REQUEST_KEY = 'SET CONSTRAINTS picl_request_fk DEFERRED';
 export const CHECK_REQUEST_KEY = 'SET CONSTRAINTS picl_request_fk IMMEDIATE';
 
 /** Applications first: the triggers of assignment and absence require the application to already belong to the new owner. */
-export function applicationsFirst(a: string, b: string): number {
+function applicationsFirst(a: string, b: string): number {
   return Number(b === 'worker_job_applications') - Number(a === 'worker_job_applications');
 }
 
