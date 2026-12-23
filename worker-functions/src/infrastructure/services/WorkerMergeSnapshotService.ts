@@ -24,6 +24,7 @@ import type { PoolClient } from 'pg';
 import { logger, reportError } from '@shared/logging';
 import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
 import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
+import { handBackItineraryApplications } from '../../modules/matching/infrastructure/handBackItineraryApplications';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -193,12 +194,8 @@ export async function restoreSnapshot(
   await client.query(DEFER_REQUEST_KEY);
   // Applications the itinerary points at change owner first: the triggers of assignment and absence require it. The others wait
   // for their turn: inserted before their encuadre is back, trg_ensure_encuadre_on_wja_insert breaks encuadres_dedup_hash_key.
-  await client.query(
-    `UPDATE worker_job_applications t SET worker_id = $1::uuid WHERE t.id = ANY($2::uuid[]) AND t.worker_id = $3::uuid
-       AND (EXISTS (SELECT 1 FROM patient_itinerary_assignment a WHERE a.application_id = t.id)
-         OR EXISTS (SELECT 1 FROM patient_itinerary_absence b WHERE b.substitute_application_id = t.id))`,
-    [absorbedId, (payload.fk_rows['worker_job_applications:worker_id'] ?? []).map(r => r['id']), survivorId],
-  );
+  const applicationIds = (payload.fk_rows['worker_job_applications:worker_id'] ?? []).map(r => r['id']);
+  await handBackItineraryApplications(client, { applicationIds, survivorId, absorbedId });
   for (const [tableKey, rows] of Object.entries(payload.fk_rows)) {
     const [tableName, fkColumn] = tableKey.split(':');
     if (!tableName || !fkColumn) continue;
