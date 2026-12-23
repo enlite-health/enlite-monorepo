@@ -16,8 +16,10 @@ SET LOCAL lock_timeout = '5s';
 
 -- created_at DEFAULT now() and undone_at = now() are the START of the transaction, so equality with now() is only true inside the
 -- transaction that wrote the row. DEFINER: the answer cannot depend on the caller's grants on the merge tables.
+-- pg_temp last: left out, it is searched first and a temporary table with the same name would answer for the real one.
+-- shortcut: trusts whoever can write worker_merge_audit/worker_merge_snapshots; tighten the grants if runtime roles stop merging.
 CREATE OR REPLACE FUNCTION fn_worker_merge_moves_owner(p_from UUID, p_to UUID)
-RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM worker_merge_audit m

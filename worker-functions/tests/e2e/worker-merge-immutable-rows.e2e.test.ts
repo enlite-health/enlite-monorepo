@@ -186,6 +186,27 @@ describe('the door stays shut outside the merge', () => {
     await shut(survivor, absorbed);
     await service.undoMerge(auditId);
     await shut(absorbed, survivor);
+    // The undo moves survivor -> absorbed: once committed, that direction is shut too, for rows the survivor owns.
+    const own = await report(survivor, g.slotSegId, g.onDate);
+    const ownRequest = await seedSubstitutionRequest(pool, { serviceId: g.serviceId, outgoingWorkerId: survivor });
+    await refused(`UPDATE daily_reports SET worker_id = $2 WHERE id = $1`, [own, absorbed]);
+    await refused(`UPDATE patient_itinerary_substitution_request SET outgoing_worker_id = $2 WHERE id = $1`, [ownRequest, absorbed]);
+  });
+
+  it('temporary tables named after the merge tables do not open the door', async () => {
+    const [g, absorbed, survivor] = [await guardShift(), await plainWorker(), await plainWorker()];
+    const requestId = await seedSubstitutionRequest(pool, { serviceId: g.serviceId, outgoingWorkerId: absorbed });
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`CREATE TEMP TABLE worker_merge_audit ON COMMIT DROP AS SELECT 1::bigint AS id, $1::uuid AS survivor_id, $2::uuid AS absorbed_id, now() AS created_at`, [survivor, absorbed]);
+      expect((await c.query(`SELECT count(*)::int AS n FROM worker_merge_audit`)).rows[0].n).toBe(1); // the fake one is what this session sees
+      await expect(c.query(`UPDATE patient_itinerary_substitution_request SET outgoing_worker_id = $2 WHERE id = $1`, [requestId, survivor]))
+        .rejects.toMatchObject({ code: '55000' });
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
   });
 
   it('inside the transaction of a merge: content, reverse direction and a third account are refused', async () => {
