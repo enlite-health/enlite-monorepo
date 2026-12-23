@@ -3,7 +3,9 @@
  * Cliente `pg` falso (mesmo molde do WorkerItineraryReader.test); a prova contra o banco é o PREPARE e o curl em prd do PR.
  * Ids sintéticos.
  */
-import { buildJobsByRadiusSql, readJobsByRadius, ZONE_SQL } from '../WorkerJobsByRadiusReader';
+import {
+  buildJobsByRadiusSql, isNewVacancy, NEW_VACANCY_DAYS, readJobsByRadius, readJobsByRadiusForHome, ZONE_SQL,
+} from '../WorkerJobsByRadiusReader';
 import { latestPrescreeningSessionCompletedSql } from '../prescreeningSessionSql';
 import { vacancyEffectiveAgeRangeSql } from '@shared/sql/vacancyEffectiveFieldsSql';
 
@@ -79,7 +81,7 @@ describe('WorkerJobsByRadiusReader', () => {
     expect(item.distance_km).toBe(3);
     expect(item.worker_type).toEqual([]);
     expect(Object.keys(item).sort()).toEqual(
-      ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
+      ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'is_new', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
     );
     expect(client.query.mock.calls[1][1]).toEqual(['AR', W, 5]);
   });
@@ -155,5 +157,32 @@ describe('WorkerJobsByRadiusReader', () => {
     });
     const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
     expect(out.map((i) => i.published_at)).toEqual(['2026-11-01T12:00:00.000Z', null, null]);
+  });
+
+  const NOW = new Date('2026-11-10T12:00:00.000Z');
+  const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+  const ago = (ms: number) => new Date(NOW.getTime() - ms);
+
+  it.each([
+    ['publicada agora', ago(0).toISOString(), true],
+    ['7 dias menos 1 ms', ago(WINDOW_MS - 1).toISOString(), true],
+    ['exatamente 7 dias', ago(WINDOW_MS).toISOString(), false],
+    ['data no futuro', ago(-1000).toISOString(), true],
+    ['sem data', null, null],
+  ])('B1-T13 selo Nueva (D1040): %s → %p', (_case, publishedAt, expected) => {
+    expect(NEW_VACANCY_DAYS).toBe(7);
+    expect(isNewVacancy(publishedAt, NOW)).toBe(expected);
+  });
+
+  it('B1-T13 is_new sai pronto nas duas leituras (lista e view=home), com o mesmo now para todas as linhas', async () => {
+    const rows = [{ ...ROW, published_at: ago(WINDOW_MS - 1) }, { ...ROW, published_at: ago(WINDOW_MS) }, { ...ROW, published_at: null }];
+    const list = await readJobsByRadius(fakeClient({ zone: true, rows }), { workerId: W, radiusKm: 10 }, NOW);
+    const home = await readJobsByRadiusForHome(
+      fakeClient({ zone: true, rows }),
+      { workerId: W, radiusKm: 10, profile: { hasAvailability: false, occupation: null } },
+      NOW,
+    );
+    expect((list ?? []).map((i) => i.is_new)).toEqual([true, false, null]);
+    expect(home.map((i) => i.is_new)).toEqual([true, false, null]);
   });
 });

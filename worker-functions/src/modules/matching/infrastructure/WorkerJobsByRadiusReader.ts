@@ -44,6 +44,8 @@ export interface WorkerJobByRadius {
   prescreening_completed: boolean;
   /** `job_postings.published_at` em ISO 8601; `null` = sem data registrada. */
   published_at: string | null;
+  /** Selo "Nueva" (D1040), derivado de `published_at` no momento da busca (`isNewVacancy`); `null` = sem data. */
+  is_new: boolean | null;
   /** Faixa etária EFETIVA do prestador procurado (`applyEffectiveAgeRange`); os dois `null` = sem limite informado. */
   age_range_min: number | null;
   age_range_max: number | null;
@@ -151,20 +153,30 @@ interface Row {
   effective_provider_age_band?: string | null;
 }
 
+export const NEW_VACANCY_DAYS = 7;
+
+/** Nova = publicada há MENOS de 7 × 24 h (data futura conta); `null` = sem data de publicação. Nunca gravado. */
+export function isNewVacancy(publishedAt: string | null, now: Date): boolean | null {
+  if (publishedAt === null) return null;
+  return now.getTime() - Date.parse(publishedAt) < NEW_VACANCY_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** `null` = o prestador não tem zona viva com ponto (o use case responde NO_SERVICE_AREA); `[]` = zona sem vaga no raio. */
 export async function readJobsByRadius(
   client: PoolClient,
   args: { workerId: string; radiusKm: number },
+  now: Date = new Date(),
 ): Promise<WorkerJobByRadius[] | null> {
   const zone = await client.query(ZONE_SQL, [args.workerId]);
   if (zone.rows.length === 0) return null;
   const { sql, params } = buildJobsByRadiusSql(args.workerId, args.radiusKm);
   const res = await client.query<Row>(sql, params);
-  return res.rows.map(toItem);
+  return res.rows.map((r) => toItem(r, now));
 }
 
-function toItem(row: Row): WorkerJobByRadius {
+function toItem(row: Row, now: Date): WorkerJobByRadius {
   const r = applyEffectiveAgeRange(row);
+  const publishedAt = isoInstantOf(r.published_at);
   return {
     id: r.id,
     case_number: r.case_number,
@@ -180,7 +192,8 @@ function toItem(row: Row): WorkerJobByRadius {
     applied_at: isoInstantOf(r.applied_at),
     already_applied: r.already_applied === true,
     prescreening_completed: r.prescreening_completed === true,
-    published_at: isoInstantOf(r.published_at),
+    published_at: publishedAt,
+    is_new: isNewVacancy(publishedAt, now),
     age_range_min: r.age_range_min ?? null,
     age_range_max: r.age_range_max ?? null,
   };
@@ -240,8 +253,9 @@ export async function readWorkerHomeProfile(client: PoolClient, workerId: string
 export async function readJobsByRadiusForHome(
   client: PoolClient,
   args: { workerId: string; radiusKm: number | null; profile: MatchProfile },
+  now: Date = new Date(),
 ): Promise<WorkerJobByRadiusWithSex[]> {
   const { sql, params } = buildJobsByRadiusSql(args.workerId, args.radiusKm, args.profile);
   const res = await client.query<Row>(sql, params);
-  return res.rows.map((r) => ({ ...toItem(r), required_sex: r.required_sex ?? null }));
+  return res.rows.map((r) => ({ ...toItem(r, now), required_sex: r.required_sex ?? null }));
 }

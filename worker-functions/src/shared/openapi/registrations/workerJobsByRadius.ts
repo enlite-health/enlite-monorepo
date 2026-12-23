@@ -18,6 +18,7 @@ export const WorkerJobByRadiusItem = z.object({
   already_applied: z.boolean().openapi({ description: 'true quando o prestador já tem candidatura nesta vaga (derivado em leitura).' }),
   prescreening_completed: z.boolean().openapi({ description: 'true quando a sessão de pré-entrevista MAIS RECENTE do par (prestador, vaga) tem recibo COMPLETED (derivado em leitura de prescreening_event_receipt; sem sessão = false). O app troca "Continuar la entrevista" por "Entrevista enviada".' }),
   published_at: z.string().datetime().nullable().openapi({ description: 'Data de publicação da vaga (job_postings.published_at, ISO 8601); null = sem data registrada.' }),
+  is_new: z.boolean().nullable().openapi({ description: 'Selo "Nueva" (D1040): publicada há menos de 7 dias, no momento da busca; null = sem data de publicação.' }),
   age_range_min: z.number().int().nullable().openapi({ description: 'Idade mínima efetiva do PRESTADOR procurado (serviço contratado quando há); os dois null = sem limite informado, um só = faixa aberta desse lado.' }),
   age_range_max: z.number().int().nullable().openapi({ description: 'Idade máxima efetiva do PRESTADOR procurado; mesma regra de age_range_min.' }),
 });
