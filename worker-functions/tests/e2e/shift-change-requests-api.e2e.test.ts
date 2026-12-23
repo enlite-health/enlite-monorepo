@@ -13,7 +13,7 @@ import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection
 import { limparGuarda, semearGuarda, type Guarda } from './helpers/seedDailyReport092';
 import { proximoDia } from './helpers/seedItinerarioB2';
 import { seedRequestForAssignment } from './helpers/seedSubstitutionRequest';
-import { absorbIntoNewAccount } from './helpers/shiftChange133';
+import { absorbIntoNewAccount, shiftScene } from './helpers/shiftChange133';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -145,6 +145,15 @@ describe('PUT: final refusals', () => {
     expect([await rowsOf(g), await rowsOf(other)]).toEqual([1, 0]);
   });
 
+  it('409 with the id of someone else leaves her own open request for the shift as it was', async () => {
+    const [g, other] = [await scene(), await scene()];
+    const [theirs, hers] = [randomUUID(), randomUUID()];
+    await put(g.authUid, theirs, body(g.occurrenceId));
+    await put(other.authUid, hers, body(other.occurrenceId));
+    expect(answered(await put(other.authUid, theirs, body(other.occurrenceId)))).toEqual([409, 'shift_change_request_conflict']);
+    expect(await statusById(other.authUid)).toEqual({ [hers]: 'OPEN' });
+  });
+
   it('422 occurrence_unknown: the shift of someone else answers exactly as one that does not exist', async () => {
     const [g, other] = [await scene(), await scene()];
     const foreign = await put(g.authUid, randomUUID(), body(other.occurrenceId));
@@ -180,6 +189,26 @@ describe('PUT: final refusals', () => {
     const id = randomUUID();
     expect((await put(g.authUid, id, body(last, at('07:59:59')))).status).toBe(201);
     expect(await statusById(g.authUid)).toEqual({ [id]: 'LAPSED/SHIFT_STARTED' });
+  });
+});
+
+describe('PUT: the substitute of the day', () => {
+  const substitute = async () => {
+    const s = await shiftScene(pool, `${TAG}-${(seq += 1)}x`, 'substitute');
+    return { ...s, ask: () => put(s.herUid, randomUUID(), body(occurrenceIdOf(s.slotId, s.date, s.herId))) };
+  };
+
+  it('asks to change the shift she covers: 201', async () => {
+    const s = await substitute();
+    expect((await s.ask()).status).toBe(201);
+    expect(await rowsOf(s)).toBe(1);
+  });
+
+  it('already taken off the absence: 422 and no row', async () => {
+    const s = await substitute();
+    await pool.query(`UPDATE patient_itinerary_absence SET substitute_worker_id = NULL, substitute_application_id = NULL, updated_by = 'e2e' WHERE id = $1`, [s.absenceId]);
+    expect(answered(await s.ask())).toEqual([422, 'occurrence_unknown']);
+    expect(await rowsOf(s)).toBe(0);
   });
 });
 

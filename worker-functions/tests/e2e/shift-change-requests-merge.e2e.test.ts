@@ -12,7 +12,7 @@ import { WorkerPhoneMergeService } from '../../src/infrastructure/services/Worke
 import { discoverWorkerFkTables } from '../../src/infrastructure/services/WorkerPhoneMergeFkDiscovery';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { dropLoginRoles, ensureLoginRole, urlFor } from './helpers/loginRoles';
-import { limparGuarda, semearGuarda, type Guarda } from './helpers/seedDailyReport092';
+import { limparGuarda, semearGuarda, somaDias, type Guarda } from './helpers/seedDailyReport092';
 import { seedRequestForAssignment } from './helpers/seedSubstitutionRequest';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5433/enlite_e2e';
@@ -69,6 +69,13 @@ async function row(id: string): Promise<{ owner: string; replaced: boolean; rest
   expect(r.rowCount).toBe(1);
   return r.rows[0];
 }
+/** A second shift of the same service, on the same weekday. */
+async function otherSlot(g: Guarda): Promise<string> {
+  return (await admin.query<{ id: string }>(
+    `INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
+     VALUES ($1, extract(dow FROM $2::date)::int, '23:59', 60, '[2026-01-01,)', 'e2e', 'e2e') RETURNING id`, [g.serviceId, g.onDate])).rows[0].id;
+}
+const replaceByHand = (id: string) => admin.query(`UPDATE ${TABLE} SET replaced_at = '2027-01-03T10:00:00Z' WHERE id = $1`, [id]);
 const MOVE = `UPDATE ${TABLE} SET worker_id = $2 WHERE id = $1`;
 const refused = (sql: string, params: unknown[]) =>
   expect(runtime.query(sql, params)).rejects.toMatchObject({ code: '55000', message: 'piwr_worker_change_outside_merge' });
@@ -160,6 +167,25 @@ describe('merge', () => {
     await merge(survivor, absorbed);
     expect(await row(id)).toEqual({ ...before, owner: survivor });
   });
+
+  it.each(['date', 'slot'] as const)('(j) open requests in both accounts that differ only in the %s: both stay open', async (differ) => {
+    const { g, absorbed, survivor } = await scene();
+    const elsewhere = differ === 'date' ? { ...g, onDate: await somaDias(admin, g.onDate, -7) } : { ...g, slotSegId: await otherSlot(g) };
+    const [fromAbsorbed, fromSurvivor] = [await ask(absorbed, g, OLDER), await ask(survivor, elsewhere, NEWER)];
+    await merge(survivor, absorbed);
+    expect(await row(fromAbsorbed)).toMatchObject({ owner: survivor, replaced: false });
+    expect(await row(fromSurvivor)).toMatchObject({ owner: survivor, replaced: false });
+  });
+
+  it('(k) a newer request already replaced in the absorbed account does not replace the open one of the survivor', async () => {
+    const { g, absorbed, survivor } = await scene();
+    const replaced = await ask(absorbed, g, NEWER);
+    await replaceByHand(replaced);
+    const open = await ask(survivor, g, OLDER);
+    await merge(survivor, absorbed);
+    expect(await row(replaced)).toMatchObject({ owner: survivor, replaced: true });
+    expect(await row(open)).toMatchObject({ owner: survivor, replaced: false });
+  });
 });
 
 describe('undo', () => {
@@ -182,6 +208,16 @@ describe('undo', () => {
     expect(answered.rest).toContain(`"decision": "${decision}"`);
     await service.undoMerge(auditId);
     expect(await row(id)).toEqual({ ...answered, owner: absorbed });
+  });
+
+  it('(l) the undo does not reopen a request that was already replaced before the merge', async () => {
+    const { g, absorbed, survivor } = await scene();
+    const old = await ask(absorbed, g, OLDER);
+    await replaceByHand(old);
+    await answer(await ask(absorbed, g, NEWER), 'DECLINED', g);
+    const before = await row(old);
+    await service.undoMerge(await merge(survivor, absorbed));
+    expect(await row(old)).toEqual(before);
   });
 
   it('(g) both accounts asked, the absorbed one first: after the undo its request is open again', async () => {

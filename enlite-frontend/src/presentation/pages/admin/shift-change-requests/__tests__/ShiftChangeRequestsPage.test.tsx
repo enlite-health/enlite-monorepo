@@ -199,6 +199,24 @@ describe('ShiftChangeRequestsPage: the queue', () => {
   });
 });
 
+describe('ShiftChangeRequestsPage: "Cargar más" across filters', () => {
+  it('a late next page of the previous filter does not enter the current list', async () => {
+    let late: (r: Response) => void = () => undefined;
+    const body = (p: ShiftChangeQueuePage): Response => new Response(JSON.stringify({ success: true, data: p }));
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('cursor=')) return new Promise<Response>((r) => { late = r; });
+      return Promise.resolve(body(url.includes('filter=open') ? page([item()], { nextCursor: 'c' }) : page([])));
+    }));
+    render(<ShiftChangeRequestsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Respondidos' }));
+    await screen.findByText('No hay pedidos');
+    late(body(page([item({ id: 'req-late' })])));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId('shift-change-row')).not.toBeInTheDocument();
+  });
+});
+
 describe('ShiftChangeRequestsPage: the answer', () => {
   it('"Mantener el turno" sends no field and re-reads the queue: the row leaves because the server stopped returning it', async () => {
     gets = [ok(page([item(), item({ id: 'req-2' })])), ok(page([item({ id: 'req-2' })]))];
