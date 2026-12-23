@@ -23,6 +23,8 @@
 import type { PoolClient } from 'pg';
 import { logger, reportError } from '@shared/logging';
 import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
+import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
+import { handBackItineraryApplications } from '../../modules/matching/infrastructure/handBackItineraryApplications';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -119,7 +121,8 @@ export async function captureSnapshot(
  *   4. Para cada tabela FK no snapshot:
  *      - Remove linhas que foram reparentadas (worker_id = survivorId) SE vieram do absorvido
  *      - Re-insere as linhas originais do absorvido (com worker_id = absorbedId)
- *   5. Marca undone_at = NOW() no snapshot.
+ *      - Exceção: linhas de OWNER_ONLY_RESTORE e candidaturas ligadas ao itinerário só trocam de dona
+ *   `undone_at = NOW()` é gravado ANTES das FKs: é ele que abre fn_worker_merge_moves_owner (migration 627) no undo.
  */
 export async function restoreSnapshot(
   client: PoolClient,
@@ -181,7 +184,18 @@ export async function restoreSnapshot(
   // 3. Restaura a linha completa de workers para o estado do snapshot
   await restoreWorkerRow(client, absorbedId, workerRow);
 
-  // 4. Restaura linhas FK
+  // 4. Marca snapshot como desfeito — antes das FKs (ver o contrato acima)
+  await client.query(
+    `UPDATE worker_merge_snapshots SET undone_at = NOW() WHERE id = $1::uuid`,
+    [snap.id],
+  );
+
+  // 5. Restaura linhas FK
+  await client.query(DEFER_REQUEST_KEY);
+  // Applications the itinerary points at change owner first: the triggers of assignment and absence require it. The others wait
+  // for their turn: inserted before their encuadre is back, trg_ensure_encuadre_on_wja_insert breaks encuadres_dedup_hash_key.
+  const applicationIds = (payload.fk_rows['worker_job_applications:worker_id'] ?? []).map(r => r['id']);
+  await handBackItineraryApplications(client, { applicationIds, survivorId, absorbedId });
   for (const [tableKey, rows] of Object.entries(payload.fk_rows)) {
     const [tableName, fkColumn] = tableKey.split(':');
     if (!tableName || !fkColumn) continue;
@@ -195,14 +209,10 @@ export async function restoreSnapshot(
     });
   }
 
-  // 4b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
-  await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
+  await client.query(CHECK_REQUEST_KEY);
 
-  // 5. Marca snapshot como desfeito
-  await client.query(
-    `UPDATE worker_merge_snapshots SET undone_at = NOW() WHERE id = $1::uuid`,
-    [snap.id],
-  );
+  // 5b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
+  await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
 
   log.info({
     msg: 'snapshot_restored',
@@ -335,6 +345,13 @@ async function restoreStatusAfterUndo(
 }
 
 /**
+ * Rows the undo must hand back by changing ONLY the owner. Deleting them is refused (daily report, foreign keys) or, worse,
+ * cascades: deleting an assignment deletes its absences.
+ */
+const OWNER_ONLY_RESTORE = new Set(['daily_reports', 'patient_itinerary_absence', 'patient_itinerary_assignment',
+  'patient_itinerary_change_log', 'patient_itinerary_substitution_request']);
+
+/**
  * Restaura linhas FK de uma tabela:
  *   - Remove linhas do survivorId que vieram do reparent das linhas do absorvido
  *     (identificadas pelos valores das outras colunas iguais ao snapshot)
@@ -374,6 +391,14 @@ async function restoreFkRows(
   }
 
   for (const row of rows) {
+    if (OWNER_ONLY_RESTORE.has(tableName)) {
+      const moved = await client.query(
+        `UPDATE ${tableName} t SET ${fkColumn} = $1::uuid WHERE t.id = $2::uuid AND t.${fkColumn} = $3::uuid`,
+        [absorbedId, row['id'], survivorId],
+      );
+      if ((moved.rowCount ?? 0) > 0) continue;
+    }
+
     // Para cada linha original, tenta remover do survivor (se foi reparentada).
     // Prefere usar o PK (coluna "id") quando disponível — evita falhas de comparação
     // de timestamps (precisão microsegundo vs. milissegundo na serialização JSON).
