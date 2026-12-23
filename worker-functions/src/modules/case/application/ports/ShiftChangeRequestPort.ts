@@ -38,6 +38,7 @@ export interface ShiftChangeQueueRow extends StoredShiftChangeRequest {
   patientId: string;
   serviceId: string;
   caseNumber: number | null;
+  country: string;
   startTime: string;
   endTime: string;
 }
@@ -52,7 +53,7 @@ export interface ShiftChangeQueuePage {
 export interface ShiftChangeRequestPort {
   findById(client: PoolClient, id: string): Promise<StoredShiftChangeRequest | null>;
   /** `SELECT ... FOR UPDATE`. */
-  lockById(client: PoolClient, id: string): Promise<StoredShiftChangeRequest | null>;
+  lockById(client: PoolClient, id: string): Promise<ShiftChangeQueueRow | null>;
   /**
    * Marks `replaced_at` on the unanswered request of the same shift in any of `herWorkerIds`, then inserts.
    * Throws `DuplicateShiftChangeIdError` or `ConcurrentShiftChangeError`.
@@ -76,6 +77,34 @@ export interface CaregiverItineraryPort {
   /** Same window and same shifts as `GET /api/workers/me/itinerary`: a cancelled shift is not here. */
   windowOf(client: PoolClient, workerId: string, today: string): Promise<{ from: string; to: string; shifts: CaregiverShift[] }>;
   occurrenceIdOf(slotId: string, onDate: string, workerId: string): string;
+}
+
+/** The accounts one caregiver ever had: a check-in made before a merge is kept by attendance under the occurrence id of the absorbed account. */
+export interface CaregiverAccountsPort {
+  /** `workerId` first, then the ones it absorbed. */
+  accountIdsOfWorker(client: PoolClient, workerId: string): Promise<string[]>;
+  occurrenceIdOf(slotId: string, onDate: string, workerId: string): string;
+}
+
+/** A shift that is hers now, and how: by the assignment (titular) or by the open absence she covers (substitute). */
+export interface HeldShift {
+  assignmentId: string;
+  absenceId: string | null;
+  isSubstitute: boolean;
+}
+
+export interface HeldShiftPort {
+  /** Keyed by occurrence id. An occurrence that is not in the itinerary of its worker is absent from the map. */
+  resolveWith(
+    client: PoolClient,
+    candidates: ReadonlyArray<{ occurrenceId: string; workerId: string }>,
+    window: { from: string; to: string },
+  ): Promise<Map<string, HeldShift>>;
+}
+
+/** Name for the panel only, decrypted under the RLS of who reads. Never logged. */
+export interface CaregiverNamesPort {
+  workerNames(workerIds: string[]): Promise<Map<string, string>>;
 }
 
 /** 23505 on the primary key: roll back, read the stored request and answer as a resend. */

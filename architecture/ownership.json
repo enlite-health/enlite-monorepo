@@ -4836,6 +4836,27 @@
   {
    "entry": "index",
    "method": "GET",
+   "path": "/api/admin/shift-change-requests",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:19",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/decline",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/release",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
    "path": "/api/admin/presence-time/pending",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:21",
    "owner": "patient"

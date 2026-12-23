@@ -156,7 +156,7 @@ export function absenceErrorFromPg(err: unknown, allocationId: string, date: str
 }
 
 /** Shape check of the reason, before any database access; the catalog check runs inside the transaction. */
-function requireReasonCode(reasonCategory: unknown): string {
+export function requireReasonCode(reasonCategory: unknown): string {
   if (reasonCategory === undefined || reasonCategory === null || reasonCategory === '') throw new ServiceExitReasonRequiredError();
   if (typeof reasonCategory !== 'string') throw new ServiceExitReasonInvalidError();
   return reasonCategory;

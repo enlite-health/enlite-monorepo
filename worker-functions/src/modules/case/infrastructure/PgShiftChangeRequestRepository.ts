@@ -10,7 +10,7 @@ import { resolveWorkerByAuthUid } from '@shared/database/resolveWorkerByAuthUid'
 import { slotEndTimeSql } from '@shared/sql/serviceScheduleSql';
 import {
   ConcurrentShiftChangeError, DuplicateShiftChangeIdError,
-  type CaregiverItineraryPort, type CaregiverShift, type NewShiftChangeRequest, type ShiftChangeAnswer, type ShiftChangeQueueFilter,
+  type CaregiverAccountsPort, type CaregiverItineraryPort, type CaregiverShift, type NewShiftChangeRequest, type ShiftChangeAnswer, type ShiftChangeQueueFilter,
   type ShiftChangeQueuePage, type ShiftChangeQueueRow, type ShiftChangeRequestPort, type StoredShiftChangeRequest,
 } from '../application/ports/ShiftChangeRequestPort';
 import { addDaysToDateString } from '../domain/itineraryEvents';
@@ -51,15 +51,19 @@ const storedOf = (r: RequestDbRow): StoredShiftChangeRequest => ({
 });
 
 const queueRowOf = (r: RequestDbRow): ShiftChangeQueueRow => ({
-  ...storedOf(r), patientId: r.patient_id, serviceId: r.service_id, startTime: r.start_time, endTime: r.end_time,
+  ...storedOf(r), patientId: r.patient_id, serviceId: r.service_id, country: r.country, startTime: r.start_time, endTime: r.end_time,
   caseNumber: r.case_number === null ? null : Number(r.case_number),
 });
 
-export class PgShiftChangeRequestRepository implements ShiftChangeRequestPort, CaregiverItineraryPort {
+export class PgShiftChangeRequestRepository implements ShiftChangeRequestPort, CaregiverItineraryPort, CaregiverAccountsPort {
   async accountIdsOf(client: PoolClient, uid: string): Promise<string[] | null> {
     const worker = await resolveWorkerByAuthUid(client, uid);
     if (!worker || worker.status === 'DISABLED') return null;
-    return [worker.id, ...(await findAbsorbedWorkerIds(client, worker.id))];
+    return this.accountIdsOfWorker(client, worker.id);
+  }
+
+  async accountIdsOfWorker(client: PoolClient, workerId: string): Promise<string[]> {
+    return [workerId, ...(await findAbsorbedWorkerIds(client, workerId))];
   }
 
   async windowOf(client: PoolClient, workerId: string, today: string): Promise<{ from: string; to: string; shifts: CaregiverShift[] }> {
@@ -80,9 +84,9 @@ export class PgShiftChangeRequestRepository implements ShiftChangeRequestPort, C
     return rows[0] ? storedOf(rows[0]) : null;
   }
 
-  async lockById(client: PoolClient, id: string): Promise<StoredShiftChangeRequest | null> {
+  async lockById(client: PoolClient, id: string): Promise<ShiftChangeQueueRow | null> {
     const { rows } = await client.query<RequestDbRow>(`${SELECT} WHERE r.id = $1 FOR UPDATE OF r`, [id]);
-    return rows[0] ? storedOf(rows[0]) : null;
+    return rows[0] ? queueRowOf(rows[0]) : null;
   }
 
   async replaceAndInsert(client: PoolClient, request: NewShiftChangeRequest, herWorkerIds: readonly string[]): Promise<void> {

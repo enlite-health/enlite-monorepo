@@ -7,14 +7,13 @@
 import axios, { type AxiosResponse } from 'axios';
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
-import { WorkerPhoneMergeService } from '../../src/infrastructure/services/WorkerPhoneMergeService';
-import { discoverWorkerFkTables } from '../../src/infrastructure/services/WorkerPhoneMergeFkDiscovery';
 import { occurrenceIdOf } from '../../src/modules/case/infrastructure/WorkerItineraryReader';
 import { PgShiftChangeRequestRepository, QUEUE_PAGE_SIZE } from '../../src/modules/case/infrastructure/PgShiftChangeRequestRepository';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { limparGuarda, semearGuarda, type Guarda } from './helpers/seedDailyReport092';
 import { proximoDia } from './helpers/seedItinerarioB2';
 import { seedRequestForAssignment } from './helpers/seedSubstitutionRequest';
+import { absorbIntoNewAccount } from './helpers/shiftChange133';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -66,12 +65,7 @@ const cancelAbsence = (id: string) =>
 /** The real merge: the caregiver's account of `g` is absorbed by a new one. Returns the uid of the survivor. */
 async function mergeIntoNewAccount(g: Scene): Promise<string> {
   const uid = `${TAG}-survivor${(seq += 1)}`;
-  const survivorId = (await pool.query<{ id: string }>(
-    `INSERT INTO workers (auth_uid, email, country, status, occupation) VALUES ($1, $2, 'AR', 'REGISTERED', 'AT') RETURNING id`, [uid, `${uid}@e2e.local`])).rows[0].id;
-  await new WorkerPhoneMergeService().executeSingleMerge({
-    survivorId, absorbedId: g.workerId, phoneNormalized: 'synthetic', category: 'firebase', legalFieldExceptions: [],
-    discoveredFks: await discoverWorkerFkTables(pool), audit: { source: 'manual' }, flow: 'PHONE_MERGE',
-  });
+  await absorbIntoNewAccount(pool, g.workerId, uid);
   return uid;
 }
 

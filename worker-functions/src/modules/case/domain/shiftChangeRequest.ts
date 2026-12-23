@@ -64,3 +64,5 @@ export class ShiftChangeNotFoundError extends ShiftChangeError {}
 export class ShiftChangeAlreadyDecidedError extends ShiftChangeError {}
 /** 409 `shift_change_request_lapsed`. */
 export class ShiftChangeLapsedError extends ShiftChangeError {}
+/** 422 `substitute_is_requester`: the caregiver being released cannot be the one who covers the shift. */
+export class ShiftChangeSubstituteIsRequesterError extends ShiftChangeError {}

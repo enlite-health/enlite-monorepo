@@ -71,6 +71,8 @@ import {
 import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
 import { buildWorkerDailyReportController } from '@modules/case/interfaces/controllers/buildWorkerDailyReportController';
 import { buildWorkerShiftChangeRequestController } from '@modules/case/interfaces/controllers/buildWorkerShiftChangeRequestController';
+import { ShiftChangeReviewController } from '@modules/case/interfaces/controllers/ShiftChangeReviewController';
+import { createAdminShiftChangeRequestRoutes } from '@modules/case/interfaces/routes/adminShiftChangeRequestRoutes';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
@@ -935,6 +937,9 @@ app.use('/api/admin', createAdminDailyReportRoutes(buildAdminDailyReportControll
 
 // ========== Fila de revisão de presença da coordenação (emenda 077 §6) — célula presence_exception:review ==========
 app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewController(), authMiddleware, permissionMiddleware));
+
+// ========== Shift change requests of the caregivers (spec 133 B2) — cell patient_itinerary:update ==========
+app.use('/api/admin', createAdminShiftChangeRequestRoutes(new ShiftChangeReviewController(), authMiddleware, permissionMiddleware));
 
 // ========== Ajuste de hora da coordenação (spec 126 F5) — células presence_time:request e presence_time:decide ==========
 app.use('/api/admin', createAdminPresenceTimeRoutes(new PresenceTimeController(), authMiddleware, permissionMiddleware));
