@@ -26,6 +26,9 @@ describe('Régua 02 — entrada (diagrama F3)', () => {
     expect(routeOnApplication({ registrationComplete: true, source: 'invite' })).toBe('R03_PRESCREENING');
     expect(routeOnApplication({ registrationComplete: true, source: 'portal' })).toBe('R03_PRESCREENING');
   });
+  it.each([true, false])('movida no Kanban pela operação (cadastro completo: %s) não entra em régua nenhuma', (registrationComplete) => {
+    expect(routeOnApplication({ registrationComplete, source: 'kanban' })).toBeNull();
+  });
 });
 
 describe('Régua 02 — start', () => {
