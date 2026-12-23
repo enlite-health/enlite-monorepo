@@ -27,6 +27,7 @@ import { addDaysToDateString, weekdayOfDateString } from '../domain/itineraryEve
 import { isCheckinReliable, type GeocodeLocationType } from '../domain/geocodeQuality';
 import { expandServiceOccurrences } from '../domain/serviceOccurrences';
 import { patientRefOf } from '../domain/patientRef';
+import { patientAddressKindOf, type PatientAddressKind } from '../domain/patientAddressKind';
 import { occurrenceWindowOf } from '../domain/occurrenceWindow';
 import { readOccurrenceInputsByPatient } from './occurrenceInputs';
 
@@ -52,13 +53,15 @@ export interface PatientPoint {
   quality: 'RELIABLE' | 'UNRELIABLE';
 }
 
-/** Endereço do item (C-14): as 5 chaves sempre presentes, cada uma podendo ser null. */
+/** Endereço do item (C-14): as 6 chaves sempre presentes, cada uma podendo ser null. */
 export interface PatientAddress {
   street: string | null;
   number: string | null;
   floor_unit: string | null;
   neighborhood: string | null;
   city: string | null;
+  /** Categoria da linha que dá a rua mostrada (D1040); o valor do banco não sai deste leitor. */
+  kind: PatientAddressKind | null;
 }
 
 export interface ItineraryItem {
@@ -123,6 +126,7 @@ interface PatientRow {
   address_formatted: string | null;
   complement: string | null;
   city: string | null;
+  address_type: string | null;
 }
 
 /** $1 = worker, $2 = from, $3 = to. */
@@ -259,6 +263,7 @@ function addressOf(p: PatientRow): PatientAddress | null {
     floor_unit: p.complement?.trim() || null,
     neighborhood: p.neighborhood ?? null,
     city: p.city?.trim() || null,
+    kind: patientAddressKindOf(p.address_type),
   };
 }
 
@@ -272,11 +277,11 @@ async function readPatientsByService(client: PoolClient, serviceIds: readonly st
   const res = await client.query<PatientRow>(
     `SELECT pcs.id AS service_id, p.first_name, p.country, pa.lat, pa.lng, pa.geocode_quality, pa.geocode_partial_match,
             COALESCE(pa.neighborhood, CASE WHEN pa.is_default IS NOT FALSE THEN p.zone_neighborhood END) AS neighborhood,
-            pa.address_formatted, pa.complement, pa.city
+            pa.address_formatted, pa.complement, pa.city, pa.address_type
        FROM patient_contracted_services pcs
        JOIN patients p ON p.id = pcs.patient_id AND p.deleted_at IS NULL
        LEFT JOIN LATERAL (
-         SELECT a.is_default, a.lat, a.lng, a.geocode_quality, a.geocode_partial_match, a.neighborhood, a.address_formatted, a.complement, a.city
+         SELECT a.is_default, a.lat, a.lng, a.geocode_quality, a.geocode_partial_match, a.neighborhood, a.address_formatted, a.complement, a.city, a.address_type
            FROM patient_addresses a
           WHERE a.patient_id = p.id AND (a.id = pcs.address_id OR a.is_default) AND a.archived_at IS NULL
           ORDER BY (a.id = pcs.address_id) DESC NULLS LAST, a.display_order, a.id
