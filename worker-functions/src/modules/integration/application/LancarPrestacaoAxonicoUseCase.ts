@@ -55,10 +55,10 @@
 
 import { logger } from '@shared/logging';
 import type { EnliteServiceType } from '../domain/EnliteServiceType';
-import type { IAxonicoApiClient } from '../domain/IAxonicoApiClient';
+import type { IAxonicoApiClient, AxonicoPatientLookupMiss } from '../domain/IAxonicoApiClient';
 import type { AxonicoLancamentoRecord, IAxonicoLancamentoRepository } from '../domain/IAxonicoLancamentoRepository';
 import { resolveServiceMapping } from '../infrastructure/AxonicoServiceMapping';
-import { normalizeAndValidateDocumentNumber } from '../domain/documentNumber';
+import { normalizeAndValidateDocumentNumber, maskDni } from '../domain/documentNumber';
 
 const TAG = '[LancarPrestacaoAxonicoUseCase]';
 
@@ -170,13 +170,20 @@ export class AxonicoTetoExcedidoError extends Error {
 /**
  * Dedupe remoto (guard 4) — `findPatientByDni` não achou o paciente no Axonico pelo `documentNumber`
  * recebido no corpo. Não é guard (já tocou rede) — grava `status='erro'` como qualquer outra falha
- * desta etapa. Mensagem NUNCA interpola o DNI (PII) — desde 19/09/2026 não há `patientId` nosso
- * para identificar o caso na mensagem; quem correlaciona é o `serviceType`/`serviceDate` do log em
- * `gravaErro`, não este erro.
+ * desta etapa. A mensagem vai para a tela da operação: carrega o DNI MASCARADO (`***518`), a
+ * quantidade de dígitos e o que o Axonico respondeu (doc_tipo, HTTP, nº de registros) — NUNCA o DNI
+ * inteiro (PII, Ley 25.326). `miss` ausente (cliente que não reporta) → só máscara e dígitos.
  */
 export class AxonicoPacienteNaoEncontradoError extends Error {
-  constructor() {
-    super(`${TAG} findPatientByDni não encontrou paciente no Axonico para o documentNumber recebido`);
+  constructor(documentNumber?: string, miss?: AxonicoPatientLookupMiss) {
+    const detalhes = [
+      ...(documentNumber ? [`DNI ${maskDni(documentNumber)}`, `${documentNumber.length} dígitos`] : []),
+      ...(miss ? [`doc_tipo ${miss.docTipo}`, `HTTP ${miss.httpStatus}`, `${miss.resultCount} resultados`] : []),
+    ];
+    super(
+      `${TAG} findPatientByDni não encontrou paciente no Axonico para o documentNumber recebido` +
+        (detalhes.length ? ` (${detalhes.join(', ')})` : ''),
+    );
     this.name = 'AxonicoPacienteNaoEncontradoError';
   }
 }
@@ -356,9 +363,24 @@ export class LancarPrestacaoAxonicoUseCase {
     let patientMatch: Awaited<ReturnType<IAxonicoApiClient['findPatientByDni']>>;
     let hasExistingRemote: boolean;
     try {
-      patientMatch = await this.axonicoApiClient.findPatientByDni(documentNumber);
+      let miss: AxonicoPatientLookupMiss | undefined;
+      patientMatch = await this.axonicoApiClient.findPatientByDni(documentNumber, (m) => {
+        miss = m;
+      });
       if (!patientMatch) {
-        throw new AxonicoPacienteNaoEncontradoError();
+        // DNI só mascarado (nunca inteiro). Não há UUID de paciente/prestação neste fluxo (patientId
+        // é null e a linha só é gravada depois, em gravaErro) — serviceType/serviceDate correlacionam.
+        logger.warn({
+          msg: `${TAG} dedupe remoto — paciente não encontrado no Axonico`,
+          dniMasked: maskDni(documentNumber),
+          dniDigits: documentNumber.length,
+          docTipo: miss?.docTipo,
+          httpStatus: miss?.httpStatus,
+          resultCount: miss?.resultCount,
+          serviceType,
+          serviceDate: serviceDateStr,
+        });
+        throw new AxonicoPacienteNaoEncontradoError(documentNumber, miss);
       }
       hasExistingRemote = await this.axonicoApiClient.checkExistingComprobante({
         historiaClinica: patientMatch.historiaClinica,

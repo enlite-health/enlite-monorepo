@@ -21,6 +21,7 @@ import { countryToTimezone } from '@shared/locale/CountryTimezone';
 import type {
   IAxonicoApiClient,
   AxonicoPatientMatch,
+  AxonicoPatientLookupMiss,
   DedupeParams,
   SubmitComprobanteParams,
   AxonicoSubmitResult,
@@ -31,6 +32,7 @@ import {
   AxonicoAuthError,
   AxonicoIndeterminateWriteError,
 } from './AxonicoErrors';
+import { maskDni } from '../domain/documentNumber';
 
 // ─────────────────────────────────────────────────────────────────
 // Constants
@@ -510,12 +512,16 @@ export class AxonicoApiClient implements IAxonicoApiClient {
 
   // ── IAxonicoApiClient implementation ────────────────────────────
 
-  async findPatientByDni(dni: string): Promise<AxonicoPatientMatch | null> {
-    const result = await this.post<AxonicoPacienteFilterEntry[]>(
+  async findPatientByDni(
+    dni: string,
+    onMiss?: (miss: AxonicoPatientLookupMiss) => void,
+  ): Promise<AxonicoPatientMatch | null> {
+    const docTipo = '0';
+    const { httpStatus, entries: result } = await this.post<{ httpStatus: number; entries: AxonicoPacienteFilterEntry[] }>(
       '/api/paciente/filter',
       () => ({
         filters: {
-          doc_tipo: '0',
+          doc_tipo: docTipo,
           nro_doc: dni,
           estado: 'A',
           whereHas: { pacienteCobertura: { estado: 'A' } },
@@ -525,7 +531,7 @@ export class AxonicoApiClient implements IAxonicoApiClient {
       }),
       async (res) => {
         const body = (await res.json()) as AxonicoPacienteFilterResponseBody;
-        return body.data ?? [];
+        return { httpStatus: res.status, entries: body.data ?? [] };
       }
     );
 
@@ -542,6 +548,17 @@ export class AxonicoApiClient implements IAxonicoApiClient {
     });
 
     if (!entry || !historiaClinica || !nroCobertura) {
+      // Só metadados + DNI mascarado: nunca o DNI inteiro nem o corpo cru do Axonico (PII).
+      logger.warn({
+        msg: `${TAG} findPatientByDni — sem paciente aproveitável`,
+        dniMasked: maskDni(dni),
+        dniDigits: dni.length,
+        docTipo,
+        httpStatus,
+        resultCount: result.length,
+        coberturasTotal: coberturas.length,
+      });
+      onMiss?.({ docTipo, httpStatus, resultCount: result.length });
       return null;
     }
 
