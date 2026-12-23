@@ -67,11 +67,19 @@ describe('contrato: item de GET /api/workers/me/itinerary', () => {
 
   const ADDRESS = { street: 'Calle Falsa', number: '123', floor_unit: null, neighborhood: 'Almagro', city: 'CABA' };
 
-  it('T-F4-01 o item com endereço passa no schema strict; a doc declara as 5 chaves de address, todas obrigatórias', () => {
+  it('T-F4-01 o item com endereço passa no schema strict; a doc declara as 6 chaves de address, 5 obrigatórias', () => {
     expect(ItineraryItemSchema.strict().safeParse({ ...ITEM, address: ADDRESS }).success).toBe(true);
-    expect(Object.keys(PatientAddressSchema.shape).sort()).toEqual(['city', 'floor_unit', 'neighborhood', 'number', 'street']);
+    expect(Object.keys(PatientAddressSchema.shape).sort()).toEqual(['city', 'floor_unit', 'kind', 'neighborhood', 'number', 'street']);
     const { city: _city, ...semCidade } = ADDRESS;
     expect(ItineraryItemSchema.safeParse({ ...ITEM, address: semCidade }).success).toBe(false);
+  });
+
+  it('B1-T9 kind é enum anulável, fora de required: as 4 categorias e null passam; o valor do banco é recusado (D1040)', () => {
+    for (const kind of ['HOME', 'SCHOOL', 'WORK', 'OTHER', null]) {
+      expect(ItineraryItemSchema.strict().safeParse({ ...ITEM, address: { ...ADDRESS, kind } }).success).toBe(true);
+    }
+    expect(ItineraryItemSchema.safeParse({ ...ITEM, address: { ...ADDRESS, kind: 'casa_madre' } }).success).toBe(false);
+    expect(PatientAddressSchema.shape.kind.isOptional()).toBe(true);
   });
 
   it('T-F4-01 address com chave a mais (ex.: notas de acesso) é recusado', () => {

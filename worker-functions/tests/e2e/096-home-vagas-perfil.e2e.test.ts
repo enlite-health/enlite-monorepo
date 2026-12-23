@@ -131,7 +131,7 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     const proibidas = ['lat', 'lng', 'latitude', 'longitude', 'address_formatted', 'required_sex', 'sex', 'phone'];
     for (const item of r.data.items) {
       expect(Object.keys(item).sort()).toEqual(
-        ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
+        ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'is_new', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
       );
       for (const k of proibidas) expect(item).not.toHaveProperty(k);
     }
@@ -141,11 +141,17 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     expect(r.data.nearest).toEqual([]);
   });
 
-  it('spec 133: publicação e faixa etária saem com o valor da vaga; vaga sem eles devolve null', async () => {
-    const r = await api.get('/api/workers/me/jobs?radius_km=10&view=home', bearer());
-    const item = (rotulo: string) => r.data.items.find((i: { id: string }) => i.id === ids[rotulo]);
-    expect(item('passa')).toMatchObject({ published_at: '2026-03-10T12:30:00.000Z', age_range_min: 25, age_range_max: 40 });
-    expect(item('lista-vazia')).toMatchObject({ published_at: null, age_range_min: null, age_range_max: null });
+  it('spec 133: publicação, selo e faixa etária saem com o valor da vaga; vaga sem eles devolve null', async () => {
+    const itens = async () => {
+      const r = await api.get('/api/workers/me/jobs?radius_km=10&view=home', bearer());
+      return (rotulo: string) => r.data.items.find((i: { id: string }) => i.id === ids[rotulo]);
+    };
+    const item = await itens();
+    expect(item('passa')).toMatchObject({ published_at: '2026-03-10T12:30:00.000Z', is_new: false, age_range_min: 25, age_range_max: 40 });
+    expect(item('lista-vazia')).toMatchObject({ published_at: null, is_new: null, age_range_min: null, age_range_max: null });
+    // D1040: publicada há menos de 7 dias é "Nueva"
+    await pool.query(`UPDATE job_postings SET published_at = NOW() - interval '1 day' WHERE id = $1`, [ids['lista-vazia']]);
+    expect((await itens())('lista-vazia')).toMatchObject({ is_new: true });
   });
 
   it('view desconhecido é ignorado (não é erro): resposta igual à sem view', async () => {

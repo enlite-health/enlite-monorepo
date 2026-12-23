@@ -49,12 +49,12 @@ describe('itinerário usa o endereço do serviço (133 C1) @integration', () => 
     // O serviço da semente fica na ESCOLA (não padrão); a CASA é o padrão do paciente.
     schoolAddressId = await insert('SELECT address_id AS id FROM patient_contracted_services WHERE id = $1', [seed.serviceId]);
     await pool.query(
-      `UPDATE patient_addresses SET lat = $2, lng = $3, address_formatted = 'Calle Escuela 200, CABA', neighborhood = 'Belgrano', is_default = false WHERE id = $1`,
+      `UPDATE patient_addresses SET lat = $2, lng = $3, address_formatted = 'Calle Escuela 200, CABA', neighborhood = 'Belgrano', is_default = false, address_type = 'escuela' WHERE id = $1`,
       [schoolAddressId, SCHOOL.lat, SCHOOL.lng],
     );
     await pool.query(
-      `INSERT INTO patient_addresses (patient_id, country, lat, lng, address_formatted, neighborhood, is_default, display_order)
-       VALUES ($1, 'AR', $2, $3, 'Calle Casa 100, CABA', 'Caballito', true, 9)`,
+      `INSERT INTO patient_addresses (patient_id, country, lat, lng, address_formatted, neighborhood, is_default, display_order, address_type)
+       VALUES ($1, 'AR', $2, $3, 'Calle Casa 100, CABA', 'Caballito', true, 9, 'casa_madre')`,
       [seed.patientId, HOME.lat, HOME.lng],
     );
     // 2º serviço: sem endereço próprio → cai no padrão.
@@ -94,12 +94,12 @@ describe('itinerário usa o endereço do serviço (133 C1) @integration', () => 
 
   it('serviço na escola sai com rua, bairro e ponto da escola; o sem endereço continua com os da casa', async () => {
     expect(await itemOf(schoolSlot)).toMatchObject({
-      address: { street: 'Calle Escuela', number: '200', neighborhood: 'Belgrano' },
+      address: { street: 'Calle Escuela', number: '200', neighborhood: 'Belgrano', kind: 'SCHOOL' },
       neighborhood: 'Belgrano',
       patient_point: point(SCHOOL),
     });
     expect(await itemOf(homeSlot)).toMatchObject({
-      address: { street: 'Calle Casa', number: '100', neighborhood: 'Caballito' },
+      address: { street: 'Calle Casa', number: '100', neighborhood: 'Caballito', kind: 'HOME' },
       neighborhood: 'Caballito',
       patient_point: point(HOME),
     });
@@ -112,6 +112,6 @@ describe('itinerário usa o endereço do serviço (133 C1) @integration', () => 
 
   it('endereço do serviço arquivado conta como serviço sem endereço: cai no padrão ativo', async () => {
     await pool.query('UPDATE patient_addresses SET archived_at = NOW() WHERE id = $1', [schoolAddressId]);
-    expect(await itemOf(schoolSlot)).toMatchObject({ address: { street: 'Calle Casa' }, neighborhood: 'Caballito', patient_point: point(HOME) });
+    expect(await itemOf(schoolSlot)).toMatchObject({ address: { street: 'Calle Casa', kind: 'HOME' }, neighborhood: 'Caballito', patient_point: point(HOME) });
   });
 });
