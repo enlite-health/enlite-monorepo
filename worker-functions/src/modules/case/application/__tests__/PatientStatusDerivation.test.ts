@@ -6,7 +6,7 @@ jest.mock('firebase-functions', () => ({ logger: { info: jest.fn(), warn: jest.f
 
 import * as functions from 'firebase-functions';
 import type { PoolClient } from 'pg';
-import { PatientStatusDerivation } from '../PatientStatusDerivation';
+import { PatientStatusDerivation, ASSEMBLED_BY_SYSTEM } from '../PatientStatusDerivation';
 import { PatientStatusNotReadyError, PatientStatusTransitionError } from '../PatientStatusWriter';
 import type { KanbanServicesRows } from '../../infrastructure/PatientKanbanServicesReader';
 import type { ItinerarySlotRow } from '../../infrastructure/PatientItineraryReader';
@@ -47,10 +47,11 @@ function montar(opts: {
   const subjectReader = { readSubjectWith: jest.fn(async () => (opts.subject === undefined ? { status: 'SEARCHING', country: 'AR', montado: true } : opts.subject)) };
   const servicesReader = { readForPatientWith: jest.fn(async () => (opts.rows === undefined ? linhas(servico('s1', 1)) : opts.rows)) };
   const moveStatus = opts.move ?? jest.fn(async (id: string, status: string) => ({ id, status }));
+  const assemblyWriter = { insertAssembly: jest.fn(async () => ({ id: 'a1', assembledAt: '2026-09-29T15:00:00Z' })) };
   const derivation = new PatientStatusDerivation({
-    subjectReader, servicesReader, moveStatus: moveStatus as never,
+    subjectReader, servicesReader, moveStatus: moveStatus as never, assemblyWriter,
   });
-  return { derivation, subjectReader, servicesReader, moveStatus };
+  return { derivation, subjectReader, servicesReader, moveStatus, assemblyWriter };
 }
 
 const client = { query: jest.fn() } as unknown as PoolClient;
@@ -107,10 +108,60 @@ describe('PatientStatusDerivation', () => {
     expect(ev?.input.servicos).toEqual([]);
   });
 
-  it("itinerário não montado → 'unchanged' e mover 0×", async () => {
-    const { derivation, moveStatus } = montar({ subject: { status: 'SEARCHING', country: 'AR', montado: false } });
+  it("itinerário não montado e PARCIAL (4/8) → 'unchanged', mover 0×, nenhuma montagem (D429; parcial segue no botão)", async () => {
+    const { derivation, moveStatus, assemblyWriter } = montar({ subject: { status: 'SEARCHING', country: 'AR', montado: false } });
     await expect(derivation.run(client, PID, NOW)).resolves.toBe('unchanged');
     expect(moveStatus).not.toHaveBeenCalled();
+    expect(assemblyWriter.insertAssembly).not.toHaveBeenCalled();
+  });
+
+  it("D1046 — não montado e 100% coberto (8/8) → monta com autor 'system' no MESMO client, ANTES de mover a ACTIVE", async () => {
+    const ordem: string[] = [];
+    const move = jest.fn(async (id: string, status: string) => { ordem.push('move'); return { id, status }; });
+    const { derivation, assemblyWriter } = montar({
+      subject: { status: 'SEARCHING', country: 'AR', montado: false }, rows: linhas(servico('s1', 2)), move,
+    });
+    assemblyWriter.insertAssembly.mockImplementation(async () => { ordem.push('assembly'); return { id: 'a1', assembledAt: 'x' }; });
+    await expect(derivation.run(client, PID, NOW)).resolves.toBe('moved');
+    expect(ASSEMBLED_BY_SYSTEM).toBe('system');
+    expect(assemblyWriter.insertAssembly).toHaveBeenCalledTimes(1);
+    expect(assemblyWriter.insertAssembly).toHaveBeenCalledWith(client, PID, 'system');
+    expect(move.mock.calls[0].slice(0, 3)).toEqual([PID, 'ACTIVE', { changeSource: 'system' }]);
+    expect(ordem).toEqual(['assembly', 'move']);
+  });
+
+  it('D1046 — 100% vale para todos os serviços: um cheio + um parcial, sem montagem → nada', async () => {
+    const { derivation, moveStatus, assemblyWriter } = montar({
+      subject: { status: 'SEARCHING', country: 'AR', montado: false }, rows: linhas(servico('s1', 2), servico('s2', 1)),
+    });
+    await expect(derivation.run(client, PID, NOW)).resolves.toBe('unchanged');
+    expect(assemblyWriter.insertAssembly).not.toHaveBeenCalled();
+    expect(moveStatus).not.toHaveBeenCalled();
+  });
+
+  it("D1046 — já ACTIVE, 100% coberto e sem montagem → registra a montagem, estado 'unchanged'", async () => {
+    const { derivation, moveStatus, assemblyWriter } = montar({
+      subject: { status: 'ACTIVE', country: 'AR', montado: false }, rows: linhas(servico('s1', 2)),
+    });
+    await expect(derivation.run(client, PID, NOW)).resolves.toBe('unchanged');
+    expect(assemblyWriter.insertAssembly).toHaveBeenCalledWith(client, PID, 'system');
+    expect(moveStatus).not.toHaveBeenCalled();
+  });
+
+  it('D1046 — já montado e 100% coberto → nenhuma 2ª montagem', async () => {
+    const { derivation, assemblyWriter } = montar({
+      subject: { status: 'SEARCHING', country: 'AR', montado: true }, rows: linhas(servico('s1', 2)),
+    });
+    await expect(derivation.run(client, PID, NOW)).resolves.toBe('moved');
+    expect(assemblyWriter.insertAssembly).not.toHaveBeenCalled();
+  });
+
+  it("D1046 — evaluate (pré-visão) nunca monta, mesmo 100% coberto sem montagem", async () => {
+    const { derivation, assemblyWriter } = montar({
+      subject: { status: 'SEARCHING', country: 'AR', montado: false }, rows: linhas(servico('s1', 2)),
+    });
+    await derivation.evaluate(client, PID, NOW, { lock: false });
+    expect(assemblyWriter.insertAssembly).not.toHaveBeenCalled();
   });
 
   it('SEARCHING + 4/8 → mover(PID, REPLACEMENT, { changeSource: system }, client) — o 4º argumento é o MESMO client', async () => {

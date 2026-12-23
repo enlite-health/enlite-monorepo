@@ -11,13 +11,15 @@
  * a alocação pela tela é a mesma de `kanban-pacientes-itinerario-aba`. Mesmo assim o teste registra todo
  * host que a PÁGINA pede e exige que nenhum seja de canal real (`CADEIA_FORBIDDEN_HOSTS`).
  *
- * Os 3 testes (o nome do arquivo casa o `--grep patient-itinerary` do job padrão do `pr-gate.yml`):
- *   1. FELIZ — paciente em Búsqueda com faixa e vaga viva; alocar pela tela NÃO move o estado (D429: sem
- *      montagem a derivação não roda); clicar "Itinerario listo" → ACTIVE (cobertura total) e o botão
- *      vira o texto "Itinerario listo desde dd/mm";
- *   2. ALTERNATIVO 1 — serviço com vaga viva e SEM faixa ativa → a mensagem de `SERVICE_WITHOUT_SLOT`
+ * Os 4 testes (o nome do arquivo casa o `--grep patient-itinerary` do job padrão do `pr-gate.yml`):
+ *   1. FELIZ (D1046) — paciente em Búsqueda com faixa e vaga viva; alocar pela tela até 100% de TODOS os serviços MONTA
+ *      SOZINHO (1 linha em `patient_itinerary_assembly`, autor `system`) e leva a ACTIVE; o botão vira o texto
+ *      "Itinerario listo desde dd/mm" sem clique;
+ *   2. PARCIAL — serviço de 8 h com 4 h alocadas e sem montagem: o estado NÃO muda (a trava da D429 fica); clicar
+ *      "Itinerario listo" monta (autor = o staff) e deriva → REPLACEMENT;
+ *   3. ALTERNATIVO 1 — serviço com vaga viva e SEM faixa ativa → a mensagem de `SERVICE_WITHOUT_SLOT`
  *      (sem id cru) e nenhuma linha nova em `patient_itinerary_assembly`;
- *   3. ALTERNATIVO 2 — já montado (montado pela API no setup) → sem botão, com o texto e a data.
+ *   4. ALTERNATIVO 2 — já montado (montado pela API no setup) → sem botão, com o texto e a data.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { execSync } from 'child_process';
@@ -30,7 +32,7 @@ import { ITINERARIO_STAFF, readItineraryApi } from '../helpers/itinerario-e2e-he
 import { allocationOptionsApi, assembleApi, endSlotApi } from '../helpers/itinerario-escrita-e2e-helper';
 import { openItineraryTab, openFixedSchedule } from '../helpers/itinerario-aba-e2e-helper';
 import {
-  seedDerivablePatient, selectedWorker, readStatusBoth, coveredHours, type DerivableSeed,
+  seedDerivablePatient, selectedWorker, allocateWorker, readStatusBoth, coveredHours, type DerivableSeed,
 } from '../helpers/derivacao-e2e-helper';
 import { CADEIA_FORBIDDEN_HOSTS } from '../helpers/cadeia-completa-e2e-helper';
 
@@ -38,6 +40,13 @@ const STAFF = mockAdminUserFor('itinerario-montar');
 
 /** 1 serviço de 4 h/semana com UMA faixa de 4 h: 1 prestador cobre 100% (cobertura total → ACTIVE). */
 const QUATRO_HORAS = { schedule: [{ dayOfWeek: 1, startTime: '08:00', durationMinutes: 240 }] };
+/** 1 serviço de 8 h = 2 faixas de 4 h: 1 prestador numa faixa = 4/8 (parcial). */
+const OITO_HORAS = {
+  schedule: [
+    { dayOfWeek: 1, startTime: '08:00', durationMinutes: 240 },
+    { dayOfWeek: 3, startTime: '08:00', durationMinutes: 240 },
+  ],
+};
 const UUID_CRU = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 interface OptionDto { workerId: string; displayName: string | null }
@@ -50,6 +59,15 @@ function contarMontagens(patientId: string): number {
     { encoding: 'utf-8' },
   );
   return Number(out.trim());
+}
+
+/** Autores das montagens do paciente, na ordem — `system` = montagem automática (D1046). */
+function autoresDasMontagens(patientId: string): string[] {
+  const out = execSync(
+    `docker exec ${process.env.E2E_PG_CONTAINER || 'enlite-postgres'} psql -U enlite_admin -d enlite_e2e -v VERBOSITY=terse -tAc "select assembled_by from patient_itinerary_assembly where patient_id='${patientId}' order by assembled_at"`,
+    { encoding: 'utf-8' },
+  );
+  return out.split('\n').map((l) => l.trim()).filter(Boolean);
 }
 
 /** dd/mm de uma string ISO, em Buenos Aires — a mesma leitura que a tela faz, sem o fuso do runner. */
@@ -74,7 +92,7 @@ test.describe('patient-itinerary-montar: "Itinerario listo" pela tela @integrati
   test.setTimeout(150_000);
   useLancamentoStaff(STAFF, 'E2E Itinerario Montar');
 
-  test('FELIZ: alocar pela tela não move o estado; "Itinerario listo" → ACTIVE e o botão vira o texto', async ({ page, request }) => {
+  test('FELIZ (D1046): alocar pela tela até 100% monta sozinho (autor system) → ACTIVE, e o botão vira o texto sem clique', async ({ page, request }) => {
     const proibidos = vigiarHosts(page);
     const seed: DerivableSeed = await seedDerivablePatient(request, { status: 'SEARCHING', services: [QUATRO_HORAS] });
     try {
@@ -110,14 +128,48 @@ test.describe('patient-itinerary-montar: "Itinerario listo" pela tela @integrati
       expect(postResp.status()).toBe(201);
       await expect(page.getByTestId(`itinerario-slot-prestador-${slotId}-${w}`)).toBeVisible();
 
-      // Cobertura total, mas SEM montagem: o estado NÃO muda (API, banco e coluna do Kanban).
+      // Cobertura total SEM clique: a alocação montou sozinha (D1046) — 1 linha, autor `system`.
+      expect(await coveredHours(request, seed.patientId)).toBe(4);
+      expect(contarMontagens(seed.patientId)).toBe(1);
+      expect(autoresDasMontagens(seed.patientId)).toEqual(['system']);
+      const assembledAt = await assembledAtDaApi(request, seed.patientId);
+      expect(assembledAt).not.toBeNull();
+
+      // A tela, reaberta, já mostra o texto no lugar do botão.
+      await openItineraryTab(page, seed.patientId);
+      const montado = page.getByTestId('itinerario-montado');
+      await expect(montado).toBeVisible({ timeout: 15_000 });
+      await expect(montado).toHaveText(`Itinerario listo desde ${ddMmBuenosAires(assembledAt!)}`);
+      await expect(page.getByTestId('itinerario-montar')).toHaveCount(0);
+
+      const depois = await readStatusBoth(request, seed.patientId);
+      expect(depois.api).toBe('ACTIVE');
+      expect(depois.db).toBe('ACTIVE');
+      const colunaDepois = await readPatientKanbanColumn(page, seed.patientId);
+      expect(colunaDepois).not.toBe(colunaAntes);
+      expect(proibidos(), 'nenhum host de canal real pedido pela página').toEqual([]);
+    } finally {
+      seed.cleanup();
+    }
+  });
+
+  test('PARCIAL: 4/8 sem montagem não move nem monta; "Itinerario listo" pela tela → REPLACEMENT (autor = staff)', async ({ page, request }) => {
+    const proibidos = vigiarHosts(page);
+    const seed: DerivableSeed = await seedDerivablePatient(request, { status: 'SEARCHING', services: [OITO_HORAS] });
+    try {
+      const [svc] = seed.services;
+      const w = selectedWorker(seed, svc.vacancyId);
+      const aloc = await allocateWorker(request, seed.patientId, svc.serviceId, svc.slotIds[0], w);
+      expect(aloc.status, `allocate ${aloc.status} ${aloc.code ?? ''}`).toBe(201);
+
+      // Parcial e SEM montagem: a trava da D429 fica — nada muda, nenhuma linha de montagem.
       expect(await coveredHours(request, seed.patientId)).toBe(4);
       const meio = await readStatusBoth(request, seed.patientId);
-      expect(meio).toEqual(antes);
+      expect(meio).toEqual({ api: 'SEARCHING', db: 'SEARCHING' });
+      expect(contarMontagens(seed.patientId)).toBe(0);
       expect(await assembledAtDaApi(request, seed.patientId)).toBeNull();
-      expect(await readPatientKanbanColumn(page, seed.patientId)).toBe(colunaAntes);
 
-      // ── "Itinerario listo" ──────────────────────────────────────────────────────────
+      await loginAs(page, STAFF);
       await openItineraryTab(page, seed.patientId);
       const botao = page.getByTestId('itinerario-montar');
       await expect(botao).toHaveText('Itinerario listo');
@@ -126,20 +178,13 @@ test.describe('patient-itinerary-montar: "Itinerario listo" pela tela @integrati
         botao.click(),
       ]);
       expect(assembleResp.status()).toBe(201);
-
-      const montado = page.getByTestId('itinerario-montado');
-      await expect(montado).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('itinerario-montado')).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('itinerario-montar')).toHaveCount(0);
-      const assembledAt = await assembledAtDaApi(request, seed.patientId);
-      expect(assembledAt).not.toBeNull();
-      await expect(montado).toHaveText(`Itinerario listo desde ${ddMmBuenosAires(assembledAt!)}`);
-      expect(contarMontagens(seed.patientId)).toBe(1);
 
+      expect(contarMontagens(seed.patientId)).toBe(1);
+      expect(autoresDasMontagens(seed.patientId)).not.toContain('system');
       const depois = await readStatusBoth(request, seed.patientId);
-      expect(depois.api).toBe('ACTIVE');
-      expect(depois.db).toBe('ACTIVE');
-      const colunaDepois = await readPatientKanbanColumn(page, seed.patientId);
-      expect(colunaDepois).not.toBe(colunaAntes);
+      expect(depois).toEqual({ api: 'REPLACEMENT', db: 'REPLACEMENT' });
       expect(proibidos(), 'nenhum host de canal real pedido pela página').toEqual([]);
     } finally {
       seed.cleanup();
