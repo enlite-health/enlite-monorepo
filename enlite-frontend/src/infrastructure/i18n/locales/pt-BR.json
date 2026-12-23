@@ -7365,7 +7365,7 @@
         "title": "Criar evento",
         "vacancy": "Vaga",
         "vacancyPlaceholder": "Escolha a vaga",
-        "searchPlaceholder": "Número do caso (ex.: 616#01)",
+        "searchPlaceholder": "Número do caso ou da vaga (ex.: 616#01, 7019)",
         "typeCase": "Digite o número do caso",
         "searching": "Buscando…",
         "noResults": "Nenhuma vaga com esse número de caso",

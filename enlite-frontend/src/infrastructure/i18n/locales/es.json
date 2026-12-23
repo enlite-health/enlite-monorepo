@@ -7413,7 +7413,7 @@
         "title": "Crear evento",
         "vacancy": "Vacante",
         "vacancyPlaceholder": "Elegí la vacante",
-        "searchPlaceholder": "Número de caso (ej.: 616#01)",
+        "searchPlaceholder": "Número de caso o de vacante (ej.: 616#01, 7019)",
         "typeCase": "Escribí el número del caso",
         "searching": "Buscando…",
         "noResults": "No hay vacante con ese número de caso",
