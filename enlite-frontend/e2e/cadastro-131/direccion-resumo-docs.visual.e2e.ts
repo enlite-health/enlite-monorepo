@@ -1,6 +1,6 @@
 /**
- * Spec 131 T019 — visual rule for the provider address tab, completion summary and documents (P14–P18), BEHAVIOR part
- * (the screenshot enters in phase 4). Each state is an independent `test()` with its own synthetic data ("W131 QA <state>",
+ * Spec 131 T019 — visual rule for the provider address tab, completion summary and documents (P14–P18), BEHAVIOR + PIXEL part
+ * (`toHaveScreenshot` after the behavior assertions; amd64 `*-linux.png` baselines, T404). Each state is an independent `test()` with its own synthetic data ("W131 QA <state>",
  * fixed ids) seeded by `runSQL`. Real frontend + real API + real Postgres: no data mock.
  * Only third-party blocks: Google Maps host aborted (P14/P15, so the real widget never loads and nothing billed is called) and the
  * opaque storage PUT of the backend's mock-GCS mode fulfilled (P18, same stub as `worker-realreg-auth-helper`). No channel is touched.
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'url';
 import { runSQL } from '../helpers/patient-detail-a-helper';
 import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 import { buildMockToken } from '../helpers/worker-auth-helper';
-import { seed131, cleanup131, loginWorker131, type Seed131 } from './visual-131.helpers';
+import { seed131, cleanup131, loginWorker131, masks131, expectMaskBudget131, type Seed131 } from './visual-131.helpers';
 
 const SAMPLE_PDF = fileURLToPath(new URL('../fixtures/sample.pdf', import.meta.url));
 
@@ -128,6 +128,9 @@ test.describe('Spec 131 — dirección, resumen y documentos de la prestadora (3
     expect.soft(puts.n(), 'F03: PUT /service-area enviados sin sugerencia elegida').toBe(0);
     expect.soft(await page.getByTestId('toast-success').count(), 'F03: toast "guardada con éxito"').toBe(0);
     expect.soft(Number(runSQL(`SELECT count(*) FROM worker_service_areas WHERE worker_id = '${w.workerId}'`)), 'F03: filas gravadas').toBe(0);
+
+    await expectMaskBudget131(page, 'P14');
+    await expect(page).toHaveScreenshot('p14.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P15 — dirección · seletor de raio: rótulos sem interseção e alvos ≥ 44 px', async ({ page }) => {
@@ -160,6 +163,10 @@ test.describe('Spec 131 — dirección, resumen y documentos de la prestadora (3
     // F08 — every touch target ≥ 44×44 (today ~23 px high)
     const small = boxes.filter((b) => b.width < 44 || b.height < 44).map((b) => `${b.name}: ${Math.round(b.width)}x${Math.round(b.height)}`);
     expect.soft(small, 'F08: alvos del selector abaixo de 44x44').toEqual([]);
+
+    await labels.first().scrollIntoViewIfNeeded(); // the photo shows the radius selector, not the top of the tab
+    await expectMaskBudget131(page, 'P15');
+    await expect(page).toHaveScreenshot('p15.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P16 — resumo · incompleto: "Te faltan N" = home, role=dialog, Esc fecha, alvos ≥ 44 e itens neutros', async ({ page }) => {
@@ -206,6 +213,9 @@ test.describe('Spec 131 — dirección, resumen y documentos de la prestadora (3
       .evaluateAll((els) => els.filter((el) => parseFloat(getComputedStyle(el).opacity) < 0.99).length);
     expect.soft(hiddenArrows, 'F10: flechas con opacity < 1 fuera del hover').toBe(0);
 
+    await expectMaskBudget131(page, 'P16');
+    await expect(page).toHaveScreenshot('p16.png', { animations: 'disabled', mask: masks131(page) });
+
     // F15 — Esc closes (a person pressing the key; nothing is focused on purpose)
     await page.keyboard.press('Escape');
     await expect.soft(summary, 'F15: Esc cierra el resumen').toBeHidden({ timeout: 3_000 });
@@ -221,6 +231,9 @@ test.describe('Spec 131 — dirección, resumen y documentos de la prestadora (3
 
     // F15 — the button exists in both states (today only in the pending branch)
     await expect.soft(page.getByTestId('summary-keep-editing'), 'F15: "Seguir editando" en el estado completo').toBeVisible({ timeout: 3_000 });
+
+    await expectMaskBudget131(page, 'P17');
+    await expect(page).toHaveScreenshot('p17.png', { animations: 'disabled', mask: masks131(page) });
   });
 
   test('P18 — documentos · após upload real pela tela: resumo completo e aba "Ya subiste todos…" (verde admitido, M13)', async ({ page }) => {
@@ -248,6 +261,9 @@ test.describe('Spec 131 — dirección, resumen y documentos de la prestadora (3
     await expect(page.getByTestId('at-required-done')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Ya subiste todos los documentos/)).toBeVisible();
     expect(missingInDb(w.workerId), 'the database also says complete').toEqual([]);
+    await page.getByTestId('at-required-done').scrollIntoViewIfNeeded(); // the photo shows the tab's "all uploaded" notice
+    await expectMaskBudget131(page, 'P18');
+    await expect(page).toHaveScreenshot('p18.png', { animations: 'disabled', mask: masks131(page) });
     await page.getByTestId('wizard-finish').click();
     await expect(page.getByTestId('summary-complete')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('at-required-notice'), 'the tab does not ask for any document under a "complete" summary').toHaveCount(0);
