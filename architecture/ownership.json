@@ -702,7 +702,8 @@
   "public.patient_itinerary_worker_request": {
    "owner": "patient",
    "origem": "classify",
-   "extracted": false
+   "extracted": false,
+   "bornInMonolith": "o itinerario (slots, ausencias) ainda e escrito no worker-functions; autorizado por Gabriel em 2026-12-23, so para esta tabela (migration 628)"
   },
   "public.patient_photo_orphans": {
    "owner": "media",
