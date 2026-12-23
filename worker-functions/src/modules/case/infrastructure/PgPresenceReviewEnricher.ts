@@ -76,7 +76,7 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher, ItemFactsEn
     return found;
   }
 
-  private async workerNames(workerIds: string[]): Promise<Map<string, string>> {
+  async workerNames(workerIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (workerIds.length === 0) return out;
     const { rows } = await withActorContext(this.pool, (client) =>

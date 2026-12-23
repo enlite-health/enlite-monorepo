@@ -349,7 +349,7 @@ async function restoreStatusAfterUndo(
  * cascades: deleting an assignment deletes its absences.
  */
 const OWNER_ONLY_RESTORE = new Set(['daily_reports', 'patient_itinerary_absence', 'patient_itinerary_assignment',
-  'patient_itinerary_change_log', 'patient_itinerary_substitution_request']);
+  'patient_itinerary_change_log', 'patient_itinerary_substitution_request', 'patient_itinerary_worker_request']);
 
 /**
  * Restaura linhas FK de uma tabela:

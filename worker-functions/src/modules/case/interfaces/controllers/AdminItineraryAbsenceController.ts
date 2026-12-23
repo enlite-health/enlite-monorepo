@@ -1,12 +1,9 @@
 import { Request, Response } from 'express';
-import { CheckInAlreadyRegisteredError } from '../../application/todayCheckIn';
 import { reportError } from '@shared/logging';
 import { AuthMiddleware } from '@modules/identity';
-import { ItineraryAbsenceUseCase, AbsenceNotFoundError, AbsenceCancelledError, AbsenceDateInPastError, AbsenceAlreadyExistsError, AbsenceWeekdayMismatchError, AbsenceOutsideAllocationError, SubstituteIsTitularError } from '../../application/ItineraryAbsenceUseCase';
-import { AllocationNotFoundError, AllocationNotActiveError, NotSelectedForServiceError } from '../../application/ItineraryAllocationUseCase';
-import { ServiceExitReasonRequiredError, ServiceExitReasonInvalidError } from '../../domain/serviceExitReason';
-import { ItineraryOverlapError, overlapMessage } from '../../domain/itineraryOverlap';
+import { ItineraryAbsenceUseCase } from '../../application/ItineraryAbsenceUseCase';
 import { itineraryAllocationParamsSchema, itineraryAbsenceParamsSchema, itineraryAbsenceBodySchema, itinerarySubstituteBodySchema } from '../validators/itineraryWriteSchemas';
+import { itineraryAbsenceErrorResponse } from './itineraryAbsenceErrorResponse';
 
 /**
  * AdminItineraryAbsenceController — os 3 escritores da ausência pontual (Fase 13, DX-13.8): registrar,
@@ -115,64 +112,9 @@ export class AdminItineraryAbsenceController {
   }
 
   private handleError(err: unknown, res: Response, method: string, patientId: string, serviceId: string): void {
-    if (err instanceof AllocationNotFoundError || err instanceof AbsenceNotFoundError) {
-      res.status(404).json({ success: false, code: 'NOT_FOUND' });
-      return;
-    }
-    if (err instanceof ServiceExitReasonRequiredError) {
-      res.status(422).json({ success: false, code: 'REASON_REQUIRED' });
-      return;
-    }
-    if (err instanceof ServiceExitReasonInvalidError) {
-      res.status(422).json({ success: false, code: 'REASON_INVALID' });
-      return;
-    }
-    if (err instanceof AllocationNotActiveError) {
-      res.status(422).json({ success: false, code: 'ALLOCATION_NOT_ACTIVE' });
-      return;
-    }
-    if (err instanceof NotSelectedForServiceError) {
-      res.status(422).json({ success: false, code: 'NOT_SELECTED_FOR_SERVICE', error: 'não está em Selecionado do serviço' });
-      return;
-    }
-    if (err instanceof AbsenceCancelledError) {
-      res.status(422).json({ success: false, code: 'ABSENCE_CANCELLED' });
-      return;
-    }
-    if (err instanceof AbsenceDateInPastError) {
-      res.status(422).json({ success: false, code: 'ABSENCE_DATE_IN_PAST' });
-      return;
-    }
-    if (err instanceof CheckInAlreadyRegisteredError) {
-      res.status(409).json({ success: false, code: 'CHECK_IN_ALREADY_REGISTERED' });
-      return;
-    }
-    if (err instanceof AbsenceAlreadyExistsError) {
-      res.status(409).json({ success: false, code: 'ABSENCE_ALREADY_EXISTS' });
-      return;
-    }
-    if (err instanceof AbsenceWeekdayMismatchError) {
-      res.status(422).json({ success: false, code: 'ABSENCE_WEEKDAY_MISMATCH' });
-      return;
-    }
-    if (err instanceof AbsenceOutsideAllocationError) {
-      res.status(422).json({ success: false, code: 'ABSENCE_OUTSIDE_ALLOCATION' });
-      return;
-    }
-    if (err instanceof SubstituteIsTitularError) {
-      res.status(422).json({ success: false, code: 'SUBSTITUTE_IS_TITULAR' });
-      return;
-    }
-    if (err instanceof ItineraryOverlapError) {
-      res.status(409).json({
-        success: false,
-        code: 'ITINERARY_OVERLAP',
-        error: overlapMessage(err),
-        existing: err.existing,
-        requested: err.requested,
-        sameAddress: err.sameAddress,
-        minGapMinutes: err.minGapMinutes,
-      });
+    const known = itineraryAbsenceErrorResponse(err);
+    if (known) {
+      res.status(known.status).json(known.body);
       return;
     }
     const e = err instanceof Error ? err : new Error(String(err));

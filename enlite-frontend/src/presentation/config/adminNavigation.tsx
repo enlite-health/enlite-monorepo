@@ -6,7 +6,7 @@ import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { useFeature } from '@presentation/hooks/useFeature';
 import { SCREEN_FEATURE_MAP } from './screenFeatureMap';
 import { ADMIN_USERS_PATH } from './adminHome';
-import { CalendarDays, ClipboardCheck, Inbox, MapPin } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MapPin } from 'lucide-react';
 
 export const useAdminNavItems = (): AppSidebarNavItem[] => {
   const { t } = useTranslation();
@@ -193,6 +193,12 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
       icon: <ClipboardCheck className="w-6 h-6" strokeWidth={2} />,
       label: t('admin.nav.presenceReview', 'Revisión de presencia'),
       href: '/admin/presencia/revision',
+    },
+    {
+      // Spec 133 (B2): the item goes away without `patient_itinerary:update` (screen registry → `screenVisibleFor`).
+      icon: <CalendarClock className="w-6 h-6" strokeWidth={2} />,
+      label: t('admin.nav.shiftChangeRequests', 'Pedidos de turno'),
+      href: '/admin/turnos/pedidos',
     },
     {
       icon: (
