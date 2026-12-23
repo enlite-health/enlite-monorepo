@@ -5,6 +5,7 @@
  */
 import { buildJobsByRadiusSql, readJobsByRadius, ZONE_SQL } from '../WorkerJobsByRadiusReader';
 import { latestPrescreeningSessionCompletedSql } from '../prescreeningSessionSql';
+import { vacancyEffectiveAgeRangeSql } from '@shared/sql/vacancyEffectiveFieldsSql';
 
 const W = '11111111-1111-4111-8111-111111111111';
 const JOB = '22222222-2222-4222-8222-222222222222';
@@ -78,7 +79,7 @@ describe('WorkerJobsByRadiusReader', () => {
     expect(item.distance_km).toBe(3);
     expect(item.worker_type).toEqual([]);
     expect(Object.keys(item).sort()).toEqual(
-      ['already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
+      ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
     );
     expect(client.query.mock.calls[1][1]).toEqual(['AR', W, 5]);
   });
@@ -130,5 +131,29 @@ describe('WorkerJobsByRadiusReader', () => {
     });
     const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
     expect(out.map((i) => i.prescreening_completed)).toEqual([true, false, false]);
+  });
+
+  it('B1-T1 o SELECT lê published_at e a faixa etária efetiva pela peça única', () => {
+    const { sql } = buildJobsByRadiusSql(W, 10);
+    expect(sql).toContain('jp.published_at');
+    expect(sql).toContain(vacancyEffectiveAgeRangeSql('jp'));
+  });
+
+  it('B1-T1 faixa: vaga manual usa as colunas; vaga com serviço usa a banda (ANY = sem faixa); a banda não sai', async () => {
+    const manual = { ...ROW, age_range_min: 25, age_range_max: 40, effective_provider_age_band: null };
+    const band = (b: string) => ({ ...ROW, age_range_min: null, age_range_max: null, effective_provider_age_band: b });
+    const client = fakeClient({ zone: true, rows: [manual, band('AGE_30_45'), band('AGE_45_PLUS'), band('ANY'), ROW] });
+    const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
+    expect(out.map((i) => [i.age_range_min, i.age_range_max])).toEqual([[25, 40], [30, 44], [45, null], [null, null], [null, null]]);
+    for (const item of out) expect(item).not.toHaveProperty('effective_provider_age_band');
+  });
+
+  it('B1-T1 published_at sai em ISO 8601; nulo ou inválido = null', async () => {
+    const client = fakeClient({
+      zone: true,
+      rows: [{ ...ROW, published_at: new Date('2026-11-01T12:00:00.000Z') }, { ...ROW, published_at: null }, { ...ROW, published_at: 'x' }],
+    });
+    const out = (await readJobsByRadius(client, { workerId: W, radiusKm: 10 })) ?? [];
+    expect(out.map((i) => i.published_at)).toEqual(['2026-11-01T12:00:00.000Z', null, null]);
   });
 });
