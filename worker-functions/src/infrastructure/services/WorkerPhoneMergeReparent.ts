@@ -40,6 +40,15 @@ export const REPARENT_EXTRA_SET: Readonly<Record<string, string>> = {
   whatsapp_bulk_dispatch_logs: 'phone = NULL',
 };
 
+/** Request and change log carry the outgoing worker in one composite key: each UPDATE alone would break it (migration 627). */
+export const DEFER_REQUEST_KEY = 'SET CONSTRAINTS picl_request_fk DEFERRED';
+export const CHECK_REQUEST_KEY = 'SET CONSTRAINTS picl_request_fk IMMEDIATE';
+
+/** Applications first: the triggers of assignment and absence require the application to already belong to the new owner. */
+export function applicationsFirst(a: string, b: string): number {
+  return Number(b === 'worker_job_applications') - Number(a === 'worker_job_applications');
+}
+
 function reparentSetClause(table: string, col: string): string {
   const extra = REPARENT_EXTRA_SET[table];
   return extra ? `${col} = $1, ${extra}` : `${col} = $1`;
@@ -68,7 +77,7 @@ export function buildReparentQueries(
 ): ReparentQuery[] {
   const queries: ReparentQuery[] = [];
 
-  for (const cfg of discoveredFks) {
+  for (const cfg of [...discoveredFks].sort((a, b) => applicationsFirst(a.table, b.table))) {
     const col = cfg.fk_column;
 
     if (cfg.strategy === 'update') {

@@ -55,6 +55,7 @@ import {
 import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';
 import { captureSnapshot } from './WorkerMergeSnapshotService';
+import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
 import { insertMergeAuditRow, type MergeAuditInput } from './WorkerMergeAuditWriter';
 import { undoMergeTx } from './WorkerMergeUndoService';
 import type { UndoAuditContext } from '../../application/dedup/DedupTypes';
@@ -316,6 +317,7 @@ export class WorkerPhoneMergeService {
       const MOVE_KINDS = ['reparent:update:', 'reparent:1to1_move_if_empty:', 'reparent:Nto1_update:'];
       const rowsReparented: Record<string, number> = {};
       const reparentQueries = buildReparentQueries(survivorId, absorbedId, fks);
+      await client.query(DEFER_REQUEST_KEY);
       for (const q of reparentQueries) {
         const r = await client.query(q.sql, q.params);
         if (MOVE_KINDS.some(k => q.description.startsWith(k))) {
@@ -325,6 +327,7 @@ export class WorkerPhoneMergeService {
           }
         }
       }
+      await client.query(CHECK_REQUEST_KEY);
       await client.query(
         `UPDATE worker_merge_audit SET rows_reparented = $1::jsonb WHERE id = $2`,
         [JSON.stringify(rowsReparented), auditId],

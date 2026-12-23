@@ -23,6 +23,7 @@
 import type { PoolClient } from 'pg';
 import { logger, reportError } from '@shared/logging';
 import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
+import { applicationsFirst, CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -119,7 +120,8 @@ export async function captureSnapshot(
  *   4. Para cada tabela FK no snapshot:
  *      - Remove linhas que foram reparentadas (worker_id = survivorId) SE vieram do absorvido
  *      - Re-insere as linhas originais do absorvido (com worker_id = absorbedId)
- *   5. Marca undone_at = NOW() no snapshot.
+ *      - Exceção: linhas de OWNER_ONLY_RESTORE só trocam de dona
+ *   `undone_at = NOW()` é gravado ANTES das FKs: é ele que abre fn_worker_merge_moves_owner (migration 627) no undo.
  */
 export async function restoreSnapshot(
   client: PoolClient,
@@ -181,9 +183,17 @@ export async function restoreSnapshot(
   // 3. Restaura a linha completa de workers para o estado do snapshot
   await restoreWorkerRow(client, absorbedId, workerRow);
 
-  // 4. Restaura linhas FK
-  for (const [tableKey, rows] of Object.entries(payload.fk_rows)) {
-    const [tableName, fkColumn] = tableKey.split(':');
+  // 4. Marca snapshot como desfeito — antes das FKs (ver o contrato acima)
+  await client.query(
+    `UPDATE worker_merge_snapshots SET undone_at = NOW() WHERE id = $1::uuid`,
+    [snap.id],
+  );
+
+  // 5. Restaura linhas FK
+  await client.query(DEFER_REQUEST_KEY);
+  const fkEntries = Object.entries(payload.fk_rows).map(([tableKey, rows]) => ({ key: tableKey.split(':'), rows }));
+  fkEntries.sort((a, b) => applicationsFirst(a.key[0], b.key[0]));
+  for (const { key: [tableName, fkColumn], rows } of fkEntries) {
     if (!tableName || !fkColumn) continue;
 
     await restoreFkRows(client, {
@@ -195,14 +205,10 @@ export async function restoreSnapshot(
     });
   }
 
-  // 4b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
-  await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
+  await client.query(CHECK_REQUEST_KEY);
 
-  // 5. Marca snapshot como desfeito
-  await client.query(
-    `UPDATE worker_merge_snapshots SET undone_at = NOW() WHERE id = $1::uuid`,
-    [snap.id],
-  );
+  // 5b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
+  await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
 
   log.info({
     msg: 'snapshot_restored',
@@ -335,6 +341,21 @@ async function restoreStatusAfterUndo(
 }
 
 /**
+ * Rows the undo must hand back by changing ONLY the owner, with the condition for it (`t` = the row). Deleting them is refused
+ * (daily report, foreign keys) or, worse, cascades: deleting an assignment deletes its absences.
+ * An application goes this way only when the itinerary points at it; the others keep the restore by snapshot.
+ */
+const OWNER_ONLY_RESTORE: Readonly<Record<string, string>> = {
+  daily_reports: 'TRUE',
+  patient_itinerary_absence: 'TRUE',
+  patient_itinerary_assignment: 'TRUE',
+  patient_itinerary_change_log: 'TRUE',
+  patient_itinerary_substitution_request: 'TRUE',
+  worker_job_applications: `(EXISTS (SELECT 1 FROM patient_itinerary_assignment a WHERE a.application_id = t.id)
+     OR EXISTS (SELECT 1 FROM patient_itinerary_absence b WHERE b.substitute_application_id = t.id))`,
+};
+
+/**
  * Restaura linhas FK de uma tabela:
  *   - Remove linhas do survivorId que vieram do reparent das linhas do absorvido
  *     (identificadas pelos valores das outras colunas iguais ao snapshot)
@@ -373,7 +394,17 @@ async function restoreFkRows(
     return;
   }
 
+  const ownerOnly = OWNER_ONLY_RESTORE[tableName];
+
   for (const row of rows) {
+    if (ownerOnly) {
+      const moved = await client.query(
+        `UPDATE ${tableName} t SET ${fkColumn} = $1::uuid WHERE t.id = $2::uuid AND t.${fkColumn} = $3::uuid AND ${ownerOnly}`,
+        [absorbedId, row['id'], survivorId],
+      );
+      if ((moved.rowCount ?? 0) > 0) continue;
+    }
+
     // Para cada linha original, tenta remover do survivor (se foi reparentada).
     // Prefere usar o PK (coluna "id") quando disponível — evita falhas de comparação
     // de timestamps (precisão microsegundo vs. milissegundo na serialização JSON).
