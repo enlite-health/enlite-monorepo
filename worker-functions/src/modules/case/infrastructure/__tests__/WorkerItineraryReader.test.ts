@@ -39,7 +39,7 @@ function fakeClient(f: Fixture = {}) {
     if (q.includes('LEFT JOIN LATERAL'))
       return {
         rows: [
-          { id: PAT, first_name: 'Paciente', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null, ...f.patient },
+          { service_id: 'svc-1', first_name: 'Paciente', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null, ...f.patient },
         ],
       };
     if (q.includes("a.status = 'ENDED'")) return { rows: f.ended ?? [] };
@@ -85,9 +85,9 @@ describe('readWorkerWindow', () => {
     }
     expect(calls[0][1]).toEqual([W1, '2026-10-01', '2026-11-16']);
     const patientSql = calls[3][0];
-    expect(patientSql).toMatch(/a\.is_default AND a\.archived_at IS NULL/);
+    expect(patientSql).toMatch(/\(a\.id = pcs\.address_id OR a\.is_default\) AND a\.archived_at IS NULL/);
     expect(patientSql).not.toMatch(/address_raw|locality|access_notes|logistics_corridor|address_type|address_summary/);
-    expect(patientSql).toContain('COALESCE(pa.neighborhood, p.zone_neighborhood) AS neighborhood');
+    expect(patientSql).toContain('COALESCE(pa.neighborhood, CASE WHEN pa.is_default IS NOT FALSE THEN p.zone_neighborhood END) AS neighborhood');
   });
 
   it('ausência do worker sem substituto → a ocorrência SOME (sem tombstone)', async () => {
@@ -209,7 +209,7 @@ describe('readWorkerWindow', () => {
         return { rows: pats.map((x) => ({ patient_id: x.p, assignment_id: x.a, slot_id: x.s, worker_id: W1, valid_from: '2026-01-01', valid_to: null, status: 'ACTIVE' })) };
       if (q.includes('ab.substitute_worker_id, ab.request_id')) return { rows: [] };
       if (q.includes('LEFT JOIN LATERAL'))
-        return { rows: pats.map((x) => ({ id: x.p, first_name: 'Ana', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null })) };
+        return { rows: pats.map((x, i) => ({ service_id: `svc-${i}`, first_name: 'Ana', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null })) };
       if (q.includes("a.status = 'ENDED'")) return { rows: [] };
       throw new Error(`consulta inesperada: ${q.slice(0, 60)}`);
     });

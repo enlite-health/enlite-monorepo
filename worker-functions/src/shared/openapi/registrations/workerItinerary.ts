@@ -28,7 +28,7 @@ export const ItineraryItem = z.object({
   kind: z.enum(['REGULAR', 'SUBSTITUTION']),
   patient_first_name: z.string(),
   patient_ref: z.string().uuid().openapi({ description: 'UUID v5 opaco do paciente (FR-39); nunca o id. Mesmo paciente, mesmo valor entre chamadas.' }),
-  neighborhood: z.string().nullable().openapi({ description: 'Bairro do endereço padrão ativo, com fallback no cadastro do paciente (DT-21); null quando nenhum existe.' }),
+  neighborhood: z.string().nullable().openapi({ description: 'Bairro do endereço do serviço contratado; serviço sem endereço ativo usa o padrão do paciente (com fallback no cadastro, DT-21); null quando não há.' }),
   address: PatientAddress.nullable().openapi({ description: 'Endereço completo só em [hoje, hoje+7] com alocação ACTIVE (FR-44, D634); null fora disso.' }),
   patient_point: PatientPoint.nullable().openapi({ description: 'Ponto degradado a ~20 m; null quando o paciente não tem lat/lng. Sem endereço em texto (P3).' }),
   country: z.string().openapi({ example: 'AR' }),
