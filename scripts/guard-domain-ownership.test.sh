@@ -15,9 +15,10 @@ fx() {
   cat > "$d/architecture/ownership.json" <<EOF
 {"versao":1,"tables":{
  "public.patients":{"owner":"patient","extracted":$2},
- "public.patient_x":{"owner":"patient","extracted":false},
+ "public.patient_x":{"owner":"patient","extracted":false${BORN_X:-}},
+ "public.patient_y":{"owner":"patient","extracted":false},
  "public.workers":{"owner":"provider","extracted":false},
- "public.pathology_types":{"owner":null,"extracted":false}},
+ "public.pathology_types":{"owner":null,"extracted":false${BORN_NULL:-}}},
  "routes":[{"method":"GET","path":"/p","owner":"patient","servedBy":"${4:-monolith}"}]}
 EOF
   echo '{"versao":1,"modules":{"modules/case":["patient"],"modules/matching":["scheduler"]}}' > "$d/architecture/ownership-modules.json"
@@ -95,6 +96,17 @@ mig 'ALTER TABLE em tabela extraida -> R-D1'      true monolith 'ALTER TABLE pat
 mig 'mesma migration, extracted=false'            false monolith 'ALTER TABLE patients ADD COLUMN z int;' 0
 mig 'comentario SQL nao conta'                    true monolith '-- ALTER TABLE patients ADD COLUMN z int;
 SELECT 1;' 0
+# ---- R-D5: excecao por tabela (`bornInMonolith`) ----
+born=',"bornInMonolith":"itinerary still written in the monolith; authorized by X on 2026-01-01"'
+BORN_X="$born" mig 'R-D5 excecao na tabela passa'          false patient-service 'CREATE TABLE patient_x (id int);' 0
+out=$(bash "$GUARD" --root "$TMP/m-R-D5 excecao na tabela passa" --all --base HEAD~1 2>&1); N=$((N + 1))
+case "$out" in *'R-D5 excecao '*'public.patient_x'*'authorized by X'*) echo "[ok] excecao usada e impressa";; *) echo "[FALHOU] excecao usada e impressa"; FALHAS=$((FALHAS + 1));; esac
+mig 'R-D5 mesma migration sem excecao'                     false patient-service 'CREATE TABLE patient_x (id int);' 1
+BORN_X=',"bornInMonolith":"  "' mig 'R-D5 excecao vazia'    false patient-service 'CREATE TABLE patient_x (id int);' 1
+BORN_X="$born" mig 'R-D5 excecao nao cobre outra tabela'   false patient-service 'CREATE TABLE patient_x (id int);
+CREATE TABLE patient_y (id int);' 1
+BORN_NULL="$born" mig 'R-D5 excecao com dono null'         false patient-service 'CREATE TABLE pathology_types (id int);' 1
+
 d=$(fx base-ruim false 0); ( cd "$d" && git init -q -b main && gi add -A && gi commit -qm base )
 caso "--base inexistente falha fechado (rc != 0)" 1 "$d" --all --base nao-existe
 
