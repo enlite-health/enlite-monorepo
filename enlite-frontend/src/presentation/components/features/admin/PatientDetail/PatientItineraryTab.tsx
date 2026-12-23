@@ -56,6 +56,7 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
   const [editOptionsFailed, setEditOptionsFailed] = useState(false);
   const [actedServiceId, setActedServiceId] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [presenceUnverified, setPresenceUnverified] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removeScheduled, setRemoveScheduled] = useState<{ substitutionDates: string[]; futureEntryFrom: string | null } | null>(null);
@@ -104,6 +105,7 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
   /** Fechou uma escrita do pedido (criar, desfazer, quem entra): fecha o fluxo e refaz o itinerário e as leituras da tela do serviço. */
   function afterWrite(): void {
     setFlowIntent(null);
+    setPresenceUnverified(false);
     refresh();
     setRefreshSignal((n) => n + 1);
   }
@@ -214,6 +216,12 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
         </Text>
       )}
 
+      {presenceUnverified && (
+        <Text data-testid="itinerario-presenca-nao-conferida" size="sm" role="alert" color="inherit" className="text-amber-700">
+          {ti('presenceUnverified')}
+        </Text>
+      )}
+
       <AssembleItineraryButton patientId={patient.id} assembledAt={itinerary.assembledAt} onAssembled={refresh} />
 
       {selected ? (
@@ -264,7 +272,10 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
               asOf={asOf}
               prefill={flowIntent.kind === 'change' ? flowIntent.event : null}
               onClose={() => setFlowIntent(null)}
-              onCreated={afterWrite}
+              onCreated={(unverified) => {
+                afterWrite();
+                setPresenceUnverified(unverified);
+              }}
             />
           ) : (
             <CoverSubstituteModal

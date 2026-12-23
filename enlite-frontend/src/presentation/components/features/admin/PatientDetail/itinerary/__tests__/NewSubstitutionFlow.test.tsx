@@ -550,6 +550,17 @@ describe('Passo 4 — Motivo y resumen', () => {
     expect(create.mock.calls[0][2]).toMatchObject({ type: 'PERMANENT', from: AS_OF, destination: 'RESERVE', substituteWorkerId: null });
   });
 
+  it('entrada já registrada hoje (409) mostra o texto próprio; attendance fora (`presenceUnverified`) avisa quem chamou', async () => {
+    create.mockRejectedValueOnce(new ContractedServiceApiError('x', 409, { code: 'CHECK_IN_ALREADY_REGISTERED' }));
+    const { props } = await goToStep4('nobody');
+    chooseCombo(screen.getByTestId('substitucion-motivo'), 'Vacaciones'); // VACATION;
+    fireEvent.click(screen.getByTestId('substitucion-confirmar'));
+    expect(await screen.findByTestId('substitucion-error')).toHaveTextContent('Ya hay una entrada registrada en ese turno de hoy.');
+    create.mockResolvedValueOnce({ requestId: 'rq', type: 'DAYS', from: AS_OF, to: AS_OF, shiftCount: 1, presenceUnverified: true });
+    fireEvent.click(screen.getByTestId('substitucion-confirmar'));
+    await waitFor(() => expect(props.onCreated).toHaveBeenCalledWith(true));
+  });
+
   it('erro do POST por CÓDIGO: mensagem traduzida (nunca o código cru), o modal fica aberto e "Confirmar" volta; código desconhecido/sem código → mensagem genérica', async () => {
     create.mockRejectedValueOnce(new ContractedServiceApiError('x', 409, { code: 'ABSENCE_ALREADY_EXISTS' }));
     const { props, container } = await goToStep4('nobody');

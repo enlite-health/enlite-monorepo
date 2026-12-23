@@ -35,7 +35,8 @@ interface NewSubstitutionFlowProps {
   prefill: PatientItineraryEvent | null;
   onClose: () => void;
   /** O pedido foi criado: a aba refaz as leituras e fecha o fluxo. */
-  onCreated: () => void;
+  /** `presenceUnverified`: gravou, mas o attendance não respondeu se já havia entrada hoje. */
+  onCreated: (presenceUnverified: boolean) => void;
 }
 
 const FIELDS_THAT_RESET_COVER: Array<keyof FlowDraft> = ['outgoingWorkerId', 'type', 'from', 'to'];
@@ -98,8 +99,8 @@ export function NewSubstitutionFlow({ patientId, serviceId, asOf, prefill, onClo
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await AdminSubstitutionRequestsApiService.create(patientId, serviceId, createBody(draft, shifts, destinationAsked));
-      onCreated();
+      const created = await AdminSubstitutionRequestsApiService.create(patientId, serviceId, createBody(draft, shifts, destinationAsked));
+      onCreated(created.presenceUnverified === true);
     } catch (err) {
       const classified = classifyActionError(err);
       // a data da saída só vem na pré-visão; no 409 da confirmação (corrida) a mensagem não a cita

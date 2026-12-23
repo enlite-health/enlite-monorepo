@@ -156,6 +156,8 @@ export interface CreateSubstitutionResult {
   from: string;
   to: string | null;
   shiftCount: number;
+  /** Turno de hoje gravado sem conferir a entrada (attendance fora). */
+  presenceUnverified?: boolean;
 }
 
 export interface UndoSubstitutionResult {

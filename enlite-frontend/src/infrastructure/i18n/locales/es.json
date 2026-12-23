@@ -4464,6 +4464,7 @@
           "overlap": "Conflicto de horario: el prestador ya atiende {{existing}} y el pedido es {{requested}}.",
           "overlapGap": "Entre direcciones distintas se exige un intervalo de {{minutes}} min.",
           "loadError": "No se pudo cargar el itinerario de este paciente.",
+          "presenceUnverified": "La falta quedó cargada, pero no pudimos verificar si ya había una entrada registrada hoy. Revisalo en el control de asistencia.",
           "refreshError": "La asignación se procesó, pero no fue posible actualizar el itinerario. Recargá la página.",
           "actionErrors": {
             "REASON_REQUIRED": "Elegí un motivo para continuar.",
@@ -4488,6 +4489,7 @@
             "REQUEST_NOT_UNDOABLE": "Este pedido ya no tiene nada futuro que deshacer.",
             "REQUEST_ALREADY_UNDONE": "Este pedido ya estaba deshecho. Actualizamos la pantalla.",
             "ALLOCATION_RESTORE_CONFLICT": "El titular ya tiene una asignación abierta en esa franja, por eso no se puede restaurar.",
+            "CHECK_IN_ALREADY_REGISTERED": "Ya hay una entrada registrada en ese turno de hoy. No se puede cargar la falta.",
             "ABSENCE_ALREADY_EXISTS": "Ya hay una falta cargada en uno de esos turnos.",
             "ABSENCE_DATE_IN_PAST": "La fecha ya pasó. Elegí hoy o una fecha futura.",
             "SUBSTITUTION_SHIFTS_MISMATCH": "Los turnos enviados no coinciden con los del período. Actualizamos la pantalla.",

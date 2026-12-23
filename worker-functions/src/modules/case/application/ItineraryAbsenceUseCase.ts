@@ -40,6 +40,9 @@ import { SubstitutionRequestWriter, type InsertSubstitutionRequestInput } from '
 import { ServiceExitReasonReader, type ServiceExitReasonOption } from '../infrastructure/ServiceExitReasonReader';
 import { ServiceExitReasonRequiredError, ServiceExitReasonInvalidError } from '../domain/serviceExitReason';
 import { resolveSubstituteApplicationId } from './substituteCover';
+import { assertNoCheckIn, couldBeToday, type TodayShift } from './todayCheckIn';
+import type { PresenceReader } from './ports/PresenceReaderPort';
+import { HttpPresenceReader } from '../infrastructure/HttpPresenceReader';
 import { fromPgError, type PgOverlapLikeError } from '../domain/itineraryOverlap';
 import { AllocationNotFoundError, AllocationNotActiveError } from './ItineraryAllocationUseCase';
 
@@ -202,6 +205,8 @@ export interface ItineraryAbsenceResult {
   date: string;
   substituteWorkerId: string | null;
   status: 'OPEN' | 'CANCELLED';
+  /** Só no `register` de hoje com o attendance fora: a ausência foi gravada sem conferir a entrada. */
+  presenceUnverified?: true;
 }
 
 /**
@@ -230,7 +235,20 @@ export class ItineraryAbsenceUseCase {
     private readonly reasonCatalog: ItineraryAbsenceReasonCatalogPort = new ServiceExitReasonReader(),
     private readonly changeLog: ItineraryAbsenceChangeLogPort = new ItineraryChangeLogWriter(),
     private readonly requests: ItineraryAbsenceRequestPort = new SubstitutionRequestWriter(),
+    private readonly presence: PresenceReader = new HttpPresenceReader(),
   ) {}
+
+  /** O turno a conferir no attendance: só quando `date` é hoje no país. Transação própria, curta, para a chamada HTTP ficar fora. */
+  private todayShift(input: ItineraryAbsenceRegisterInput, now: Date): Promise<TodayShift[]> {
+    const { patientId, serviceId, allocationId, date } = input;
+    if (!couldBeToday(date, now)) return Promise.resolve([]);
+    return this.runInTransaction(async (client) => {
+      const allocation = await this.allocationWriter.findAllocation(client, patientId, serviceId, allocationId);
+      if (allocation?.status !== 'ACTIVE' || !allocation.slotId || !allocation.workerId) return [];
+      const row = await this.reader.readWith(client, patientId, serviceId);
+      return row !== null && operationDateOf(row.country, now) === date ? [{ slotId: allocation.slotId, date, workerId: allocation.workerId }] : [];
+    });
+  }
 
   /** Só o gate + `findApplicationId` quando HÁ substituto — sem substituto, os 2 campos gravam `null`. O gate é `substituteCover.ts` (fonte única). */
   private substituteApplicationFor(
@@ -248,6 +266,7 @@ export class ItineraryAbsenceUseCase {
     const { patientId, serviceId, allocationId, date, substituteWorkerId = null, reasonCategory, actorUid, now = new Date() } = input;
     if (reasonCategory === undefined || reasonCategory === null || reasonCategory === '') throw new ServiceExitReasonRequiredError();
     if (typeof reasonCategory !== 'string') throw new ServiceExitReasonInvalidError();
+    const presence = await assertNoCheckIn(this.presence, await this.todayShift(input, now));
     return this.runInTransaction(async (client) => {
       const allocation = await this.allocationWriter.findAllocation(client, patientId, serviceId, allocationId);
       if (allocation === null) throw new AllocationNotFoundError(patientId, serviceId, allocationId);
@@ -296,7 +315,7 @@ export class ItineraryAbsenceUseCase {
         reasonCode: reasonCategory,
         actorUid,
       });
-      return { absenceId: inserted.id, allocationId, date: inserted.date, substituteWorkerId, status: 'OPEN' as const };
+      return { absenceId: inserted.id, allocationId, date: inserted.date, substituteWorkerId, status: 'OPEN' as const, ...(presence.unverified && { presenceUnverified: true as const }) };
     });
   }
 
