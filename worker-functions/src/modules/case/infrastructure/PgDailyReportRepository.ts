@@ -14,6 +14,7 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
 import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
 import { withActorContext } from '@shared/database/actorContext';
+import { resolveWorkerByAuthUid } from '@shared/database/resolveWorkerByAuthUid';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
   DuplicateReportError, NarrativeEncryptionError,
@@ -106,8 +107,7 @@ class PgDailyReportTx implements DailyReportTx {
   constructor(private readonly client: PoolClient, private readonly kms: KMSEncryptionService) {}
 
   async workerIdByUid(uid: string): Promise<string | null> {
-    const res = await this.client.query<{ id: string; status: string }>('SELECT id, status FROM workers WHERE auth_uid = $1 LIMIT 1', [uid]);
-    const row = res.rows[0];
+    const row = await resolveWorkerByAuthUid(this.client, uid);
     return !row || row.status === 'DISABLED' ? null : row.id;
   }
 
