@@ -14,15 +14,22 @@
  * A recusa da completude (`PatientStatusNotReadyError`) não desfaz a alocação: o estado fica e a
  * recusa vai para `logger.warn` sem PII . Qualquer outro erro propaga.
  * A derivação é incondicional: sem feature flag (D476).
+ * Montagem automática (D1046): sem montagem e 100% coberto (`deveMontarSozinho`) → grava a montagem no MESMO log append-only do
+ * botão (`patient_itinerary_assembly`), autor `ASSEMBLED_BY_SYSTEM`, no MESMO client, ANTES de mover — e a regra roda já montada.
+ * Parcial/zero sem montagem: nada (a trava da D429 fica). Efeito declarado: com a ponte do Ana Care ligada (P4), montar dispara a escrita lá.
  */
 import * as functions from 'firebase-functions';
 import type { PoolClient } from 'pg';
-import { derivarEstadoPaciente, type EntradaDerivacao, type ServicoParaDerivar } from '../domain/derivarEstadoPaciente';
+import { derivarEstadoPaciente, deveMontarSozinho, type EntradaDerivacao, type ServicoParaDerivar } from '../domain/derivarEstadoPaciente';
 import { PatientStatusDerivationReader, type DerivationSubject } from '../infrastructure/PatientStatusDerivationReader';
 import { PatientKanbanServicesReader, type KanbanServicesRows } from '../infrastructure/PatientKanbanServicesReader';
 import { buildServiceCoverages, operationDateOf } from './itineraryCoverage';
 import { PatientStatusNotReadyError, type MovePatientStatus } from './PatientStatusWriter';
 import { movePatientStatus as compositionMovePatientStatus } from '../infrastructure/patientStatusWriterInstance';
+import { ItineraryAssemblyWriter } from '../infrastructure/ItineraryAssemblyWriter';
+
+/** Autor da montagem automática (D1046) em `patient_itinerary_assembly.assembled_by` — o mesmo rótulo do `changeSource` da derivação. */
+export const ASSEMBLED_BY_SYSTEM = 'system';
 
 export type DerivationOutcome = 'not_subject' | 'unchanged' | 'moved' | 'not_ready';
 
@@ -53,21 +60,28 @@ export interface DerivationServicesReaderPort {
   readForPatientWith(client: PoolClient, patientId: string): Promise<KanbanServicesRows | null>;
 }
 
+export interface DerivationAssemblyWriterPort {
+  insertAssembly(client: PoolClient, patientId: string, actorUid: string): Promise<unknown>;
+}
+
 export interface PatientStatusDerivationDeps {
   subjectReader?: DerivationSubjectReaderPort;
   servicesReader?: DerivationServicesReaderPort;
   moveStatus?: MovePatientStatus;
+  assemblyWriter?: DerivationAssemblyWriterPort;
 }
 
 export class PatientStatusDerivation implements PatientStatusDerivationPort {
   private readonly subjectReader: DerivationSubjectReaderPort;
   private readonly servicesReader: DerivationServicesReaderPort;
   private readonly moveStatus: MovePatientStatus;
+  private readonly assemblyWriter: DerivationAssemblyWriterPort;
 
   constructor(deps: PatientStatusDerivationDeps = {}) {
     this.subjectReader = deps.subjectReader ?? new PatientStatusDerivationReader();
     this.servicesReader = deps.servicesReader ?? new PatientKanbanServicesReader();
     this.moveStatus = deps.moveStatus ?? compositionMovePatientStatus;
+    this.assemblyWriter = deps.assemblyWriter ?? new ItineraryAssemblyWriter();
   }
 
   /**
@@ -98,7 +112,13 @@ export class PatientStatusDerivation implements PatientStatusDerivationPort {
   async run(client: PoolClient, patientId: string, now: Date): Promise<DerivationOutcome> {
     const evaluation = await this.evaluate(client, patientId, now);
     if (!evaluation) return 'not_subject';
-    const { subject, input } = evaluation;
+    const { subject } = evaluation;
+    let { input } = evaluation;
+
+    if (deveMontarSozinho(input)) {
+      await this.assemblyWriter.insertAssembly(client, patientId, ASSEMBLED_BY_SYSTEM);
+      input = { ...input, montado: true };
+    }
 
     const alvo = derivarEstadoPaciente(input);
     if (alvo === null || alvo === subject.status) return 'unchanged';

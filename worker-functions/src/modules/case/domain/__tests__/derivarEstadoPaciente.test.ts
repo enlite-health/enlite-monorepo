@@ -1,5 +1,6 @@
 import {
   derivarEstadoPaciente,
+  deveMontarSozinho,
   MANUAIS,
   FUNIL,
   type EntradaDerivacao,
@@ -155,5 +156,39 @@ describe('derivarEstadoPaciente', () => {
     }
     expect(fora).toEqual([]);
     expect(mudancas).toBe(6);
+  });
+});
+
+describe('deveMontarSozinho (D1046)', () => {
+  it('sem montagem e 100% coberto → monta sozinho (SEARCHING, REPLACEMENT e ACTIVE de partida)', () => {
+    expect(deveMontarSozinho(entrada('SEARCHING', TOTAL, false))).toBe(true);
+    expect(deveMontarSozinho(entrada('REPLACEMENT', TOTAL, false))).toBe(true);
+    expect(deveMontarSozinho(entrada('ACTIVE', TOTAL, false))).toBe(true);
+  });
+
+  it('100% vale para TODOS os serviços com vacante viva: um cheio e outro parcial não monta', () => {
+    expect(deveMontarSozinho(entrada('SEARCHING', [servico(8), servico(4)], false))).toBe(false);
+    expect(deveMontarSozinho(entrada('SEARCHING', [servico(8), servico(8)], false))).toBe(true);
+  });
+
+  it('parcial e zero continuam no botão — a trava da D429 fica (os ACTIVE antigos sem hora coberta não vão a búsqueda)', () => {
+    expect(deveMontarSozinho(entrada('SEARCHING', PARCIAL, false))).toBe(false);
+    expect(deveMontarSozinho(entrada('ACTIVE', ZERO, false))).toBe(false);
+    expect(deveMontarSozinho(entrada('ACTIVE', PARCIAL, false))).toBe(false);
+  });
+
+  it('já montado → false (o botão ou a montagem anterior já gravaram; nunca uma 2ª linha)', () => {
+    expect(deveMontarSozinho(entrada('SEARCHING', TOTAL, true))).toBe(false);
+  });
+
+  it('estado manual, funil de admissão e fora do vocabulário nunca montam sozinhos', () => {
+    for (const st of MANUAIS) expect(deveMontarSozinho(entrada(st, TOTAL, false))).toBe(false);
+    for (const st of FUNIL) expect(deveMontarSozinho(entrada(st, TOTAL, false))).toBe(false);
+    expect(deveMontarSozinho(entrada(null, TOTAL, false))).toBe(false);
+  });
+
+  it('sem serviço com vacante viva ou serviço vivo sem faixa → false', () => {
+    expect(deveMontarSozinho(entrada('SEARCHING', [servico(8, 8, false)], false))).toBe(false);
+    expect(deveMontarSozinho(entrada('SEARCHING', [servico(8), servico(0, 0)], false))).toBe(false);
   });
 });

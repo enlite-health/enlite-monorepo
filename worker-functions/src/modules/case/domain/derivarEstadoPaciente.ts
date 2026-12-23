@@ -7,7 +7,9 @@
  *
  * - Só alocar move (`#REGRA-37`): selecionar, Equipe de Resposta Rápida e o quadro C não mudam horas,
  *   então não mudam o resultado.
- * - Sem itinerário montado não deriva (D429).
+ * - Sem itinerário montado não deriva (D429) — com UMA exceção (D1046): todo serviço com vacante viva 100%
+ *   coberto monta sozinho (`deveMontarSozinho`) e vai a activo. Parcial ou zero continua esperando o botão
+ *   "Itinerario listo": a trava da D429 existe contra a búsqueda em massa dos antigos, e 100% só produz activo.
  * - Não conta ausência/substituição datada (invariante 9): a entrada é a cobertura SEMANAL da conta
  *   da Fase 7 (`buildServiceCoverages`), e `total` é o `total` dela (soma das faixas vigentes, mesmo laço).
  * - Estado manual e funil de admissão nunca são tocados; serviço sem vacante viva não conta.
@@ -74,4 +76,14 @@ export function derivarEstadoPaciente(e: EntradaDerivacao): PatientStatus | null
   if ((FUNIL as readonly string[]).includes(status)) return null;
   // (4)-(9) as horas
   return derivarPelasHoras(e);
+}
+
+/**
+ * D1046 (substitui em parte a D448.1): paciente SEM montagem cujo itinerário está 100% coberto — a regra de horas, se ele estivesse
+ * montado, daria `ACTIVE` — monta sozinho. Reusa `derivarEstadoPaciente` inteira (as guardas 1-3 de estado e 5-6 de serviço valem
+ * igual), nunca uma conta paralela. Parcial e zero → `false`: a D429 segue barrando (parcial continua no botão).
+ */
+export function deveMontarSozinho(e: EntradaDerivacao): boolean {
+  if (e.montado) return false;
+  return derivarEstadoPaciente({ ...e, montado: true }) === 'ACTIVE';
 }
