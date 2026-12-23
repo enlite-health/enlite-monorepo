@@ -48,7 +48,7 @@ PGPASSWORD="$PROD_PASS" pg_dump \
   -h 127.0.0.1 -p "$DB_PORT_PROD" \
   -U "$PROD_DB_USER" -d "$PROD_DB_NAME" \
   --no-owner --no-acl --no-privileges \
-  --clean --if-exists \
+  --clean --if-exists --exclude-table-data=public.worker_notices \
   > "$DUMP_FILE"
 
 SIZE=$(du -h "$DUMP_FILE" | cut -f1)
