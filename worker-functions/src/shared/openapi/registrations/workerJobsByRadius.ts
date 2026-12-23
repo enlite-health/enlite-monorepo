@@ -17,6 +17,9 @@ export const WorkerJobByRadiusItem = z.object({
   applied_at: z.string().datetime().nullable().openapi({ description: 'Quando o próprio prestador se candidatou a esta vaga (ISO 8601); null quando não se candidatou. Derivado em leitura de worker_job_applications.applied_at.' }),
   already_applied: z.boolean().openapi({ description: 'true quando o prestador já tem candidatura nesta vaga (derivado em leitura).' }),
   prescreening_completed: z.boolean().openapi({ description: 'true quando a sessão de pré-entrevista MAIS RECENTE do par (prestador, vaga) tem recibo COMPLETED (derivado em leitura de prescreening_event_receipt; sem sessão = false). O app troca "Continuar la entrevista" por "Entrevista enviada".' }),
+  published_at: z.string().datetime().nullable().openapi({ description: 'Data de publicação da vaga (job_postings.published_at, ISO 8601); null = sem data registrada.' }),
+  age_range_min: z.number().int().nullable().openapi({ description: 'Idade mínima efetiva do PRESTADOR procurado (serviço contratado quando há); os dois null = sem limite informado, um só = faixa aberta desse lado.' }),
+  age_range_max: z.number().int().nullable().openapi({ description: 'Idade máxima efetiva do PRESTADOR procurado; mesma regra de age_range_min.' }),
 });
 
 /** `view=home` (096): ponto da zona viva do PRÓPRIO prestador (3 casas) e quais filtros do perfil de match valeram. */
