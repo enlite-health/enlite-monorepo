@@ -46,7 +46,7 @@ export function ReleaseShiftDialog({ item, busy, errorKey, onConfirm, onCancel }
         className="w-full max-w-lg space-y-3 rounded-card bg-white p-5 shadow-large focus:outline-none"
       >
         <Heading level={3} as="h2" id={titleId}>{t('dialog.title')}</Heading>
-        <Text size="sm" color="primary">{t('dialog.uncovered', { date: item.onDate.split('-').reverse().join('/') })}</Text>
+        <Text size="sm" color="primary" data-clarity-mask="True">{t('dialog.uncovered', { date: item.onDate.split('-').reverse().join('/') })}</Text>
         {item.kind === 'TIME' && <Text size="sm" weight="semibold" color="primary">{t('dialog.timeWarning')}</Text>}
         <FormField label={t('dialog.reason')} labelSize="compact" htmlFor="shift-change-reason">
           <Combobox

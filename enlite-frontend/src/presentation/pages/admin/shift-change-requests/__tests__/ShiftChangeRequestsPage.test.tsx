@@ -336,3 +336,35 @@ it('pt-BR has every text of the screen', async () => {
   const keys = (o: object, p = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, `${p}${k}.`) : [p + k]));
   expect(keys(ptJson.admin.shiftChangeRequests)).toEqual(keys(esJson.admin.shiftChangeRequests));
 });
+
+describe('ShiftChangeRequestsPage: Clarity mask', () => {
+  // Sweeps the whole document (text and attributes), so a new field that prints any of these unmasked fails too.
+  const PERSONAL = /Fulana|Prueba|1234|28\/12\/2026|08:00|12:00/;
+
+  function sweep(): { found: string[]; unmasked: string[] } {
+    const found: string[] = [];
+    const unmasked: string[] = [];
+    const check = (value: string, el: Element, where: string): void => {
+      if (!PERSONAL.test(value)) return;
+      found.push(value);
+      if (!el.closest('[data-clarity-mask="True"]')) unmasked.push(`${where}: ${value}`);
+    };
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      for (const a of Array.from(el.attributes)) check(a.value, el, a.name);
+      for (const n of Array.from(el.childNodes)) if (n.nodeType === Node.TEXT_NODE) check(n.textContent ?? '', el, 'text');
+    }
+    return { found, unmasked };
+  }
+
+  it('every name, case number and shift on screen, with the dialog open too, is inside a masked element', async () => {
+    gets = [ok(page([item()]))];
+    render(<ShiftChangeRequestsPage />);
+    await screen.findByTestId('shift-change-row');
+    expect(sweep().found).toEqual(['Fulana Prueba', 'Caso EN1234', '28/12/2026 · 08:00–12:00']);
+    expect(sweep().unmasked).toEqual([]);
+
+    await openRelease();
+    expect(sweep().found).toContain('El turno del 28/12/2026 queda sin cubrir');
+    expect(sweep().unmasked).toEqual([]);
+  });
+});

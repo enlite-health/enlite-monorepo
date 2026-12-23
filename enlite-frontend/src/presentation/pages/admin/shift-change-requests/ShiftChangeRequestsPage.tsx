@@ -116,9 +116,9 @@ export function ShiftChangeRequestsPage(): JSX.Element {
                   const caseLabel = formatCaseNumber(i.caseNumber);
                   return (
                     <TableRow key={i.id} data-testid="shift-change-row" data-request-id={i.id} className="bg-white">
-                      <TableCell className={CELL}>{i.workerName ?? DASH}</TableCell>
-                      <TableCell className={CELL}>{caseLabel ? t('caseLabel', { number: caseLabel }) : DASH}</TableCell>
-                      <TableCell className={CELL}>{shiftLabel(i)}</TableCell>
+                      <TableCell className={CELL} data-clarity-mask="True">{i.workerName ?? DASH}</TableCell>
+                      <TableCell className={CELL} data-clarity-mask="True">{caseLabel ? t('caseLabel', { number: caseLabel }) : DASH}</TableCell>
+                      <TableCell className={CELL} data-clarity-mask="True">{shiftLabel(i)}</TableCell>
                       <TableCell className={CELL}>{t(`kinds.${i.kind}`)}</TableCell>
                       <TableCell className={CELL}>{dateTime(i.receivedAt)}</TableCell>
                       <TableCell unwrapped className={CELL}>
