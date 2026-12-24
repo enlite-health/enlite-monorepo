@@ -25,6 +25,7 @@ import { logger, reportError } from '@shared/logging';
 import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
 import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
 import { handBackItineraryApplications } from '../../modules/matching/infrastructure/handBackItineraryApplications';
+import { clearNoticesOfUndoneMerge } from '../../modules/worker/infrastructure/clearNoticesOfUndoneMerge';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -210,6 +211,7 @@ export async function restoreSnapshot(
   }
 
   await client.query(CHECK_REQUEST_KEY);
+  await clearNoticesOfUndoneMerge(client, mergeAuditId);
 
   // 5b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
   await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
@@ -349,7 +351,7 @@ async function restoreStatusAfterUndo(
  * cascades: deleting an assignment deletes its absences.
  */
 const OWNER_ONLY_RESTORE = new Set(['daily_reports', 'patient_itinerary_absence', 'patient_itinerary_assignment',
-  'patient_itinerary_change_log', 'patient_itinerary_substitution_request', 'patient_itinerary_worker_request']);
+  'patient_itinerary_change_log', 'patient_itinerary_substitution_request', 'patient_itinerary_worker_request', 'worker_notices']);
 
 /**
  * Restaura linhas FK de uma tabela:
@@ -397,6 +399,7 @@ async function restoreFkRows(
         [absorbedId, row['id'], survivorId],
       );
       if ((moved.rowCount ?? 0) > 0) continue;
+      if (tableName === 'worker_notices') continue; // discarded by the retention meanwhile: it does not come back
     }
 
     // Para cada linha original, tenta remover do survivor (se foi reparentada).

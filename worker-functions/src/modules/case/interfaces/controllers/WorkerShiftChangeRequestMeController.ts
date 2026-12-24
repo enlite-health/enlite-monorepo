@@ -6,16 +6,13 @@
  */
 import type { Request, Response } from 'express';
 import { logger, reportError, toSafeError } from '@shared/logging';
-import { operationDateOf } from '@shared/locale/operationDate';
+import { ITINERARY_COUNTRY, operationDateOf } from '@shared/locale/operationDate';
 import { AccountInactiveError } from '../../application/GetWorkerItineraryUseCase';
 import type { ListMyShiftChangeRequestsUseCase } from '../../application/shiftChange/ListMyShiftChangeRequestsUseCase';
 import type { SubmitShiftChangeRequestUseCase } from '../../application/shiftChange/SubmitShiftChangeRequestUseCase';
 import { ShiftChangeConflictError, ShiftChangeOccurrenceUnknownError, ShiftChangeWindowClosedError } from '../../domain/shiftChangeRequest';
 import { issuePaths } from '../validators/dailyReportSchemas';
 import { shiftChangeRequestIdParamSchema, submitShiftChangeRequestSchema } from '../validators/shiftChangeRequestSchemas';
-
-/** Same "today" as the caregiver's itinerary. */
-const ITINERARY_COUNTRY = 'AR';
 
 const REFUSALS = [
   [ShiftChangeConflictError, 409, 'shift_change_request_conflict'],

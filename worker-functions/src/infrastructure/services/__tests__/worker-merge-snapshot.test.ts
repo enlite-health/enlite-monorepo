@@ -357,9 +357,10 @@ describe('restoreSnapshot', () => {
 
     expect(result.alreadyUndone).toBe(false);
 
-    // 7 chamadas: SELECT snapshot, UPDATE merged_into_id=NULL, SELECT survivor (clearMovedFieldsFromSurvivor),
-    // UPDATE undone_at, SET CONSTRAINTS DEFERRED, UPDATE das candidaturas do itinerário, SET CONSTRAINTS IMMEDIATE
-    expect((clientSkipCols.query as jest.Mock)).toHaveBeenCalledTimes(7);
+    // 9 chamadas: SELECT snapshot, UPDATE merged_into_id=NULL, SELECT survivor (clearMovedFieldsFromSurvivor),
+    // UPDATE undone_at, SET CONSTRAINTS DEFERRED, UPDATE das candidaturas do itinerário, SET CONSTRAINTS IMMEDIATE,
+    // 2 DELETE da limpeza dos avisos (clearNoticesOfUndoneMerge)
+    expect((clientSkipCols.query as jest.Mock)).toHaveBeenCalledTimes(9);
   });
 
   it('skip quando information_schema falha ao buscar colunas da tabela FK (branch 270-271)', async () => {

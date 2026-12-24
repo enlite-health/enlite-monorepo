@@ -71,6 +71,7 @@ import {
 import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
 import { buildWorkerDailyReportController } from '@modules/case/interfaces/controllers/buildWorkerDailyReportController';
 import { buildWorkerShiftChangeRequestController } from '@modules/case/interfaces/controllers/buildWorkerShiftChangeRequestController';
+import { buildDailyWorkerNotices, buildWorkerNoticesMeController } from '@modules/worker/interfaces/controllers/buildWorkerNotices';
 import { ShiftChangeReviewController } from '@modules/case/interfaces/controllers/ShiftChangeReviewController';
 import { createAdminShiftChangeRequestRoutes } from '@modules/case/interfaces/routes/adminShiftChangeRequestRoutes';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
@@ -363,6 +364,7 @@ const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerDailyReportMeController = buildWorkerDailyReportController();
 const workerShiftChangeRequestMeController = buildWorkerShiftChangeRequestController();
+const workerNoticesMeController = buildWorkerNoticesMeController();
 const workerJobsByRadiusController = new WorkerJobsByRadiusController();
 const adminWorkerDocumentsController = new AdminWorkerDocumentsController();
 const workerAdditionalDocsMeController = new WorkerAdditionalDocsMeController();
@@ -623,6 +625,16 @@ app.get('/api/workers/me/shift-change-requests', routeClass('client-policy'), au
 });
 app.put('/api/workers/me/shift-change-requests/:requestId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
   workerShiftChangeRequestMeController.put(req, res);
+});
+// spec 133: the caregiver's notices. Identity only from the token; `:noticeId` and never `:id`, for the reason above.
+app.get('/api/workers/me/notices', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerNoticesMeController.list(req, res);
+});
+app.put('/api/workers/me/notices/read', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerNoticesMeController.readMany(req, res);
+});
+app.put('/api/workers/me/notices/:noticeId/read', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerNoticesMeController.readOne(req, res);
 });
 app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveGeneralInfo(req, res);
@@ -1172,7 +1184,7 @@ app.use(
   '/api/internal',
   systemContextMiddleware('job:itinerary-daily'),
   internalAuthMiddleware,
-  createItineraryDailyInternalRoutes(new ItineraryDailyInternalController()),
+  createItineraryDailyInternalRoutes(new ItineraryDailyInternalController(buildDailyWorkerNotices())),
 );
 
 // emenda 077 §5 (F6): alerta de presença à coordenação (turno sem saída 4 h depois do fim; entrada recusada sem entrada aceita). Cloud Scheduler a cada 15 min.

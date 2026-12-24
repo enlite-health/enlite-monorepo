@@ -255,6 +255,7 @@ describe('628: applying twice and rolling back', () => {
       await c.query(up);
       expect((await c.query(`SELECT 1 FROM ${TABLE} WHERE id = $1`, [id])).rowCount).toBe(1);
       expect(await state(c)).toEqual({ tbl: true, guard: true, fn627: true, review: 4 });
+      await c.query(migration('pending/ROLLBACK_629_worker_notices.sql')); // the notices reference the requests: last in, first out
       await c.query(down);
       expect(await state(c)).toEqual({ tbl: false, guard: false, fn627: true, review: 0 });
       await c.query(up);

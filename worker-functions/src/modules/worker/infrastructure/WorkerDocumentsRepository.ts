@@ -12,6 +12,10 @@ import { getRequiredCamelFields } from '../application/workerDocumentPolicy';
 import { logger } from '@shared/logging';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 
+/** Shape of `WorkerDocExpiryDates`, over `worker_documents d`. `::text`: the date as stored; as a `Date`, the time zone could shift the day. */
+export const EXPIRY_COLUMNS = `d.criminal_record_expiry::text AS "criminalRecordExpiry", d.insurance_expiry::text AS "insuranceExpiry",
+  d.professional_reg_expiry::text AS "professionalRegExpiry"`;
+
 export interface IWorkerDocumentsRepository {
   create(dto: CreateWorkerDocumentsDTO): Promise<WorkerDocuments>;
   findByWorkerId(workerId: string): Promise<WorkerDocuments | null>;
@@ -83,13 +87,9 @@ export class WorkerDocumentsRepository implements IWorkerDocumentsRepository {
     return this.mapToEntity(result.rows[0]);
   }
 
-  /** `::text`: a data sai como o banco a guarda; como `Date` o fuso poderia deslocar o dia. */
   async findExpiryDates(workerId: string): Promise<WorkerDocExpiryDates | null> {
     const result = await this.pool.query<WorkerDocExpiryDates>(
-      `SELECT criminal_record_expiry::text AS "criminalRecordExpiry",
-              insurance_expiry::text AS "insuranceExpiry",
-              professional_reg_expiry::text AS "professionalRegExpiry"
-       FROM worker_documents WHERE worker_id = $1`,
+      `SELECT ${EXPIRY_COLUMNS} FROM worker_documents d WHERE d.worker_id = $1`,
       [workerId],
     );
     return result.rows[0] ?? null;

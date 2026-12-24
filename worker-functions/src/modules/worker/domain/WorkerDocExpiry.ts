@@ -45,7 +45,7 @@ const EXPIRY_COLUMN_BY_DOC_TYPE = {
   professional_registration: 'professionalRegExpiry',
 } as const;
 
-const EXPIRING_SOON_DAYS = 30;
+export const EXPIRING_SOON_DAYS = 30;
 
 /**
  * Dono do estado de vencimento (spec 133 §1.4). Só entra documento com data E validação do mesmo `docType`:

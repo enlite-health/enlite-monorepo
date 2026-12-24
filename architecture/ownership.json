@@ -1082,6 +1082,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.worker_notices": {
+   "owner": "provider",
+   "origem": "classify",
+   "extracted": false
+  },
   "public.worker_payment_info": {
    "owner": "provider",
    "origem": "classify",
@@ -4776,6 +4781,27 @@
    "method": "PUT",
    "path": "/api/workers/me/shift-change-requests/:requestId",
    "declaracao": "worker-functions/src/index.ts:622",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/notices",
+   "declaracao": "worker-functions/src/index.ts:630",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/notices/read",
+   "declaracao": "worker-functions/src/index.ts:633",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/notices/:noticeId/read",
+   "declaracao": "worker-functions/src/index.ts:636",
    "owner": "provider"
   },
   {
