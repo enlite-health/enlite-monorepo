@@ -13,6 +13,7 @@ export interface CatalogoItens {
   objSemPergunta: string; // legado: sem pergunta/escala
   actSn: string;
   actSemEscala: string; // legado: vira Sí/No
+  actOm: string; // OM: only asked with its list of signs
 }
 
 async function um(pool: Pool, sql: string): Promise<string> {
@@ -32,6 +33,7 @@ export async function catalogoItens(pool: Pool): Promise<CatalogoItens> {
     objSemPergunta: await obj(`daily_scale_code IS NULL`),
     actSn: await act(`daily_scale_code = 'SN'`),
     actSemEscala: await act(`daily_scale_code IS NULL`),
+    actOm: await act(`daily_scale_code = 'OM'`),
   };
 }
 
@@ -46,6 +48,8 @@ export interface PtiOpts {
   minor?: number;
   createdAt?: string;
   annulled?: boolean;
+  /** Synthetic markers for the clinical columns, to prove that they never leave the server. */
+  markers?: { diagnosis: string; clinicalContext: string; generalObjective: string };
 }
 
 /** Insere uma versão do PTI (formato plano; `specific_objectives`/`activities` = os ids do catálogo). Devolve o id. */
@@ -55,14 +59,15 @@ export async function inserirPti(pool: Pool, o: PtiOpts): Promise<string> {
     `INSERT INTO patient_therapeutic_projects
        (patient_id, major, minor, contracted_service_id, diagnoses, clinical_context, general_objective, specific_objectives, activities,
         pathology_types, start_date, end_date, created_by, created_at, annulled_at, annulled_by)
-     VALUES ($1, $2, $3, $4, $5, 'contexto sintético', 'objetivo sintético', $6, $7, $8, $9, $10, 'e2e-092', COALESCE($11::timestamptz, now()),
+     VALUES ($1, $2, $3, $4, $5, $13, $14, $6, $7, $8, $9, $10, 'e2e-092', COALESCE($11::timestamptz, now()),
              CASE WHEN $12 THEN now() END, CASE WHEN $12 THEN 'e2e-092' END)
      RETURNING id`,
     [
       o.patientId, o.major ?? 1, o.minor ?? 0, o.serviceId,
-      JSON.stringify([{ uri: 'http://id.who.int/icd/entity/1', code: '6A02', title: 'Sintético' }]),
+      JSON.stringify([{ uri: 'http://id.who.int/icd/entity/1', code: '6A02', title: o.markers?.diagnosis ?? 'Sintético' }]),
       snap(o.objectiveIds), snap(o.activityIds), JSON.stringify([{ id: 'x', label: 'sintético' }]),
       o.start, o.end, o.createdAt ?? null, o.annulled ?? false,
+      o.markers?.clinicalContext ?? 'contexto sintético', o.markers?.generalObjective ?? 'objetivo sintético',
     ],
   );
   return r.rows[0].id;

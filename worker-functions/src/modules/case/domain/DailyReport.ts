@@ -214,6 +214,9 @@ export interface TemplateActivity {
   options?: readonly OmOption[];
 }
 
+/** Activity of the project that the report does not ask (OM without its list of signs): the patient plan shows it, the report ignores it (spec 133 B4). */
+export type UnaskedActivity = Pick<TemplateActivity, 'id' | 'title' | 'frequency'>;
+
 /** O que cada tipo de escala exige para ser perguntado: botões e contagem sempre; `MULTI_CHOICE` (OM) só com a lista de sinais do item (DC-9). */
 const ASKABLE_KIND: Readonly<Record<AnswerKind, (itemHasOptions: boolean) => boolean>> = {
   SINGLE_CHOICE: () => true,
@@ -226,11 +229,12 @@ export class DailyReportTemplate {
     readonly ptiVersionId: string | null,
     readonly objectives: readonly TemplateObjective[],
     readonly activities: readonly TemplateActivity[],
+    readonly unaskedActivities: readonly UnaskedActivity[],
   ) {}
 
   /** DC-4: sem PTI vigente → só o relatório; nenhuma pergunta inventada. */
   static withoutProject(): DailyReportTemplate {
-    return new DailyReportTemplate(null, [], []);
+    return new DailyReportTemplate(null, [], [], []);
   }
 
   static build(
@@ -255,12 +259,14 @@ export class DailyReportTemplate {
       }
     }
     const acts: TemplateActivity[] = [];
+    const unasked: UnaskedActivity[] = [];
     for (const a of activities) {
       const scaleCode = a.scaleCode ?? FALLBACK_ACTIVITY_SCALE;
       const options = optionsOf('activity', a.id);
       if (askable(scaleCode, options)) acts.push({ id: a.id, title: a.title, description: a.description, scaleCode, frequency: a.frequency, ...withOptions(scaleCode, options) });
+      else unasked.push({ id: a.id, title: a.title, frequency: a.frequency });
     }
-    return new DailyReportTemplate(ptiVersionId, objs, acts);
+    return new DailyReportTemplate(ptiVersionId, objs, acts, unasked);
   }
 
   private item(kind: 'objective' | 'activity', id: string): TemplateObjective | TemplateActivity | undefined {

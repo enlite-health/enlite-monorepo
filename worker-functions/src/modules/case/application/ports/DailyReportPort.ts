@@ -24,6 +24,16 @@ export interface ProjectVersionRef extends ProjectVersionInForce {
   activityIds: readonly string[];
 }
 
+/** Facts of the contracted service that the patient plan shows (spec 133 B4). `patientId` and `birthDate` never go into the response. */
+export interface ServiceFacts {
+  patientId: string;
+  serviceCode: string;
+  /** `null` = not informed; never an empty list. */
+  requiredProfessions: string[] | null;
+  /** `YYYY-MM-DD`. */
+  birthDate: string | null;
+}
+
 /**
  * Relato como está no banco: ou em claro (linha LEGADA, anterior à 599) ou o ciphertext. A transação devolve ISTO; quem decifra é `DailyReportPort.openNarrative`,
  * FORA da transação (DC-20: KMS é rede, e a conexão do pool não pode ficar presa nele).
@@ -50,6 +60,8 @@ export interface DailyReportTx {
   guardsOf(workerId: string, today: string): Promise<GuardOccurrence[]>;
   scaleCatalog(): Promise<ScaleCatalog>;
   projectVersionsOfService(serviceId: string): Promise<ProjectVersionRef[]>;
+  /** Facts by service id, in one read. */
+  serviceFactsOf(serviceIds: readonly string[]): Promise<ReadonlyMap<string, ServiceFacts>>;
   projectVersionById(id: string): Promise<ProjectVersionRef | null>;
   /** Linhas do catálogo na ORDEM dos ids pedidos; id desconhecido fica de fora. */
   catalogItems(objectiveIds: readonly string[], activityIds: readonly string[]): Promise<{ objectives: ObjectiveRow[]; activities: ActivityRow[] }>;
