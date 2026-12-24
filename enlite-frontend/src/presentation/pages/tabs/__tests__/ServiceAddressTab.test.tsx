@@ -9,7 +9,6 @@ import i18n from 'i18next';
 import esJson from '@infrastructure/i18n/locales/es.json';
 
 const mockTriggerSave = vi.fn();
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let autocompleteProps: any = null;
 const mockSaveServiceArea = vi.fn().mockResolvedValue(undefined);
 const mockGetProgress = vi.fn().mockResolvedValue({
