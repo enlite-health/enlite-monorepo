@@ -7,9 +7,13 @@ import { join } from 'path';
 const ownership = JSON.parse(
   readFileSync(join(__dirname, '..', '..', '..', '..', 'architecture', 'ownership.json'), 'utf8'),
 ) as { tables: Record<string, { owner: string | null }> };
+// Tables of the owner `patient` created after 607: the literal list of that migration cannot have them, and patient-service has no
+// grant on them until a migration of its own gives it.
+export const BORN_AFTER_607 = ['patient_itinerary_worker_request'];
 export const TABELAS_PATIENT = Object.entries(ownership.tables)
   .filter(([, v]) => v.owner === 'patient')
   .map(([k]) => k.replace(/^public\./, ''))
+  .filter((t) => !BORN_AFTER_607.includes(t))
   .sort();
 
 // Retidas pela 607 (607_patient_service_roles.sql:20-27) — patients + 9 clínicas, até o corte da PHI (PR-E, #41).

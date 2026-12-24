@@ -16,6 +16,8 @@ const result = {
   alert,
 };
 
+const after = { execute: jest.fn().mockResolvedValue({ documentNotices: 4, noticesDiscarded: 1, noticeFailures: 0 }) };
+
 function res() {
   const r: { status: jest.Mock; json: jest.Mock } = { status: jest.fn(), json: jest.fn() };
   r.status.mockReturnValue(r);
@@ -24,6 +26,7 @@ function res() {
 
 describe('ItineraryDailyInternalController (spec 069 F4)', () => {
   beforeEach(() => jest.clearAllMocks());
+
 
   it('resposta = SÓ contagens somadas dos países (sem id de paciente, uid ou e-mail)', () => {
     expect(summarizeItineraryDaily(result)).toEqual({
@@ -36,15 +39,17 @@ describe('ItineraryDailyInternalController (spec 069 F4)', () => {
     const now = new Date('2026-11-03T09:00:00Z');
     const execute = jest.fn().mockResolvedValue(result);
     const r = res();
-    await new ItineraryDailyInternalController({ execute }, () => now).handle({} as never, r as never);
+    await new ItineraryDailyInternalController(after, { execute }, () => now).handle({} as never, r as never);
     expect(execute).toHaveBeenCalledWith({ now, countries: ['AR', 'BR'] });
     expect(r.status).toHaveBeenCalledWith(200);
-    expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ patientsChecked: 8, failures: 3 }));
+    expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ patientsChecked: 8, failures: 3, documentNotices: 4, noticesDiscarded: 1, noticeFailures: 0 }));
+    expect(after.execute).toHaveBeenCalledWith({ now }); // the same instant, after the routine
+    expect(after.execute.mock.invocationCallOrder[0]).toBeGreaterThan(execute.mock.invocationCallOrder[0]);
   });
 
   it('erro fora do isolamento → 500 sem vazar a mensagem, e reporta (o Scheduler re-tenta); erro não-Error embrulhado', async () => {
     const execute = jest.fn().mockRejectedValueOnce(new Error('segredo interno')).mockRejectedValueOnce('texto');
-    const c = new ItineraryDailyInternalController({ execute });
+    const c = new ItineraryDailyInternalController(after, { execute });
     const r1 = res();
     await c.handle({} as never, r1 as never);
     expect(r1.status).toHaveBeenCalledWith(500);
@@ -55,7 +60,7 @@ describe('ItineraryDailyInternalController (spec 069 F4)', () => {
   });
 
   it('construtor padrão e a rota POST /itinerary/daily (nenhum outro método/path)', () => {
-    const controller = new ItineraryDailyInternalController();
+    const controller = new ItineraryDailyInternalController(after);
     const router = createItineraryDailyInternalRoutes(controller) as unknown as { stack: Array<{ route: { path: string; methods: Record<string, boolean> } }> };
     expect(router.stack.map((l) => [l.route.path, Object.keys(l.route.methods)])).toEqual([['/itinerary/daily', ['post']]]);
   });

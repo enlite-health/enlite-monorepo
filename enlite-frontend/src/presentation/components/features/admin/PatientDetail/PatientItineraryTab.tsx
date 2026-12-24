@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Text } from '@presentation/components/atoms/Text';
@@ -56,12 +56,17 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
   const [editOptionsFailed, setEditOptionsFailed] = useState(false);
   const [actedServiceId, setActedServiceId] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [presenceUnverified, setPresenceUnverified] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removeScheduled, setRemoveScheduled] = useState<{ substitutionDates: string[]; futureEntryFrom: string | null } | null>(null);
   const [flowIntent, setFlowIntent] = useState<SubstitutionFlowIntent | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const openRef = useRef(0);
+  const serviceParam = searchParams.get('serviceId');
+
+  // O aviso fala do pedido que acabou de ser criado: trocou de serviço ou de paciente, some.
+  useEffect(() => setPresenceUnverified(false), [patient.id, serviceParam]);
 
   if (status === 'idle' || status === 'loading') return <DetailSkeleton />;
 
@@ -95,7 +100,6 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
   );
 
   /** `serviceId` da URL: só vale se for de um serviço ATIVO deste paciente (o GET só traz os ativos); um serviço só pula a lista. */
-  const serviceParam = searchParams.get('serviceId');
   const selected =
     itinerary.services.length === 1
       ? itinerary.services[0]
@@ -104,6 +108,7 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
   /** Fechou uma escrita do pedido (criar, desfazer, quem entra): fecha o fluxo e refaz o itinerário e as leituras da tela do serviço. */
   function afterWrite(): void {
     setFlowIntent(null);
+    setPresenceUnverified(false);
     refresh();
     setRefreshSignal((n) => n + 1);
   }
@@ -214,6 +219,12 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
         </Text>
       )}
 
+      {presenceUnverified && (
+        <Text data-testid="itinerario-presenca-nao-conferida" size="sm" role="alert" color="inherit" className="text-amber-700">
+          {ti('presenceUnverified')}
+        </Text>
+      )}
+
       <AssembleItineraryButton patientId={patient.id} assembledAt={itinerary.assembledAt} onAssembled={refresh} />
 
       {selected ? (
@@ -264,7 +275,10 @@ export function PatientItineraryTab({ patient }: PatientItineraryTabProps): JSX.
               asOf={asOf}
               prefill={flowIntent.kind === 'change' ? flowIntent.event : null}
               onClose={() => setFlowIntent(null)}
-              onCreated={afterWrite}
+              onCreated={(unverified) => {
+                afterWrite();
+                setPresenceUnverified(unverified);
+              }}
             />
           ) : (
             <CoverSubstituteModal

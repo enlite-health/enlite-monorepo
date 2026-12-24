@@ -40,6 +40,14 @@ const ReportTemplate = z.object({
   acceptUntil: z.string().openapi({ description: 'Último instante em que o servidor aceita o informe = dueAt + 7 dias (ReportDue.acceptUntil). O app usa este valor; não soma 7 dias por conta própria.' }),
   objectives: z.array(TemplateObjective),
   activities: z.array(TemplateActivity),
+  unaskedActivities: z.array(z.object({ id: z.string().uuid(), title: z.string(), frequency: z.string().nullable() })).openapi({
+    description: 'Atividades do PTI vigente que o informe NÃO pergunta (OM sem lista de sinais): só o plano do paciente as mostra. `[]` = nenhuma.',
+  }),
+  serviceCode: z.string().openapi({ description: 'Serviço contratado da guarda.', example: 'AT' }),
+  requiredProfessions: z.array(z.string()).min(1).nullable().openapi({ description: 'Profissão exigida pelo serviço; null = não informado, nunca `[]`.' }),
+  ageRange: z.object({ min: z.number().int(), max: z.number().int().nullable() }).nullable().openapi({
+    description: 'Década de idade do paciente; null = sem data de nascimento. De 90 em diante, `max` é null. A data nunca sai.', example: { min: 70, max: 79 },
+  }),
 });
 
 const AnswerBody = z.object({

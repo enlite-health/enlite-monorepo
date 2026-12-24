@@ -1514,7 +1514,8 @@
       "interviewHosts": "Entrevistadores",
       "insuranceProviders": "Obras sociais",
       "pedidosIa": "Pedidos da IA",
-      "presenceReview": "Revisão de presença"
+      "presenceReview": "Revisão de presença",
+      "shiftChangeRequests": "Pedidos de turno"
     },
     "dedup": {
       "title": "Central de Duplicatas",
@@ -4437,6 +4438,7 @@
           "overlap": "Conflito de horário: o prestador já atende {{existing}} e o pedido é {{requested}}.",
           "overlapGap": "Entre endereços diferentes exige-se um intervalo de {{minutes}} min.",
           "loadError": "Não foi possível carregar o itinerário deste paciente.",
+          "presenceUnverified": "A falta foi lançada, mas não foi possível conferir se já havia uma entrada registrada hoje. Verifique no controle de presença.",
           "refreshError": "A atribuição foi processada, mas não foi possível atualizar o itinerário. Recarregue a página.",
           "actionErrors": {
             "REASON_REQUIRED": "Escolha um motivo para continuar.",
@@ -4461,6 +4463,7 @@
             "REQUEST_NOT_UNDOABLE": "Este pedido não tem mais nada futuro para desfazer.",
             "REQUEST_ALREADY_UNDONE": "Este pedido já estava desfeito. Atualizamos a tela.",
             "ALLOCATION_RESTORE_CONFLICT": "O titular já tem uma alocação aberta nessa faixa, por isso não dá para restaurar.",
+            "CHECK_IN_ALREADY_REGISTERED": "Já há uma entrada registrada nesse turno de hoje. Não é possível lançar a falta.",
             "ABSENCE_ALREADY_EXISTS": "Já existe uma falta lançada em um desses turnos.",
             "ABSENCE_DATE_IN_PAST": "A data já passou. Escolha hoje ou uma data futura.",
             "SUBSTITUTION_SHIFTS_MISMATCH": "Os turnos enviados não batem com os do período. Atualizamos a tela.",
@@ -6128,6 +6131,9 @@
         },
         "presenceReview": {
           "label": "Revisão de presença"
+        },
+        "shiftChangeRequests": {
+          "label": "Pedidos de turno"
         }
       }
     },
@@ -7523,6 +7529,73 @@
         "alreadyDecided": "Esta exceção já tem uma decisão. A fila foi atualizada.",
         "notFound": "Não encontramos essa exceção. A fila foi atualizada.",
         "unavailable": "O serviço de presença não está disponível agora. Tente de novo em alguns minutos."
+      }
+    },
+    "shiftChangeRequests": {
+      "title": "Pedidos de turno",
+      "subtitle": "Pedidos das cuidadoras para mudar ou cancelar um turno. Nada muda no turno até alguém responder.",
+      "loading": "Carregando…",
+      "authzError": "Não foi possível verificar seu acesso. Tente de novo.",
+      "noAccess": {
+        "title": "Sem acesso",
+        "message": "Você não tem permissão para ver os pedidos de turno."
+      },
+      "filters": {
+        "label": "Situação do pedido",
+        "country": "País",
+        "open": "Pendentes",
+        "lapsed": "Sem resposta",
+        "decided": "Respondidos"
+      },
+      "columns": {
+        "worker": "Prestador/a",
+        "case": "Caso",
+        "shift": "Turno",
+        "kind": "Motivo",
+        "receivedAt": "Recebido em",
+        "action": "Ações",
+        "situation": "Situação"
+      },
+      "caseLabel": "Caso {{number}}",
+      "kinds": {
+        "TIME": "Mudar o horário",
+        "CANCEL": "Cancelar o turno",
+        "OTHER": "Outro motivo"
+      },
+      "decisions": {
+        "RELEASED": "Saiu do turno",
+        "DECLINED": "Mantém o turno"
+      },
+      "lapsedCauses": {
+        "SHIFT_STARTED": "O turno já começou",
+        "SHIFT_NO_LONGER_HERS": "Não tem mais esse turno",
+        "REPLACED": "Outro pedido o substituiu"
+      },
+      "actions": {
+        "decline": "Manter o turno",
+        "release": "Tirá-la do turno"
+      },
+      "empty": "Não há pedidos",
+      "loadMore": "Carregar mais",
+      "dialog": {
+        "title": "Tirá-la do turno",
+        "uncovered": "O turno de {{date}} fica sem cobertura",
+        "timeWarning": "Isto não muda o horário: tira a cuidadora deste turno.",
+        "reason": "Motivo da saída",
+        "reasonPlaceholder": "Escolha um motivo",
+        "reasonLoadError": "Não foi possível carregar os motivos. Feche e tente de novo.",
+        "confirm": "Tirá-la do turno",
+        "cancel": "Cancelar"
+      },
+      "presenceUnverified": "Ela saiu do turno, mas não foi possível conferir se já havia uma entrada registrada hoje. Verifique no controle de presença.",
+      "errors": {
+        "load": "Não foi possível carregar os pedidos. Tente de novo.",
+        "generic": "Não foi possível salvar a resposta. Tente de novo.",
+        "CHECK_IN_ALREADY_REGISTERED": "Já há uma entrada registrada nesse turno de hoje. Não é possível tirá-la.",
+        "shift_change_request_lapsed": "Esse pedido não pode mais ser respondido: o turno começou ou mudou. Atualizamos a lista.",
+        "shift_change_already_decided": "Esse pedido já tem uma resposta. Atualizamos a lista.",
+        "NOT_FOUND": "Não encontramos esse pedido. Atualizamos a lista.",
+        "REASON_INVALID": "Esse motivo não está mais disponível. Escolha outro."
       }
     },
     "pedidosIa": {

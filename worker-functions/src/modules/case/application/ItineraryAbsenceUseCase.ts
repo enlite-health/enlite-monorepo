@@ -40,91 +40,23 @@ import { SubstitutionRequestWriter, type InsertSubstitutionRequestInput } from '
 import { ServiceExitReasonReader, type ServiceExitReasonOption } from '../infrastructure/ServiceExitReasonReader';
 import { ServiceExitReasonRequiredError, ServiceExitReasonInvalidError } from '../domain/serviceExitReason';
 import { resolveSubstituteApplicationId } from './substituteCover';
+import { assertNoCheckIn, couldBeToday, type TodayShift } from './todayCheckIn';
+import type { PresenceReader } from './ports/PresenceReaderPort';
+import { HttpPresenceReader } from '../infrastructure/HttpPresenceReader';
 import { fromPgError, type PgOverlapLikeError } from '../domain/itineraryOverlap';
 import { AllocationNotFoundError, AllocationNotActiveError } from './ItineraryAllocationUseCase';
+import {
+  AbsenceNotFoundError,
+  AbsenceCancelledError,
+  AbsenceAlreadyCoveredError,
+  AbsenceDateInPastError,
+  AbsenceAlreadyExistsError,
+  AbsenceWeekdayMismatchError,
+  AbsenceOutsideAllocationError,
+  SubstituteIsTitularError,
+} from './itineraryAbsenceErrors';
 
-/** Ausência inexistente, ou não pertence a este serviço/paciente — o controller mapeia para 404. */
-export class AbsenceNotFoundError extends Error {
-  constructor(
-    readonly patientId: string,
-    readonly serviceId: string,
-    readonly absenceId: string,
-  ) {
-    super(`Itinerary absence not found: ${absenceId} (serviceId=${serviceId}, patientId=${patientId})`);
-    this.name = 'AbsenceNotFoundError';
-  }
-}
-
-/** Ausência já cancelada — não aceita substituto novo nem cancelar de novo. */
-export class AbsenceCancelledError extends Error {
-  constructor(readonly absenceId: string) {
-    super(`Itinerary absence is cancelled: ${absenceId}`);
-    this.name = 'AbsenceCancelledError';
-  }
-}
-
-/** D4: "Elegir quién entra" achou o turno já coberto (a corrida perdeu) — 409 `ALREADY_COVERED` no pedido de substituição. */
-export class AbsenceAlreadyCoveredError extends Error {
-  constructor(readonly absenceId: string) {
-    super(`Itinerary absence already has a substitute: ${absenceId}`);
-    this.name = 'AbsenceAlreadyCoveredError';
-  }
-}
-
-/** A ausência nasce para hoje ou depois — a passada é SEMENTE por SQL (DX-13.15, critério 10). */
-export class AbsenceDateInPastError extends Error {
-  constructor(
-    readonly allocationId: string,
-    readonly date: string,
-  ) {
-    super(`Absence date is in the past: ${date} (allocationId=${allocationId})`);
-    this.name = 'AbsenceDateInPastError';
-  }
-}
-
-/** Corrida no índice `uq_piab_open` (23505): já há uma ausência aberta nesta alocação/data. */
-export class AbsenceAlreadyExistsError extends Error {
-  constructor(
-    readonly allocationId: string,
-    readonly date: string,
-  ) {
-    super(`An open absence already exists for this allocation/date: ${date} (allocationId=${allocationId})`);
-    this.name = 'AbsenceAlreadyExistsError';
-  }
-}
-
-/** `piab_dia_da_semana` (23514): a data não cai no dia da semana do slot da alocação. */
-export class AbsenceWeekdayMismatchError extends Error {
-  constructor(
-    readonly allocationId: string,
-    readonly date: string,
-  ) {
-    super(`Absence date does not match the allocation's slot weekday: ${date} (allocationId=${allocationId})`);
-    this.name = 'AbsenceWeekdayMismatchError';
-  }
-}
-
-/** `piab_fora_da_vigencia` (23514): a data cai fora de `valid_from`/`valid_to` da alocação. */
-export class AbsenceOutsideAllocationError extends Error {
-  constructor(
-    readonly allocationId: string,
-    readonly date: string,
-  ) {
-    super(`Absence date is outside the allocation's validity: ${date} (allocationId=${allocationId})`);
-    this.name = 'AbsenceOutsideAllocationError';
-  }
-}
-
-/** `piab_substituto_e_o_titular` (23514): o substituto é o mesmo prestador titular da alocação. */
-export class SubstituteIsTitularError extends Error {
-  constructor(
-    readonly allocationId: string,
-    readonly date: string,
-  ) {
-    super(`Substitute cannot be the allocation's own titular (allocationId=${allocationId}, date=${date})`);
-    this.name = 'SubstituteIsTitularError';
-  }
-}
+export * from './itineraryAbsenceErrors';
 
 export interface ItineraryAbsenceReaderPort {
   readWith(client: PoolClient, patientId: string, serviceId: string): Promise<ServiceTeamRows | null>;
@@ -202,6 +134,8 @@ export interface ItineraryAbsenceResult {
   date: string;
   substituteWorkerId: string | null;
   status: 'OPEN' | 'CANCELLED';
+  /** Só no `register` de hoje com o attendance fora: a ausência foi gravada sem conferir a entrada. */
+  presenceUnverified?: true;
 }
 
 /**
@@ -221,6 +155,13 @@ export function absenceErrorFromPg(err: unknown, allocationId: string, date: str
   return null;
 }
 
+/** Shape check of the reason, before any database access; the catalog check runs inside the transaction. */
+export function requireReasonCode(reasonCategory: unknown): string {
+  if (reasonCategory === undefined || reasonCategory === null || reasonCategory === '') throw new ServiceExitReasonRequiredError();
+  if (typeof reasonCategory !== 'string') throw new ServiceExitReasonInvalidError();
+  return reasonCategory;
+}
+
 export class ItineraryAbsenceUseCase {
   constructor(
     private readonly reader: ItineraryAbsenceReaderPort = new ServiceTeamReader(),
@@ -230,7 +171,20 @@ export class ItineraryAbsenceUseCase {
     private readonly reasonCatalog: ItineraryAbsenceReasonCatalogPort = new ServiceExitReasonReader(),
     private readonly changeLog: ItineraryAbsenceChangeLogPort = new ItineraryChangeLogWriter(),
     private readonly requests: ItineraryAbsenceRequestPort = new SubstitutionRequestWriter(),
+    private readonly presence: PresenceReader = new HttpPresenceReader(),
   ) {}
+
+  /** O turno a conferir no attendance: só quando `date` é hoje no país. Transação própria, curta, para a chamada HTTP ficar fora. */
+  private todayShift(input: ItineraryAbsenceRegisterInput, now: Date): Promise<TodayShift[]> {
+    const { patientId, serviceId, allocationId, date } = input;
+    if (!couldBeToday(date, now)) return Promise.resolve([]);
+    return this.runInTransaction(async (client) => {
+      const allocation = await this.allocationWriter.findAllocation(client, patientId, serviceId, allocationId);
+      if (allocation?.status !== 'ACTIVE' || !allocation.slotId || !allocation.workerId) return [];
+      const row = await this.reader.readWith(client, patientId, serviceId);
+      return row !== null && operationDateOf(row.country, now) === date ? [{ slotId: allocation.slotId, date, workerId: allocation.workerId }] : [];
+    });
+  }
 
   /** Só o gate + `findApplicationId` quando HÁ substituto — sem substituto, os 2 campos gravam `null`. O gate é `substituteCover.ts` (fonte única). */
   private substituteApplicationFor(
@@ -245,59 +199,68 @@ export class ItineraryAbsenceUseCase {
   }
 
   async register(input: ItineraryAbsenceRegisterInput): Promise<ItineraryAbsenceResult> {
-    const { patientId, serviceId, allocationId, date, substituteWorkerId = null, reasonCategory, actorUid, now = new Date() } = input;
-    if (reasonCategory === undefined || reasonCategory === null || reasonCategory === '') throw new ServiceExitReasonRequiredError();
-    if (typeof reasonCategory !== 'string') throw new ServiceExitReasonInvalidError();
-    return this.runInTransaction(async (client) => {
-      const allocation = await this.allocationWriter.findAllocation(client, patientId, serviceId, allocationId);
-      if (allocation === null) throw new AllocationNotFoundError(patientId, serviceId, allocationId);
-      if (allocation.status !== 'ACTIVE') throw new AllocationNotActiveError(allocationId);
+    const { now = new Date() } = input;
+    requireReasonCode(input.reasonCategory);
+    const presence = await assertNoCheckIn(this.presence, await this.todayShift(input, now));
+    const result = await this.runInTransaction((client) => this.registerWith(client, { ...input, now }));
+    return { ...result, ...(presence.unverified && { presenceUnverified: true as const }) };
+  }
 
-      const row = await this.reader.readWith(client, patientId, serviceId);
-      if (row === null) throw new AllocationNotFoundError(patientId, serviceId, allocationId);
+  /**
+   * Body of `register` on the received client, for callers that compose it in their own transaction. It opens no transaction and
+   * does NOT check attendance (HTTP must not run inside a transaction): the caller runs `assertNoCheckIn` first.
+   */
+  async registerWith(client: PoolClient, input: ItineraryAbsenceRegisterInput): Promise<ItineraryAbsenceResult> {
+    const { patientId, serviceId, allocationId, date, substituteWorkerId = null, actorUid, now = new Date() } = input;
+    const reasonCategory = requireReasonCode(input.reasonCategory);
+    const allocation = await this.allocationWriter.findAllocation(client, patientId, serviceId, allocationId);
+    if (allocation === null) throw new AllocationNotFoundError(patientId, serviceId, allocationId);
+    if (allocation.status !== 'ACTIVE') throw new AllocationNotActiveError(allocationId);
 
-      const asOf = operationDateOf(row.country, now);
-      if (date < asOf) throw new AbsenceDateInPastError(allocationId, date);
+    const row = await this.reader.readWith(client, patientId, serviceId);
+    if (row === null) throw new AllocationNotFoundError(patientId, serviceId, allocationId);
 
-      const substituteApplicationId =
-        substituteWorkerId === null ? null : await this.substituteApplicationFor(client, patientId, serviceId, row, substituteWorkerId, now);
+    const asOf = operationDateOf(row.country, now);
+    if (date < asOf) throw new AbsenceDateInPastError(allocationId, date);
 
-      // Motivo do catálogo (ativo), conferido ANTES de qualquer escrita.
-      if ((await this.reasonCatalog.findActiveByCode(client, reasonCategory)) === null) throw new ServiceExitReasonInvalidError();
-      if (!allocation.workerId) throw new Error(`allocation without titular worker: ${allocationId}`);
+    const substituteApplicationId =
+      substituteWorkerId === null ? null : await this.substituteApplicationFor(client, patientId, serviceId, row, substituteWorkerId, now);
 
-      // 548 (P3): toda ausência nasce com pedido; a rota avulsa cria o pedido de 1 turno (mesmo escritor do create do 069).
-      const request = await this.requests.insert(client, { serviceId, outgoingWorkerId: allocation.workerId, reasonCode: reasonCategory, actorUid });
-      let inserted: InsertedAbsence;
-      try {
-        inserted = await this.writer.insertAbsence(client, {
-          allocationId,
-          requestId: request.id,
-          date,
-          substituteWorkerId,
-          substituteApplicationId,
-          actorUid,
-        });
-      } catch (err) {
-        const mapped = absenceErrorFromPg(err, allocationId, date);
-        throw mapped ?? err;
-      }
-      // Registro da troca: MESMO client, DEPOIS da ausência, fora do try/catch de decodificação (um erro
-      // aqui não é erro de ausência; sobe cru e a transação desfaz a ausência junto).
-      await this.changeLog.insert(client, {
-        serviceId,
-        kind: 'ABSENCE',
-        outgoingWorkerId: allocation.workerId,
-        incomingWorkerId: substituteWorkerId,
-        assignmentId: allocationId,
-        absenceId: inserted.id,
+    // Motivo do catálogo (ativo), conferido ANTES de qualquer escrita.
+    if ((await this.reasonCatalog.findActiveByCode(client, reasonCategory)) === null) throw new ServiceExitReasonInvalidError();
+    if (!allocation.workerId) throw new Error(`allocation without titular worker: ${allocationId}`);
+
+    // 548 (P3): toda ausência nasce com pedido; a rota avulsa cria o pedido de 1 turno (mesmo escritor do create do 069).
+    const request = await this.requests.insert(client, { serviceId, outgoingWorkerId: allocation.workerId, reasonCode: reasonCategory, actorUid });
+    let inserted: InsertedAbsence;
+    try {
+      inserted = await this.writer.insertAbsence(client, {
+        allocationId,
         requestId: request.id,
-        effectiveDate: inserted.date,
-        reasonCode: reasonCategory,
+        date,
+        substituteWorkerId,
+        substituteApplicationId,
         actorUid,
       });
-      return { absenceId: inserted.id, allocationId, date: inserted.date, substituteWorkerId, status: 'OPEN' as const };
+    } catch (err) {
+      const mapped = absenceErrorFromPg(err, allocationId, date);
+      throw mapped ?? err;
+    }
+    // Registro da troca: MESMO client, DEPOIS da ausência, fora do try/catch de decodificação (um erro
+    // aqui não é erro de ausência; sobe cru e a transação desfaz a ausência junto).
+    await this.changeLog.insert(client, {
+      serviceId,
+      kind: 'ABSENCE',
+      outgoingWorkerId: allocation.workerId,
+      incomingWorkerId: substituteWorkerId,
+      assignmentId: allocationId,
+      absenceId: inserted.id,
+      requestId: request.id,
+      effectiveDate: inserted.date,
+      reasonCode: reasonCategory,
+      actorUid,
     });
+    return { absenceId: inserted.id, allocationId, date: inserted.date, substituteWorkerId, status: 'OPEN' as const };
   }
 
   /** `substituteWorkerId: null` tira o substituto (o dia volta a ser alerta) — sem gate, sem candidatura. */

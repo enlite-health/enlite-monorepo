@@ -1,7 +1,7 @@
 import { GetReportTemplatesUseCase, InvalidTemplateWindowError } from '../GetReportTemplatesUseCase';
 import { AccountInactiveError } from '../../GetWorkerItineraryUseCase';
 import { omItemKey } from '../../../domain/DailyReport';
-import { fakePort, fakeState, guard, version, OTHER_SERVICE } from './fakeDailyReport';
+import { act, facts, fakePort, fakeState, guard, version, OTHER_SERVICE, SERVICE } from './fakeDailyReport';
 
 const ARGS = { uid: 'uid-1', from: '2026-11-15', to: '2026-11-20', today: '2026-11-17' };
 
@@ -60,5 +60,66 @@ describe('GetReportTemplatesUseCase — molde por guarda (DC-2, DC-4, L3)', () =
 
   it('conta inexistente/DISABLED → AccountInactiveError', async () => {
     await expect(new GetReportTemplatesUseCase(fakePort(fakeState({ worker: null }))).execute(ARGS)).rejects.toBeInstanceOf(AccountInactiveError);
+  });
+});
+
+describe('GetReportTemplatesUseCase — what the patient plan adds (spec 133 B4)', () => {
+  const run = (s: ReturnType<typeof fakeState>) => new GetReportTemplatesUseCase(fakePort(s)).execute(ARGS);
+
+  it('OM activity without a list goes to unaskedActivities (id, title and frequency only), never to activities', async () => {
+    const s = fakeState({
+      versions: [version('v1', { activityIds: ['a-sn', 'a-om', 'a-om-2'] })],
+      activities: [act('a-sn', 'SN'), act('a-om', 'OM'), { ...act('a-om-2', 'OM'), frequency: null }],
+    });
+    const { items } = await run(s);
+    expect(items[0].activities.map((a) => a.id)).toEqual(['a-sn']);
+    expect(items[0].unaskedActivities).toEqual([
+      { id: 'a-om', title: 'título a-om', frequency: 'Diaria' },
+      { id: 'a-om-2', title: 'título a-om-2', frequency: null },
+    ]);
+  });
+
+  it('OM activity with a list stays in activities', async () => {
+    const s = fakeState({ versions: [version('v1', { activityIds: ['a-om'] })] });
+    s.omOptions.set('v1', new Map([[omItemKey('activity', 'a-om'), [{ id: 'p1', position: 1, label: 'Señal de prueba A' }]]]));
+    const { items } = await run(s);
+    expect(items[0].activities.map((a) => a.id)).toEqual(['a-om']);
+    expect(items[0].unaskedActivities).toEqual([]);
+  });
+
+  it.each([
+    ['no project', []],
+    ['annulled', [version('v1', { annulledAt: '2026-10-01T00:00:00.000Z' })]],
+    ['expired', [version('v1', { endDate: '2026-11-15' })]],
+  ])('%s: both activity lists empty, service facts present, patient left out of the trail', async (_name, versions) => {
+    const { items, planPatientIds } = await run(fakeState({ versions }));
+    expect(items[0]).toMatchObject({
+      ptiVersionId: null, activities: [], unaskedActivities: [], serviceCode: 'AT', requiredProfessions: ['AT'], ageRange: { min: 70, max: 79 },
+    });
+    expect(planPatientIds).toEqual([]);
+  });
+
+  it('project without activities keeps its version; a project that starts later covers only the shift inside it', async () => {
+    const s = fakeState({
+      guards: [guard({ occurrenceId: 'before', onDate: '2026-11-17' }), guard({ occurrenceId: 'inside', onDate: '2026-11-19' })],
+      versions: [version('v1', { startDate: '2026-11-18', objectiveIds: [], activityIds: [] })],
+    });
+    const { items } = await run(s);
+    expect(items.map((i) => [i.occurrenceId, i.ptiVersionId])).toEqual([['before', null], ['inside', 'v1']]);
+    expect(items[1]).toMatchObject({ activities: [], unaskedActivities: [] });
+  });
+
+  it('two services of one patient: each shift carries its own facts, and the patient is reported once', async () => {
+    const s = fakeState({
+      guards: [guard({ occurrenceId: 'a' }), guard({ occurrenceId: 'b', serviceId: OTHER_SERVICE })],
+      versions: [version('v1'), version('v2', { contractedServiceId: OTHER_SERVICE })],
+      services: new Map([[SERVICE, facts()], [OTHER_SERVICE, facts({ serviceCode: 'CAREGIVER', requiredProfessions: null, birthDate: null })]]),
+    });
+    const { items, planPatientIds } = await run(s);
+    expect(items.map((i) => [i.serviceCode, i.requiredProfessions, i.ageRange])).toEqual([
+      ['AT', ['AT'], { min: 70, max: 79 }],
+      ['CAREGIVER', null, null],
+    ]);
+    expect(planPatientIds).toEqual(['pat-1']);
   });
 });

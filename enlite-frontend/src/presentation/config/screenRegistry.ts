@@ -297,6 +297,8 @@ export const SCREEN_REGISTRY: readonly ScreenDef[] = [
   { id: 'pedidosIa', route: '/admin/pedidos-ia', cells: ['pedidos_ia:read', 'pedidos_ia:decidir'] },
   // Emenda 077 §6: fila de revisão de presença da coordenação. A mesma célula abre a tela e libera Aprobar/Rechazar da exceção de lugar.
   { id: 'presenceReview', route: '/admin/presencia/revision', cells: ['presence_exception:review'] },
+  // Spec 133 (B2): the caregivers' shift change requests. Same cell as the itinerary: who can change the shift is who answers.
+  { id: 'shiftChangeRequests', route: '/admin/turnos/pedidos', cells: ['patient_itinerary:update'] },
   // Spec 082: painel de custos. Só-Master; NÃO entra em `adminNavigation.tsx` (DF-2) — acesso só pela URL digitada.
   { id: 'custos', route: '/admin/custos', cells: ['platform_costs:read'] },
   { id: 'access', route: '/admin/access', cells: ['permission_management:read', 'permission_management:write', 'area_membership:read', 'area_membership:write'] },

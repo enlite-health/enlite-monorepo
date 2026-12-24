@@ -80,12 +80,15 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
         `INSERT INTO patient_addresses (patient_id, city, neighborhood, lat, lng) VALUES ($1, 'Buenos Aires', $2, $3, $4) RETURNING id`,
         [pat.rows[0].id, `Barrio ${s.rotulo}`, LAT0 + s.dLat, LNG0],
       );
+      // publicação e faixa só na 'passa' (vaga manual, sem serviço: a faixa é a da própria vaga); as demais ficam null
+      const [publicada, idadeMin, idadeMax] = s.rotulo === 'passa' ? ['2026-03-10T12:30:00.000Z', 25, 40] : [null, null, null];
       const job = await pool.query<{ id: string }>(
         `INSERT INTO job_postings (title, country, status, patient_id, case_number, patient_address_id, schedule,
-                                   required_professions, required_sex, is_draft, is_test, social_short_links)
-         VALUES ($1, 'AR', 'SEARCHING', $2, $3, $4, $5::jsonb, $6::text[], $7, false, false, '{"site":"https://exemplo.invalid"}'::jsonb)
+                                   required_professions, required_sex, is_draft, is_test, social_short_links,
+                                   published_at, age_range_min, age_range_max)
+         VALUES ($1, 'AR', 'SEARCHING', $2, $3, $4, $5::jsonb, $6::text[], $7, false, false, '{"site":"https://exemplo.invalid"}'::jsonb, $8, $9, $10)
          RETURNING id`,
-        [`${PREFIXO}${s.rotulo}`, pat.rows[0].id, 960000 + i, addr.rows[0].id, JSON.stringify(s.schedule), s.professions, s.sex],
+        [`${PREFIXO}${s.rotulo}`, pat.rows[0].id, 960000 + i, addr.rows[0].id, JSON.stringify(s.schedule), s.professions, s.sex, publicada, idadeMin, idadeMax],
       );
       ids[s.rotulo] = job.rows[0].id;
     }
@@ -128,7 +131,7 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     const proibidas = ['lat', 'lng', 'latitude', 'longitude', 'address_formatted', 'required_sex', 'sex', 'phone'];
     for (const item of r.data.items) {
       expect(Object.keys(item).sort()).toEqual(
-        ['already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'neighborhood', 'prescreening_completed', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
+        ['age_range_max', 'age_range_min', 'already_applied', 'applied_at', 'case_number', 'city', 'distance_km', 'id', 'is_new', 'neighborhood', 'prescreening_completed', 'published_at', 'schedule', 'service', 'state', 'title', 'vacancy_number', 'worker_type'].sort(),
       );
       for (const k of proibidas) expect(item).not.toHaveProperty(k);
     }
@@ -136,6 +139,19 @@ describe('096 home do prestador: vagas por raio com perfil de match @integration
     // há vaga no raio de 100 km ⇒ sem fallback
     expect(r.data.items.length).toBeGreaterThan(0);
     expect(r.data.nearest).toEqual([]);
+  });
+
+  it('spec 133: publicação, selo e faixa etária saem com o valor da vaga; vaga sem eles devolve null', async () => {
+    const itens = async () => {
+      const r = await api.get('/api/workers/me/jobs?radius_km=10&view=home', bearer());
+      return (rotulo: string) => r.data.items.find((i: { id: string }) => i.id === ids[rotulo]);
+    };
+    const item = await itens();
+    expect(item('passa')).toMatchObject({ published_at: '2026-03-10T12:30:00.000Z', is_new: false, age_range_min: 25, age_range_max: 40 });
+    expect(item('lista-vazia')).toMatchObject({ published_at: null, is_new: null, age_range_min: null, age_range_max: null });
+    // D1040: publicada há menos de 7 dias é "Nueva"
+    await pool.query(`UPDATE job_postings SET published_at = NOW() - interval '1 day' WHERE id = $1`, [ids['lista-vazia']]);
+    expect((await itens())('lista-vazia')).toMatchObject({ is_new: true });
   });
 
   it('view desconhecido é ignorado (não é erro): resposta igual à sem view', async () => {

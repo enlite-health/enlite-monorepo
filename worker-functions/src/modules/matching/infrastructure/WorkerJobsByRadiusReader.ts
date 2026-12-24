@@ -8,6 +8,7 @@
  * incluso); prestador real vê o filtro do feed público (`buildPublicJobsWhere`, DT-12).
  */
 import type { PoolClient } from 'pg';
+import { applyEffectiveAgeRange } from '@modules/case/domain/ProviderAgeBandMapping';
 import { PublicJobsFiltersSchema } from '../domain/PublicJobsFilters';
 import { buildPublicJobsWhere } from './PublicJobsQueryBuilder';
 import {
@@ -15,6 +16,7 @@ import {
   vacancyEffectiveRequiredProfessionsSql,
   vacancyEffectiveRequiredSexSql,
   vacancyEffectiveScheduleSql,
+  vacancyEffectiveAgeRangeSql,
 } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { excludeTestVacancySql, sameRealmAsVacancySql } from '@shared/database/testRealmSql';
 import { matchProfileSql, type MatchProfile } from './matchProfile';
@@ -40,6 +42,13 @@ export interface WorkerJobByRadius {
   already_applied: boolean;
   /** true quando a sessão de pré-entrevista MAIS RECENTE do par (prestador, vaga) tem recibo COMPLETED (derivado dos recibos, 608). */
   prescreening_completed: boolean;
+  /** `job_postings.published_at` em ISO 8601; `null` = sem data registrada. */
+  published_at: string | null;
+  /** Selo "Nueva" (D1040), derivado de `published_at` no momento da busca (`isNewVacancy`); `null` = sem data. */
+  is_new: boolean | null;
+  /** Faixa etária EFETIVA do prestador procurado (`applyEffectiveAgeRange`); os dois `null` = sem limite informado. */
+  age_range_min: number | null;
+  age_range_max: number | null;
 }
 
 /** Zona viva do prestador com ponto (mesma régua do `FindNearbyVacanciesForWorkerUseCase`). */
@@ -96,6 +105,8 @@ export function buildJobsByRadiusSql(
               ${vacancyEffectiveScheduleSql('jp')} AS schedule,
               ${vacancyEffectiveRequiredProfessionsSql('jp')} AS worker_type,
               ROUND((d.meters / 1000)::numeric, 1) AS distance_km,
+              jp.published_at,
+              ${vacancyEffectiveAgeRangeSql('jp')},
               (SELECT wja.applied_at FROM worker_job_applications wja WHERE wja.worker_id = ${w} AND wja.job_posting_id = jp.id) AS applied_at,
               EXISTS (SELECT 1 FROM worker_job_applications wja WHERE wja.worker_id = ${w} AND wja.job_posting_id = jp.id) AS already_applied,
               ${latestPrescreeningSessionCompletedSql(w, 'jp.id')} AS prescreening_completed${profileSelect}
@@ -136,21 +147,36 @@ interface Row {
   already_applied: boolean | null;
   prescreening_completed?: boolean | null;
   required_sex?: string | null;
+  published_at?: Date | string | null;
+  age_range_min?: number | null;
+  age_range_max?: number | null;
+  effective_provider_age_band?: string | null;
+}
+
+export const NEW_VACANCY_DAYS = 7;
+
+/** Nova = publicada há MENOS de 7 × 24 h (data futura conta); `null` = sem data de publicação. Nunca gravado. */
+export function isNewVacancy(publishedAt: string | null, now: Date): boolean | null {
+  if (publishedAt === null) return null;
+  return now.getTime() - Date.parse(publishedAt) < NEW_VACANCY_DAYS * 24 * 60 * 60 * 1000;
 }
 
 /** `null` = o prestador não tem zona viva com ponto (o use case responde NO_SERVICE_AREA); `[]` = zona sem vaga no raio. */
 export async function readJobsByRadius(
   client: PoolClient,
   args: { workerId: string; radiusKm: number },
+  now: Date = new Date(),
 ): Promise<WorkerJobByRadius[] | null> {
   const zone = await client.query(ZONE_SQL, [args.workerId]);
   if (zone.rows.length === 0) return null;
   const { sql, params } = buildJobsByRadiusSql(args.workerId, args.radiusKm);
   const res = await client.query<Row>(sql, params);
-  return res.rows.map(toItem);
+  return res.rows.map((r) => toItem(r, now));
 }
 
-function toItem(r: Row): WorkerJobByRadius {
+function toItem(row: Row, now: Date): WorkerJobByRadius {
+  const r = applyEffectiveAgeRange(row);
+  const publishedAt = isoInstantOf(r.published_at);
   return {
     id: r.id,
     case_number: r.case_number,
@@ -163,14 +189,18 @@ function toItem(r: Row): WorkerJobByRadius {
     schedule: r.schedule,
     worker_type: r.worker_type ?? [],
     distance_km: Number(r.distance_km),
-    applied_at: appliedAtOf(r.applied_at),
+    applied_at: isoInstantOf(r.applied_at),
     already_applied: r.already_applied === true,
     prescreening_completed: r.prescreening_completed === true,
+    published_at: publishedAt,
+    is_new: isNewVacancy(publishedAt, now),
+    age_range_min: r.age_range_min ?? null,
+    age_range_max: r.age_range_max ?? null,
   };
 }
 
 /** `timestamptz` do pg chega como `Date`; sai como ISO 8601. Ausente ou inválido = `null` (nunca uma data inventada). */
-function appliedAtOf(v: Date | string | null | undefined): string | null {
+function isoInstantOf(v: Date | string | null | undefined): string | null {
   if (v === null || v === undefined) return null;
   const d = v instanceof Date ? v : new Date(v);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
@@ -223,8 +253,9 @@ export async function readWorkerHomeProfile(client: PoolClient, workerId: string
 export async function readJobsByRadiusForHome(
   client: PoolClient,
   args: { workerId: string; radiusKm: number | null; profile: MatchProfile },
+  now: Date = new Date(),
 ): Promise<WorkerJobByRadiusWithSex[]> {
   const { sql, params } = buildJobsByRadiusSql(args.workerId, args.radiusKm, args.profile);
   const res = await client.query<Row>(sql, params);
-  return res.rows.map((r) => ({ ...toItem(r), required_sex: r.required_sex ?? null }));
+  return res.rows.map((r) => ({ ...toItem(r, now), required_sex: r.required_sex ?? null }));
 }

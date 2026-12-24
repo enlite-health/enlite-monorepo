@@ -14,10 +14,11 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { KMSEncryptionService, KMS_DECRYPT_CONCURRENCY_LIMIT } from '@shared/security/KMSEncryptionService';
 import { mapWithConcurrency } from '@shared/async/mapWithConcurrency';
 import { withActorContext } from '@shared/database/actorContext';
+import { resolveWorkerByAuthUid } from '@shared/database/resolveWorkerByAuthUid';
 import { readWorkerWindow } from './WorkerItineraryReader';
 import {
   DuplicateReportError, NarrativeEncryptionError,
-  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef, type SealedNarrative, type SealedOmOption, type SealedOmOptionsByItem, type StoredReport,
+  type DailyReportPort, type DailyReportTx, type GuardOccurrence, type ProjectVersionRef, type SealedNarrative, type SealedOmOption, type SealedOmOptionsByItem, type ServiceFacts, type StoredReport,
 } from '../application/ports/DailyReportPort';
 import { layoutNameOf, objectivesLayoutFor, type TherapeuticCatalogSnapshotItem } from '../domain/TherapeuticProject';
 import type { DiagnosisPlanSnapshot } from '../domain/TherapeuticDiagnosisPlan';
@@ -106,8 +107,7 @@ class PgDailyReportTx implements DailyReportTx {
   constructor(private readonly client: PoolClient, private readonly kms: KMSEncryptionService) {}
 
   async workerIdByUid(uid: string): Promise<string | null> {
-    const res = await this.client.query<{ id: string; status: string }>('SELECT id, status FROM workers WHERE auth_uid = $1 LIMIT 1', [uid]);
-    const row = res.rows[0];
+    const row = await resolveWorkerByAuthUid(this.client, uid);
     return !row || row.status === 'DISABLED' ? null : row.id;
   }
 
@@ -153,6 +153,17 @@ class PgDailyReportTx implements DailyReportTx {
   async projectVersionsOfService(serviceId: string): Promise<ProjectVersionRef[]> {
     const res = await this.client.query<VersionRow>(`SELECT ${VERSION_COLUMNS} FROM patient_therapeutic_projects WHERE contracted_service_id = $1`, [serviceId]);
     return res.rows.map(versionRefOf);
+  }
+
+  async serviceFactsOf(serviceIds: readonly string[]): Promise<ReadonlyMap<string, ServiceFacts>> {
+    const res = await this.client.query<ServiceFacts & { serviceId: string }>(
+      `SELECT pcs.id AS "serviceId", pcs.patient_id AS "patientId", pcs.service_code AS "serviceCode",
+              NULLIF(pcs.required_professions, '{}') AS "requiredProfessions", to_char(p.birth_date, 'YYYY-MM-DD') AS "birthDate"
+         FROM patient_contracted_services pcs JOIN patients p ON p.id = pcs.patient_id
+        WHERE pcs.id = ANY($1::uuid[])`,
+      [[...new Set(serviceIds)]],
+    );
+    return new Map(res.rows.map(({ serviceId, ...facts }): [string, ServiceFacts] => [serviceId, facts]));
   }
 
   async projectVersionById(id: string): Promise<ProjectVersionRef | null> {

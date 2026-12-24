@@ -250,6 +250,11 @@ describe('screensByCell / containersOfTab / screenById', () => {
     expect(screenByRoute(undefined)).toBeUndefined();
   });
 
+  it('spec 133: the shift change requests screen opens with the itinerary cell, which it shares with the patient detail', () => {
+    expect(screenByRoute('/admin/turnos/pedidos')).toEqual({ id: 'shiftChangeRequests', route: '/admin/turnos/pedidos', cells: ['patient_itinerary:update'] });
+    expect(todasAsCelulas().get('patient_itinerary:update')).toEqual(['patients.detail', 'shiftChangeRequests']);
+  });
+
   it('tela desconhecida é erro, não undefined silencioso', () => {
     expect(() => screenById('nao.existe')).toThrow(/desconhecida/);
   });

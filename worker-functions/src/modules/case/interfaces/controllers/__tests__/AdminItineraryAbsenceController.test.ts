@@ -7,6 +7,7 @@
 jest.mock('@shared/logging', () => ({ reportError: jest.fn(), logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('@modules/identity', () => ({ AuthMiddleware: { getAuthContext: jest.fn() } }));
 
+import { CheckInAlreadyRegisteredError } from '../../../application/todayCheckIn';
 import { Request, Response } from 'express';
 import { reportError } from '@shared/logging';
 import { AuthMiddleware } from '@modules/identity';
@@ -106,6 +107,7 @@ describe('AdminItineraryAbsenceController', () => {
       [new AllocationNotActiveError(ALLOCATION_ID), 422, { success: false, code: 'ALLOCATION_NOT_ACTIVE' }],
       [new NotSelectedForServiceError(PATIENT_ID, SERVICE_ID, WORKER_ID), 422, { success: false, code: 'NOT_SELECTED_FOR_SERVICE', error: 'não está em Selecionado do serviço' }],
       [new AbsenceDateInPastError(ALLOCATION_ID, '2026-09-01'), 422, { success: false, code: 'ABSENCE_DATE_IN_PAST' }],
+      [new CheckInAlreadyRegisteredError('2026-09-28'), 409, { success: false, code: 'CHECK_IN_ALREADY_REGISTERED' }],
       [new AbsenceAlreadyExistsError(ALLOCATION_ID, '2026-09-28'), 409, { success: false, code: 'ABSENCE_ALREADY_EXISTS' }],
       [new AbsenceWeekdayMismatchError(ALLOCATION_ID, '2026-09-28'), 422, { success: false, code: 'ABSENCE_WEEKDAY_MISMATCH' }],
       [new AbsenceOutsideAllocationError(ALLOCATION_ID, '2026-09-28'), 422, { success: false, code: 'ABSENCE_OUTSIDE_ALLOCATION' }],
