@@ -153,7 +153,7 @@ export function inputWrapperClasses(opts: WrapperClassesOpts = {}): string {
   const disabledClass = disabled ? DISABLED_CLASSES : '';
 
   return [
-    'flex items-center w-full bg-white border-solid transition-colors',
+    'flex items-center w-full bg-white border-solid transition-colors focus:outline-none',
     config.height,
     config.padding,
     config.borderRadius,

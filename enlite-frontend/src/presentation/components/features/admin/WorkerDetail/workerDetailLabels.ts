@@ -45,12 +45,14 @@ const LANGUAGE_KEYS: Record<string, string> = {
   en: `${GI}.english`,
 };
 
+// Admin labels (full names, not the registration-form ones); a value with no label stays raw.
+const PV = 'admin.workerDetail.professionValue';
 const PROFESSION_KEYS: Record<string, string> = {
-  AT: `${GI}.AT`,
-  CAREGIVER: `${GI}.CAREGIVER`,
-  NURSE: `${GI}.NURSE`,
-  KINESIOLOGIST: `${GI}.KINESIOLOGIST`,
-  PSYCHOLOGIST: `${GI}.PSYCHOLOGIST`,
+  AT: `${PV}.AT`,
+  CAREGIVER: `${PV}.CAREGIVER`,
+  NURSE: `${PV}.NURSE`,
+  KINESIOLOGIST: `${PV}.KINESIOLOGIST`,
+  PSYCHOLOGIST: `${PV}.PSYCHOLOGIST`,
 };
 
 const KNOWLEDGE_LEVEL_KEYS: Record<string, string> = {

@@ -43,6 +43,8 @@ export interface WorkerListItem {
   casesCount: number;
   documentsStatus: string;
   documentsComplete: boolean;
+  /** Só nas linhas não DISABLED da página; ausente = não calculado. */
+  missingFields?: string[] | null;
   status: string;
   platform: string;
   createdAt: string;

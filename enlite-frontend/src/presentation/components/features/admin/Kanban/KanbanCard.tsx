@@ -173,6 +173,8 @@ export function KanbanCard({
   // stopPropagation evita que o clique dispare o drag do card.
   const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
 
+  // Spec 131 BO-12: Invitar/Reenviar mandam WhatsApp; quem está em Bloqueados tem registro incompleto.
+  const sendBlockedReason = stage === 'BLOQUEADO' ? t('admin.kanban.blockedActionReason') : undefined;
   // M5/E5: bloqueado de verdade (não elegível, não dispensado) ganha borda vermelha.
   const showBlockedBorder = !!isBlocked && blockedReason !== 'eligible' && !isDismissed;
 
@@ -348,9 +350,9 @@ export function KanbanCard({
       {vacancyId && workerId && <KanbanCardAnswers vacancyId={vacancyId} workerId={workerId} workerName={workerName} />}
 
       <KanbanCardStageMessage lastStageMessage={lastStageMessage} />
-      {presentationInvite && <KanbanCardPresentationInvite onInvite={presentationInvite.onInvite} state={presentationInvite.state} lastInvitedAt={presentationInvite.lastInvitedAt} />}
+      {presentationInvite && <KanbanCardPresentationInvite onInvite={presentationInvite.onInvite} state={presentationInvite.state} lastInvitedAt={presentationInvite.lastInvitedAt} disabledReason={sendBlockedReason} />}
       {onResend && (
-        <KanbanCardResend onResend={onResend} status={resendStatus} message={resendMessage} blockedReason={resendBlockedReason} lastMessagedAt={lastMessagedAt} />
+        <KanbanCardResend onResend={onResend} status={resendStatus} message={resendMessage} blockedReason={resendBlockedReason} lastMessagedAt={lastMessagedAt} disabledReason={sendBlockedReason} />
       )}
 
       {onMoveTo && <MoveToMenu currentStage={stage} onMove={onMoveTo} targets={moveTargets} />}

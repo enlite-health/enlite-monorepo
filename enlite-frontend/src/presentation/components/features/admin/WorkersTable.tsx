@@ -13,6 +13,8 @@ import {
 } from '@presentation/components/atoms/Table';
 import { getPlatformLabel } from '@presentation/pages/admin/workersData';
 import { DocsStatusBadge } from '@presentation/components/atoms/DocsStatusBadge';
+import { isDocsComplete } from '@presentation/components/atoms/DocsStatusBadge/docsComplete';
+import { MissingFieldsBadges } from '@presentation/components/molecules/MissingFieldsBadges';
 import { formatInstant } from '@presentation/utils/dateTimeFormat';
 
 export interface WorkerRow {
@@ -26,6 +28,8 @@ export interface WorkerRow {
   createdAt: string;
   /** Checkbox "Mostrar desactivados" (D-2026-09-28). `'DISABLED'` = baixa de conta. */
   status?: string;
+  /** spec 131: pending registration tokens; `null`/absent = could not be computed (D-E). */
+  missingFields?: string[] | null;
 }
 
 interface WorkersTableProps {
@@ -38,6 +42,7 @@ interface WorkersTableProps {
 const COLUMNS = [
   { key: 'name', hiddenClass: '' },
   { key: 'cases', hiddenClass: '' },
+  { key: 'registration', hiddenClass: '' },
   { key: 'documents', hiddenClass: '' },
   { key: 'registeredAt', hiddenClass: 'hidden md:table-cell' },
   { key: 'platform', hiddenClass: 'hidden md:table-cell' },
@@ -121,13 +126,22 @@ export function WorkersTable({ workers, onRowClick, renderAction }: WorkersTable
                 <TableCell weight="medium" className="whitespace-nowrap">
                   {row.casesCount}
                 </TableCell>
+                <TableCell unwrapped>
+                  {/* D-E: DISABLED is not computed (no pending list for a closed account). */}
+                  {row.status === 'DISABLED' ? (
+                    <Text as="span" size="xs" color="muted">—</Text>
+                  ) : (
+                    <MissingFieldsBadges fields={row.missingFields} />
+                  )}
+                </TableCell>
                 <TableCell unwrapped className="whitespace-nowrap">
                   {row.status === 'DISABLED' ? (
                     <span data-testid={`worker-row-${row.id}-deactivated-badge`}>
                       <DeactivatedBadge />
                     </span>
                   ) : (
-                    <DocsStatusBadge complete={row.documentsComplete} status={row.documentsStatus} />
+                    // Document status only: the API's `documentsComplete` mirrors registration status (BO-10).
+                    <DocsStatusBadge complete={isDocsComplete(row.documentsStatus)} status={row.documentsStatus} />
                   )}
                 </TableCell>
                 <TableCell weight="medium" className="whitespace-nowrap hidden md:table-cell">

@@ -48,6 +48,7 @@ export interface ProfileCompleteness {
 
 const TOKEN_TO_HOME_ITEM: Record<string, MissingProfileItem> = {
   worker_service_areas: 'address',
+  worker_service_area_unlocated: 'address',
   profession: 'profession',
   sex: 'sex',
   worker_availability: 'availability',

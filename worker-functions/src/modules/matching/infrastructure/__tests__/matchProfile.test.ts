@@ -72,6 +72,10 @@ describe('profileApplied', () => {
 });
 
 describe('homeItemsFromMissingFields — SSOT tokens to home items', () => {
+  it('131/BO-03: worker_service_area_unlocated (endereço sem ponto) → item "address", não "registration"', () => {
+    expect(homeItemsFromMissingFields(['worker_service_area_unlocated'])).toEqual(['address']);
+  });
+
   it('empty -> empty', () => {
     expect(homeItemsFromMissingFields([])).toEqual([]);
   });

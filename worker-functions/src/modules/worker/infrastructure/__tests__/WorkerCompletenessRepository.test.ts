@@ -19,12 +19,13 @@ const mockLoggerWarn = jest.fn();
 const mockLoggerChild = jest.fn().mockReturnValue({ warn: mockLoggerWarn, info: jest.fn(), debug: jest.fn() });
 
 jest.mock('@shared/logging', () => ({
-  logger: { child: (...args: unknown[]) => mockLoggerChild(...args) },
+  logger: { child: (...args: unknown[]) => mockLoggerChild(...args), warn: (...args: unknown[]) => mockLoggerWarn(...args) },
   reportError: (...args: unknown[]) => mockReportError(...args),
 }));
 
 import {
   readWorkerMissingFields,
+  readWorkerMissingFieldsRaw,
   fetchWorkerDocumentRow,
 } from '../WorkerCompletenessRepository';
 
@@ -140,5 +141,73 @@ describe('readWorkerMissingFields — expansão de worker_documents (F13/DD1)', 
         }
       }
     }
+  });
+});
+
+describe('readWorkerMissingFields — apuração da função (os ramos não-expansão)', () => {
+  it('sem linha → null ("não sei", nunca [])', async () => {
+    const q = jest.fn().mockResolvedValue({ rows: [] });
+    await expect(readWorkerMissingFields(poolWith(q), 'w1')).resolves.toBeNull();
+  });
+
+  it('missing null na linha → null', async () => {
+    const q = jest.fn().mockResolvedValue({ rows: [{ missing: null }] });
+    await expect(readWorkerMissingFields(poolWith(q), 'w1')).resolves.toBeNull();
+  });
+
+  it('erro de banco (Error) → null + reportError', async () => {
+    const q = jest.fn().mockRejectedValue(new Error('db down'));
+    await expect(readWorkerMissingFields(poolWith(q), 'w1')).resolves.toBeNull();
+    expect(mockReportError).toHaveBeenCalledTimes(1);
+  });
+
+  it('erro de banco NÃO-Error → null + reportError (ramo String(err))', async () => {
+    const q = jest.fn().mockRejectedValue('boom cru');
+    await expect(readWorkerMissingFields(poolWith(q), 'w1')).resolves.toBeNull();
+    expect(mockReportError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('readWorkerMissingFieldsRaw — leitor em lote (spec 131)', () => {
+  it('ids vazios → mapa vazio e NENHUMA query', async () => {
+    const q = jest.fn();
+    const out = await readWorkerMissingFieldsRaw(poolWith(q), []);
+    expect(out.size).toBe(0);
+    expect(q).not.toHaveBeenCalled();
+  });
+
+  it('devolve o token CRU por id; id sem linha fica null; missing null vira null; [] é preservado', async () => {
+    const q = jest.fn().mockResolvedValue({
+      rows: [
+        { id: 'a', missing: ['phone', 'worker_documents'] },
+        { id: 'b', missing: [] },
+        { id: 'c', missing: null },
+      ],
+    });
+    const out = await readWorkerMissingFieldsRaw(poolWith(q), ['a', 'b', 'c', 'd']);
+
+    expect(out.get('a')).toEqual(['phone', 'worker_documents']);
+    expect(out.get('b')).toEqual([]);
+    expect(out.get('c')).toBeNull();
+    expect(out.get('d')).toBeNull();
+    expect(q).toHaveBeenCalledTimes(1);
+    expect(q.mock.calls[0][1]).toEqual([['a', 'b', 'c', 'd']]);
+  });
+
+  it('erro de banco (Error) → todos null, reportError, log só com contagem', async () => {
+    const q = jest.fn().mockRejectedValue(new Error('db down'));
+    const out = await readWorkerMissingFieldsRaw(poolWith(q), ['a', 'b']);
+
+    expect(out.get('a')).toBeNull();
+    expect(out.get('b')).toBeNull();
+    expect(mockReportError).toHaveBeenCalledTimes(1);
+    expect(mockLoggerWarn).toHaveBeenCalledWith(expect.objectContaining({ count: 2 }));
+  });
+
+  it('erro de banco NÃO-Error → todos null (ramo String(err))', async () => {
+    const q = jest.fn().mockRejectedValue('boom cru');
+    const out = await readWorkerMissingFieldsRaw(poolWith(q), ['a']);
+    expect(out.get('a')).toBeNull();
+    expect(mockReportError).toHaveBeenCalledTimes(1);
   });
 });

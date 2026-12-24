@@ -58,3 +58,21 @@ describe('MissingFieldsList', () => {
     expect(screen.getByTestId('incomplete-modal-pending-list').getAttribute('data-clarity-mask')).toBe('True');
   });
 });
+
+/** Spec 131 (T010, F10): item pendente é neutro (não parece erro) e a seta de "tocável" está sempre visível. */
+describe('MissingFieldsList — spec 131 (F10)', () => {
+  it('(5) nenhum elemento com classe red-* e a seta nunca fica opacity-0', () => {
+    renderIn('es', TOKENS);
+    const list = screen.getByTestId('incomplete-modal-pending-list');
+    const all = [list, ...Array.from(list.querySelectorAll('*'))];
+    const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
+
+    // controle positivo: a medição enxerga as setas (uma por item) — senão "0 achados" não prova nada
+    const arrows = all.filter((el) => classesOf(el).some((c) => c.includes('chevron')));
+    expect(arrows).toHaveLength(TOKENS.length);
+
+    const redClasses = all.flatMap((el) => classesOf(el).filter((c) => /(^|[:-])red-\d/.test(c)));
+    const hiddenArrows = arrows.filter((el) => classesOf(el).some((c) => c.endsWith('opacity-0')));
+    expect({ redClasses, hiddenArrows: hiddenArrows.length }).toEqual({ redClasses: [], hiddenArrows: 0 });
+  });
+});

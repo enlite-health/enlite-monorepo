@@ -94,6 +94,11 @@ export interface StepProgress {
   percentage: number;
 }
 
+/** Token variante → token canônico: conta como o MESMO campo (área sem ponto = área pendente, não 2 campos). */
+const TOKEN_ALIASES: Record<string, string> = {
+  worker_service_area_unlocated: 'worker_service_areas',
+};
+
 /**
  * Quantos campos do portão pertencem a cada aba.
  *
@@ -103,7 +108,10 @@ export interface StepProgress {
  */
 const TOKENS_BY_TAB: Record<TabId, string[]> = (() => {
   const acc: Record<TabId, string[]> = { general: [], address: [], availability: [], documents: [] };
-  for (const token of KNOWN_TOKENS) acc[destinationFor(token).tab].push(token);
+  for (const token of KNOWN_TOKENS) {
+    if (token in TOKEN_ALIASES) continue; // variante do mesmo campo: não entra no denominador
+    acc[destinationFor(token).tab].push(token);
+  }
   return acc;
 })();
 
@@ -116,9 +124,11 @@ function tabProgress(data: WorkerProgressResponse, tab: TabId): StepProgress {
     return { completedFields: 0, totalFields, percentage: 0 };
   }
 
-  const missingInTab = (data.missingFields as string[]).filter(
-    (token) => destinationFor(token).tab === tab,
-  ).length;
+  const missingInTab = new Set(
+    (data.missingFields as string[])
+      .filter((token) => destinationFor(token).tab === tab)
+      .map((token) => TOKEN_ALIASES[token] ?? token),
+  ).size;
   const completedFields = Math.max(0, totalFields - missingInTab);
 
   return {

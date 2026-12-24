@@ -206,6 +206,8 @@ export interface WorkerDetail {
   isMatchable: boolean;
   isActive: boolean;
   isTest: boolean;
+  /** Spec 131 BO-01: pending registration tokens from the single completeness rule; `null`/absent = could not be computed. */
+  missingFields?: string[] | null;
 
   documents: WorkerDocument | null;
   /** D286: `null` quando o ator não tem `worker_pii:read` (coordenada é endereço). */

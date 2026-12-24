@@ -128,6 +128,11 @@ describe('workerProgressValidation — completude derivada do backend', () => {
       expect(p.totalFields).toBeGreaterThanOrEqual(15);
     });
 
+    it('worker_service_area_unlocated conta como o MESMO campo de worker_service_areas na aba address (0% nos dois; sem 50%)', () => {
+      expect(getStep2Progress(withMissing(['worker_service_area_unlocated'])).percentage).toBe(0);
+      expect(getStep2Progress(withMissing(['worker_service_areas'])).percentage).toBe(0);
+    });
+
     it('sem resposta do backend, 0% — "não sei", não "não preencheu"', () => {
       expect(getStep1Progress(withMissing(null)).percentage).toBe(0);
     });

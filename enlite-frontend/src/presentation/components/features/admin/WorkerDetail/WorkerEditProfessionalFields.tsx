@@ -75,7 +75,7 @@ export function WorkerEditProfessionalFields({ control, register }: Props): JSX.
         </FormField>
       </div>
 
-      <FormField label={t('admin.workerDetail.experienceTypes')}>
+      <FormField label={t('admin.workerDetail.experienceTypes')} hint={t('workerRegistration.generalInfo.experienceTypesNoneHint')} hintBelow>
         <Controller control={control} name="experienceTypes" render={({ field }) => (
           <Combobox multiple options={experienceOpts} value={field.value} onChange={(val) => field.onChange(normalizeExperienceSelection(field.value ?? [], val))} placeholder={tm('unset', '—')} id="we-experienceTypes" inputSize="compact" />
         )} />

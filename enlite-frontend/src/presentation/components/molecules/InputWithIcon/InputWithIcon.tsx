@@ -38,6 +38,7 @@ export const InputWithIcon = forwardRef<HTMLInputElement, InputWithIconProps>(
         )}
         <input
           ref={ref}
+          aria-invalid={error ? true : undefined}
           className={`flex-1 w-full border-none outline-none font-['Lexend'] font-medium ${textClass} leading-[1.3] text-[#737373] bg-transparent placeholder:text-[#737373]/60`}
           {...props}
         />

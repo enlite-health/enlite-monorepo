@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, act } from '@testing-library/react';
 import { GeneralInfoTab } from '../GeneralInfoTab';
 import { Toaster } from '@presentation/components/molecules/Toaster';
@@ -11,12 +11,25 @@ import { chooseCombo } from '@presentation/components/atoms/Combobox/testUtils';
 
 // i18n determinístico: t(key, defaultValue) → defaultValue (texto amigável).
 // Mantém os demais exports (ex.: initReactI18next, usado por config.ts).
+// Spec 131 (T008): o texto de erro de rede tem de vir do `es.json` REAL, não do default que o
+// componente passa — senão o teste aprova uma chave que nunca foi escrita. `realEs` liga isso só
+// onde o teste pede; todo o resto do arquivo segue com o comportamento acima.
+const i18nMode = vi.hoisted(() => ({ realEs: false }));
+
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>();
+  const es = (await import('@infrastructure/i18n/locales/es.json')).default as Record<string, unknown>;
+  const fromEs = (key: string): string | undefined => {
+    const found = key.split('.').reduce<unknown>(
+      (node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
+      es,
+    );
+    return typeof found === 'string' ? found : undefined;
+  };
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string, def?: string) => def ?? key,
+      t: (key: string, def?: string) => (i18nMode.realEs ? (fromEs(key) ?? def ?? key) : (def ?? key)),
       i18n: { language: 'es', changeLanguage: vi.fn() },
     }),
   };
@@ -121,6 +134,11 @@ describe('GeneralInfoTab - Auto Save & Toast', () => {
     Element.prototype.scrollIntoView = vi.fn();
   });
 
+  afterEach(() => {
+    i18nMode.realEs = false;
+    vi.useRealTimers();
+  });
+
   it('should call useAutoSave with a save function', () => {
     render(<GeneralInfoTab />);
     expect(useAutoSave).toHaveBeenCalledWith(expect.any(Function), 500, expect.any(Function));
@@ -143,11 +161,11 @@ describe('GeneralInfoTab - Auto Save & Toast', () => {
   // (worker-profile-fields-persist) confere o mesmo no banco, com stack real.
   // ───────────────────────────────────────────────────────────────────────────
   it.each([
-    // [id, rótulo exibido] — o `t` do teste devolve a chave; profession/knowledge têm rótulo fixo
+    // [id, rótulo exibido] — o `t` do teste devolve a chave; as opções também vêm por chave (F17)
     ['sex', 'workerRegistration.generalInfo.female'],
     ['gender', 'workerRegistration.generalInfo.female'],
-    ['profession', 'Cuidador(a)'], // CAREGIVER
-    ['knowledgeLevel', 'Terciario'], // TERTIARY
+    ['profession', 'workerRegistration.generalInfo.CAREGIVER'],
+    ['knowledgeLevel', 'workerRegistration.generalInfo.TERTIARY'],
     ['yearsExperience', 'workerRegistration.generalInfo.years3to5'], // 3_5
   ])('mudar o combobox #%s dispara o autosave sem precisar de blur', (id, rotulo) => {
     const { container } = render(<GeneralInfoTab />);
@@ -320,6 +338,59 @@ describe('GeneralInfoTab - Auto Save & Toast', () => {
       expect(toast.textContent?.toLowerCase()).not.toContain('duplicate key');
       expect(toast.textContent?.toLowerCase()).not.toContain('constraint');
       expect(toast.textContent?.toLowerCase()).not.toContain('idx_workers_phone_unique');
+    });
+  });
+
+  // ── Spec 131 / T008 — gravar sem perder dado ─────────────────────────────
+  // F01: sem rede, a prestadora via "Failed to fetch" (texto cru do fetch, em inglês).
+  it('falha de rede mostra "No pudimos guardar" em espanhol, nunca o texto cru do fetch', async () => {
+    i18nMode.realEs = true;
+    render(<><GeneralInfoTab /><Toaster /></>);
+
+    const onError = vi.mocked(useAutoSave).mock.calls[0][2]!;
+    act(() => onError(new TypeError('Failed to fetch')));
+
+    const toast = await screen.findByTestId('toast-error');
+    expect(toast.textContent).toContain('No pudimos guardar');
+    expect(toast.textContent).not.toContain('Failed to fetch');
+  });
+
+  // F02: o form só gravava no blur. Aqui o hook é o REAL (o mock do arquivo não grava nada), para
+  // medir o que a prestadora vê: digitou, parou ~1,5 s, tem de gravar — sem tirar o foco.
+  describe('grava ao digitar, sem blur (debounce 1500 ms)', () => {
+    async function renderWithRealAutoSave(): Promise<HTMLElement> {
+      const actual = await vi.importActual<typeof import('@presentation/hooks/useAutoSave')>(
+        '@presentation/hooks/useAutoSave',
+      );
+      vi.mocked(useAutoSave).mockImplementation(actual.useAutoSave);
+      vi.useFakeTimers();
+      const { container } = render(<GeneralInfoTab />);
+      // Esvazia qualquer save da própria montagem: o que vale é o que o DIGITAR dispara.
+      await act(async () => { vi.advanceTimersByTime(3000); });
+      mockSaveGeneralInfo.mockClear();
+      return container;
+    }
+
+    it('digitar sem blur e esperar 1600 ms chama saveGeneralInfo', async () => {
+      const container = await renderWithRealAutoSave();
+      const input = container.querySelector('input#fullName') as HTMLInputElement;
+
+      fireEvent.input(input, { target: { value: 'Gabriel' } });
+      await act(async () => { vi.advanceTimersByTime(1600); });
+
+      expect(mockSaveGeneralInfo).toHaveBeenCalledTimes(1);
+    });
+
+    // Controle: data parcial nunca pode virar save (grava lixo no banco). Hoje passa por
+    // ausência de save nenhum; passa a valer de verdade quando o onInput existir (T202).
+    it('controle: data de nascimento parcial ("12/0") não chama o save', async () => {
+      const container = await renderWithRealAutoSave();
+      const input = container.querySelector('input#birthDate') as HTMLInputElement;
+
+      fireEvent.input(input, { target: { value: '12/0' } });
+      await act(async () => { vi.advanceTimersByTime(1600); });
+
+      expect(mockSaveGeneralInfo).not.toHaveBeenCalled();
     });
   });
 });

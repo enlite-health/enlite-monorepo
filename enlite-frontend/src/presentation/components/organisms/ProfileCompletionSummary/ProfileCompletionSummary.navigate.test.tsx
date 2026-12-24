@@ -50,7 +50,7 @@ describe('ProfileCompletionSummary — CTA "Ver vacantes"', () => {
     const cta = await waitFor(() => screen.getByTestId('summary-view-vacancies'));
     fireEvent.click(cta);
 
-    expect(mockNavigate).toHaveBeenCalledWith('/');
+    expect(mockNavigate).toHaveBeenCalledWith('/', { state: { fromSummary: true } });
     expect(mockNavigate).not.toHaveBeenCalledWith('/worker');
   });
 });
