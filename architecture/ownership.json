@@ -4689,7 +4689,7 @@
    "entry": "index",
    "method": "GET",
    "path": "/v1/persons/:pid/tree",
-   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:16",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:18",
    "owner": "auth"
   },
   {
@@ -4943,6 +4943,13 @@
    "path": "/api/admin/presence-time/period/state",
    "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:24",
    "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/persons/root",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:19",
+   "owner": "auth"
   }
  ]
 }
