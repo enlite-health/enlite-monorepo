@@ -8,7 +8,7 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { makeWorkerProgress } from '../../../test/workerProgressFixtures';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn(), useLocation: () => ({ pathname: '/', state: null }) }));
 vi.mock('@presentation/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'w1', name: 'Ana' } }) }));
 vi.mock('@infrastructure/analytics/clarity', () => ({ identifyClarity: vi.fn() }));
 vi.mock('@presentation/config/workerNavigation', () => ({ useWorkerNavItems: () => [] }));

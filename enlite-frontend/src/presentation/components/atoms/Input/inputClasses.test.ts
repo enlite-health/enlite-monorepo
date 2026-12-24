@@ -207,6 +207,12 @@ describe('inputWrapperClasses', () => {
     expect(cls).toContain('border-red-500');
   });
 
+  /** F13 (spec 131): sem `focus:outline-none` o contorno nativo de foco aparece junto da borda de alerta. */
+  it('F13: o wrapper tira o contorno nativo de foco, com ou sem error', () => {
+    expect(inputWrapperClasses().split(' ')).toContain('focus:outline-none');
+    expect(inputWrapperClasses({ error: true }).split(' ')).toContain('focus:outline-none');
+  });
+
   it('snapshot — wrapper default idle', () => {
     expect(inputWrapperClasses()).toMatchSnapshot();
   });

@@ -17,7 +17,7 @@
  * que agora N = linhas renderizadas e Y é derivado delas.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
@@ -30,6 +30,7 @@ import ptBRJson from '@infrastructure/i18n/locales/pt-BR.json';
 // componente pelo mesmo caminho de barrel). Mesmo caminho de import que
 // `WorkerHome.tsx` usa em produção.
 import { PendingTasksCard } from '..';
+import { KNOWN_TOKENS } from '@presentation/utils/incompleteFieldDestinations';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
@@ -89,7 +90,7 @@ describe('PendingTasksCard', () => {
       render(<PendingTasksCard missingFields={['doc_criminal_record']} profession="AT" />);
       const collapsed = screen.getByTestId('pending-tasks-completed');
       expect(collapsed).toHaveTextContent(
-        'Información General · Dirección de Atención · Disponibilidad · Documento de identidad · Currículum vitae · Certificado de Acompañante Terapéutico',
+        'Información General · Dirección de Atención · Disponibilidad · DNI - Frente · Currículum · Certificado de Acompañante Terapéutico',
       );
     });
   });
@@ -114,10 +115,10 @@ describe('PendingTasksCard', () => {
       ).toBeInTheDocument();
     });
 
-    it('clicar no botão de registro navega SEM focus (aba inteira, vários campos podem faltar)', () => {
+    it('clicar no botão de registro navega ao 1º campo que falta (spec 131 F04: aba + focus)', () => {
       render(<PendingTasksCard missingFields={['phone']} profession="CAREGIVER" />);
       screen.getByRole('button', { name: /Completar — Información General/i }).click();
-      expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general');
+      expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=phone');
     });
   });
 
@@ -225,9 +226,9 @@ describe('PendingTasksCard', () => {
       // saber qual documento realmente falta. AGORA: nenhum doc_* nomeado no
       // recolhido — só os 3 passos de registro (não pendentes aqui).
       const collapsed = screen.getByTestId('pending-tasks-completed');
-      expect(collapsed).not.toHaveTextContent('Documento de identidad');
+      expect(collapsed).not.toHaveTextContent('DNI - Frente');
       expect(collapsed).not.toHaveTextContent('Antecedentes penales');
-      expect(collapsed).not.toHaveTextContent('Currículum vitae');
+      expect(collapsed).not.toHaveTextContent('Currículum');
       expect(collapsed).not.toHaveTextContent('Certificado de Acompañante Terapéutico');
     });
 
@@ -239,7 +240,7 @@ describe('PendingTasksCard', () => {
       expect(screen.getAllByTestId('pending-task-row')).toHaveLength(1);
     });
 
-    it('caso E: CAREGIVER com doc_resume_cv pendente (o servidor pede um doc que a política LOCAL de Cuidador não exige) → 1 linha "Currículum vitae", NÃO some da tela', () => {
+    it('caso E: CAREGIVER com doc_resume_cv pendente (o servidor pede um doc que a política LOCAL de Cuidador não exige) → 1 linha "Currículum", NÃO some da tela', () => {
       // Re-gate 11/09: `documentRows` (ramo não-genérico) fazia
       // `requiredDocTokens.filter((t) => documentsTokens.includes(t))` —
       // isso filtra a linha pela política LOCAL (requiredDocTypesFor), que
@@ -249,7 +250,7 @@ describe('PendingTasksCard', () => {
       // pasos", "5 de 5" — a home mentia que o cadastro estava completo.
       render(<PendingTasksCard missingFields={['doc_resume_cv']} profession="CAREGIVER" />);
       expect(screen.getByText('Te falta 1 paso para postularte')).toBeInTheDocument();
-      expect(screen.getByText('Currículum vitae')).toBeInTheDocument();
+      expect(screen.getByText('Currículum')).toBeInTheDocument();
       expect(screen.getAllByTestId('pending-task-row')).toHaveLength(1);
       // Y = linhas + concluídos, nunca um total fixo que ignora o extra do
       // servidor: 1 pendente (doc_resume_cv) + 5 concluídos (3 registro +
@@ -330,5 +331,70 @@ describe('PendingTasksCard', () => {
       expect(completedText).toHaveClass('text-gray-800');
       expect(completedText).not.toHaveClass('text-gray-700');
     });
+  });
+});
+
+/**
+ * Spec 131 (T010, F04/F06) — a home mostra UM cartão: cada linha de aba lista os campos que
+ * faltam nela, e o botão da linha leva ao campo (aba + focus), não só à aba.
+ */
+describe('PendingTasksCard — spec 131 (F04, F06)', () => {
+  // 21 = tokens do modo padrão da função SSOT: sem o token grosso `worker_documents`, sem
+  // `phone_unverified` e sem `unvalidated_*` (esses três só existem no modo estrito).
+  const TOKENS_21 = KNOWN_TOKENS.filter(
+    (token) =>
+      token !== 'worker_documents' &&
+      token !== 'phone_unverified' &&
+      token !== 'worker_service_area_unlocated' && // substitui worker_service_areas (nunca os dois juntos)
+      !token.startsWith('unvalidated_'),
+  );
+
+  it('controle: o conjunto de teste tem 21 tokens', () => {
+    expect(TOKENS_21).toHaveLength(21);
+  });
+
+  it('(1) F04: "Completar" com ["knowledge_level"] leva ao campo (?tab=general&focus=knowledgeLevel)', () => {
+    render(<PendingTasksCard missingFields={['knowledge_level']} profession="AT" />);
+    fireEvent.click(screen.getByRole('button', { name: /Completar/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=knowledgeLevel');
+  });
+
+  it('(2) F06: 21 tokens → cada token 1×, cada documento 1×, título = nº de linhas', () => {
+    render(<PendingTasksCard missingFields={TOKENS_21} profession="AT" />);
+    const card = screen.getByTestId('pending-tasks-card');
+    // Um rótulo de campo que coincide com o nome da aba pode aparecer na linha da aba e no campo:
+    // para esses só se exige >= 1; para os demais, exatamente 1.
+    const tabLabels = ['general', 'address', 'availability', 'documents'].map((tab) => i18n.t(`profile.tabs.${tab}`));
+    const problems: string[] = [];
+    for (const token of TOKENS_21) {
+      const label = i18n.t(`publicVacancy.incompleteModal.fields.${token}`);
+      const count = within(card).queryAllByText(label).length;
+      const ok = tabLabels.includes(label) ? count >= 1 : count === 1;
+      if (!ok) problems.push(`${token} ("${label}"): ${count}x`);
+    }
+    expect(problems).toEqual([]);
+
+    const rows = screen.getAllByTestId('pending-task-row');
+    expect(rows).toHaveLength(7); // 3 abas de registro + 4 documentos (F06: de 3 a 7 linhas)
+    const titleCount = Number(screen.getByRole('heading', { level: 2 }).textContent?.match(/\d+/)?.[0]);
+    expect(titleCount).toBe(rows.length);
+  });
+
+  it('(3) F06: aba com mais de 3 campos dobra a lista atrás do rótulo; 1 campo aparece direto', () => {
+    const { unmount } = render(<PendingTasksCard missingFields={TOKENS_21} profession="AT" />);
+    const toggle = screen.getAllByTestId('pending-task-fields-toggle')[0];
+    const list = document.getElementById(toggle.getAttribute('aria-controls') as string) as HTMLElement;
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(list).toHaveClass('hidden');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(list).not.toHaveClass('hidden');
+    unmount();
+
+    render(<PendingTasksCard missingFields={['knowledge_level']} profession="AT" />);
+    expect(screen.queryByTestId('pending-task-fields-toggle')).toBeNull();
+    expect(screen.getByTestId('pending-task-fields')).not.toHaveClass('hidden');
+    fireEvent.click(screen.getByTestId('missing-field-knowledge_level'));
+    expect(mockNavigate).toHaveBeenCalledWith('/worker/profile?tab=general&focus=knowledgeLevel');
   });
 });

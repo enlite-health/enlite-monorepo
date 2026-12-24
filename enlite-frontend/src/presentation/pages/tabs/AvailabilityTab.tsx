@@ -7,6 +7,7 @@ import { availabilitySchema, AvailabilityFormData } from '@presentation/validati
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
 import { useAutoSave } from '@presentation/hooks/useAutoSave';
 import { useToast } from '@presentation/hooks/useToast';
+import { resolveAutosaveError } from '@presentation/utils/resolveAutosaveError';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import {
@@ -97,11 +98,7 @@ export function AvailabilityTab(): JSX.Element {
     },
     500,
     (error) => {
-      showToast(
-        error instanceof Error ? error.message : t('workerRegistration.availability.saveError'),
-        'error',
-        'profile-save',
-      );
+      showToast(resolveAutosaveError(error, t, 'workerRegistration.availability.saveError'), 'error', 'profile-save');
     },
   );
 
@@ -138,6 +135,10 @@ export function AvailabilityTab(): JSX.Element {
       </Heading>
 
       <DayScheduleEditor value={flatSlots} onChange={handleScheduleChange} step={15} />
+
+      <Text as="p" size="xs" color="secondary" aria-live="polite" data-testid="autosave-status">
+        {triggerSave.status && triggerSave.status !== 'idle' && t(`profile.saveStatus.${triggerSave.status}`)}
+      </Text>
 
       {errors.schedule && (
         <Text as="span" size="sm" color="inherit" className="text-red-500">

@@ -84,7 +84,7 @@ export function expandDocumentToken(
   const requiredColumns = isAtOrUnknown ? [...BASE_COLUMNS, ...AT_EXTRA_COLUMNS] : BASE_COLUMNS;
 
   const missingDocTokens = requiredColumns
-    .filter((col) => row[col] === null)
+    .filter((col) => row[col] === null || row[col] === '') // mirrors migration 626: '' counts as missing
     .map((col) => DOC_COLUMN_TO_TOKEN[col]);
 
   return missingFields.filter((f) => f !== 'worker_documents').concat(missingDocTokens);

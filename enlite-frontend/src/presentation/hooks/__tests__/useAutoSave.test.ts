@@ -9,6 +9,7 @@ describe('useAutoSave', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('should return a triggerSave function', () => {
@@ -238,5 +239,52 @@ describe('useAutoSave', () => {
       vi.advanceTimersByTime(500);
     });
     expect(saveFn).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Spec 131 / T008 (F01): sem rede o valor sumia — falhou uma vez e ninguém reenviava ──
+  it('reenvia sozinho quando a rede volta (evento online) depois de falha de rede', async () => {
+    const saveFn = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = renderHook(() => useAutoSave(saveFn, 300));
+
+    act(() => {
+      result.current();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(saveFn).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    expect(saveFn).toHaveBeenCalledTimes(2);
+  });
+
+  // O hook devolve a função de disparo (contrato que todas as abas já usam); o estado de gravação
+  // vem como propriedade `status` dessa mesma função, para as abas poderem mostrar "Guardando…".
+  it('expõe status que passa por saving e termina em error quando a gravação falha', async () => {
+    const saveFn = vi.fn().mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const seen: Array<string | undefined> = [];
+    const { result } = renderHook(() => {
+      const trigger = useAutoSave(saveFn, 300);
+      seen.push((trigger as unknown as { status?: string }).status);
+      return trigger;
+    });
+
+    act(() => {
+      result.current();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(seen).toContain('saving');
+    expect(seen[seen.length - 1]).toBe('error');
   });
 });

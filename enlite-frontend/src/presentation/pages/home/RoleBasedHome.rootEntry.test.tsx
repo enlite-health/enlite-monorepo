@@ -52,7 +52,8 @@ describe('raiz como ENTRADA', () => {
   it('documento pendente → /worker/profile?tab=documents (doc_<tipo>, unvalidated_<tipo> e worker_documents)', async () => {
     for (const token of ['doc_identity_document', 'unvalidated_criminal_record', 'worker_documents']) {
       setRootEntryForTest(true);
-      mockGetProgress.mockResolvedValue({ missingFields: ['first_name', token] });
+      // 131 F07: só documentos desviam para Documentos (pendência mista cai na home).
+      mockGetProgress.mockResolvedValue({ missingFields: [token] });
       const { unmount } = renderApp();
       await waitFor(() => expect(screen.getByTestId('documents-page')).toBeTruthy());
       expect(screen.getByTestId('where').textContent).toBe('/worker/profile?tab=documents');

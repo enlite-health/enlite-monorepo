@@ -57,6 +57,8 @@ const FIELD_DESTINATION_MAP: Record<string, FieldDestination> = {
 
   // Áreas de atendimento — aba address, sem focus específico
   worker_service_areas: { tab: 'address' },
+  // Área cadastrada mas sem ponto válido (migration 626): mesmo passo, a prestadora reposiciona a área.
+  worker_service_area_unlocated: { tab: 'address' },
 
   // Disponibilidade — aba availability, sem focus específico
   worker_availability: { tab: 'availability' },

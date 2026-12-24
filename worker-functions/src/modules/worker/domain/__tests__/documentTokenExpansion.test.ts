@@ -94,6 +94,11 @@ describe('expandDocumentToken', () => {
     expect(result).not.toContain('worker_documents');
   });
 
+  it('131/F16: coluna obrigatória com "" (vazio, não NULL) → expande no doc_* daquela coluna (vazio ≠ presente)', () => {
+    const result = expandDocumentToken(['worker_documents'], rowAT({ identity_document_url: '' }));
+    expect(result).toEqual(['doc_identity_document']);
+  });
+
   it('row null (worker não encontrado ou merge órfão) → devolve missingFields sem expandir, fail-safe', () => {
     const missing = ['worker_documents'];
     expect(expandDocumentToken(missing, null)).toEqual(['worker_documents']);

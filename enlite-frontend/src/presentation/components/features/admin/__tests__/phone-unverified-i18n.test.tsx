@@ -37,8 +37,8 @@ afterEach(async () => {
 
 describe.each([
   // Admin (card e Postulaciones bloqueadas) diz o que FALTA; o modal do prestador segue com o nome do passo.
-  ['es', 'Falta verificación de celular', 'Celular verificado'],
-  ['pt-BR', 'Falta verificação de celular', 'Celular verificado'],
+  ['es', 'Falta verificación de celular', 'Número de teléfono (sin verificar)'],
+  ['pt-BR', 'Falta verificação de celular', 'Número de telefone (não verificado)'],
 ] as const)('phone_unverified traduzido (%s)', (lng, rotulo, rotuloPublico) => {
   it('card do Kanban em BLOQUEADO (admin.blockedAttempts.missingField): rótulo, nunca o token cru', async () => {
     await i18n.changeLanguage(lng);

@@ -3,10 +3,14 @@
  * para o e2e da spec 011 (bloco A). Dados SINTÉTICOS; KMS em passthrough
  * base64 (NODE_ENV=test na API do docker), por isso `encode/decode(..., 'base64')`.
  */
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import { insertTestPatient } from './db-test-helper';
 
 export function runSQL(sql: string): string {
+  // E2E_PG_URL (spec 131): dentro do contêiner Playwright não há docker; fala direto com o Postgres do stack.
+  if (process.env.E2E_PG_URL) {
+    return execFileSync('psql', [process.env.E2E_PG_URL, '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-tAc', sql], { encoding: 'utf-8' }).trim();
+  }
   return execSync(
     `docker exec ${process.env.E2E_PG_CONTAINER || 'enlite-postgres'} psql -U enlite_admin -d enlite_e2e -tAc "${sql.replace(/"/g, '\\"')}"`,
     { encoding: 'utf-8' },
