@@ -7,6 +7,7 @@ import type { PoolClient } from 'pg';
 import { slotEndTimeSql } from '@shared/sql/serviceScheduleSql';
 import { expandServiceOccurrences } from '../domain/serviceOccurrences';
 import { readOccurrenceInputsByPatient } from './occurrenceInputs';
+import { patientFirstNameOf } from './WorkerItineraryReader';
 
 export interface ShiftTime { startsAt: string; endsAt: string; validFrom: string; validTo: string | null }
 export interface AnsweredShiftRequest { serviceId: string; onDate: string; startsAt: string; endsAt: string; decision: 'RELEASED' | 'DECLINED' }
@@ -17,7 +18,7 @@ export class NoticeShiftReader {
     if (serviceIds.length === 0) return new Map();
     const { rows } = await client.query<{ id: string; first_name: string | null }>(
       `SELECT pcs.id, p.first_name FROM patient_contracted_services pcs JOIN patients p ON p.id = pcs.patient_id WHERE pcs.id = ANY($1::uuid[])`, [serviceIds]);
-    return new Map(rows.map((r) => [r.id, r.first_name?.trim() || 'Paciente']));
+    return new Map(rows.map((r) => [r.id, patientFirstNameOf(r.first_name)]));
   }
 
   /** Her allocations still in force, by `serviceId|weekday`. */

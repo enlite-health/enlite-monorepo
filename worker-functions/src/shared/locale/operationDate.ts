@@ -11,6 +11,9 @@
 import { localParts } from '@modules/matching/domain/interviewSlotResolver';
 import { COUNTRY_TIMEZONE_MAP } from './CountryTimezone';
 
+/** Country whose "today" rules what the caregiver sees of her itinerary. */
+export const ITINERARY_COUNTRY = 'AR';
+
 export class UnknownCountryError extends Error {
   readonly code = 'UNKNOWN_COUNTRY';
   constructor(country: string) {

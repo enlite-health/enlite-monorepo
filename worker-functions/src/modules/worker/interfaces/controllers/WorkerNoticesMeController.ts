@@ -6,13 +6,10 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { logger, reportError, toSafeError } from '@shared/logging';
-import { operationDateOf } from '@shared/locale/operationDate';
+import { ITINERARY_COUNTRY, operationDateOf } from '@shared/locale/operationDate';
 import type { ListWorkerNoticesUseCase } from '../../application/ListWorkerNoticesUseCase';
 import { NoticeNotFoundError, type MarkWorkerNoticesReadUseCase } from '../../application/MarkWorkerNoticesReadUseCase';
 import { NoticeAccountInactiveError } from '../../application/WorkerNoticeAccount';
-
-/** Same "today" as the caregiver's itinerary. */
-const ITINERARY_COUNTRY = 'AR';
 
 const nothing = z.object({}).strict();
 const id = z.string().uuid().toLowerCase(); // iOS writes uuids in upper case

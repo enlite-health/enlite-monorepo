@@ -8,10 +8,9 @@ import { withActorContext } from '@shared/database/actorContext';
 import { resolveWorkerByAuthUid } from '@shared/database/resolveWorkerByAuthUid';
 import type { DailyNoticePort, ExpiringDocumentCandidate, WorkerNoticePort } from '../application/ports/WorkerNoticePorts';
 import type { NoticeDocumentType, NoticeSubject, NoticeVersion, StoredWorkerNotice } from '../domain/WorkerNotice';
+import { EXPIRY_COLUMNS } from './WorkerDocumentsRepository';
 
 const LIST_LIMIT = 200;
-const EXPIRY_COLUMNS = `d.criminal_record_expiry::text AS "criminalRecordExpiry", d.insurance_expiry::text AS "insuranceExpiry",
-  d.professional_reg_expiry::text AS "professionalRegExpiry"`;
 
 interface NoticeRow {
   id: string; kind: NoticeSubject['kind']; occurred_at: Date; read: boolean; service_id: string; weekday: number | null; on_date: string | null;

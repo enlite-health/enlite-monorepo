@@ -114,6 +114,11 @@ export function degradePoint20m(lat: number, lng: number): { lat: number; lng: n
   return { lat: snap(lat), lng: snap(lng) };
 }
 
+/** First name shown to the caregiver; a patient with no name gets the generic one. */
+export function patientFirstNameOf(firstName: string | null): string {
+  return firstName?.trim() || 'Paciente';
+}
+
 interface PatientRow {
   service_id: string;
   first_name: string | null;
@@ -176,7 +181,7 @@ export async function readWorkerWindow(client: PoolClient, args: { workerId: str
         starts_at: window.startsAt,
         ends_at: window.endsAt,
         kind: o.titularWorkerId !== workerId && o.substituteWorkerId === workerId ? 'SUBSTITUTION' : 'REGULAR',
-        patient_first_name: patient.first_name?.trim() || 'Paciente',
+        patient_first_name: patientFirstNameOf(patient.first_name),
         patient_ref: patientRefOf(patientId),
         neighborhood: patient.neighborhood ?? null,
         address: o.date >= today && o.date <= addressTo ? addressOf(patient) : null,
