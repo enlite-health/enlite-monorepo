@@ -10,6 +10,8 @@ module "sql_enlite_chat_db" {
   region     = "southamerica-west1"
   zone       = "southamerica-west1-b"
   tier       = "db-f1-micro"
+  # IAM database login for the chat-service runtime account (spec 134 phase 1); set at creation to avoid a later restart.
+  database_flags = [{ name = "cloudsql.iam_authentication", value = "on" }]
   # D920: AR cell backups stay in a country Argentina considers adequate (Canada).
   backup_location     = "northamerica-northeast2"
   disk_size_gb        = 10
