@@ -73,6 +73,10 @@ const OUTRAS_CLIENT_POLICY = [
   // spec 133: the caregiver's shift change requests (worker:read / worker:update; identity only from the token)
   'GET /api/workers/me/shift-change-requests',
   'PUT /api/workers/me/shift-change-requests/:requestId',
+  // spec 133: the caregiver's notices (worker:read / worker:update; identity only from the token)
+  'GET /api/workers/me/notices',
+  'PUT /api/workers/me/notices/read',
+  'PUT /api/workers/me/notices/:noticeId/read',
 ];
 
 const bearer = (uid: string, role: string) =>

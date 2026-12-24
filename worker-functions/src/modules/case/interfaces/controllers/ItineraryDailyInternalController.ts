@@ -25,6 +25,11 @@ export function summarizeItineraryDaily(result: ItineraryDailyResult): Record<st
   };
 }
 
+/** Step of another module that runs after the routine (spec 133: the caregivers' notices). Never throws; answers only counts. */
+export interface AfterItineraryDaily {
+  execute(input: { now: Date }): Promise<{ [count: string]: number }>;
+}
+
 /**
  * POST /api/internal/itinerary/daily (spec 069 F4) — chamado pelo Cloud Scheduler (06:00 America/Argentina/Buenos_Aires), atrás de
  * `internalAuthMiddleware` (header `X-Internal-Secret`) no `app.use`. Sem corpo e sem query: o instante é capturado UMA vez aqui
@@ -33,14 +38,16 @@ export function summarizeItineraryDaily(result: ItineraryDailyResult): Record<st
  */
 export class ItineraryDailyInternalController {
   constructor(
+    private readonly after: AfterItineraryDaily,
     private readonly routine: Pick<ItineraryDailyRoutineUseCase, 'execute'> = new ItineraryDailyRoutineUseCase(),
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
   async handle(_req: Request, res: Response): Promise<void> {
     try {
-      const result = await this.routine.execute({ now: this.clock(), countries: Object.keys(COUNTRY_TIMEZONE_MAP) });
-      const body = summarizeItineraryDaily(result);
+      const now = this.clock();
+      const result = await this.routine.execute({ now, countries: Object.keys(COUNTRY_TIMEZONE_MAP) });
+      const body = { ...summarizeItineraryDaily(result), ...(await this.after.execute({ now })) };
       logger.info({ msg: '[itinerary/daily] done', ...body });
       res.status(200).json(body);
     } catch (err) {
