@@ -699,6 +699,12 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.patient_itinerary_worker_request": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false,
+   "bornInMonolith": "o itinerario (slots, ausencias) ainda e escrito no worker-functions; autorizado por Gabriel em 2026-12-23, so para esta tabela (migration 628)"
+  },
   "public.patient_photo_orphans": {
    "owner": "media",
    "origem": "classify",
@@ -4760,6 +4766,20 @@
   },
   {
    "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/shift-change-requests",
+   "declaracao": "worker-functions/src/index.ts:619",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/shift-change-requests/:requestId",
+   "declaracao": "worker-functions/src/index.ts:622",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
    "method": "POST",
    "path": "/api/webhooks/google-calendar",
    "declaracao": "worker-functions/src/index.ts:1122",
@@ -4813,6 +4833,27 @@
    "path": "/api/internal/regua/inbound-reply",
    "declaracao": "worker-functions/src/index.ts:497",
    "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/shift-change-requests",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:19",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/decline",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/release",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:21",
+   "owner": "patient"
   },
   {
    "entry": "index",

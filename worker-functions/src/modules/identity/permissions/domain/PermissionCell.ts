@@ -575,7 +575,8 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
     'Montar o itinerário do paciente: criar, editar e encerrar faixas semanais de um serviço '
     + 'contratado, alocar e encerrar a alocação de um prestador que está em Selecionado (C) '
     + 'daquele serviço, e marcar o itinerário como montado. Não move o paciente de coluna nem '
-    + 'rejeita prestador.',
+    + 'rejeita prestador. Também ver e responder os pedidos de mudança ou cancelamento de turno '
+    + 'feitos pela cuidadora.',
 
   // ── Spec 024 (D1/D401, 21/09) — o catálogo de Etiquetas é DADO diferente do perfil do
   //    prestador: `tag:*` sai de `worker:*`. Atribuir/remover etiqueta DE UM prestador

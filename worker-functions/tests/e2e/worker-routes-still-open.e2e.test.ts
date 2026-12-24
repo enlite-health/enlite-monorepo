@@ -70,6 +70,9 @@ const OUTRAS_CLIENT_POLICY = [
   'PUT /api/workers/me/enquadres/:eventId/response',
   // spec 120: questionário de pré-seleção aberto da prestadora (worker:read; identidade só pelo token; só id e enum na resposta)
   'GET /api/workers/me/prescreening/open',
+  // spec 133: the caregiver's shift change requests (worker:read / worker:update; identity only from the token)
+  'GET /api/workers/me/shift-change-requests',
+  'PUT /api/workers/me/shift-change-requests/:requestId',
 ];
 
 const bearer = (uid: string, role: string) =>

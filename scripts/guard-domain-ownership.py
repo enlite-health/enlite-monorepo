@@ -8,7 +8,9 @@ Fonte unica da tabela de donos: `architecture/ownership.json` (PR-2A). Nao ha co
         "Fora do dono" = o modulo do arquivo nao tem o dono da tabela em `architecture/ownership-modules.json`
         (heuristica declarada: modulo -> donos que ele pode escrever; fora do mapa = nenhum).
   R-D5  migration NOVA (`--base`) com CREATE TABLE sem dono em `ownership.json` (ausente ou null), ou com dono
-        != provider/FORA-DOS-13 cujo servico ja existe (alguma rota do dono com `servedBy` != monolith).
+        != provider/FORA-DOS-13 cujo servico ja existe (alguma rota do dono com `servedBy` != monolith). A 2a metade
+        (dono com servico) e dispensada so para a tabela cuja entrada tem `bornInMonolith` (texto nao vazio: motivo,
+        quem autorizou, data); cada excecao usada sai numa linha. Tabela sem dono reprova mesmo com o campo.
 
 Modos:  --all [--base REF]            avalia R-D1, R-D2 (e R-D5 se --base); exit 1 se algo reprova
         --owner X --writers           imprime `writers_outside_owner=N` (arquivos fora de X que escrevem tabela de X); exit 1 se N>0
@@ -179,9 +181,13 @@ def main():
                 if own['tables'][t].get('extracted'): falhas.append(f'R-D1 {m}: cita {t} (extracted=true)')
             for c in CREATE_RX.findall(re.sub(r'--[^\n]*', ' ', txt)):
                 t = c.replace('"', '').lower(); t = t if '.' in t else 'public.' + t
-                o = own['tables'].get(t, {}).get('owner')
+                entry = own['tables'].get(t, {})
+                o = entry.get('owner')
                 if o is None: falhas.append(f'R-D5 {m}: CREATE TABLE {t} sem dono em ownership.json')
-                elif o not in EXTERNOS and o in servicos: falhas.append(f'R-D5 {m}: CREATE TABLE {t} com dono {o}, que ja tem servico (nasce la)')
+                elif o not in EXTERNOS and o in servicos:
+                    reason = entry.get('bornInMonolith')
+                    if isinstance(reason, str) and reason.strip(): print(f'R-D5 excecao {m}: CREATE TABLE {t} (dono {o}) nasce no monolito: {reason}')
+                    else: falhas.append(f'R-D5 {m}: CREATE TABLE {t} com dono {o}, que ja tem servico (nasce la)')
     n = sum(len(f) for f in fora.values())
     print(f'writers_outside_owner={n} (pares tabela/arquivo; baseline={sum(bl.values())}) migrations_novas={"n/a (sem --base)" if not a.base else len(novas_migrations(root, a.base))}')
     print('\n'.join(falhas)); print(f'violacoes={len(falhas)}')

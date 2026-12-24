@@ -265,6 +265,7 @@ it('class inventory: every trigger that can refuse the UPDATE of the merge is kn
     'patient_itinerary_assignment.trg_patient_itinerary_assignment_no_overlap',
     'patient_itinerary_substitution_request.trg_pisr_1_imutavel',
     'patient_itinerary_substitution_request.trg_pisr_2_desfazer',
+    'patient_itinerary_worker_request.trg_piwr_guard_update',
     'worker_job_applications.trg_enforce_worker_registered',
   ]);
 });

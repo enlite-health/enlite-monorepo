@@ -441,6 +441,10 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests → patient_itinerary:update',
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/undo → patient_itinerary:update',
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/cover → patient_itinerary:update',
+        // spec 133 B2 — pedidos de turno da cuidadora: a leitura também é :update (a fila só serve a quem responde).
+        'GET /api/admin/shift-change-requests → patient_itinerary:update',
+        'POST /api/admin/shift-change-requests/:requestId/decline → patient_itinerary:update',
+        'POST /api/admin/shift-change-requests/:requestId/release → patient_itinerary:update',
         // spec 029 (prompts de IA editáveis) — as 6 rotas de `ai-prompts`.
         'GET /api/admin/ai-prompts → ai_prompt:read',
         'GET /api/admin/ai-prompts/:slug → ai_prompt:read',
