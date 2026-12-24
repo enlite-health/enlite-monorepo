@@ -280,4 +280,41 @@ describe('SaveServiceAreaUseCase', () => {
       expect(mockRecordBatch).not.toHaveBeenCalled();
     });
   });
+
+  describe('sem ponto vivo no mapa — recusa ANTES de qualquer escrita (a área gravada fica)', () => {
+    const casos: Array<[string, unknown, unknown]> = [
+      ['0,0 (digitado sem escolher a sugestão)', 0, 0],
+      ['lat ausente', undefined, -58.38],
+      ['lng nula', -34.6, null],
+      ['NaN', Number.NaN, -58.38],
+      ['texto', '-34.6', '-58.38'],
+      ['fora do domínio', 1e9, 1e9],
+      ['lat > 90', 91, -58.38],
+      ['lng < -180', -34.6, -181],
+    ];
+    beforeEach(() => mockRecordBatch.mockClear());
+
+    it.each(casos)('%s → falha com a mensagem em espanhol e nenhum DELETE/INSERT, trilha ou recálculo', async (_nome, lat, lng) => {
+      const workerRepo = makeWorkerRepo();
+      const serviceAreaRepo = makeServiceAreaRepo();
+      const useCase = new SaveServiceAreaUseCase(workerRepo as any, serviceAreaRepo as any);
+
+      const result = await useCase.execute({ ...serviceAreaPayload, lat, lng } as any, ATTR);
+
+      expect(result.isFailure).toBe(true);
+      expect(result.error).toBe('No pudimos ubicar esa dirección en el mapa. Elegí la dirección en la lista de sugerencias.');
+      expect(serviceAreaRepo.replaceByWorkerId).not.toHaveBeenCalled();
+      expect(serviceAreaRepo.findByWorkerId).not.toHaveBeenCalled();
+      expect(workerRepo.recalculateStatus).not.toHaveBeenCalled();
+      expect(mockRecordBatch).not.toHaveBeenCalled();
+    });
+
+    it('controle: só um eixo zero (lat 0, lng real) é ponto válido e grava', async () => {
+      const serviceAreaRepo = makeServiceAreaRepo();
+      const useCase = new SaveServiceAreaUseCase(makeWorkerRepo() as any, serviceAreaRepo as any);
+      const result = await useCase.execute({ ...serviceAreaPayload, lat: 0, lng: -58.38 }, ATTR);
+      expect(result.isFailure).toBe(false);
+      expect(serviceAreaRepo.replaceByWorkerId).toHaveBeenCalledTimes(1);
+    });
+  });
 });
