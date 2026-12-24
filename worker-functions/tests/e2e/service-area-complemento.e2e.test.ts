@@ -116,4 +116,14 @@ describe('PUT /api/workers/me/service-area preserva o complemento (D669)', () =>
     expect(linhas).toHaveLength(1);
     expect(linhas[0]).toMatchObject({ address_line: base.address, address_complement: 'Piso 3 B' });
   });
+
+  it('ponto 0,0 é recusado (Web e app) e a zona gravada antes fica inteira', async () => {
+    const uid = await cuidadora('sem-ponto');
+    expect(await put(uid, { ...base, addressComplement: 'Piso 3 B' }, false)).toBe(200);
+    expect(await put(uid, { ...base, address: 'Calle digitada sin sugerencia 123', lat: 0, lng: 0 }, false)).toBe(400);
+    expect(await put(uid, { ...base, address: 'Calle digitada sin sugerencia 123', lat: 0, lng: 0 }, true)).toBe(400);
+    const linhas = await zona(uid);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ address_line: base.address, address_complement: 'Piso 3 B' });
+  });
 });
