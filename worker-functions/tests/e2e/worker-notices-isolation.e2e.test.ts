@@ -213,7 +213,9 @@ describe('shift changes', () => {
     const [c1, c2] = [await db.owner.connect(), await db.owner.connect()];
     try {
       const end = `UPDATE patient_itinerary_assignment SET status = 'ENDED', valid_to = $2 WHERE id = $1`;
-      await c1.query('BEGIN'); await c2.query('BEGIN');
+      await c1.query('BEGIN');
+      await new Promise((r) => setTimeout(r, 5)); // occurred_at has milliseconds: two BEGINs in the same one would be the same version
+      await c2.query('BEGIN');
       await c1.query(end, [s.assignmentId, s.hoje]);
       const waiting = c2.query(end, [second, s.hoje]); // same service, same weekday: waits for the unique index
       await new Promise((r) => setTimeout(r, 300));
