@@ -19,6 +19,7 @@
 
 import { serviceWithoutScheduleSql } from '@shared/sql/serviceScheduleSql';
 import { hasActiveDiagnosisSql } from '@shared/sql/patientDiagnosisSql';
+import { fullYearsBetween } from './ageRange';
 import { ADMISSION_FUNNEL_STATUSES, CLINICAL_PATIENT_STATUSES } from './enums/PatientStatus';
 
 export const PATIENT_COMPLETENESS_CODES = [
@@ -345,17 +346,7 @@ export function isMinor(birthDate: string | Date | null, now: Date = new Date())
   const dob = birthDate instanceof Date ? birthDate : new Date(birthDate);
   if (Number.isNaN(dob.getTime())) return false;
 
-  // UTC em ambos os lados, de propósito: `birthDate` chega como data-only ('YYYY-MM-DD',
-  // coluna `date` do Postgres) — o parser do JS lê data-only como MEIA-NOITE UTC. Comparar
-  // com getters LOCAIS (getMonth/getDate) desalinha perto da virada do dia em qualquer fuso
-  // que não seja UTC (medido: America/Argentina/Buenos_Aires, UTC-3, dava "18 anos" um dia
-  // antes do aniversário real). UTC nos dois lados elimina o fuso da conta.
-  let age = now.getUTCFullYear() - dob.getUTCFullYear();
-  const monthDiff = now.getUTCMonth() - dob.getUTCMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < dob.getUTCDate())) {
-    age -= 1;
-  }
-  return age < MINOR_AGE_YEARS;
+  return fullYearsBetween(dob, now) < MINOR_AGE_YEARS;
 }
 
 /**

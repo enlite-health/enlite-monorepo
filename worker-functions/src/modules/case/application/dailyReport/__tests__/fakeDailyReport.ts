@@ -1,5 +1,5 @@
 /** Dublê em memória da porta do informe (spec 092): sem banco, sem mock de módulo. Só para os unit dos use cases. */
-import type { DailyReportPort, DailyReportTx, GuardOccurrence, ProjectVersionRef, SealedOmOption } from '../../ports/DailyReportPort';
+import type { DailyReportPort, DailyReportTx, GuardOccurrence, ProjectVersionRef, SealedOmOption, ServiceFacts } from '../../ports/DailyReportPort';
 import { DuplicateReportError } from '../../ports/DailyReportPort';
 import type { ActivityRow, ObjectiveRow, OmOption, OmOptionsByItem, ReportContent, Scale, ScaleCatalog } from '../../../domain/DailyReport';
 
@@ -35,10 +35,14 @@ export const guard = (over: Partial<GuardOccurrence> = {}): GuardOccurrence => (
   occurrenceId: 'occ-1', slotId: 'slot-1', serviceId: SERVICE, onDate: '2026-11-16', endsAt: new Date('2026-11-16T15:00:00.000Z'), ...over,
 });
 
+export const facts = (over: Partial<ServiceFacts> = {}): ServiceFacts =>
+  ({ patientId: 'pat-1', serviceCode: 'AT', requiredProfessions: ['AT'], birthDate: '1950-01-10', ...over });
+
 export interface FakeState {
   worker: string | null;
   guards: GuardOccurrence[];
   versions: ProjectVersionRef[];
+  services: Map<string, ServiceFacts>;
   objectives: ObjectiveRow[];
   activities: ActivityRow[];
   reports: Map<string, ReportContent>;
@@ -53,7 +57,7 @@ export interface FakeState {
 
 export function fakeState(over: Partial<FakeState> = {}): FakeState {
   return {
-    worker: WORKER, guards: [guard()], versions: [version('v1')],
+    worker: WORKER, guards: [guard()], versions: [version('v1')], services: new Map([[SERVICE, facts()], [OTHER_SERVICE, facts()]]),
     objectives: [obj('o-aut', 'AUT'), obj('o-sn', 'SN'), obj('o-legado', null), obj('o-om', 'OM')],
     activities: [act('a-sn', 'SN'), act('a-legado', null), act('a-om', 'OM')],
     reports: new Map(), raceOnInsert: false, omOptions: new Map(), omReads: [], labelsOpened: 0, inserted: [], ...over,
@@ -68,6 +72,7 @@ export function fakePort(s: FakeState): DailyReportPort {
     guardsOf: async () => s.guards,
     scaleCatalog: async () => CATALOG,
     projectVersionsOfService: async (serviceId) => s.versions.filter((v) => v.contractedServiceId === serviceId),
+    serviceFactsOf: async (ids) => new Map([...s.services].filter(([id]) => ids.includes(id))),
     projectVersionById: async (id) => s.versions.find((v) => v.id === id) ?? null,
     catalogItems: async (oIds, aIds) => ({
       objectives: s.objectives.filter((o) => oIds.includes(o.id)), activities: s.activities.filter((a) => aIds.includes(a.id)),
