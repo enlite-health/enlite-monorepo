@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Teste de scripts/guard-borda.sh (R-B1). 4 fixtures: árvore ok -> 0; proxy sem ssl_policy -> 1;
-# backend sem security_policy -> 1; política TLS_1_0 -> 1. Override para sabotagem local: GUARD_SCRIPT=/caminho.
+# Teste de scripts/guard-borda.sh (R-B1). 6 fixtures: árvore ok -> 0; proxy sem ssl_policy -> 1;
+# backend sem security_policy -> 1; política TLS_1_0 -> 1;
+# timeout_sec -> 1, salvo backend de instance group -> 0. Override para sabotagem local: GUARD_SCRIPT=/caminho.
 set -u
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="${GUARD_SCRIPT:-$AQUI/guard-borda.sh}"
@@ -29,7 +30,7 @@ $2
 TF
 }
 
-ok=0; total=4
+ok=0; total=6
 caso() { # $1 = nome; $2 = exit esperado; $3.. = args de monta
   local nome="$1" esp="$2"; shift 2
   monta "$TMP/$nome" "$@"
@@ -41,6 +42,8 @@ caso ok 0 '  ssl_policy = "p"' '  security_policy = "s"' TLS_1_2
 caso sem-ssl-policy 1 '  # sem politica' '  security_policy = "s"' TLS_1_2
 caso backend-sem-armor 1 '  ssl_policy = "p"' '  # sem armor' TLS_1_2
 caso tls-1-0 1 '  ssl_policy = "p"' '  security_policy = "s"' TLS_1_0
+caso timeout-serverless 1 '  ssl_policy = "p"' $'  security_policy = "s"\n  timeout_sec = 3600' TLS_1_2
+caso timeout-instance-group 0 '  ssl_policy = "p"' $'  security_policy = "s"\n  timeout_sec = 3600\n  backend {\n    group = google_compute_instance_group.g.self_link\n  }' TLS_1_2
 
 echo "$ok/$total"
 [ "$ok" -eq "$total" ]

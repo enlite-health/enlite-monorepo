@@ -2,7 +2,7 @@
 # NOT APPLIED: apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md).
 
 # Dedicated instance. No authorized_networks (module default): access only through the Cloud SQL connector.
-# No google_sql_database on purpose: the engine's init-db creates `tinode` and fails if the database already exists empty.
+# `tinode` is not declared on purpose: the engine's init-db creates it and fails if it already exists empty.
 module "sql_enlite_chat_db" {
   source     = "../../modules/cloud-sql"
   project_id = var.project_id
@@ -27,6 +27,14 @@ resource "google_sql_user" "chat_engine" {
   instance = module.sql_enlite_chat_db.name
   name     = "chat_engine"
   password = random_password.chat_engine_db.result
+}
+
+# Empty database named after the user. To create `tinode`, the 0.25.5 adapter reconnects without a database name and
+# Postgres then falls back to the user name: without this, init-db dies with `database "chat_engine" does not exist`.
+resource "google_sql_database" "chat_engine_login" {
+  project  = var.project_id
+  instance = module.sql_enlite_chat_db.name
+  name     = google_sql_user.chat_engine.name
 }
 
 module "sa_chat_engine" {
