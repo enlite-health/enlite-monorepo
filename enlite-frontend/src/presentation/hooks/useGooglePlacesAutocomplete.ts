@@ -70,6 +70,9 @@ function maskPacContainers(): void {
  * se inscreve. A flag persiste: um campo montado DEPOIS da falha também precisa saber.
  */
 const AUTH_FAILURE_MESSAGE = 'O buscador de endereços do Google recusou esta aplicação.';
+
+/** `apiError` de ESPERA (o Maps ainda não terminou de carregar), não de falha — a tela traduz os dois de forma diferente. */
+export const PLACES_WAITING_MESSAGE = 'Aguardando Google Maps carregar...';
 type Ouvinte = () => void;
 const ouvintesDeFalhaDeChave = new Set<Ouvinte>();
 let chaveJaRecusada = false;
@@ -342,7 +345,7 @@ export function useGooglePlacesAutocomplete({
         if (errorMessage.includes('API key') || errorMessage.includes('not configured')) {
           setApiError('Google Maps API key não configurada. Usando campo de texto livre.');
         } else if (errorMessage.includes('not fully loaded')) {
-          setApiError('Aguardando Google Maps carregar...');
+          setApiError(PLACES_WAITING_MESSAGE);
           // Retry after a delay
           setTimeout(() => initAutocomplete(), 1000);
         } else {

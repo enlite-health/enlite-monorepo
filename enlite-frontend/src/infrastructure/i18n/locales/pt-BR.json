@@ -525,6 +525,8 @@
       "address": "Endereço",
       "addressPlaceholder": "Digite seu endereço",
       "selectSuggestion": "Escolha uma das sugestões",
+      "suggestionsUnavailable": "Não conseguimos carregar as sugestões de endereço. Recarregue a página e tente de novo: o endereço só é salvo escolhendo-o na lista.",
+      "suggestionsLoading": "Carregando sugestões de endereço…",
       "complement": "Complemento do endereço",
       "complementPlaceholder": "Apto/Bloco/etc",
       "serviceRadius": "Há quantos km você está disposto a atender?",

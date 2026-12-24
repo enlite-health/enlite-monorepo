@@ -289,7 +289,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
 
     render(<GooglePlacesAutocomplete label="Dirección" />);
 
-    expect(await screen.findByText(/API key não configurada/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
     expect(erro).toHaveBeenCalled();
   });
 
@@ -309,7 +309,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       script.onload?.(new Event('load'));
       await new Promise((resolve) => setTimeout(resolve, 200));
     });
-    expect(await screen.findByText(/Aguardando Google Maps carregar/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('address-autocomplete-loading')).toBeInTheDocument();
   });
 
   it('se o script falha ao carregar, avisa e não fica esperando para sempre', async () => {
@@ -325,7 +325,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       script.onerror?.(new Event('error'));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
   });
 
   it('reaproveita um script já presente na página em vez de injetar outro', async () => {
@@ -357,7 +357,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       existente.dispatchEvent(new Event('error'));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
     existente.remove();
   });
 
@@ -366,7 +366,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
     stubGoogle({ construtorLanca: 'falha crua' });
 
     render(<GooglePlacesAutocomplete label="Dirección" />);
-    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
   });
 });
 
@@ -697,5 +697,37 @@ describe('GooglePlacesAutocomplete — predição atrasada não sobrescreve o te
       'componente desmontado não pode receber o endereço resolvido tardiamente',
     ).not.toHaveBeenCalledWith('Endereço tardio');
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GooglePlacesAutocomplete — escolha obrigatória (regra de 24/12)', () => {
+  it('repassa guessFirstPredictionOnEnter=false: Enter sem seta NÃO resolve a 1ª predição', async () => {
+    placeDevolvido = { name: 'Av. Corrientes 1234' };
+    stubGoogle({
+      predicoes: { valor: [{ place_id: 'p1' }], status: 'OK' },
+      detalhes: { valor: { formatted_address: ENDERECO }, status: 'OK' },
+    });
+    const onChange = vi.fn();
+    const onPlaceSelected = vi.fn();
+
+    render(<GooglePlacesAutocomplete label="Dirección" onChange={onChange} onPlaceSelected={onPlaceSelected} guessFirstPredictionOnEnter={false} />);
+    await waitFor(() => expect(placeChangedHandlers.length).toBe(1));
+    await act(async () => { placeChangedHandlers.forEach((h) => h()); });
+
+    expect(getPlacePredictions).not.toHaveBeenCalled();
+    expect(onPlaceSelected).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalledWith(ENDERECO);
+  });
+
+  it('com guessFirstPredictionOnEnter=false, escolher de verdade (place completo) continua aplicando', async () => {
+    placeDevolvido = { formatted_address: ENDERECO, geometry: { location: { lat: () => -34.6, lng: () => -58.38 } } };
+    stubGoogle({ predicoes: { valor: [], status: 'OK' }, detalhes: { valor: {}, status: 'OK' } });
+    const onPlaceSelected = vi.fn();
+
+    render(<GooglePlacesAutocomplete label="Dirección" onPlaceSelected={onPlaceSelected} guessFirstPredictionOnEnter={false} />);
+    await waitFor(() => expect(placeChangedHandlers.length).toBe(1));
+    await act(async () => { placeChangedHandlers.forEach((h) => h()); });
+
+    expect(onPlaceSelected).toHaveBeenCalledTimes(1);
   });
 });
