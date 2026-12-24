@@ -201,7 +201,13 @@ describe('shift changes', () => {
     expect(rows).toEqual([{ later: true }]);
   });
 
-  it('two transactions at once on the same subject leave one notice', async () => {
+  it('an update of the allocation that changes no value gives no notice', async () => {
+    const s = await scene();
+    const same = await db.owner.query(`UPDATE patient_itinerary_assignment SET status = status, valid_from = valid_from, valid_to = valid_to WHERE id = $1`, [s.assignmentId]);
+    expect([same.rowCount, await noticesOf(s.herId)]).toEqual([1, []]);
+  });
+
+  it('two transactions at once on the same subject leave one notice, unread for who had only the first on screen', async () => {
     const s = await scene();
     const second = await secondShift(s);
     const [c1, c2] = [await db.owner.connect(), await db.owner.connect()];
@@ -213,11 +219,23 @@ describe('shift changes', () => {
       await new Promise((r) => setTimeout(r, 300));
       await c1.query('COMMIT');
       await waiting;
+      const onScreen = await db.admin.query(`SELECT id, occurred_at FROM worker_notices WHERE worker_id = $1`, [s.herId]);
+      expect(onScreen.rows).toHaveLength(1);
       await c2.query('COMMIT');
+      const marked = await db.admin.query(`UPDATE worker_notices SET read_at = now() WHERE id = $1 AND occurred_at = $2`, [onScreen.rows[0].id, onScreen.rows[0].occurred_at]);
+      expect(marked.rowCount).toBe(0);
     } finally {
       c1.release(); c2.release();
     }
-    expect(await noticesOf(s.herId)).toHaveLength(1);
+    expect((await noticesOf(s.herId)).map((n) => n.read)).toEqual([false]);
+  });
+
+  it('a notice that a merge took to another account neither moves nor blocks a change of the account it was written for', async () => {
+    const [s, other] = [await shiftScene(db.admin, tag(), 'titular'), await scene()];
+    await db.admin.query(`UPDATE worker_notices SET worker_id = $2, occurred_at = now() - interval '1 day' WHERE worker_id = $1`, [s.herId, other.herId]);
+    await db.owner.query(`UPDATE patient_itinerary_assignment SET status = 'ENDED', valid_to = $2 WHERE id = $1`, [s.assignmentId, s.hoje]);
+    const { rows } = await db.admin.query(`SELECT occurred_at < now() - interval '1 hour' AS untouched FROM worker_notices WHERE addressed_to = $1`, [s.herId]);
+    expect(rows).toEqual([{ untouched: true }]);
   });
 
   it('deleting the contracted service takes its notices along', async () => {

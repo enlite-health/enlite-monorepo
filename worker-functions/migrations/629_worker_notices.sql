@@ -12,12 +12,12 @@
 -- A migration that writes to patient_itinerary_absence and then ALTERs it must run SET CONSTRAINTS ALL IMMEDIATE in between: the trigger
 -- of that table is deferred.
 --
--- Additive: no existing row is read or rewritten, and nothing of the past becomes a notice. The runner wraps it in a transaction.
+-- Additive and idempotent: no existing row is read or rewritten, and nothing of the past becomes a notice. The runner wraps it in a transaction.
 -- Rollback: `migrations/pending/ROLLBACK_629_worker_notices.sql`, before ROLLBACK_628 and ROLLBACK_627.
 
 SET LOCAL lock_timeout = '5s';
 
-CREATE TABLE worker_notices (
+CREATE TABLE IF NOT EXISTS worker_notices (
   id                    UUID           PRIMARY KEY DEFAULT gen_random_uuid(),
   worker_id             UUID           NOT NULL REFERENCES workers(id) ON DELETE CASCADE,
   addressed_to          UUID           NOT NULL,
@@ -41,16 +41,16 @@ CREATE TABLE worker_notices (
   CONSTRAINT wn_shift_request_subject CHECK (kind <> 'SHIFT_REQUEST_ANSWERED' OR (shift_request_id IS NOT NULL
     AND num_nonnulls(contracted_service_id, weekday, on_date, document_type, document_expires_on) = 0))
 );
-CREATE UNIQUE INDEX uq_wn_unread_shift ON worker_notices (addressed_to, contracted_service_id, weekday, on_date) NULLS NOT DISTINCT
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wn_unread_shift ON worker_notices (addressed_to, contracted_service_id, weekday, on_date) NULLS NOT DISTINCT
   WHERE kind = 'SHIFT_CHANGED' AND read_at IS NULL;
-CREATE UNIQUE INDEX uq_wn_document_cycle ON worker_notices (addressed_to, document_type, document_expires_on)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wn_document_cycle ON worker_notices (addressed_to, document_type, document_expires_on)
   WHERE kind = 'DOCUMENT_EXPIRING';
-CREATE UNIQUE INDEX uq_wn_shift_request ON worker_notices (shift_request_id) WHERE shift_request_id IS NOT NULL;
-CREATE INDEX idx_wn_worker_recent ON worker_notices (worker_id, occurred_at DESC);
-CREATE INDEX idx_wn_service ON worker_notices (contracted_service_id) WHERE contracted_service_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wn_shift_request ON worker_notices (shift_request_id) WHERE shift_request_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_wn_worker_recent ON worker_notices (worker_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wn_service ON worker_notices (contracted_service_id) WHERE contracted_service_id IS NOT NULL;
 
 -- True only inside the transaction that merges this account or undoes it (same equality with now() as fn_worker_merge_moves_owner, 627).
-CREATE FUNCTION fn_worker_in_merge_tx(p_worker UUID) RETURNS BOOLEAN
+CREATE OR REPLACE FUNCTION fn_worker_in_merge_tx(p_worker UUID) RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM worker_merge_audit m
                   WHERE p_worker IN (m.survivor_id, m.absorbed_id) AND m.created_at = now())
@@ -61,17 +61,21 @@ $$;
 ALTER TABLE worker_notices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE worker_notices FORCE ROW LEVEL SECURITY;
 -- Permissive policies add up with OR; the restrictive one is ANDed, so a DELETE with no WHERE reaches only what expired.
+DROP POLICY IF EXISTS wn_owner ON worker_notices;
 CREATE POLICY wn_owner ON worker_notices
   USING      (worker_id = NULLIF(current_setting('app.notice_worker_id', true), '')::uuid)
   WITH CHECK (worker_id = NULLIF(current_setting('app.notice_worker_id', true), '')::uuid);
+DROP POLICY IF EXISTS wn_account_merge ON worker_notices;
 CREATE POLICY wn_account_merge ON worker_notices
   USING (fn_worker_in_merge_tx(worker_id)) WITH CHECK (fn_worker_in_merge_tx(worker_id));
+DROP POLICY IF EXISTS wn_delete_only_expired ON worker_notices;
 CREATE POLICY wn_delete_only_expired ON worker_notices AS RESTRICTIVE FOR DELETE
   USING (occurred_at < now() - interval '90 days' OR fn_worker_in_merge_tx(worker_id));
+DROP POLICY IF EXISTS wn_expired_delete ON worker_notices;
 CREATE POLICY wn_expired_delete ON worker_notices FOR DELETE USING (occurred_at < now() - interval '90 days');
 
 -- One notice per subject: while it is unread, another change only moves its time.
-CREATE FUNCTION fn_worker_notice_shift(p_worker UUID, p_service UUID, p_weekday SMALLINT, p_on_date DATE) RETURNS VOID
+CREATE OR REPLACE FUNCTION fn_worker_notice_shift(p_worker UUID, p_service UUID, p_weekday SMALLINT, p_on_date DATE) RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE v_previous TEXT := COALESCE(current_setting('app.notice_worker_id', true), '');
 BEGIN
@@ -81,12 +85,16 @@ BEGIN
      AND weekday IS NOT DISTINCT FROM p_weekday AND on_date IS NOT DISTINCT FROM p_on_date;
   IF NOT FOUND THEN
     INSERT INTO worker_notices (worker_id, addressed_to, kind, contracted_service_id, weekday, on_date)
-    VALUES (p_worker, p_worker, 'SHIFT_CHANGED', p_service, p_weekday, p_on_date) ON CONFLICT DO NOTHING;
+    VALUES (p_worker, p_worker, 'SHIFT_CHANGED', p_service, p_weekday, p_on_date)
+    -- Another transaction wrote it meanwhile: its time moves too, or marking the version already on screen would hide this change.
+    -- WHERE: a notice that an account merge took to someone else is not hers to move, and the policy would raise.
+    ON CONFLICT (addressed_to, contracted_service_id, weekday, on_date) WHERE kind = 'SHIFT_CHANGED' AND read_at IS NULL
+    DO UPDATE SET occurred_at = EXCLUDED.occurred_at WHERE worker_notices.worker_id = EXCLUDED.worker_id;
   END IF;
   PERFORM set_config('app.notice_worker_id', v_previous, true);
 END $$;
 
-CREATE FUNCTION fn_worker_notice_document(p_worker UUID, p_type TEXT, p_expires_on DATE) RETURNS BOOLEAN
+CREATE OR REPLACE FUNCTION fn_worker_notice_document(p_worker UUID, p_type TEXT, p_expires_on DATE) RETURNS BOOLEAN
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE v_previous TEXT := COALESCE(current_setting('app.notice_worker_id', true), ''); v_created BOOLEAN;
 BEGIN
@@ -101,7 +109,7 @@ BEGIN
   RETURN v_created;
 END $$;
 
-CREATE FUNCTION fn_assignment_notice() RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION fn_assignment_notice() RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE v_slot RECORD; v_today DATE;
 BEGIN
@@ -117,10 +125,11 @@ BEGIN
   PERFORM fn_worker_notice_shift(NEW.worker_id, v_slot.contracted_service_id, v_slot.weekday, NULL);
   RETURN NULL;
 END $$;
+DROP TRIGGER IF EXISTS trg_assignment_notice ON patient_itinerary_assignment;
 CREATE TRIGGER trg_assignment_notice AFTER INSERT OR UPDATE OF status, valid_from, valid_to ON patient_itinerary_assignment
   FOR EACH ROW EXECUTE FUNCTION fn_assignment_notice();
 
-CREATE FUNCTION fn_absence_notice() RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION fn_absence_notice() RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE v_ctx RECORD; v_old_substitute UUID; v_cancelled_changed BOOLEAN := FALSE; v_answered UUID;
 BEGIN
@@ -149,10 +158,11 @@ BEGIN
   RETURN NULL;
 END $$;
 -- Deferred: the absence is written before the answer that points at it. It still runs inside the transaction, at COMMIT.
+DROP TRIGGER IF EXISTS trg_absence_notice ON patient_itinerary_absence;
 CREATE CONSTRAINT TRIGGER trg_absence_notice AFTER INSERT OR UPDATE OF substitute_worker_id, cancelled_at ON patient_itinerary_absence
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_absence_notice();
 
-CREATE FUNCTION fn_shift_request_notice() RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION fn_shift_request_notice() RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE v_previous TEXT := COALESCE(current_setting('app.notice_worker_id', true), '');
 BEGIN
@@ -162,6 +172,7 @@ BEGIN
   PERFORM set_config('app.notice_worker_id', v_previous, true);
   RETURN NULL;
 END $$;
+DROP TRIGGER IF EXISTS trg_shift_request_notice ON patient_itinerary_worker_request;
 CREATE TRIGGER trg_shift_request_notice AFTER UPDATE OF decision ON patient_itinerary_worker_request
   FOR EACH ROW WHEN (OLD.decision IS NULL AND NEW.decision IS NOT NULL) EXECUTE FUNCTION fn_shift_request_notice();
 
