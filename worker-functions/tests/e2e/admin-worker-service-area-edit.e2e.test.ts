@@ -10,6 +10,7 @@
  * Cenários:
  *   - 200: admin salva área de serviço e a mudança aparece no GET de detalhe
  *   - 400: body inválido (sem lat/lng)
+ *   - 400: ponto 0,0 (endereço digitado sem escolher a sugestão) — recusado, a área gravada fica
  *   - 401: sem token
  *   - 403: role recruiter (gate é admin)
  *   - 404: UUID inexistente
@@ -116,6 +117,27 @@ describe('PUT /api/admin/workers/:id/service-area', () => {
       );
       expect(res.status).toBe(400);
       expect(res.data.success).toBe(false);
+    });
+  });
+
+  describe('ponto 0,0 (sem sugestão escolhida)', () => {
+    it('retorna 400 com a mensagem em espanhol e a área gravada antes continua com ponto', async () => {
+      const res = await api.put(
+        `/api/admin/workers/${seededWorkerId}/service-area`,
+        { ...validBody, address: 'Calle digitada sin sugerencia 123', lat: 0, lng: 0 },
+        authHeaders(adminToken),
+      );
+      expect(res.status).toBe(400);
+      expect(res.data.success).toBe(false);
+      expect(res.data.error).toBe('No pudimos ubicar esa dirección en el mapa. Elegí la dirección en la lista de sugerencias.');
+
+      const { rows } = await pool.query(
+        'SELECT address_line, latitude::float AS lat, longitude::float AS lng FROM worker_service_areas WHERE worker_id = $1',
+        [seededWorkerId],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].address_line).toContain('Corrientes');
+      expect([rows[0].lat, rows[0].lng]).toEqual([validBody.lat, validBody.lng]);
     });
   });
 
