@@ -179,6 +179,7 @@ jobs:
             ADMISSION_EXTERNALS=fake
             ENLITE_DEPLOY_ENV=stage
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
+            PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
           secrets: |
             DB_PASSWORD=enlite-runtime-db-password:latest
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
