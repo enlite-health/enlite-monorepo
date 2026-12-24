@@ -8,6 +8,7 @@
  */
 import type { Request, Response } from 'express';
 import { logger, reportError, toSafeError } from '@shared/logging';
+import { recordResourceAccess } from '@shared/audit/resourceAccessLog';
 import { operationDateInZone } from '@shared/locale/operationDate';
 import { AccountInactiveError } from '../../application/GetWorkerItineraryUseCase';
 import type { GetScaleCatalogUseCase } from '../../application/dailyReport/GetScaleCatalogUseCase';
@@ -66,10 +67,18 @@ export class WorkerDailyReportMeController {
     const q = templatesQuerySchema.safeParse(req.query);
     if (!q.success) return void res.status(400).json({ success: false, error: 'invalid_query', code: 'invalid_query', details: issuePaths(q.error) });
     try {
-      const out = await this.templates.execute({ uid, from: q.data.from, to: q.data.to, today: operationDateInZone(TODAY_ZONE, new Date()) });
-      res.status(200).json(out);
+      const { items, planPatientIds } = await this.templates.execute({ uid, from: q.data.from, to: q.data.to, today: operationDateInZone(TODAY_ZONE, new Date()) });
+      res.status(200).json({ items });
+      await this.recordPlanDelivery(uid, planPatientIds);
     } catch (err) {
       this.fail(res, err, 'getTemplates');
+    }
+  }
+
+  /** The app opens the plan offline, so what the server can record is the delivery: one line per patient (spec 133 B4). Never throws. */
+  private async recordPlanDelivery(uid: string, patientIds: readonly string[]): Promise<void> {
+    for (const resourceId of patientIds) {
+      await recordResourceAccess({ operatorUid: uid, operatorRole: 'worker', resourceType: 'patient', resourceId, action: 'worker_sync_plan', origin: 'system' });
     }
   }
 

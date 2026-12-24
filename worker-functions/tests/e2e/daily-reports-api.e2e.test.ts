@@ -14,7 +14,8 @@ import { readFileSync } from 'fs';
 import { Pool } from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { apiContainerLogs } from './helpers/apiContainer';
-import { catalogoItens, inserirPti, semearGuarda, limparGuarda, segundaAnterior, hojeAr, type CatalogoItens, type Guarda } from './helpers/seedDailyReport092';
+import { catalogoItens, inserirPti, semearGuarda, limparGuarda, segundaAnterior, hojeAr, somaDias, type CatalogoItens, type Guarda } from './helpers/seedDailyReport092';
+import { seedRequestForAssignment } from './helpers/seedSubstitutionRequest';
 import { occurrenceIdOf } from '../../src/modules/case/infrastructure/WorkerItineraryReader';
 import { PgDailyReportRepository } from '../../src/modules/case/infrastructure/PgDailyReportRepository';
 import { SubmitDailyReportUseCase } from '../../src/modules/case/application/dailyReport/SubmitDailyReportUseCase';
@@ -584,3 +585,152 @@ describe('informe — lista menor do servidor: asksReason, DICTATED/MIXED e plan
   });
 });
 
+
+/**
+ * Spec 133 B4 — what the patient plan reads from the template, over the real HTTP route: two caregivers, each one with her own shifts only, the
+ * exact fields that go out, and the access trail (one line per patient delivered). Synthetic data; the clinical markers are plain words.
+ */
+describe('templates for the patient plan (133 B4) @integration', () => {
+  const TAG_P = `${TAG}-plan`;
+  const MARKERS = { diagnosis: 'MARKER_DIAGNOSIS', clinicalContext: 'MARKER_CONTEXT', generalObjective: 'MARKER_OBJECTIVE' };
+  const BIRTH_DATE = '1950-01-10';
+  let pool: Pool;
+  let cat: CatalogoItens;
+  let ana: Guarda;
+  let bea: Guarda;
+  let noProject: Guarda;
+  let nextMonday: string;
+  let coveredMonday: string; // Ana's own allocation is over by then; she covers Bea's shift
+
+  type Item = Record<string, unknown> & { occurrenceId: string };
+  const templates = (uid: string, from: string, to: string): Promise<AxiosResponse> => http.get(`/api/workers/me/daily-report-templates?from=${from}&to=${to}`, as(uid));
+  const occurrences = (r: AxiosResponse): string[] => {
+    expect(r.status).toBe(200);
+    return (r.data.items as Item[]).map((i) => i.occurrenceId).sort();
+  };
+  const occ = (g: Guarda, onDate: string, workerId = g.workerId) => occurrenceIdOf(g.slotSegId, onDate, workerId);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+  /** Patients in the trail of `uid`. The line is written after the response, so wait for `expected` and then a little more, to catch extra ones. */
+  async function trailOf(uid: string, expected: number): Promise<string[]> {
+    const read = async () => (await pool.query<{ resource_id: string }>(
+      `SELECT resource_id FROM resource_access_log WHERE operator_uid = $1 AND operator_role = 'worker' AND resource_type = 'patient' AND action = 'worker_sync_plan' AND origin = 'system'`, [uid],
+    )).rows.map((r) => r.resource_id).sort();
+    for (let i = 0; i < 50 && (await read()).length < expected; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    await settle();
+    return read();
+  }
+  const clearTrail = () => pool.query(`DELETE FROM resource_access_log WHERE operator_uid LIKE $1`, [`${TAG_P}%`]);
+
+  async function newWorker(name: string, status: string, mergedInto: string | null = null): Promise<string> {
+    const uid = `${TAG_P}-${name}`;
+    await pool.query(`INSERT INTO workers (auth_uid, email, country, status, occupation, merged_into_id) VALUES ($1, $2, 'AR', $3, 'AT', $4)`, [uid, `${uid}@e2e.local`, status, mergedInto]);
+    return uid;
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
+    await limparGuarda(pool, TAG_P);
+    cat = await catalogoItens(pool);
+    const project = { start: '2026-01-01', end: '2027-12-31', objectiveIds: [cat.objSn], activityIds: [cat.actSn, cat.actOm], markers: MARKERS };
+    ana = await semearGuarda(pool, `${TAG_P}-ana`);
+    bea = await semearGuarda(pool, `${TAG_P}-bea`);
+    noProject = await semearGuarda(pool, `${TAG_P}-none`);
+    for (const g of [ana, bea]) await inserirPti(pool, { patientId: g.patientId, serviceId: g.serviceId, ...project });
+    await pool.query(`UPDATE patients SET birth_date = $2 WHERE id = $1`, [ana.patientId, BIRTH_DATE]);
+    await pool.query(`UPDATE patient_contracted_services SET required_professions = '{AT}' WHERE id = $1`, [ana.serviceId]);
+    nextMonday = await somaDias(pool, ana.onDate, 7);
+    coveredMonday = await somaDias(pool, ana.onDate, 14);
+    await pool.query(`UPDATE patient_itinerary_assignment SET valid_to = $2::date WHERE id = $1`, [ana.segAllocations[0], nextMonday]);
+    const substitutionRequest = await seedRequestForAssignment(pool, bea.segAllocations[0], { createdBy: TAG_P });
+    const application = await pool.query<{ id: string }>(
+      `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'QUICK_RESPONSE_TEAM', 'manual') RETURNING id`, [ana.workerId, bea.vacancyId]);
+    await pool.query(
+      `INSERT INTO patient_itinerary_absence (assignment_id, on_date, substitute_worker_id, substitute_application_id, created_by, updated_by, request_id) VALUES ($1, $2::date, $3, $4, $5, $5, $6)`,
+      [bea.segAllocations[0], coveredMonday, ana.workerId, application.rows[0].id, TAG_P, substitutionRequest]);
+  });
+  beforeEach(clearTrail);
+  afterAll(async () => {
+    await clearTrail();
+    await limparGuarda(pool, TAG_P);
+    await pool.end();
+  });
+
+  it('each caregiver gets only her own shifts; after her allocation ends, Ana gets only the shift she covers, and the absent holder loses it', async () => {
+    expect(occurrences(await templates(ana.authUid, ana.onDate, nextMonday))).toEqual([occ(ana, ana.onDate), occ(ana, nextMonday)].sort());
+    expect(occurrences(await templates(bea.authUid, ana.onDate, nextMonday))).toEqual([occ(bea, ana.onDate), occ(bea, nextMonday)].sort());
+    expect(occurrences(await templates(ana.authUid, coveredMonday, coveredMonday))).toEqual([occ(bea, coveredMonday, ana.workerId)]);
+    expect(occurrences(await templates(bea.authUid, coveredMonday, coveredMonday))).toEqual([]);
+  });
+
+  it('the second window of the app (today+8 to today+14) answers 200', async () => {
+    const r = await templates(noProject.authUid, await somaDias(pool, noProject.hoje, 8), await somaDias(pool, noProject.hoje, 14));
+    expect(occurrences(r)).toHaveLength(1);
+  });
+
+  it('the item has exactly the contract fields; no clinical marker, birth date or patient id in the body', async () => {
+    const r = await templates(ana.authUid, ana.onDate, ana.onDate);
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.data)).toEqual(['items']);
+    const [item] = r.data.items;
+    expect(Object.keys(item).sort()).toEqual(
+      ['acceptUntil', 'activities', 'ageRange', 'dueAt', 'objectives', 'occurrenceId', 'ptiVersionId', 'requiredProfessions', 'serviceCode', 'unaskedActivities']);
+    expect(item.activities.map((x: { id: string }) => x.id)).toEqual([cat.actSn]);
+    expect(item.unaskedActivities).toEqual([{ id: cat.actOm, title: expect.any(String), frequency: item.unaskedActivities[0].frequency }]);
+    expect(item.serviceCode).toBe('AT');
+    expect(item.requiredProfessions).toEqual(['AT']);
+    expect(Object.keys(item.ageRange).sort()).toEqual(['max', 'min']);
+    expect(item.ageRange.max).toBe(item.ageRange.min + 9);
+    const wire = JSON.stringify(r.data);
+    for (const hidden of [...Object.values(MARKERS), BIRTH_DATE, ana.patientId]) expect(wire).not.toContain(hidden);
+  });
+
+  it('no project, no birth date and no profession: empty lists and nulls, and nothing in the trail', async () => {
+    const r = await templates(noProject.authUid, noProject.onDate, noProject.onDate);
+    expect(r.data.items).toEqual([expect.objectContaining({
+      ptiVersionId: null, activities: [], unaskedActivities: [], serviceCode: 'AT', requiredProfessions: null, ageRange: null,
+    })]);
+    expect(await trailOf(noProject.authUid, 0)).toEqual([]);
+  });
+
+  it('trail: two shifts of one patient, one line; two patients, two lines', async () => {
+    expect((await templates(ana.authUid, ana.onDate, nextMonday)).data.items).toHaveLength(2);
+    expect(await trailOf(ana.authUid, 1)).toEqual([ana.patientId]);
+    await clearTrail();
+    expect((await templates(ana.authUid, nextMonday, coveredMonday)).data.items).toHaveLength(2);
+    expect(await trailOf(ana.authUid, 2)).toEqual([ana.patientId, bea.patientId].sort());
+  });
+
+  it('a merged account reads through the surviving record', async () => {
+    const absorbed = await newWorker('absorbed', 'REGISTERED', ana.workerId);
+    // the real merge unifies the login too, or the route policy refuses it
+    for (const uid of [absorbed, ana.authUid]) await pool.query(`SELECT iam.ensure_person('firebase', $1)`, [uid]);
+    await pool.query(`SELECT iam.merge_person($1, $2, NULL)`, [absorbed, ana.authUid]);
+    expect(occurrences(await templates(absorbed, ana.onDate, ana.onDate))).toEqual([occ(ana, ana.onDate)]);
+  });
+
+  it('401 without a token, 403 for a disabled account, 400 for an invalid window: nothing in the trail', async () => {
+    const disabled = await newWorker('disabled', 'DISABLED');
+    expect((await http.get(`/api/workers/me/daily-report-templates?from=${ana.onDate}&to=${ana.onDate}`)).status).toBe(401);
+    const refused = await templates(disabled, ana.onDate, ana.onDate);
+    expect([refused.status, refused.data.code]).toEqual([403, 'ACCOUNT_INACTIVE']);
+    expect((await templates(ana.authUid, nextMonday, ana.onDate)).status).toBe(400);
+    await settle();
+    expect((await pool.query(`SELECT 1 FROM resource_access_log WHERE operator_uid LIKE $1`, [`${TAG_P}%`])).rowCount).toBe(0);
+  });
+
+  it('a failure to write the trail does not change the response, and the log carries neither the patient nor a clinical marker', async () => {
+    const boom = 'e2e133_b4_trail_boom';
+    await pool.query(`CREATE OR REPLACE FUNCTION ${boom}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${boom}'; END $$`);
+    await pool.query(`CREATE TRIGGER ${boom} BEFORE INSERT ON resource_access_log FOR EACH ROW WHEN (NEW.operator_uid = '${bea.authUid}') EXECUTE FUNCTION ${boom}()`);
+    try {
+      expect(occurrences(await templates(bea.authUid, bea.onDate, bea.onDate))).toEqual([occ(bea, bea.onDate)]);
+      expect(await trailOf(bea.authUid, 0)).toEqual([]);
+    } finally {
+      await pool.query(`DROP FUNCTION ${boom}() CASCADE`);
+    }
+    const log = apiLog();
+    expect(count(log, boom)).toBeGreaterThanOrEqual(1); // control: the write was attempted and the log is readable
+    for (const hidden of [...Object.values(MARKERS), BIRTH_DATE, bea.patientId]) expect(count(log, hidden)).toBe(0);
+  });
+});

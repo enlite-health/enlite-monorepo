@@ -4,7 +4,10 @@ jest.mock('@shared/logging', () => ({
   toSafeError: jest.requireActual('@shared/logging/safeError').toSafeError,
 }));
 
+jest.mock('@shared/audit/resourceAccessLog', () => ({ recordResourceAccess: jest.fn() }));
+
 import type { Request, Response } from 'express';
+import { recordResourceAccess } from '@shared/audit/resourceAccessLog';
 import { logger, reportError } from '@shared/logging';
 import { AccountInactiveError } from '../../../application/GetWorkerItineraryUseCase';
 import { PresenceUnavailableError } from '../../../application/ports/PresenceReaderPort';
@@ -72,10 +75,14 @@ describe('WorkerDailyReportMeController', () => {
       expect(b.json.mock.calls[0][0]).toMatchObject({ code: 'invalid_query', details: ['from'] });
     });
     it('200 com o molde; today vem do servidor', async () => {
-      templates.execute.mockResolvedValueOnce({ items: [] });
+      templates.execute.mockResolvedValueOnce({ items: [], planPatientIds: ['pat-1', 'pat-2'] });
       const m = mk({ query: { from: '2026-11-16', to: '2026-11-17' } });
       await ctrl.getTemplates(m.req, m.res);
       expect(m.status).toHaveBeenCalledWith(200);
+      expect(m.json).toHaveBeenCalledWith({ items: [] }); // the patient ids stay out of the body
+      expect((recordResourceAccess as jest.Mock).mock.calls.map(([e]) => [e.operatorUid, e.resourceType, e.resourceId, e.action, e.origin])).toEqual([
+        ['uid-1', 'patient', 'pat-1', 'worker_sync_plan', 'system'], ['uid-1', 'patient', 'pat-2', 'worker_sync_plan', 'system'],
+      ]);
       expect(templates.execute.mock.calls[0][0]).toMatchObject({ uid: 'uid-1', from: '2026-11-16', to: '2026-11-17' });
       expect(templates.execute.mock.calls[0][0].today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
@@ -88,6 +95,7 @@ describe('WorkerDailyReportMeController', () => {
       const b = mk({ query: { from: '2026-11-16', to: '2026-11-17' } });
       await ctrl.getTemplates(b.req, b.res);
       expect([b.status.mock.calls[0][0], b.json.mock.calls[0][0]]).toEqual([403, { code: 'ACCOUNT_INACTIVE' }]);
+      expect(recordResourceAccess).not.toHaveBeenCalled();
     });
   });
 
