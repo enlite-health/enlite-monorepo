@@ -289,7 +289,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
 
     render(<GooglePlacesAutocomplete label="Dirección" />);
 
-    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/API key não configurada/i)).toBeInTheDocument();
     expect(erro).toHaveBeenCalled();
   });
 
@@ -309,7 +309,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       script.onload?.(new Event('load'));
       await new Promise((resolve) => setTimeout(resolve, 200));
     });
-    expect(await screen.findByTestId('address-autocomplete-loading')).toBeInTheDocument();
+    expect(await screen.findByText(/Aguardando Google Maps carregar/i)).toBeInTheDocument();
   });
 
   it('se o script falha ao carregar, avisa e não fica esperando para sempre', async () => {
@@ -325,7 +325,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       script.onerror?.(new Event('error'));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
   });
 
   it('reaproveita um script já presente na página em vez de injetar outro', async () => {
@@ -357,7 +357,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
       existente.dispatchEvent(new Event('error'));
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
     existente.remove();
   });
 
@@ -366,7 +366,7 @@ describe('GooglePlacesAutocomplete — carregamento do script e modos de erro', 
     stubGoogle({ construtorLanca: 'falha crua' });
 
     render(<GooglePlacesAutocomplete label="Dirección" />);
-    expect(await screen.findByTestId('address-autocomplete-unavailable')).toBeInTheDocument();
+    expect(await screen.findByText(/Erro ao carregar Google Places/i)).toBeInTheDocument();
   });
 });
 

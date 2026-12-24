@@ -525,8 +525,6 @@
       "address": "Dirección",
       "addressPlaceholder": "Ingrese su dirección",
       "selectSuggestion": "Elegí una de las sugerencias",
-      "suggestionsUnavailable": "No pudimos cargar las sugerencias de direcciones. Recargá la página e intentá de nuevo: la dirección se guarda solo eligiéndola de la lista.",
-      "suggestionsLoading": "Cargando sugerencias de direcciones…",
       "complement": "Complemento de la dirección",
       "complementPlaceholder": "Piso/Depto/etc",
       "serviceRadius": "¿A cuántos km está dispuesto a atender?",

@@ -1,7 +1,7 @@
 import { useEffect, useRef, forwardRef, useImperativeHandle, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useGooglePlacesAutocomplete, PLACES_WAITING_MESSAGE } from '@presentation/hooks/useGooglePlacesAutocomplete';
+import { useGooglePlacesAutocomplete } from '@presentation/hooks/useGooglePlacesAutocomplete';
 
 interface GooglePlacesAutocompleteProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   label: string;
@@ -95,11 +95,7 @@ export const GooglePlacesAutocomplete = forwardRef<HTMLInputElement, GooglePlace
         {apiError && (
           <div className="flex items-center gap-1 mt-1 text-amber-600 text-xs">
             <AlertCircle size={12} />
-            {/* O texto cru do hook é técnico e em português; quem preenche precisa saber que sem a lista não
-                dá para escolher, e que é para recarregar. */}
-            {apiError === PLACES_WAITING_MESSAGE
-              ? <span data-testid="address-autocomplete-loading">{t('workerRegistration.serviceAddress.suggestionsLoading')}</span>
-              : <span data-testid="address-autocomplete-unavailable">{t('workerRegistration.serviceAddress.suggestionsUnavailable')}</span>}
+            <span>{apiError}</span>
           </div>
         )}
         {showValidationError && !error && (
