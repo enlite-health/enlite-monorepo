@@ -25,6 +25,13 @@ export interface PlainOwnerDb {
   drop(): Promise<void>;
 }
 
+/** `pool.end()` resolves before the server closes the backends, and FORCE would kill one still leaving: 57P01 in a client nobody listens to. Any login counts. */
+async function waitForNoConnections(cluster: Pool, database: string, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const open = async () => (await cluster.query(`SELECT 1 FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend'`, [database])).rows.length;
+  while ((await open()) > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+}
+
 export async function createPlainOwnerDb(name: string): Promise<PlainOwnerDb> {
   const cluster = new Pool({ connectionString: BASE_URL, max: 1 });
   const login = `${name}_runtime`;
@@ -49,7 +56,8 @@ export async function createPlainOwnerDb(name: string): Promise<PlainOwnerDb> {
     admin, owner, runtime,
     drop: async () => {
       await Promise.all([owner.end(), runtime.end(), admin.end()]);
-      await cluster.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      await waitForNoConnections(cluster, name);
+      await cluster.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); // FORCE: last resort, for a connection the test left open
       await dropLoginRoles(cluster, [login]);
       if (createdOwner) await cluster.query(`DROP ROLE IF EXISTS ${OWNER}`).catch(() => undefined); // other databases may still use it
       await cluster.end();
