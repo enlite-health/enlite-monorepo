@@ -52,7 +52,7 @@ async function makeWorker(id: string, tag: string, docs: 'validated' | 'unvalida
   );
   await gravarVerificacao(pool, id); // cadastro completo inclui o celular verificado (migration 594)
   if (docs === 'incomplete') return;
-  await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. Test 1', 5)`, [id]);
+  await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Test 1', 5, -34.6037, -58.3816)`, [id]);
   await pool.query(
     `INSERT INTO worker_availability (worker_id, day_of_week, start_time, end_time, timezone)
      VALUES ($1, 1, '08:00', '18:00', 'America/Argentina/Buenos_Aires')`,

@@ -6,8 +6,9 @@
  * (a expansão precisa do titular para saber quem foi substituído). A expansão é `expandServiceOccurrences` (nada reimplementado);
  * o recorte final mantém só a ocorrência cujo executor efetivo (`workerId`) é o worker.
  *
- * Privacidade (P3, revista pela FR-39 e pela FR-44/D634): do endereço padrão ativo saem lat/lng, a qualidade do geocode e o
- * bairro (`neighborhood`, com fallback no cadastro do paciente: mesma regra do feed público, DT-21); o ponto sai DEGRADADO à
+ * Privacidade (P3, revista pela FR-39 e pela FR-44/D634): do endereço do SERVIÇO contratado (o padrão do paciente só quando o
+ * serviço não tem endereço ativo) saem lat/lng, a qualidade do geocode e o bairro (`neighborhood`; no padrão, com fallback no
+ * cadastro do paciente: mesma regra do feed público, DT-21); o ponto sai DEGRADADO à
  * grade de ~20 m (`degradePoint20m`). O ponto real nunca deixa este arquivo. O paciente sai como `patient_ref` opaco
  * (`patientRefOf`), nunca o id. Endereço em texto (FR-44, D634): `address` só na ocorrência de [hoje, hoje+7] (a ocorrência só
  * existe com alocação ACTIVE vigente: o universo e `isVigente` só leem ACTIVE); fora disso null. Sai do `address_formatted`
@@ -26,6 +27,7 @@ import { addDaysToDateString, weekdayOfDateString } from '../domain/itineraryEve
 import { isCheckinReliable, type GeocodeLocationType } from '../domain/geocodeQuality';
 import { expandServiceOccurrences } from '../domain/serviceOccurrences';
 import { patientRefOf } from '../domain/patientRef';
+import { patientAddressKindOf, type PatientAddressKind } from '../domain/patientAddressKind';
 import { occurrenceWindowOf } from '../domain/occurrenceWindow';
 import { readOccurrenceInputsByPatient } from './occurrenceInputs';
 
@@ -51,13 +53,15 @@ export interface PatientPoint {
   quality: 'RELIABLE' | 'UNRELIABLE';
 }
 
-/** Endereço do item (C-14): as 5 chaves sempre presentes, cada uma podendo ser null. */
+/** Endereço do item (C-14): as 6 chaves sempre presentes, cada uma podendo ser null. */
 export interface PatientAddress {
   street: string | null;
   number: string | null;
   floor_unit: string | null;
   neighborhood: string | null;
   city: string | null;
+  /** Categoria da linha que dá a rua mostrada (D1040); o valor do banco não sai deste leitor. */
+  kind: PatientAddressKind | null;
 }
 
 export interface ItineraryItem {
@@ -110,8 +114,13 @@ export function degradePoint20m(lat: number, lng: number): { lat: number; lng: n
   return { lat: snap(lat), lng: snap(lng) };
 }
 
+/** First name shown to the caregiver; a patient with no name gets the generic one. */
+export function patientFirstNameOf(firstName: string | null): string {
+  return firstName?.trim() || 'Paciente';
+}
+
 interface PatientRow {
-  id: string;
+  service_id: string;
   first_name: string | null;
   country: string;
   lat: string | number | null;
@@ -122,6 +131,7 @@ interface PatientRow {
   address_formatted: string | null;
   complement: string | null;
   city: string | null;
+  address_type: string | null;
 }
 
 /** $1 = worker, $2 = from, $3 = to. */
@@ -150,19 +160,18 @@ export async function readWorkerWindow(client: PoolClient, args: { workerId: str
     params: [workerId, from, to],
   });
 
-  const patients = await readPatients(client, [...byPatient.keys()]);
+  const patients = await readPatientsByService(client, [...byPatient.values()].flatMap((i) => i.slots.map((s) => s.serviceId)));
 
   const rows: Array<Omit<ItineraryItem, 'seq'>> = [];
   const gone = new Map<string, TombstoneReason>();
   for (const [patientId, inputs] of byPatient) {
-    const patient = patients.get(patientId);
-    if (!patient) continue;
     const occurrences = expandServiceOccurrences(inputs.slots, inputs.assignments, inputs.absences, from, to, { workerId });
     for (const o of occurrences) {
       if (o.date === today && o.titularWorkerId === workerId && o.workerId !== workerId && o.absenceId !== null) {
         gone.set(occurrenceIdOf(o.slotId, today, workerId), 'ABSENCE');
       }
-      if (o.workerId !== workerId || o.assignmentId === null) continue;
+      const patient = patients.get(o.serviceId);
+      if (o.workerId !== workerId || o.assignmentId === null || !patient) continue;
       const window = occurrenceWindowOf({ date: o.date, startTime: o.startTime, endTime: o.endTime, country: patient.country });
       rows.push({
         occurrence_id: occurrenceIdOf(o.slotId, o.date, workerId),
@@ -172,7 +181,7 @@ export async function readWorkerWindow(client: PoolClient, args: { workerId: str
         starts_at: window.startsAt,
         ends_at: window.endsAt,
         kind: o.titularWorkerId !== workerId && o.substituteWorkerId === workerId ? 'SUBSTITUTION' : 'REGULAR',
-        patient_first_name: patient.first_name?.trim() || 'Paciente',
+        patient_first_name: patientFirstNameOf(patient.first_name),
         patient_ref: patientRefOf(patientId),
         neighborhood: patient.neighborhood ?? null,
         address: o.date >= today && o.date <= addressTo ? addressOf(patient) : null,
@@ -259,27 +268,33 @@ function addressOf(p: PatientRow): PatientAddress | null {
     floor_unit: p.complement?.trim() || null,
     neighborhood: p.neighborhood ?? null,
     city: p.city?.trim() || null,
+    kind: patientAddressKindOf(p.address_type),
   };
 }
 
-/** Primeiro nome, país, coordenadas/qualidade, bairro (com fallback no cadastro, DT-21) e o texto do endereço padrão ativo (FR-44). */
-async function readPatients(client: PoolClient, patientIds: readonly string[]): Promise<Map<string, PatientRow>> {
+/**
+ * Por SERVIÇO contratado: primeiro nome, país e coordenadas/qualidade, bairro e texto do endereço (FR-44) do endereço do
+ * serviço. Serviço sem endereço ativo cai no padrão ativo do paciente; o bairro do cadastro (DT-21) só completa o padrão.
+ */
+async function readPatientsByService(client: PoolClient, serviceIds: readonly string[]): Promise<Map<string, PatientRow>> {
   const out = new Map<string, PatientRow>();
-  if (patientIds.length === 0) return out;
+  if (serviceIds.length === 0) return out;
   const res = await client.query<PatientRow>(
-    `SELECT p.id, p.first_name, p.country, pa.lat, pa.lng, pa.geocode_quality, pa.geocode_partial_match,
-            COALESCE(pa.neighborhood, p.zone_neighborhood) AS neighborhood, pa.address_formatted, pa.complement, pa.city
-       FROM patients p
+    `SELECT pcs.id AS service_id, p.first_name, p.country, pa.lat, pa.lng, pa.geocode_quality, pa.geocode_partial_match,
+            COALESCE(pa.neighborhood, CASE WHEN pa.is_default IS NOT FALSE THEN p.zone_neighborhood END) AS neighborhood,
+            pa.address_formatted, pa.complement, pa.city, pa.address_type
+       FROM patient_contracted_services pcs
+       JOIN patients p ON p.id = pcs.patient_id AND p.deleted_at IS NULL
        LEFT JOIN LATERAL (
-         SELECT a.lat, a.lng, a.geocode_quality, a.geocode_partial_match, a.neighborhood, a.address_formatted, a.complement, a.city
+         SELECT a.is_default, a.lat, a.lng, a.geocode_quality, a.geocode_partial_match, a.neighborhood, a.address_formatted, a.complement, a.city, a.address_type
            FROM patient_addresses a
-          WHERE a.patient_id = p.id AND a.is_default AND a.archived_at IS NULL
-          ORDER BY a.display_order, a.id
+          WHERE a.patient_id = p.id AND (a.id = pcs.address_id OR a.is_default) AND a.archived_at IS NULL
+          ORDER BY (a.id = pcs.address_id) DESC NULLS LAST, a.display_order, a.id
           LIMIT 1
        ) pa ON true
-      WHERE p.id = ANY($1::uuid[]) AND p.deleted_at IS NULL`,
-    [patientIds],
+      WHERE pcs.id = ANY($1::uuid[])`,
+    [serviceIds],
   );
-  for (const r of res.rows) out.set(r.id, r);
+  for (const r of res.rows) out.set(r.service_id, r);
   return out;
 }

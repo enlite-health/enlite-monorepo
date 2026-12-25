@@ -223,8 +223,8 @@ describe('fn_worker_missing_fields — branches SQL (banco real)', () => {
     );
 
     await pool.query(
-      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km)
-       VALUES ($1, 'Av. Corrientes 1234', 10)`,
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Av. Corrientes 1234', 10, -34.6, -58.4)`,
       [workerId],
     );
 
@@ -243,6 +243,30 @@ describe('fn_worker_missing_fields — branches SQL (banco real)', () => {
     );
 
     expect(await callFn(workerId)).toEqual([]);
+  });
+
+  // Spec 130 F3: 'sin_experiencia' is a non-empty value, so it counts as filled (no migration).
+  it.each([
+    ["ARRAY['sin_experiencia']", false],
+    ["'{}'", true],
+  ])('experience_types = %s → "experience_types" missing: %s', async (value, missing) => {
+    const workerId = await makeWorker('REGISTERED', `no-exp-${missing}`, 'CAREGIVER');
+    await pool.query(
+      `UPDATE workers SET
+         first_name_encrypted = 'enc-fname', last_name_encrypted = 'enc-lname',
+         sex_encrypted = 'enc-sex', gender_encrypted = 'enc-gender',
+         birth_date_encrypted = 'enc-bd', document_number_encrypted = 'enc-doc',
+         document_type = 'DNI', languages_encrypted = 'enc-lang',
+         phone = '+5411777777${missing ? '1' : '2'}00',
+         phone_verified_normalized = normalize_phone_ar('+5411777777${missing ? '1' : '2'}00'),
+         phone_verified_at = now(), phone_verified_method = 'otp_whatsapp_template',
+         knowledge_level = 'BASIC', title_certificate = 'DEGREE', years_experience = '3-5',
+         experience_types = ${value}, preferred_types = ARRAY['TEA'],
+         preferred_age_range = ARRAY['CHILD']
+       WHERE id = $1`,
+      [workerId],
+    );
+    expect((await callFn(workerId)).includes('experience_types')).toBe(missing);
   });
 });
 
@@ -273,7 +297,7 @@ async function fillRegistration(workerId: string): Promise<void> {
     [workerId, phone],
   );
   await pool.query(
-    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. Corrientes 1234', 10)`,
+    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Corrientes 1234', 10, -34.6, -58.4)`,
     [workerId],
   );
   await pool.query(
@@ -441,7 +465,7 @@ describe('Guard fn_guard_registered_status — decide pelo dono, lendo a linha n
   it('UPDATE que preenche os campos E muda status para REGISTERED no mesmo comando PASSA', async () => {
     const id = await makeWorker('INCOMPLETE_REGISTER', 'guard-mesmo-update', 'CAREGIVER');
     // satélites já existem; os campos do cadastro chegam no MESMO UPDATE que muda o status
-    await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. X 1', 5)`, [id]);
+    await pool.query(`INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. X 1', 5, -34.6, -58.4)`, [id]);
     await pool.query(
       `INSERT INTO worker_availability (worker_id, day_of_week, start_time, end_time, timezone)
        VALUES ($1, 2, '08:00', '18:00', 'America/Argentina/Buenos_Aires')`,
@@ -555,5 +579,87 @@ describe('phone_unverified no dono da completude (fn_worker_missing_fields_of)',
     const r = await callFn(await comTelefone('d', { phone: false }));
     expect(r).toContain('phone');
     expect(r).not.toContain('phone_unverified');
+  });
+});
+
+// spec 130 / P1 — a área de atendimento só conta com ponto geográfico válido e não apagada
+describe('worker_service_areas conta só com ponto válido (spec 130)', () => {
+  async function withArea(tag: string, lat: string, lng: string, deleted: boolean): Promise<string[]> {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', tag);
+    await pool.query(
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude, deleted_at)
+       VALUES ($1, 'Av. Test 1', 10, ${lat}, ${lng}, ${deleted ? 'now()' : 'NULL'})`,
+      [workerId],
+    );
+    return callFn(workerId);
+  }
+
+  it('área com location nula (sem lat/lng) → inclui "worker_service_area_unlocated"', async () => {
+    expect(await withArea('sa-null', 'NULL', 'NULL', false)).toContain('worker_service_area_unlocated');
+  });
+
+  it('área com ponto (0,0) → inclui "worker_service_area_unlocated"', async () => {
+    expect(await withArea('sa-zero', '0', '0', false)).toContain('worker_service_area_unlocated');
+  });
+
+  it('área apagada (deleted_at preenchido) → inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-deleted', '-34.6', '-58.4', true)).toContain('worker_service_areas');
+  });
+
+  it('área com ponto válido e não apagada → NÃO inclui "worker_service_areas"', async () => {
+    expect(await withArea('sa-good', '-34.6', '-58.4', false)).not.toContain('worker_service_areas');
+  });
+});
+
+// spec 131 / BO-03 + F16 — fase 0: estes casos nascem VERMELHOS (o conserto é a migration 626).
+// Endereço sem ponto ≠ sem área: token próprio. Documento '' não conta como enviado.
+describe('área sem ponto e documento vazio (spec 131)', () => {
+  const AREA_TOKENS = ['worker_service_areas', 'worker_service_area_unlocated'];
+
+  async function areaTokens(tag: string, lat: string, lng: string): Promise<string[]> {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', `s131-${tag}`);
+    await pool.query(
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Av. Test 131', 10, ${lat}, ${lng})`,
+      [workerId],
+    );
+    return (await callFn(workerId)).filter((t) => AREA_TOKENS.includes(t));
+  }
+
+  async function withEmptyIdentityDocument(tag: string, strict: boolean): Promise<string[]> {
+    const id = await makeWorkerWithDocs('REGISTERED', `s131-${tag}`, 'CAREGIVER', 'validated');
+    await pool.query(`UPDATE worker_documents SET identity_document_url = '' WHERE worker_id = $1`, [id]);
+    return strict ? callStrict(id) : callFn(id);
+  }
+
+  it('área com linha+raio e location NULL → worker_service_area_unlocated, não worker_service_areas', async () => {
+    const tokens = await areaTokens('unlocated', 'NULL', 'NULL');
+    expect(tokens).toContain('worker_service_area_unlocated');
+    expect(tokens).not.toContain('worker_service_areas');
+  });
+
+  it('área com ponto (0,0) → worker_service_area_unlocated, não worker_service_areas', async () => {
+    const tokens = await areaTokens('zero', '0', '0');
+    expect(tokens).toContain('worker_service_area_unlocated');
+    expect(tokens).not.toContain('worker_service_areas');
+  });
+
+  it('documento de identidade vazio (\'\'), modo padrão → inclui worker_documents', async () => {
+    expect(await withEmptyIdentityDocument('doc-empty', false)).toContain('worker_documents');
+  });
+
+  it('documento de identidade vazio (\'\'), modo estrito → inclui worker_documents', async () => {
+    expect(await withEmptyIdentityDocument('doc-empty-strict', true)).toContain('worker_documents');
+  });
+
+  // controles verdes: provam que a medição distingue os três estados
+  it('controle: sem área nenhuma → worker_service_areas', async () => {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', 's131-no-area');
+    const tokens = (await callFn(workerId)).filter((t) => AREA_TOKENS.includes(t));
+    expect(tokens).toEqual(['worker_service_areas']);
+  });
+
+  it('controle: área com ponto válido → nenhum token de área', async () => {
+    expect(await areaTokens('good', '-34.6', '-58.4')).toEqual([]);
   });
 });

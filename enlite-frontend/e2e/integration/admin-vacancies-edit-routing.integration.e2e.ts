@@ -217,7 +217,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

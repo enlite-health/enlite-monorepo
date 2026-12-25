@@ -1,7 +1,7 @@
 /**
  * IAnaCareApiClient — porta HTTP de baixo nível para a API AnaCare v2.
  *
- * Espelha o padrão de ITalentumApiClient.ts: interface pura de domínio +
+ * Espelha o padrão de porta de domínio: interface pura de domínio +
  * DTOs co-localizados. Implementação em infrastructure/anacare/AnaCareClient.ts.
  *
  * Ref: ebrain:docs/arquitetura/repos/infra/docs/features/anacare/agencies-integration-api-v2.md

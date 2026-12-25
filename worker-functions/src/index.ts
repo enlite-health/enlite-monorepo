@@ -55,6 +55,10 @@ import {
   mountDailyReportPendingAlertsInternal,
   PresenceReviewController,
   createAdminPresenceReviewRoutes,
+  PresenceTimeController,
+  createAdminPresenceTimeRoutes,
+  PayrollPeriodController,
+  createAdminPayrollPeriodRoutes,
   createPresenceAlertsInternalRoutes,
   createAdminPatientsRoutes,
   createAdminInsuranceRoutes,
@@ -66,6 +70,10 @@ import {
 } from '@modules/case';
 import { WorkerItineraryMeController } from '@modules/case/interfaces/controllers/WorkerItineraryMeController';
 import { buildWorkerDailyReportController } from '@modules/case/interfaces/controllers/buildWorkerDailyReportController';
+import { buildWorkerShiftChangeRequestController } from '@modules/case/interfaces/controllers/buildWorkerShiftChangeRequestController';
+import { buildDailyWorkerNotices, buildWorkerNoticesMeController } from '@modules/worker/interfaces/controllers/buildWorkerNotices';
+import { ShiftChangeReviewController } from '@modules/case/interfaces/controllers/ShiftChangeReviewController';
+import { createAdminShiftChangeRequestRoutes } from '@modules/case/interfaces/routes/adminShiftChangeRequestRoutes';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
@@ -87,7 +95,7 @@ import {
 } from '@modules/identity';
 import { createClientPolicyEngine } from '@modules/identity/clientAuthorization/createClientPolicyEngine';
 import { StaffOrClientEngine, staffGroupGoverns } from '@modules/identity/clientAuthorization/StaffOrClientEngine';
-import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
+import { EncuadreController, VacanciesController, VacancyTalentumController, VacancyMatchController, WJAFunnelController, WJAFunnelTableController, EncuadreDashboardController, AnalyticsController, VacancyCrudController, PublicVacancyController, WorkerApplicationsController, MyEnquadresController, MyOpenPrescreeningController, VacancyAddressReviewController, PublicJobsController, AdmissionSchedulingController } from '@modules/matching';
 import { AdminWorkersController, AdminWorkerTestFlagController, AdminWorkerProfileController, AdminWorkerServiceAreaController, createAdminWorkerRoutes } from '@modules/worker';
 import { AdminWorkersAuxController } from './modules/worker/interfaces/controllers/AdminWorkersAuxController';
 import { AdminWorkersMapController } from './modules/worker/interfaces/controllers/AdminWorkersMapController';
@@ -98,7 +106,6 @@ import { buildChatwootClient } from './bootstrap/buildChatwootClient';
 import { buildMessagingService } from './bootstrap/buildMessagingService';
 import { OutboxProcessor } from '@modules/notification/infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '@modules/notification/infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '@modules/notification/infrastructure/BulkDispatchTalentumScheduler';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { txBoundPool } from '@shared/database/txBoundPool';
 import { createMeAreasRouter } from '@modules/identity/interfaces/meAreasRoute';
@@ -108,6 +115,35 @@ import { createMessagingRoutes } from '@modules/notification/interfaces/routes/m
 import { correlationMiddleware } from './shared/logging/correlationMiddleware';
 import { dbSessionMiddleware } from './shared/database/dbSessionMiddleware';
 import { publicContextMiddleware, systemContextMiddleware } from './shared/database/systemContextMiddleware';
+import { PgReguaRepository } from '@modules/regua/infrastructure/PgReguaRepository';
+import { PgReguaLinkActions } from '@modules/regua/infrastructure/PgReguaLinkActions';
+import { HmacActionTokens } from '@modules/regua/infrastructure/HmacActionTokens';
+import { createReguaActionHandlers } from '@modules/regua/interfaces/reguaActionRoutes';
+import { createReguaInternalRoutes } from '@modules/regua/interfaces/reguaInternalRoutes';
+import { createReguaInboundReplyHandler } from '@modules/regua/interfaces/reguaInboundReplyRoute';
+import { requireBearerApiKey } from '@modules/identity/interfaces/middleware/requireBearerApiKey';
+import { FireStepUseCase } from '@modules/regua/application/FireStepUseCase';
+import { CloudTasksReguaScheduler } from '@modules/regua/infrastructure/CloudTasksReguaScheduler';
+import { PgReguaFactsReader } from '@modules/regua/infrastructure/PgReguaFactsReader';
+import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMessageComposer';
+import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
+import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
+import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
+import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
+import { ResolveReguaSignalUseCase } from '@modules/regua/application/ResolveReguaSignalUseCase';
+import { PgReguaSignalStore } from '@modules/regua/infrastructure/PgReguaSignalStore';
+import { HandleReguaReplyUseCase } from '@modules/regua/application/HandleReguaReplyUseCase';
+import { ChooseEncuadreSlotUseCase } from '@modules/regua/application/ChooseEncuadreSlotUseCase';
+import { createReguaSlotsProvider } from './shared/events/handlers/ReguaSlotsProvider';
+import { PgReguaReplyLocator } from '@modules/regua/infrastructure/PgReguaReplyLocator';
+import { PgInviteDecliner } from '@modules/regua/infrastructure/PgInviteDecliner';
+import { createReguaApplicationBlockedHandler, createReguaApplicationHandler, createReguaApplicationRejectedHandler } from '@shared/events/handlers/ReguaApplicationHandler';
+import { createReguaRegistrationCompletedHandler } from '@shared/events/handlers/ReguaRegistrationCompletedHandler';
+import { createReguaVacancyClosedHandler } from '@shared/events/handlers/ReguaVacancyClosedHandler';
+import { createReguaPrescreeningHandler } from '@shared/events/handlers/ReguaPrescreeningHandler';
+import { createReguaPresenceHandler } from '@shared/events/handlers/ReguaPresenceHandler';
+import { readWorkerMissingFields } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 import { staffAccessLogMiddleware } from './shared/logging/staffAccessLog';
 import { noStoreMiddleware } from './shared/http/noStoreMiddleware';
 import { startServer } from './bootstrap/startServer';
@@ -201,7 +237,7 @@ import { createAccountLinkRoutes } from '@modules/account-link/accountLinkRoutes
 import { registerAdminMaintenanceRoutes } from './bootstrap/registerAdminMaintenanceRoutes';
 import { registerAdmissionInternalJobRoutes } from './bootstrap/registerAdmissionInternalJobRoutes';
 import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreInternalJobRoutes';
-import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from '@modules/integration';
+import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
 import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes, createPrescreeningReminderInternalRoutes } from '@modules/matching';
 import { WorkerRepository } from '@modules/worker';
@@ -327,6 +363,8 @@ const jobsController = new JobsController(new JobScraperService());
 const workerDocumentsMeController = new WorkerDocumentsMeController();
 const workerItineraryMeController = new WorkerItineraryMeController();
 const workerDailyReportMeController = buildWorkerDailyReportController();
+const workerShiftChangeRequestMeController = buildWorkerShiftChangeRequestController();
+const workerNoticesMeController = buildWorkerNoticesMeController();
 const workerJobsByRadiusController = new WorkerJobsByRadiusController();
 const adminWorkerDocumentsController = new AdminWorkerDocumentsController();
 const workerAdditionalDocsMeController = new WorkerAdditionalDocsMeController();
@@ -343,6 +381,7 @@ const funnelTableController = new WJAFunnelTableController();
 const dashboardController = new EncuadreDashboardController();
 const workerApplicationsController = new WorkerApplicationsController();
 const myEnquadresController = new MyEnquadresController();
+const myOpenPrescreeningController = new MyOpenPrescreeningController();
 const adminWorkersController = new AdminWorkersController();
 const adminWorkerTestFlagController = new AdminWorkerTestFlagController();
 const adminWorkerProfileController = new AdminWorkerProfileController();
@@ -434,6 +473,35 @@ const publicVacancyRateLimit = rateLimit({
 app.get('/api/vacancies/:id', routeClass('public'), publicVacancyRateLimit, publicContextMiddleware('public:/api/vacancies/:id'), (req: Request, res: Response) => {
   publicVacancyController.getById(req, res);
 });
+
+// Régua de comunicação (spec 123 DF-21/SUP-17): link assinado do e-mail. Pública, sem authMiddleware; sem
+// REGUA_LINK_HMAC_SECRET os handlers respondem 503 (falha fechada). O GET não tem efeito; o POST é idempotente.
+const reguaActionRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many requests',
+});
+const reguaRepo = new PgReguaRepository(DatabaseConnection.getInstance().getPool());
+const reguaTokens = process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(process.env.REGUA_LINK_HMAC_SECRET) : null;
+const reguaActionHandlers = createReguaActionHandlers({
+  tokens: reguaTokens,
+  steps: reguaRepo,
+  // `reguaReply` nasce mais abaixo (precisa do Cloud Tasks); a closure só é chamada em request, depois do boot.
+  actions: new PgReguaLinkActions(DatabaseConnection.getInstance().getPool(), reguaRepo, {
+    declineByStep: (id) => reguaReply.declineByStep(id),
+    slotByStep: (id, choice) => reguaReply.slotByStep(id, choice),
+  }),
+  clock: { now: () => new Date() },
+});
+app.get('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.show);
+app.post('/regua/acao', routeClass('public'), reguaActionRateLimit, publicContextMiddleware('public:/regua/acao'), reguaActionHandlers.execute);
+// Resposta à régua que chega pela Luz (Chatwoot → triage-service): a Luz pergunta antes de responder. SÓ a chave de API da Luz
+// (Bearer, como ela já chama /api/admin/workers/*), nunca token de staff. ANTES dos `app.use('/api/internal', ...)`: o da régua
+// abaixo barra tudo sem X-Internal-Secret.
+app.post('/api/internal/regua/inbound-reply', routeClass('service'), requireBearerApiKey(authService), systemContextMiddleware('webhook:regua-inbound-reply'),
+  createReguaInboundReplyHandler({ execute: (input) => reguaReply.execute(input) }));
 
 app.get('/api/jobs', routeClass('public'), publicContextMiddleware('public:/api/jobs'), (req: Request, res: Response) => {
   jobsController.getJobs(req, res);
@@ -551,6 +619,23 @@ app.get('/api/workers/me/daily-report-templates', routeClass('client-policy'), a
 app.put('/api/workers/me/daily-reports/:reportId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
   workerDailyReportMeController.put(req, res);
 });
+// spec 133: the caregiver asks to change or cancel a shift. Identity only from the token; `:requestId` and never `:id`, for the reason above.
+app.get('/api/workers/me/shift-change-requests', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerShiftChangeRequestMeController.list(req, res);
+});
+app.put('/api/workers/me/shift-change-requests/:requestId', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerShiftChangeRequestMeController.put(req, res);
+});
+// spec 133: the caregiver's notices. Identity only from the token; `:noticeId` and never `:id`, for the reason above.
+app.get('/api/workers/me/notices', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  workerNoticesMeController.list(req, res);
+});
+app.put('/api/workers/me/notices/read', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerNoticesMeController.readMany(req, res);
+});
+app.put('/api/workers/me/notices/:noticeId/read', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), (req: Request, res: Response) => {
+  workerNoticesMeController.readOne(req, res);
+});
 app.put('/api/workers/me/general-info', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   workerController.saveGeneralInfo(req, res);
 });
@@ -573,6 +658,10 @@ app.get('/api/workers/me/enquadres', routeClass('client-policy'), authMiddleware
 });
 app.put('/api/workers/me/enquadres/:eventId/response', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'update'), appChannel(), (req: Request, res: Response) => {
   myEnquadresController.respond(req, res);
+});
+// Spec 120: o questionário de pré-seleção que a PRÓPRIA prestadora deixou aberto (a raiz do app a leva até ele; identidade só pelo token).
+app.get('/api/workers/me/prescreening/open', routeClass('client-policy'), authMiddleware.requireAuth(), authMiddleware.requirePermission('worker', 'read'), (req: Request, res: Response) => {
+  myOpenPrescreeningController.getMine(req, res);
 });
 
 // ========== User Routes ==========
@@ -861,6 +950,14 @@ app.use('/api/admin', createAdminDailyReportRoutes(buildAdminDailyReportControll
 // ========== Fila de revisão de presença da coordenação (emenda 077 §6) — célula presence_exception:review ==========
 app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewController(), authMiddleware, permissionMiddleware));
 
+// ========== Shift change requests of the caregivers (spec 133 B2) — cell patient_itinerary:update ==========
+app.use('/api/admin', createAdminShiftChangeRequestRoutes(new ShiftChangeReviewController(), authMiddleware, permissionMiddleware));
+
+// ========== Ajuste de hora da coordenação (spec 126 F5) — células presence_time:request e presence_time:decide ==========
+app.use('/api/admin', createAdminPresenceTimeRoutes(new PresenceTimeController(), authMiddleware, permissionMiddleware));
+// Fechar e reabrir o período da folha (spec 126 F8/T805) — células payroll_period:close e payroll_period:reopen
+app.use('/api/admin', createAdminPayrollPeriodRoutes(new PayrollPeriodController(), authMiddleware, permissionMiddleware));
+
 // ========== Quadro C — time do serviço contratado (cadeia Fase 10) ==========
 app.use('/api/admin', createAdminServiceTeamRoutes(new AdminServiceTeamController(), authMiddleware, permissionMiddleware));
 app.use('/api/admin', createAdminServiceTeamContactRoutes(new AdminServiceTeamContactController(), authMiddleware, permissionMiddleware));
@@ -914,6 +1011,13 @@ app.use('/api/admin', createAdminCostsRoutes(createGetCostOverviewUseCase(), aut
 app.use('/api/admin', createWorkerContextRoutes(workerContextController, authMiddleware, permissionMiddleware));
 
 // ========== Admin Vacancies (extracted router) ==========
+// spec 123 T061: botão do sinal da régua no card. `reguaEvents`/`reguaSlots` nascem mais abaixo (precisam do Cloud Tasks e da agenda);
+// os closures só rodam em request, depois do boot.
+const reguaSignalResolver = new ResolveReguaSignalUseCase({
+  signals: new PgReguaSignalStore(DatabaseConnection.getInstance().getPool()),
+  events: { execute: (input) => reguaEvents.execute(input) },
+  freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
+});
 app.use('/api/admin', createAdminVacanciesRoutes(
   vacanciesController,
   vacancyCrudController,
@@ -927,6 +1031,7 @@ app.use('/api/admin', createAdminVacanciesRoutes(
   permissionMiddleware,
   vacancyAddressReviewController,
   funnelTableController,
+  reguaSignalResolver,
 ));
 
 // ========== Mensagem por etapa (DEC-12) ==========
@@ -971,28 +1076,95 @@ const domainEventProcessor = new DomainEventProcessor(dbPool);
 registerFunnelStageHandlers(domainEventProcessor, dbPool, pubsubClient, tokenService);
 
 domainEventProcessor.registerHandler(
-  'vacancy.created',
-  createVacancyAutoInviteHandler(dbPool, cloudTasksClient),
-);
-
-domainEventProcessor.registerHandler(
   'worker.mirror_requested',
   createAnaCareMirrorHandler(),
 );
 
-domainEventProcessor.registerHandler(
-  'worker.registration_completed',
-  createPromoteBlockedApplicationsHandler(dbPool),
-);
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);
-const bulkDispatchTalentumScheduler = new BulkDispatchTalentumScheduler(dbPool, messagingService);
 const domainEventBacklogService = new DomainEventBacklogService(dbPool);
 const anaCareMirrorHealthService = new AnaCareMirrorHealthService(dbPool);
 const messagingRetentionService = new MessagingRetentionService(dbPool);
 const talentumAlarmNotifier = new TalentumWebhookAlarmNotifier({ pool: dbPool });
-const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
+const internalController = new InternalController(domainEventProcessor, outboxProcessor, bulkDispatchScheduler, domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, new TherapeuticContactReminderHealthService(dbPool), new ItineraryDailyRunHealthService(dbPool), new TalentumWebhookHealthService(dbPool), talentumAlarmNotifier);
 app.use('/api/internal', systemContextMiddleware('job:internal'), createInternalRoutes(internalController, pingVertex));
+// spec 123 T041: alvo da Cloud Task `regua-<stepId>` (fila `regua-steps`). Mesmo guard dos jobs internos (OIDC ou X-Internal-Secret).
+const reguaFire = new FireStepUseCase({
+  repo: reguaRepo,
+  scheduler: new CloudTasksReguaScheduler(cloudTasksClient),
+  clock: { now: () => new Date() },
+  facts: new PgReguaFactsReader(dbPool),
+  composer: new PgReguaMessageComposer(
+    dbPool, tokenService, reguaTokens, { now: () => new Date() }, process.env.REGUA_LINK_PUBLIC_BASE_URL ?? 'https://api.enlite.health', reguaRepo,
+  ),
+  outbox: new PgReguaOutbox(dbPool, cloudTasksClient, reportError),
+  email: buildReguaEmailSender(),
+  signer: { sign: (stepId) => (reguaTokens ? reguaTokens.issue(stepId, 'baixa', new Date()) : null) },
+  reportError,
+  isProduction: process.env.NODE_ENV === 'production',
+});
+app.use('/api/internal', systemContextMiddleware('job:regua'), internalAuthMiddleware, createReguaInternalRoutes(reguaFire));
+// spec 123 T043: a postulação (portal, botão, kanban) fecha a R01 e abre a R02 (cadastro incompleto) ou a R03.
+const reguaEventDeps = {
+  repo: reguaRepo,
+  scheduler: new CloudTasksReguaScheduler(cloudTasksClient),
+  clock: { now: () => new Date() },
+  facts: new PgReguaFactsReader(dbPool),
+};
+// spec 123 T057: horários do encuadre = agenda do recrutador da vaga (assignee_uid) pelo EnquadreEventService; o Calendar/Meet é o do stack (dublê em teste).
+const reguaSlots = createReguaSlotsProvider({ db: dbPool, enquadre: enquadreEventService, clock: reguaEventDeps.clock });
+// spec 123 T055/T057: resposta do prestador (botão, dígito ou link "declinar"/"agendar") entra na mesma máquina da régua.
+const reguaEvents = new HandleReguaEventUseCase(reguaEventDeps);
+const reguaReply = new HandleReguaReplyUseCase({
+  repo: reguaRepo,
+  locator: new PgReguaReplyLocator(dbPool),
+  events: reguaEvents,
+  decliner: new PgInviteDecliner(dbPool, pubsubClient),
+  slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents, reportError }),
+});
+const reguaApplicationDeps = {
+  open: new OpenReguaUseCase(reguaEventDeps),
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
+  registrationComplete: async (workerId: string) => {
+    const missing = await readWorkerMissingFields(dbPool, workerId);
+    if (missing === null) throw new Error('worker completeness unavailable'); // não é "incompleto": o evento é retentado
+    return missing.length === 0;
+  },
+};
+domainEventProcessor.registerHandler('application.created', createReguaApplicationHandler(reguaApplicationDeps));
+// Tentativa barrada por cadastro incompleto (403, sem candidatura): é o que abre a R02 para quem nunca chega ao application.created.
+domainEventProcessor.registerHandler('application.blocked', createReguaApplicationBlockedHandler(reguaApplicationDeps));
+// Rejeitada à mão (Kanban ou quadro do encuadre): para os lembretes do questionário (R03) daquela vaga.
+domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler(reguaApplicationDeps));
+// spec 123 SUP-37: cadastro completo fecha a R02 e abre a R03 por vaga. O processador guarda UM handler por evento, então o
+// `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
+const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);
+const reguaOnRegistration = createReguaRegistrationCompletedHandler({
+  open: new OpenReguaUseCase(reguaEventDeps),
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
+  vacancies: reguaRepo,
+});
+domainEventProcessor.registerHandler('worker.registration_completed', async (payload, meta) => {
+  const failures: unknown[] = [];
+  for (const run of [promoteBlockedOnRegistration, reguaOnRegistration]) {
+    try { await run(payload, meta); } catch (err) { failures.push(err); }
+  }
+  if (failures.length > 0) throw failures[0];
+});
+// spec 123 T047: vaga criada → R01 para os ATs no raio (5 km; 10 km se < 50) e sinal manual para o resto; não envia o template antigo.
+domainEventProcessor.registerHandler('vacancy.created', createVacancyAutoInviteHandler(dbPool, {
+  open: new OpenReguaUseCase(reguaEventDeps),
+  openManual: new OpenManualContactUseCase({ repo: reguaRepo, clock: reguaEventDeps.clock }),
+  facts: reguaEventDeps.facts,
+  repo: reguaRepo,
+  clock: reguaEventDeps.clock,
+  isProduction: process.env.NODE_ENV === 'production',
+}));
+// spec 123 T045: vaga fechada/baixada (4 escritores de status) → C-E em toda R01 aberta dela.
+domainEventProcessor.registerHandler('vacancy.closed', createReguaVacancyClosedHandler({
+  repo: reguaRepo,
+  handle: new HandleReguaEventUseCase(reguaEventDeps),
+}));
 app.use(
   '/api/internal',
   systemContextMiddleware('job:internal'),
@@ -1012,7 +1184,7 @@ app.use(
   '/api/internal',
   systemContextMiddleware('job:itinerary-daily'),
   internalAuthMiddleware,
-  createItineraryDailyInternalRoutes(new ItineraryDailyInternalController()),
+  createItineraryDailyInternalRoutes(new ItineraryDailyInternalController(buildDailyWorkerNotices())),
 );
 
 // emenda 077 §5 (F6): alerta de presença à coordenação (turno sem saída 4 h depois do fim; entrada recusada sem entrada aceita). Cloud Scheduler a cada 15 min.
@@ -1033,9 +1205,9 @@ const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
   new ProcessTalentumPrescreening(new TalentumPrescreeningRepository(), new WorkerRepository(), new JobPostingLookup(dbPool), dbPool, pubsubClient, talentumAlarmNotifier),
   {
     // A busca no Talentum (prefetch) roda FORA da transação do processador; `execute` só grava no client dela (T-095-30).
-    prefetch: (data) => new CreateJobPostingFromTalentumUseCase(dbPool, talentumPrescreeningIdResolver).prefetch(data),
+    prefetch: (data) => new CreateJobPostingFromTalentumUseCase(dbPool).prefetch(data),
     execute: (data, environment, client, prefetched) =>
-      new CreateJobPostingFromTalentumUseCase(client ? txBoundPool(client) : dbPool, talentumPrescreeningIdResolver)
+      new CreateJobPostingFromTalentumUseCase(client ? txBoundPool(client) : dbPool)
         .execute(data, environment, prefetched as CreateJobPostingFromTalentumPrefetch | undefined),
   },
 );
@@ -1046,11 +1218,20 @@ app.use(
   createTalentumInboxInternalRoutes(new TalentumInboxInternalController(talentumInboxProcessor, dbPool)),
 );
 // spec 114: eventos do prescreening-service (push do Pub/Sub); idempotente por eventId, uma transação por evento.
+// spec 123 T049: COMPLETED/ANALYZED também seguem para a régua (R03 → OK; R04 abre com S0; veredito → S2/S1b/fim).
+// freeSlots (T057): 3 horários livres do recrutador da vaga; sem agenda (assignee_uid vazio/sem Google) o S2 pula e deixa o sinal VALIDATE_SHIFTS (SUP-20).
 app.use(
   '/api/internal',
   systemContextMiddleware('job:prescreening-events'),
   internalAuthMiddleware,
-  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier)),
+  createPrescreeningEventsInternalRoutes(new ProcessPrescreeningServiceEvent(
+    dbPool, new TalentumPrescreeningRepository(), pubsubClient, talentumAlarmNotifier,
+    createReguaPrescreeningHandler({
+      open: new OpenReguaUseCase(reguaEventDeps),
+      handle: new HandleReguaEventUseCase(reguaEventDeps),
+      freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
+    }),
+  )),
 );
 // spec 114 (T022): carga da cópia das perguntas de UMA vaga no prescreening-service (rota interna; ninguém a chama sozinho).
 app.use(
@@ -1088,6 +1269,8 @@ registerAdmissionInternalJobRoutes(app, { db: admissionDb, externals: admissionE
 registerEnquadreInternalJobRoutes(app, {
   db: admissionDb,
   meet: admissionExternals.meet,
+  // spec 123 T051/T057: presença medida → R04 (present encerra; absent abre o S4b com os horários livres do recrutador; sem agenda, pula e deixa o sinal).
+  regua: createReguaPresenceHandler({ handle: new HandleReguaEventUseCase(reguaEventDeps), freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId) }),
   import: { tokens: tactiqLinkService, mcp: admissionExternals.tactiq.mcp, vault: admissionExternals.enquadreVault, summary: admissionExternals.enquadreSummary, notices: enquadreImportNotices },
 });
 
@@ -1182,6 +1365,7 @@ startServer(app, useCerbos, { twilioMessagingService, periskopeMessagingService 
   // worker-functions por causa do painel tiraria do ar app do prestador, leads
   // e webhooks (lex C2).
   beforeListen: () => runPermissionsBootTasks(app, permissionsBoundary),
+  reguaReply,
 })
   .catch((err) => {
     console.error('[startup] falha fatal ao subir o servidor:', err);

@@ -85,7 +85,7 @@ jobs:
       # O Dockerfile (compartilhado com prd) só copia package*.json, tsconfig, src, migrations e scripts, e
       # architecture/ está fora do contexto (worker-functions/). Sem o arquivo o Parallel Run nunca liga
       # (route_ownership_arquivo_invalido;reason=ausente). Em vez de mexer no Dockerfile, a stage põe a cópia
-      # dentro de scripts/, que o COPY já leva; prd não tem este passo e segue sem o arquivo.
+      # dentro de scripts/, que o COPY já leva; prd tem o mesmo passo (backend-prd.yml).
       - name: 'Incluir ownership.json no contexto de build (só stage)'
         run: cp ../architecture/ownership.json scripts/ownership.json
 
@@ -179,6 +179,7 @@ jobs:
             ADMISSION_EXTERNALS=fake
             ENLITE_DEPLOY_ENV=stage
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
+            PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
           secrets: |
             DB_PASSWORD=enlite-runtime-db-password:latest
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest

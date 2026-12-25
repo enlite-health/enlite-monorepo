@@ -27,6 +27,12 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
   },
 }));
 
+const mockClientQuery = jest.fn();
+const mockWithActorContext = jest.fn((_pool: unknown, fn: (c: unknown) => unknown) => fn({ query: mockClientQuery }));
+jest.mock('@shared/database/actorContext', () => ({ withActorContext: (...a: [unknown, (c: unknown) => unknown]) => mockWithActorContext(...a) }));
+const mockEnqueue = jest.fn().mockResolvedValue('evt-1');
+jest.mock('@shared/events/enqueueDomainEvent', () => ({ enqueueDomainEvent: (...a: unknown[]) => mockEnqueue(...a) }));
+
 const mockLoggerChild = jest.fn().mockReturnValue({
   info: jest.fn(),
   warn: jest.fn(),
@@ -83,6 +89,8 @@ describe('BlockedApplicationRepository', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Dentro da transação o upsert vai pelo client; por padrão ele responde como o pool (e como linha nova).
+    mockClientQuery.mockImplementation(async (...q: unknown[]) => ({ rows: [{ inserted: true }], ...((await mockQuery(...q)) ?? {}) }));
     repo = new BlockedApplicationRepository();
   });
 
@@ -190,6 +198,33 @@ describe('BlockedApplicationRepository', () => {
     expect(childLogger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ msg: expect.stringContaining('failed to parse') }),
     );
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('registration_incomplete: upsert e evento na MESMA transação, pelo helper do dono; linha nova=%s → %i evento(s)', async (inserted, n) => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ missing: '["first_name"]' }] }); // fn_worker_missing_fields
+    mockClientQuery.mockResolvedValueOnce({ rows: [{ inserted }] });
+    await repo.upsert({ workerId: WORKER_ID, jobPostingId: JOB_ID, reason: 'registration_incomplete', acquisitionChannel: null });
+
+    expect(mockWithActorContext).toHaveBeenCalledTimes(1);
+    const [sql] = mockClientQuery.mock.calls[0];
+    expect(sql).toContain('INSERT INTO worker_blocked_applications');
+    expect(sql).toContain('RETURNING (xmax = 0) AS inserted'); // retentativa (UPDATE) não emite de novo
+    expect(sql).not.toContain('domain_events'); // a tabela é do módulo notification: só o helper grava
+    expect(mockEnqueue).toHaveBeenCalledTimes(n);
+    if (n) expect(mockEnqueue).toHaveBeenCalledWith({ query: mockClientQuery }, {
+      event: 'application.blocked', payload: { workerId: WORKER_ID, vacancyId: JOB_ID, source: 'portal' },
+    });
+  });
+
+  it.each(['worker_not_found', 'worker_disabled'] as const)('%s: NÃO emite application.blocked (não há cadastro incompleto a cobrar)', async (reason) => {
+    if (reason !== 'worker_disabled') mockQuery.mockResolvedValueOnce({ rows: [{ missing: '[]' }] }); // fn_worker_missing_fields
+    mockQuery.mockResolvedValueOnce({ rowCount: 1 });
+    await repo.upsert({ workerId: WORKER_ID, jobPostingId: JOB_ID, reason, acquisitionChannel: null });
+    const insertCall = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO worker_blocked_applications'))!;
+    expect(insertCall[0]).not.toContain('domain_events');
   });
 
   it('propaga erro quando o INSERT falha', async () => {

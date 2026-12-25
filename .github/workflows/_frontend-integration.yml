@@ -36,9 +36,15 @@ on:
         required: false
         type: string
         default: main
+      somente_prescreening:
+        description: true = só o job `prescreening` roda (PR sem mudança de frontend, só backend ligado à pré-seleção; D1038).
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   integration-e2e:
+    if: ${{ !inputs.somente_prescreening }}
     # 2 shards do Playwright (item 12 da spec 038): cada shard sobe a stack inteira na sua
     # própria VM e roda metade dos testes. `fail-fast: false` deixa o outro shard terminar
     # (o relatório de cada um fica disponível); o `gate` do pr-gate.yml reprova se qualquer
@@ -350,6 +356,95 @@ jobs:
             enlite-frontend/test-results/
           retention-days: 7
 
+  # ── Job `visual-131`: régua de PIXEL do cadastro (spec 131) — BLOQUEANTE, compara screenshot de verdade ──
+  #
+  # Até a spec 131 o CI não comparava nenhuma screenshot: todos os outros passos de Playwright deste arquivo ignoram
+  # as baselines (flag de ignorar snapshots; as 360 baselines antigas são `*-darwin.png`, e o runner é Linux). Este é o PRIMEIRO passo que
+  # compara pixel e reprova o merge. Como o `gate` do pr-gate.yml depende do job que chama este workflow, um job vermelho
+  # aqui reprova o PR.
+  #
+  # Baseline e comparação saem da MESMA imagem Docker (`mcr.microsoft.com/playwright:v<versão do @playwright/test>-noble`),
+  # por isso a versão do lockfile é conferida ANTES: se alguém subir o Playwright sem trocar a tag desta imagem (e sem
+  # regerar as baselines `*-linux.png`), o job falha na hora, em vez de reprovar por pixel sem explicação.
+  # Atualizar baseline é ato explícito (`--update-snapshots` à mão, antes/depois no corpo do PR) — nunca neste job.
+  visual-131:
+    # ubuntu-latest virou 26.04 (11/2026) e a imagem do Playwright fixada é a `noble` — runner fixado em 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Postgres + API como no job `integration-e2e` (mesmos arquivos de compose, mesma API em `USE_MOCK_AUTH`), sem emulador
+      # Firebase: o login da régua é mock por teste. O override de CORS é necessário: o navegador da imagem abre o Vite em
+      # http://127.0.0.1:5199 e chama a API em outra origem (http://enlite-api:8080); sem a origem na lista, toda chamada falha.
+      - name: Sobe Postgres + API
+        working-directory: worker-functions
+        run: |
+          BASE="-f docker-compose.yml -f docker-compose.test.yml -f docker-compose.mock-auth.yml"
+          cat > "${RUNNER_TEMP}/visual-131-cors.yml" <<'YML'
+          services:
+            api:
+              environment:
+                CORS_ALLOWED_ORIGINS: "http://127.0.0.1:5199"
+          YML
+          docker compose $BASE up -d postgres fake-gcs
+          espera() {
+            for i in $(seq 1 60); do
+              curl -sf "$2" >/dev/null && echo "$1 pronto" && return 0
+              sleep 2
+            done
+            echo "::error::$1 não respondeu em 120s ($2)"
+            return 1
+          }
+          espera "fake-gcs" http://localhost:54443/storage/v1/b || {
+            docker compose $BASE logs fake-gcs | tail -50
+            exit 1
+          }
+          curl -sf -X POST http://localhost:54443/storage/v1/b -H 'Content-Type: application/json' \
+            -d '{"name":"enlite-patient-photos-ci"}' >/dev/null
+          docker compose $BASE -f "${RUNNER_TEMP}/visual-131-cors.yml" up -d api
+          espera "api" http://localhost:8080/health || {
+            docker compose $BASE logs api | tail -50
+            exit 1
+          }
+
+      # A tag da imagem é a versão EXATA do Playwright do lockfile. Se divergir, `exit 1` (não reprova por pixel: reprova por causa).
+      - name: Versão do Playwright = tag da imagem
+        run: |
+          v=$(grep -A2 "'@playwright/test':" enlite-frontend/pnpm-lock.yaml | awk '/version:/{print $2}')
+          echo "playwright do lockfile: $v (imagem: v1.58.2-noble)"
+          [ "$v" = "1.58.2" ] || { echo "::error::Playwright do lockfile é $v, a imagem deste job é v1.58.2-noble: troque a tag E regere as baselines *-linux.png"; exit 1; }
+
+      # Um contêiner só, na rede do compose (a API é enlite-api:8080 e o Postgres enlite-postgres:5432 por nome). Nenhuma flag de ignorar baseline.
+      - name: Régua visual (comportamento + pixel) na imagem do Playwright
+        run: |
+          REDE=$(docker network ls --format '{{.Name}}' | grep -E 'enlite-network$')
+          [ "$(echo "$REDE" | wc -l)" = "1" ] || { echo "::error::esperava 1 rede do compose, achei: $REDE"; exit 1; }
+          docker run --rm --shm-size=1g --network "$REDE" \
+            -e API_URL=http://enlite-api:8080 \
+            -e E2E_PG_URL=postgresql://enlite_admin:enlite_password@enlite-postgres:5432/enlite_e2e \
+            -v "$PWD:/work" -w /work/enlite-frontend \
+            mcr.microsoft.com/playwright:v1.58.2-noble \
+            sh e2e/cadastro-131/run-visual-131.sh --reporter=list,html
+
+      - name: Logs da API (só quando falha)
+        if: failure()
+        working-directory: worker-functions
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.mock-auth.yml logs api | tail -60 | cut -c1-200
+
+      # Daqui sai o `*-actual.png` / `*-diff.png` de cada estado vermelho (e a base do modo artefato, se a baseline precisar nascer no CI).
+      - name: Relatório e imagens (só quando falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-131
+          path: |
+            enlite-frontend/test-results/
+            enlite-frontend/playwright-report/
+          retention-days: 14
+          if-no-files-found: warn
+
   # ── Job ISOLADO: conferência/envio/sync de horas do Ana Care ──
   #
   # Por que estes specs não entram no job `integration-e2e` acima: eles precisam do engine
@@ -379,6 +474,7 @@ jobs:
   #                           `ANACARE_SYNC_E2E_ERROR_SCENARIO=1` os outros cenários da spec
   #                           seriam pulados por `test.skip`.
   integration-e2e-anacare-hours:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -591,6 +687,7 @@ jobs:
   # `PERMISSION_ENFORCED_ROUTES`, não só `admin.patients` do Ana Care), e não
   # há cenário de ERRO que exija recriar a API no meio do job.
   integration-e2e-group-simulation:
+    if: ${{ !inputs.somente_prescreening }}
     # ubuntu-latest virou 26.04 (11/2026) e o Playwright fixado não instala o Chromium lá — fixado até subir o Playwright.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -906,11 +1003,16 @@ jobs:
           git fetch --quiet origin "$BASE_REF"
           ALTERADOS=$(git diff --name-only "origin/$BASE_REF...HEAD")
           echo "Arquivos alterados:"; echo "$ALTERADOS"
-          if grep -qE '^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)' <<< "$ALTERADOS"; then
+          # D1038: mudança em fluxo LIGADO à entrevista de pré-seleção (Kanban, aba kanban do paciente, matching, qualquer coisa
+          # `prescreening` em src/) também roda a tela do painel desse fluxo. O 2º regex é case-insensitive só para o nome.
+          RE_DIRETO='^(enlite-frontend/e2e/prescreening/|scripts/prescreening-stack-up\.sh$|\.github/workflows/_frontend-integration\.yml$)'
+          RE_LIGADOS='^(enlite-frontend/src/presentation/components/features/admin/Kanban/|enlite-frontend/src/presentation/components/features/admin/PatientDetail/kanban/|worker-functions/src/modules/matching/)'
+          RE_NOME='^(enlite-frontend|worker-functions)/src/.*prescreening'
+          if grep -qE "$RE_DIRETO|$RE_LIGADOS" <<< "$ALTERADOS" || grep -qiE "$RE_NOME" <<< "$ALTERADOS"; then
             echo "rodar=true" >> "$GITHUB_OUTPUT"
           else
             echo "rodar=false" >> "$GITHUB_OUTPUT"
-            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh nem este workflow"
+            echo "job prescreening pulado: o PR não toca e2e/prescreening/, scripts/prescreening-stack-up.sh, este workflow, o Kanban (admin/Kanban/, PatientDetail/kanban/), worker-functions/src/modules/matching/ nem caminho de src/ com prescreening"
           fi
 
   prescreening:
@@ -999,9 +1101,10 @@ jobs:
           tail -50 /tmp/vite-prescreening.log
           exit 1
 
-      # `--ignore-snapshots`: os prints de referência do chat-117 só existem para darwin (`*-darwin.png`); no Linux a asserção visual
-      # não tem baseline e o render difere. As asserções funcionais (oráculos no banco, medidas) rodam. DÉBITO: gerar os baselines
-      # linux e tirar a flag (lista de achados). O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
+      # Comparação de pixel LIGADA: os baselines linux (`*-prescreening-linux.png`) de prescreening-chat-117 e prescreening-aviso estão
+      # versionados (aprovados em 22/12; gerados neste mesmo job com `--update-snapshots`). Os outros specs do filtro (talentum-paridade-120,
+      # postularse-118, answers-card) não têm `toHaveScreenshot`. Regerar baseline: commit temporário com `--update-snapshots` + upload do `*-linux.png`.
+      # O passo @down (abaixo) segue com `--ignore-snapshots`: não há golden linux dele. O filtro de arquivo cresce com a T706 (talentum-paridade-120: Talentum stub em :9914, partner key e OIDC falsos por preload) e com
       # o aviso com aceite (T615) e o Postularse da web (118/T804), que ganharam as alternativas (recusa do aviso, cadastro incompleto, vaga sem questionario).
       - name: E2E do pre-screening (project prescreening)
         working-directory: enlite-frontend
@@ -1012,7 +1115,24 @@ jobs:
           PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
           MONOLITH_URL: http://localhost:8091
           E2E_BACKEND_URL: http://localhost:8091
-        run: npx playwright test --project=prescreening --ignore-snapshots prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118
+        run: npx playwright test --project=prescreening --grep-invert @down prescreening-chat-117 talentum-paridade-120 prescreening-aviso prescreening-postularse-118 prescreening-answers-card
+
+      # Caso @down do card "Notas por pregunta" (spec 116, CA-8): o serviço PARADO tem de virar 502 UNAVAILABLE e "no disponible" na tela.
+      # Passo próprio e por último: matar o serviço no meio do passo anterior derrubaria os outros arquivos da mesma pilha.
+      - name: E2E do pre-screening com o serviço parado (respostas @down)
+        working-directory: enlite-frontend
+        env:
+          PW_BASE_URL: http://localhost:5174
+          E2E_PG_CONTAINER: p114-postgres
+          E2E_FIREBASE_EMULATOR: http://127.0.0.1:9391
+          PRESCREENING_DB_URL: postgresql://prescreening_admin:prescreening_password@localhost:5442/prescreening_e2e
+          MONOLITH_URL: http://localhost:8091
+          E2E_BACKEND_URL: http://localhost:8091
+        run: |
+          pkill -f 'node dist/src/main'
+          for _ in $(seq 1 20); do curl -sf -o /dev/null http://localhost:8092/health || break; sleep 1; done
+          if curl -sf -o /dev/null http://localhost:8092/health; then echo "prescreening-service ainda responde em :8092"; exit 1; fi
+          npx playwright test --project=prescreening --ignore-snapshots --grep @down prescreening-answers-card
 
       - name: Logs da pilha (só quando falha; sem dado de prestadora)
         if: failure()

@@ -2,7 +2,7 @@ import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { IServiceAreaRepository } from '../ports/IServiceAreaRepository';
 import { SaveServiceAreaDTO, Worker } from '../domain/Worker';
 import { Result } from '@shared/utils/Result';
-import type { WorkerServiceArea } from '../domain/WorkerServiceArea';
+import { temPontoVivo, AREA_SEM_PONTO_ERRO, type WorkerServiceArea } from '../domain/WorkerServiceArea';
 import { APP_CHANNEL, type ProfileEditAttribution } from '../domain/profileEditSource';
 import { changedFields, recordProfileEditTrail } from './profileEditTrail';
 
@@ -13,6 +13,12 @@ export class SaveServiceAreaUseCase {
   ) {}
 
   async execute(data: SaveServiceAreaDTO, attribution: ProfileEditAttribution): Promise<Result<Worker>> {
+    // Sem ponto vivo não grava nada: a troca é DELETE + INSERT, então recusar AQUI (antes de qualquer escrita) preserva a área
+    // que já estava gravada. Vale para as 3 rotas (wizard passo 3, PUT do prestador/app, PUT do painel), que passam todas por aqui.
+    if (!temPontoVivo(data.lat, data.lng)) {
+      return Result.fail<Worker>(AREA_SEM_PONTO_ERRO);
+    }
+
     const workerResult = await this.workerRepository.findById(data.workerId);
     
     if (workerResult.isFailure) {

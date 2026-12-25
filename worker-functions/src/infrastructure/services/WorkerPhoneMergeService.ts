@@ -48,10 +48,10 @@ import {
   resolveGhosts,
   coalesceWorkerFields,
   moveUniqueIdentityFields,
-  buildReparentQueries,
   discoverWorkerFkTables,
   type FkTableInfo,
 } from './WorkerPhoneMergeHelpers';
+import { reparentRows } from './WorkerPhoneMergeReparent';
 import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';
 import { captureSnapshot } from './WorkerMergeSnapshotService';
@@ -234,6 +234,7 @@ export class WorkerPhoneMergeService {
      * pós-commit fica com o chamador. Ausente: comportamento de sempre (client e transação próprios).
      */
     client?: PoolClient;
+    survivorIsRequester?: boolean;
     /** Fluxo do CHAMADOR (spec 093, DF-8): vai ao log do recálculo de status. Obrigatório, sem default. */
     flow: WorkerStatusFlow;
   }): Promise<{
@@ -313,18 +314,9 @@ export class WorkerPhoneMergeService {
       // 5. Reparent de todas as tabelas FK, contando linhas movidas por tabela
       //    (só statements que levam linhas AO sobrevivente — alimenta o resumo
       //    "recuperamos N postulações" do vínculo self-service).
-      const MOVE_KINDS = ['reparent:update:', 'reparent:1to1_move_if_empty:', 'reparent:Nto1_update:'];
-      const rowsReparented: Record<string, number> = {};
-      const reparentQueries = buildReparentQueries(survivorId, absorbedId, fks);
-      for (const q of reparentQueries) {
-        const r = await client.query(q.sql, q.params);
-        if (MOVE_KINDS.some(k => q.description.startsWith(k))) {
-          const table = q.description.split(':')[2];
-          if (table && (r.rowCount ?? 0) > 0) {
-            rowsReparented[table] = (rowsReparented[table] ?? 0) + (r.rowCount ?? 0);
-          }
-        }
-      }
+      const { rowsReparented, devicesRevoked } = await reparentRows(this.pool, client, {
+        survivorId, absorbedId, fks, survivorIsRequester: params.survivorIsRequester === true,
+      });
       await client.query(
         `UPDATE worker_merge_audit SET rows_reparented = $1::jsonb WHERE id = $2`,
         [JSON.stringify(rowsReparented), auditId],
@@ -358,6 +350,7 @@ export class WorkerPhoneMergeService {
         fields_filled: fieldsFilled.length,
         fields_moved:  fieldsMoved,
         rows_reparented: rowsReparented,
+        devices_revoked: devicesRevoked,
         fk_tables_reparented: fks.length,
         executed_by:  audit.executedBy ?? 'system',
         executed_by_email: audit.executedByEmail ?? null,

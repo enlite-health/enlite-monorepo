@@ -14,6 +14,7 @@ import {
 } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { applyEffectiveAgeRange } from '@modules/case/domain/ProviderAgeBandMapping';
 import { patientWrite } from '@modules/case/infrastructure/PatientWritePg';
+import { updateStatusEmittingClosed } from '@shared/events/enqueueVacancyClosed';
 
 // ─── Helper: resolve coordinator_name → coordinator_id (findOrCreate) ──────────
 
@@ -54,8 +55,11 @@ export class JobPostingARRepository {
 
       if (existing.rows.length > 0) {
         const jobPostingId = existing.rows[0].id;
-        await this.pool.query(
-          `UPDATE job_postings SET
+        await updateStatusEmittingClosed(
+          this.pool,
+          jobPostingId,
+          `WITH prev AS (SELECT status FROM job_postings WHERE id = $1)
+           UPDATE job_postings SET
              -- spec 084 R17: o status que vem de fora (ClickUp) NUNCA tira vaga de DE_BAJA
              status           = CASE WHEN status = 'DE_BAJA' THEN status ELSE COALESCE($2, status) END,
              priority         = COALESCE($3, priority),
@@ -65,7 +69,8 @@ export class JobPostingARRepository {
              daily_obs        = $7,
              inferred_zone    = COALESCE($8, inferred_zone),
              updated_at       = NOW()
-           WHERE id = $1`,
+           WHERE id = $1
+           RETURNING status, (SELECT status FROM prev) AS status_before`,
           [
             jobPostingId,
             data.status ?? null,
@@ -168,10 +173,13 @@ export class JobPostingARRepository {
     if (existing.rows.length > 0) {
       const jobPostingId = existing.rows[0].id;
 
-      await this.pool.query(
+      await updateStatusEmittingClosed(
+        this.pool,
+        jobPostingId,
         // Status: ClickUp wins when provided ($2 non-null) — it is source of truth.
         // All other fields: fill-only (COALESCE keeps existing non-null values).
-        `UPDATE job_postings SET
+        `WITH prev AS (SELECT status FROM job_postings WHERE id = $1)
+         UPDATE job_postings SET
            -- spec 084 R17: o status que vem de fora (ClickUp) NUNCA tira vaga de DE_BAJA
            status                    = CASE WHEN status = 'DE_BAJA' THEN status ELSE COALESCE($2, status) END,
            priority                  = COALESCE(priority, $3),
@@ -189,7 +197,8 @@ export class JobPostingARRepository {
            marketing_channel         = COALESCE(marketing_channel, $15),
            patient_address_id        = COALESCE(patient_address_id, $16),
            updated_at                = NOW()
-         WHERE id = $1`,
+         WHERE id = $1
+         RETURNING status, (SELECT status FROM prev) AS status_before`,
         [
           jobPostingId,
           data.status ?? null,

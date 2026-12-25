@@ -107,6 +107,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "iam.mcp_ro_column_review": {
+   "owner": "permission",
+   "origem": "classify",
+   "extracted": false
+  },
   "iam.permission_audit_log": {
    "owner": "permission",
    "origem": "classify",
@@ -468,6 +473,11 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.invite_decline_reasons": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
   "public.itinerary_daily_run": {
    "owner": "patient",
    "origem": "classify",
@@ -689,6 +699,12 @@
    "origem": "classify",
    "extracted": false
   },
+  "public.patient_itinerary_worker_request": {
+   "owner": "patient",
+   "origem": "classify",
+   "extracted": false,
+   "bornInMonolith": "o itinerario (slots, ausencias) ainda e escrito no worker-functions; autorizado por Gabriel em 2026-12-23, so para esta tabela (migration 628)"
+  },
   "public.patient_photo_orphans": {
    "owner": "media",
    "origem": "classify",
@@ -817,6 +833,21 @@
   "public.rate_limit_counters": {
    "owner": "auth",
    "origem": "classify",
+   "extracted": false
+  },
+  "public.regua_instances": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_recruiter_signals": {
+   "owner": "notification",
+   "origem": "D958",
+   "extracted": false
+  },
+  "public.regua_steps": {
+   "owner": "notification",
+   "origem": "D958",
    "extracted": false
   },
   "public.resource_access_log": {
@@ -1048,6 +1079,11 @@
   },
   "public.worker_message_audit": {
    "owner": "notification",
+   "origem": "classify",
+   "extracted": false
+  },
+  "public.worker_notices": {
+   "owner": "provider",
    "origem": "classify",
    "extracted": false
   },
@@ -3415,16 +3451,9 @@
   },
   {
    "entry": "index",
-   "method": "DELETE",
-   "path": "/api/admin/vacancies/:id/publish-talentum",
-   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:153",
-   "owner": "scheduler"
-  },
-  {
-   "entry": "index",
    "method": "POST",
-   "path": "/api/admin/vacancies/:id/publish-talentum",
-   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:150",
+   "path": "/api/admin/vacancies/:id/publish",
+   "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:163",
    "owner": "scheduler"
   },
   {
@@ -4660,7 +4689,7 @@
    "entry": "index",
    "method": "GET",
    "path": "/v1/persons/:pid/tree",
-   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:16",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:18",
    "owner": "auth"
   },
   {
@@ -4715,7 +4744,7 @@
   {
    "entry": "index",
    "method": "GET",
-   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades",
+   "path": "/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-answers",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230",
    "owner": "scheduler"
   },
@@ -4732,6 +4761,48 @@
    "path": "/api/workers/me/enquadres/:eventId/response",
    "declaracao": "worker-functions/src/index.ts:574",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/prescreening/open",
+   "declaracao": "worker-functions/src/index.ts:579",
+   "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/shift-change-requests",
+   "declaracao": "worker-functions/src/index.ts:619",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/shift-change-requests/:requestId",
+   "declaracao": "worker-functions/src/index.ts:622",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/workers/me/notices",
+   "declaracao": "worker-functions/src/index.ts:630",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/notices/read",
+   "declaracao": "worker-functions/src/index.ts:633",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "PUT",
+   "path": "/api/workers/me/notices/:noticeId/read",
+   "declaracao": "worker-functions/src/index.ts:636",
+   "owner": "provider"
   },
   {
    "entry": "index",
@@ -4753,6 +4824,132 @@
    "path": "/api/internal/prescreening/reminders",
    "declaracao": "worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20",
    "owner": "scheduler"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:486",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/regua/acao",
+   "declaracao": "worker-functions/src/index.ts:487",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/vacancies/:id/regua-signals/:signalId/resolve",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaSignalRoutes.ts:21",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/regua/steps/:id/fire",
+   "declaracao": "worker-functions/src/modules/regua/interfaces/reguaInternalRoutes.ts:12",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/regua/inbound-reply",
+   "declaracao": "worker-functions/src/index.ts:497",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/shift-change-requests",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:19",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/decline",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/shift-change-requests/:requestId/release",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminShiftChangeRequestRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/pending",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/adjustments",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:22",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/adjustments/:id/decision",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:23",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/mirror/:occurrence",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:24",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/shifts",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPresenceTimeRoutes.ts:25",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/close",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/reopen/request",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:21",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/presence-time/period/reopen/approve",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:22",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/api/admin/presence-time/period/state",
+   "declaracao": "worker-functions/src/modules/case/interfaces/routes/adminPayrollPeriodRoutes.ts:24",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "GET",
+   "path": "/v1/persons/root",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:19",
+   "owner": "auth"
   }
  ]
 }

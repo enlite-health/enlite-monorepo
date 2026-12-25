@@ -33,6 +33,7 @@ import {
   linkExistingVacancyPreviewBodySchema,
   linkExistingVacancyConfirmBodySchema,
 } from '../validators/linkExistingVacancySchemas';
+import { dispatchVacancyDescriptionRefresh } from '../../../matching/application/dispatchVacancyDescriptionRefresh';
 import { vacancyActorFromRequest } from '../../../matching/interfaces/controllers/vacancyCrudAuditHelpers';
 import { clinicalCellsOf } from '../../application/patientClinicalAccess';
 import { exposeBlockingCodes, exposeBlockingMessage } from '../../application/patientContainerAccess';
@@ -54,7 +55,9 @@ const serviceParamsSchema = z.object({ id: z.string().uuid(), sid: z.string().uu
  */
 export class AdminPatientContractedServicesController {
   constructor(
-    private readonly repo: PatientContractedServiceRepository = new PatientContractedServiceRepository(),
+    private readonly repo: PatientContractedServiceRepository = new PatientContractedServiceRepository(
+      undefined, undefined, undefined, undefined, undefined, dispatchVacancyDescriptionRefresh,
+    ),
     private readonly activateRecruitmentUseCase: ActivateRecruitmentUseCase = buildActivateRecruitmentUseCase(),
     /** `requestNow` único por requisição (spec 058 §H): é dele que o repositório tira o `asOf` do país do serviço. */
     private readonly now: () => Date = () => new Date(),

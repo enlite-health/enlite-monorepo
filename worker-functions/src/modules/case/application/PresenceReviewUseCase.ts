@@ -6,6 +6,10 @@ export type ActorCountries = (uid: string) => Promise<string[]>;
 export interface ReviewQueueItemView extends ReviewItemFacts {
   kind: ReviewKind;
   id: string;
+  /** Ids do próprio item do attendance: o ajuste nasce da linha (spec 126 F10). `slotId` null = sem turno, não admite ajuste. */
+  occurrenceId: string;
+  workerId: string;
+  slotId: string | null;
   occurredAt: string;
   reason: string | null;
   exceptionKind: ReviewQueueEntry['exceptionKind'];
@@ -45,7 +49,7 @@ export class PresenceReviewUseCase {
     const items = page.items.map((e): ReviewQueueItemView => {
       const f = facts.get(reviewItemKey(e));
       return {
-        kind: e.kind, id: e.id, occurredAt: e.occurredAt, reason: e.reason, exceptionKind: e.exceptionKind, distanceM: e.distanceM, accuracyM: e.accuracyM,
+        kind: e.kind, id: e.id, occurrenceId: e.occurrenceId, workerId: e.workerId, slotId: e.slotId, occurredAt: e.occurredAt, reason: e.reason, exceptionKind: e.exceptionKind, distanceM: e.distanceM, accuracyM: e.accuracyM,
         workerName: f?.workerName ?? null, caseNumber: f?.caseNumber ?? null, startTime: f?.startTime ?? null, endTime: f?.endTime ?? null, onDate: f?.onDate ?? e.onDate,
       };
     });

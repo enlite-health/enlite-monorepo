@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Download, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { Typography } from '@presentation/components/atoms/Typography';
 import { PageContainer } from '@presentation/components/atoms/PageContainer';
@@ -21,6 +21,7 @@ import {
   INITIAL_PROFILE_FILTERS,
   type WorkerProfileFilters,
 } from '@presentation/components/features/admin/workerProfileFiltersConfig';
+import { getExperienceTypeLabel } from '@presentation/components/features/admin/WorkerDetail/workerDetailLabels';
 import { getDocsStatusOptions, getValidationStatusOptions } from './workersData';
 import { ActionButton } from '@presentation/components/features/access';
 import { useActionGate } from '@presentation/hooks/useCellAccess';
@@ -55,7 +56,12 @@ export function AdminWorkersPage(): JSX.Element {
   // Filter-options for dropdowns populated from the API
   const [stateOptions, setStateOptions] = useState<ComboboxOption[]>([]);
   const [cityOptions, setCityOptions] = useState<ComboboxOption[]>([]);
-  const [experienceTypeOptions, setExperienceTypeOptions] = useState<ComboboxOption[]>([]);
+  const [experienceTypeValues, setExperienceTypeValues] = useState<string[]>([]);
+  // Labels derive at render (BO-07): the enum stays the option value, and a language switch relabels it.
+  const experienceTypeOptions = useMemo<ComboboxOption[]>(
+    () => experienceTypeValues.map((e) => ({ value: e, label: getExperienceTypeLabel(t, e) })),
+    [experienceTypeValues, t],
+  );
   const [preferredTypeOptions, setPreferredTypeOptions] = useState<ComboboxOption[]>([]);
 
   const { options: caseOptions, isLoading: isCaseOptionsLoading } = useCaseOptions();
@@ -75,7 +81,7 @@ export function AdminWorkersPage(): JSX.Element {
       .then(({ states, cities, experienceTypes, preferredTypes }) => {
         setStateOptions(states.map((s) => ({ value: s, label: s })));
         setCityOptions(cities.map((c) => ({ value: c, label: c })));
-        setExperienceTypeOptions(experienceTypes.map((e) => ({ value: e, label: e })));
+        setExperienceTypeValues(experienceTypes);
         setPreferredTypeOptions(preferredTypes.map((p) => ({ value: p, label: p })));
       })
       .catch(() => {
@@ -131,38 +137,10 @@ export function AdminWorkersPage(): JSX.Element {
     ],
   );
 
-  const { workers: rawWorkers, total, stats, isLoading: isFetching, error, refetch } = useWorkersData(filters);
+  const { workers: rawWorkers, total, stats, isLoading: isFetching, error } = useWorkersData(filters);
   // Durante o debounce o input já mostra o valor novo mas a tabela ainda é da busca anterior:
   // trata a janela como "carregando" para não exibir resultado que não corresponde ao filtro.
   const isLoading = isFetching || searchInput !== debouncedSearch;
-
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const handleSyncTalentum = useCallback(async () => {
-    try {
-      setIsSyncing(true);
-      setSyncMessage(null);
-      const report = await AdminApiService.syncTalentumWorkers();
-      const parts: string[] = [];
-      if (report.created > 0) parts.push(`${report.created} creados`);
-      if (report.updated > 0) parts.push(`${report.updated} actualizados`);
-      if (report.linked > 0) parts.push(`${report.linked} vinculados a casos`);
-      if (report.skipped > 0) parts.push(`${report.skipped} sin cambios`);
-      if (report.errors.length > 0) parts.push(`${report.errors.length} errores`);
-      setSyncMessage({
-        type: report.errors.length > 0 ? 'error' : 'success',
-        text: parts.length > 0 ? `${report.total} perfiles: ${parts.join(', ')}` : 'Sin cambios',
-      });
-      refetch();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error al sincronizar';
-      setSyncMessage({ type: 'error', text: msg });
-    } finally {
-      setIsSyncing(false);
-      setTimeout(() => setSyncMessage(null), 10000);
-    }
-  }, [refetch]);
 
   const workers = useMemo(
     () =>
@@ -181,6 +159,8 @@ export function AdminWorkersPage(): JSX.Element {
           // o badge — o campo já sai da API (não é novo, `status` sempre existiu
           // no payload da lista, só não era consumido pela tela até agora).
           status: (row.status ?? '') as string,
+          // spec 131 BO-10: absent stays undefined so the table shows "could not verify", never "complete".
+          missingFields: row.missingFields as string[] | null | undefined,
         };
       }),
     [rawWorkers],
@@ -190,12 +170,6 @@ export function AdminWorkersPage(): JSX.Element {
   // POST …/presentation-invite (messaging:send). Sem a célula, nem consulta nem botão.
   const inviteSendGate = useActionGate('messaging', 'send');
   const inviteLastGate = useActionGate('messaging', 'read');
-  // POST /workers/sync-talentum é sincronização EM MASSA (sem :id) — pela regra do orquestrador
-  // (tasks.md 8b.1, "massa ou incerto") exige talentum:create E talentum:update JUNTAS,
-  // conservador: falta uma, ninguém ganha acesso ao botão.
-  const podeCriarTalentum = useActionGate('talentum', 'create').allowed;
-  const podeAtualizarTalentum = useActionGate('talentum', 'update').allowed;
-  const podeSyncTalentum = podeCriarTalentum && podeAtualizarTalentum;
   const [lastInviteByWorker, setLastInviteByWorker] = usePresentationInviteLast(workers.map((w) => w.id), inviteLastGate.allowed);
   const handlePresentationInvite = useCallback(async (workerId: string) => {
     setInviteByWorker((prev) => ({ ...prev, [workerId]: { status: 'sending' } }));
@@ -223,7 +197,7 @@ export function AdminWorkersPage(): JSX.Element {
           <img
             className="w-7 h-5"
             alt="Argentina"
-            src="https://c.animaapp.com/UVSSEdVv/img/group-237688.svg"
+            src="/flags/ar.svg"
           />
           <Typography variant="body" weight="medium" className="text-[#737373]">
             {t('common.country')}
@@ -241,14 +215,6 @@ export function AdminWorkersPage(): JSX.Element {
             {t('admin.workers.listTitle', 'Lista de Prestadores')}
           </Typography>
           <div className="flex items-center gap-3">
-            {syncMessage && (
-              <Typography
-                variant="body"
-                className={`text-sm ${syncMessage.type === 'success' ? 'text-green-600' : 'text-red-600'}`}
-              >
-                {syncMessage.text}
-              </Typography>
-            )}
             {/* GET /workers/export → worker:export (o export já redige coluna por célula no
                 back). D286 fase 2: a célula é o único freio — com o engine desligado o
                 `ActionButton` deixa passar, como sempre passou. */}
@@ -264,24 +230,6 @@ export function AdminWorkersPage(): JSX.Element {
               <Download className="w-4 h-4" />
               {t('admin.workers.export.button')}
             </ActionButton>
-            {/* PR-8b: POST /workers/sync-talentum é MASSA → talentum:create E talentum:update
-                JUNTAS. `ActionButton` cobre a 2ª; `podeSyncTalentum` cobre a 1ª. */}
-            {podeSyncTalentum && (
-            <ActionButton
-              resource="talentum"
-              action="update"
-              variant="outline"
-              size="md"
-              className="h-10 border-primary text-primary flex items-center justify-center gap-2"
-              onClick={handleSyncTalentum}
-              disabled={isSyncing}
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-              {isSyncing
-                ? t('admin.workers.syncing', 'Sincronizando...')
-                : t('admin.workers.syncTalentum', 'Sincronizar Talentum')}
-            </ActionButton>
-            )}
           </div>
         </div>
 

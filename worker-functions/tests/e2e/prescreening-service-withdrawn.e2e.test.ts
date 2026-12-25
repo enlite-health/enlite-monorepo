@@ -121,7 +121,8 @@ describe('prescreening-service: desistência WITHDRAWN (spec 114) @integration',
 
   it('evento funnel_stage.rejected com source worker_withdrew nasce processed e nenhum domain_event de mensagem', async () => {
     expect(await auditEvents('ca20')).toEqual([{ status: 'processed', source: 'worker_withdrew' }]);
-    const pending = await pool.query(`SELECT count(*) AS n FROM domain_events WHERE payload->>'workerId' = $1 AND status <> 'processed'`, [wid.ca20]);
+    // `application.created` (spec 123 DF-17) NÃO é mensagem: é o sinal que fecha a R01 da vaga quando o card nasce (a desistência cria a linha).
+    const pending = await pool.query(`SELECT count(*) AS n FROM domain_events WHERE payload->>'workerId' = $1 AND status <> 'processed' AND event <> 'application.created'`, [wid.ca20]);
     expect(Number(pending.rows[0].n)).toBe(0);
   });
 

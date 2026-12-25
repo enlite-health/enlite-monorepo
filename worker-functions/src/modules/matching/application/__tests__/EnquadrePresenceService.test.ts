@@ -9,7 +9,7 @@ import type { EnquadrePresenceRepository, PresenceConvocadoRow } from '../../inf
 import type { PresenceVerdict } from '../../domain/enquadrePresence';
 import { normalizeDisplayName } from '../../domain/enquadrePresence';
 import type { MeetParticipant } from '../ports/MeetConferencePort';
-import { EnquadrePresenceService } from '../EnquadrePresenceService';
+import { EnquadrePresenceService, type ReguaPresence } from '../EnquadrePresenceService';
 
 const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const SPACE = 'spaces/abc-defg-hij';
@@ -18,7 +18,7 @@ const HOST = 'host.ficticio@example.test';
 
 const signedin = (displayName: string, id = displayName): MeetParticipant => ({ kind: 'signedin', displayName, identityKey: `users/${id}` });
 
-function setup(convocados: Array<[string, string, string]>, participants: MeetParticipant[], opts: { fail?: (m: FakeMeetConference) => void } = {}) {
+function setup(convocados: Array<[string, string, string, string?]>, participants: MeetParticipant[], opts: { fail?: (m: FakeMeetConference) => void; regua?: (e: ReguaPresence) => Promise<void>; alreadyMeasured?: string[] } = {}) {
   const meet = new FakeMeetConference();
   meet.setRecords('abc-defg-hij', [{ name: RECORD, startTime: new Date('2026-10-14T12:00:00Z'), endTime: new Date('2026-10-14T12:30:00Z') }]);
   meet.setParticipants(RECORD, participants);
@@ -26,14 +26,20 @@ function setup(convocados: Array<[string, string, string]>, participants: MeetPa
   const saved: Array<Map<string, PresenceVerdict>> = [];
   const repo = {
     listDueEvents: async () => [{ id: EVENT_ID, host_email: HOST, meet_space_name: SPACE }],
-    listConvocados: async (): Promise<PresenceConvocadoRow[]> => convocados.map(([id, first, last]) => ({ id, first_name_encrypted: first, last_name_encrypted: last })),
-    save: async (_e: string, v: ReadonlyMap<string, PresenceVerdict>) => void saved.push(new Map(v)),
+    listConvocados: async (): Promise<PresenceConvocadoRow[]> => convocados.map(([id, first, last, stage]) => ({ id, worker_id: `w-${id}`, job_posting_id: 'v-1', first_name_encrypted: first, last_name_encrypted: last, event_status: 'open', current_stage: stage ?? 'QUALIFIED', outcome: null })),
+    // Como o UPDATE ... WHERE attendance IS NULL RETURNING: quem já tinha medida não é regravado.
+    save: async (_e: string, v: ReadonlyMap<string, PresenceVerdict>) => {
+      saved.push(new Map(v));
+      return new Set([...v.keys()].filter((id) => !opts.alreadyMeasured?.includes(id)));
+    },
   } as unknown as EnquadrePresenceRepository;
+  const notified: ReguaPresence[] = [];
+  const regua = async (e: ReguaPresence) => { notified.push(e); await opts.regua?.(e); };
   const logs = capturingLogger();
   const client = { query: jest.fn(async () => ({ rows: [] })), release: jest.fn() };
   const db = { connect: jest.fn(async () => client), query: jest.fn() };
-  const service = new EnquadrePresenceService({ meet, db: db as never, repo, decryptor: { decrypt: async (c: string | null | undefined) => c ?? '' }, log: logs.log });
-  return { service, saved, logs, meet };
+  const service = new EnquadrePresenceService({ meet, db: db as never, repo, decryptor: { decrypt: async (c: string | null | undefined) => c ?? '' }, log: logs.log, regua });
+  return { service, saved, logs, meet, notified };
 }
 
 const unidentifiedLogs = (output: string): Array<Record<string, unknown>> =>
@@ -114,5 +120,48 @@ describe('presença do enquadre', () => {
     expect(saved).toHaveLength(0);
     expect(logs.output()).toContain('enquadre.presence.meet_failed');
     expect(logs.output()).toContain('meet_scope_missing');
+  });
+
+  // spec 123 T051: a régua de comunicação fica sabendo da presença medida (ATTENDED → fim; ausente → S4b).
+  describe('notifica a régua (spec 123 T051)', () => {
+    it('present e absent chegam à régua com o worker e a vaga do convocado, depois de gravar', async () => {
+      const { service, notified, saved } = setup([['c1', 'Ficticio', '01'], ['c2', 'Ficticio', '02']], [signedin('FICTICIO 01')]);
+      await service.runOnce();
+      expect(saved).toHaveLength(1);
+      expect(notified).toEqual([
+        { attendance: 'present', workerId: 'w-c1', jobPostingId: 'v-1' },
+        { attendance: 'absent', workerId: 'w-c2', jobPostingId: 'v-1' },
+      ]);
+    });
+
+    it('resultado já decidido pelo recrutador (SELECTED/REJECTED no card): a ausência é gravada mas NÃO vai à régua', async () => {
+      const { service, notified, saved } = setup([['c1', 'Ficticio', '01', 'SELECTED'], ['c2', 'Ficticio', '02', 'REJECTED'], ['c3', 'Ficticio', '03']], []);
+      await service.runOnce();
+      expect([...saved[0].values()].map((v) => v.attendance)).toEqual(['absent', 'absent', 'absent']);
+      expect(notified).toEqual([{ attendance: 'absent', workerId: 'w-c3', jobPostingId: 'v-1' }]);
+    });
+
+    it('evento que volta à fila (entrou outro convocado): só a medida gravada NESTA rodada vai à régua; a antiga não é reentregue', async () => {
+      const { service, notified } = setup([['c1', 'Ficticio', '01'], ['c2', 'Ficticio', '02']], [], { alreadyMeasured: ['c1'] });
+      await service.runOnce();
+      expect(notified).toEqual([{ attendance: 'absent', workerId: 'w-c2', jobPostingId: 'v-1' }]);
+    });
+
+    it('SUP-21: unidentified chega como unidentified (a máquina não abre S4b); o Meet fora do ar não notifica ninguém', async () => {
+      const anon: MeetParticipant = { kind: 'anonymous', displayName: 'Alguem', identityKey: null } as MeetParticipant;
+      const u = setup([['c1', 'Ficticio', '01']], [anon]);
+      await u.service.runOnce();
+      expect(u.notified.map((n) => n.attendance)).toEqual(['unidentified']);
+      const f = setup([['c1', 'Ficticio', '01']], [], { fail: (m) => m.scopeMissing() });
+      await f.service.runOnce();
+      expect(f.notified).toEqual([]);
+    });
+
+    it('régua que falha não derruba a medição: o evento conta measured e o log leva só o motivo', async () => {
+      const { service, logs } = setup([['c1', 'Ficticio', '01']], [signedin('FICTICIO 01')], { regua: async () => { throw new Error('boom nome@x.com'); } });
+      expect(await service.runOnce()).toEqual({ candidates: 1, measured: 1, failed: 0 });
+      expect(logs.output()).toContain('enquadre.presence.regua_failed');
+      expect(logs.output()).not.toContain('nome@x.com');
+    });
   });
 });

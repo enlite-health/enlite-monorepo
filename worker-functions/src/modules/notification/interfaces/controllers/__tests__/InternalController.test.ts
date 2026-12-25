@@ -5,7 +5,6 @@ import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogServ
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { OutboxProcessor } from '../../../infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '../../../infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '../../../infrastructure/BulkDispatchTalentumScheduler';
 import { MessagingRetentionService } from '../../../infrastructure/MessagingRetentionService';
 
 jest.mock('@shared/logging', () => ({
@@ -44,7 +43,6 @@ describe('InternalController', () => {
   let eventProcessor: jest.Mocked<DomainEventProcessor>;
   let outboxProcessor: jest.Mocked<OutboxProcessor>;
   let bulkDispatchScheduler: jest.Mocked<BulkDispatchScheduler>;
-  let bulkDispatchTalentumScheduler: jest.Mocked<BulkDispatchTalentumScheduler>;
   let domainEventBacklogService: jest.Mocked<DomainEventBacklogService>;
   let anaCareMirrorHealthService: jest.Mocked<AnaCareMirrorHealthService>;
   let messagingRetentionService: jest.Mocked<MessagingRetentionService>;
@@ -68,10 +66,6 @@ describe('InternalController', () => {
       run: jest.fn().mockResolvedValue({ total: 10, sent: 8, errors: 2 }),
     } as unknown as jest.Mocked<BulkDispatchScheduler>;
 
-    bulkDispatchTalentumScheduler = {
-      run: jest.fn().mockResolvedValue({ batchId: 'batch-t-1', total: 5, sent: 4, errors: 1 }),
-    } as unknown as jest.Mocked<BulkDispatchTalentumScheduler>;
-
     domainEventBacklogService = {
       getBacklogSummary: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<DomainEventBacklogService>;
@@ -93,7 +87,6 @@ describe('InternalController', () => {
       eventProcessor,
       outboxProcessor,
       bulkDispatchScheduler,
-      bulkDispatchTalentumScheduler,
       domainEventBacklogService,
       anaCareMirrorHealthService,
       messagingRetentionService,
@@ -207,6 +200,8 @@ describe('InternalController', () => {
         talentumInboxPayloadsCleared: 3,
         talentumInboxDeleted: 2,
         rateLimitCountersDeleted: 5,
+        reguaInstancesDeleted: 7,
+        reguaDeclineReasonsDeleted: 3,
       });
       const res = mockRes();
       await controller.sweepMessagingRetention(mockReq(), res);
@@ -221,6 +216,8 @@ describe('InternalController', () => {
         talentumInboxPayloadsCleared: 3,
         talentumInboxDeleted: 2,
         rateLimitCountersDeleted: 5,
+        reguaInstancesDeleted: 7,
+        reguaDeclineReasonsDeleted: 3,
       });
     });
 
@@ -263,6 +260,10 @@ describe('InternalController', () => {
         if (eventName === 'worker.mirror_requested') return { processed: 2, total: 3 };
         if (eventName === 'worker.registration_completed') return { processed: 1, total: 1 };
         if (eventName === 'vacancy.created') return { processed: 4, total: 5 };
+        if (eventName === 'application.created') return { processed: 6, total: 6 };
+        if (eventName === 'application.blocked') return { processed: 1, total: 1 };
+        if (eventName === 'application.rejected') return { processed: 1, total: 2 };
+        if (eventName === 'vacancy.closed') return { processed: 2, total: 3 };
         throw new Error(`unexpected event in sweep-safe: ${eventName}`);
       });
     });
@@ -281,16 +282,28 @@ describe('InternalController', () => {
         100,
       );
       expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('vacancy.created', 5, 100);
-      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(3);
+      // spec 123 SUP-18: sem o sweep, falha do Pub/Sub perderia a postulação e a régua não abriria.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('application.created', 5, 100);
+      // cadastro incompleto barra a candidatura: sem o sweep a falha do Pub/Sub deixaria a R02 sem abrir.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('application.blocked', 5, 100);
+      // spec 123 SUP-18 (T045): idem para o fechamento da vaga — sem o sweep a R01 não receberia o C-E.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('vacancy.closed', 5, 100);
+      // rejeição à mão: sem o sweep, a falha do Pub/Sub deixaria os lembretes do questionário (R03) correndo.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('application.rejected', 5, 100);
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(7);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
         deleted: 1,
-        processed: 7, // 2 + 1 + 4
-        total: 9, // 3 + 1 + 5
+        processed: 17, // 2 + 1 + 4 + 6 + 1 + 1 + 2
+        total: 21, // 3 + 1 + 5 + 6 + 1 + 2 + 3
         byEvent: {
           'worker.mirror_requested': { processed: 2, total: 3 },
           'worker.registration_completed': { processed: 1, total: 1 },
           'vacancy.created': { processed: 4, total: 5 },
+          'application.created': { processed: 6, total: 6 },
+          'application.blocked': { processed: 1, total: 1 },
+          'application.rejected': { processed: 1, total: 2 },
+          'vacancy.closed': { processed: 2, total: 3 },
         },
       });
     });
@@ -301,7 +314,7 @@ describe('InternalController', () => {
 
       const calledEvents = eventProcessor.sweepPendingByEvent.mock.calls.map(c => c[0]);
       expect(calledEvents).not.toContain('funnel_stage.qualified');
-      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created'].sort());
+      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created', 'application.created', 'application.blocked', 'application.rejected', 'vacancy.closed'].sort());
     });
 
     it('parses olderThanMinutes/limit from query and forwards to every allowlist event', async () => {
@@ -470,7 +483,7 @@ describe('InternalController', () => {
       });
       const comPt = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, { getHealth } as never,
         );
 
@@ -507,7 +520,7 @@ describe('InternalController', () => {
       beforeEach(() => logger.warn.mockClear());
       const comItinerario = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, { getHealth } as never,
         );
 
@@ -548,7 +561,7 @@ describe('InternalController', () => {
       beforeEach(() => logger.warn.mockClear());
       const comTalentum = (getHealth: jest.Mock) =>
         new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, undefined, { getHealth } as never,
         );
       const alarmes = () => logger.warn.mock.calls.filter((x: [{ msg: string }]) => x[0].msg === 'talentum_webhook_alarm');
@@ -567,7 +580,7 @@ describe('InternalController', () => {
         const notifyCycle = jest.fn().mockResolvedValue(undefined);
         const getHealth = jest.fn().mockResolvedValue(h);
         const c = new InternalController(
-          eventProcessor, outboxProcessor, bulkDispatchScheduler, bulkDispatchTalentumScheduler,
+          eventProcessor, outboxProcessor, bulkDispatchScheduler,
           domainEventBacklogService, anaCareMirrorHealthService, messagingRetentionService, undefined, undefined, { getHealth } as never, { notifyCycle },
         );
         await c.getEventsHealth(mockReq({}, {}), mockRes());
@@ -658,34 +671,6 @@ describe('InternalController', () => {
       await controller.processBulkDispatch(mockReq(), res);
 
       expect(res.status).toHaveBeenCalledWith(500);
-    });
-  });
-
-  // ─── processBulkDispatchTalentum ───────────────────────────────────
-
-  describe('processBulkDispatchTalentum', () => {
-    it('delegates to bulkDispatchTalentumScheduler.run() and returns result', async () => {
-      const res = mockRes();
-      await controller.processBulkDispatchTalentum(mockReq(), res);
-
-      expect(bulkDispatchTalentumScheduler.run).toHaveBeenCalled();
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({
-        success: true,
-        batchId: 'batch-t-1',
-        total: 5,
-        sent: 4,
-        errors: 1,
-      });
-    });
-
-    it('returns 500 on error', async () => {
-      bulkDispatchTalentumScheduler.run.mockRejectedValue(new Error('talentum dispatch failed'));
-      const res = mockRes();
-      await controller.processBulkDispatchTalentum(mockReq(), res);
-
-      expect(res.status).toHaveBeenCalledWith(500);
-      expect(res.json).toHaveBeenCalledWith({ success: false, error: 'Internal server error' });
     });
   });
 });

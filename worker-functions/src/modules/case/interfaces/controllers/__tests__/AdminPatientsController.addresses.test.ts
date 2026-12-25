@@ -161,7 +161,9 @@ describe('AdminPatientsController.createPatientAddress', () => {
     expect(params.slice(0, 10)).toEqual([PATIENT_ID, 'Av. X 123', null, 2, -34.6, -58.4, null, null, null, true]);
     expect(params.slice(10, 12)).toEqual(['ROOFTOP', false]);
     expect(params[12]).toBeInstanceOf(Date);
-    expect(params).toHaveLength(13);
+    // state, city ($14, $15): geocode sem address_components → nada a decompor, ficam null
+    expect(params.slice(13, 15)).toEqual([null, null]);
+    expect(params).toHaveLength(15);
     expect(sql).toMatch(/\(SELECT country FROM patients WHERE id = \$1\)/);
     expect(mockClientRelease).toHaveBeenCalledTimes(1);
   });

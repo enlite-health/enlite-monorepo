@@ -169,13 +169,13 @@ describe('RLS por país — policies de patients e satélites (banco real)', () 
     expect(res.rows.map((r) => r.country)).toEqual(['AR', 'BR']);
   });
 
-  it('invariante: NENHUMA tabela da leva tem FORCE (owner enlite_app segue ileso em prod)', async () => {
+  it('invariante: só `worker_notices` (629, avisos da cuidadora) tem FORCE; nas demais o owner enlite_app segue ileso em prod', async () => {
     const res = await pool.query(
       `SELECT relname FROM pg_class
        WHERE relrowsecurity = true AND relforcerowsecurity = true
          AND relnamespace = 'public'::regnamespace`,
     );
-    expect(res.rows).toEqual([]);
+    expect(res.rows).toEqual([{ relname: 'worker_notices' }]);
   });
 
   it('invariante: TODA tabela com FK para patients tem RLS ligada (menos exceções justificadas)', async () => {

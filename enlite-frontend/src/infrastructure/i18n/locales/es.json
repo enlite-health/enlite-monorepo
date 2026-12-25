@@ -216,7 +216,7 @@
   "claim": {
     "otpModal": {
       "title": "Detectamos tu ficha preexistente",
-      "subtitle": "Enviamos un código por WhatsApp al número {{phoneMasked}}. Ingresá los 6 dígitos para confirmar y recuperar tu registro.",
+      "subtitle": "Enviamos un código por SMS al número {{phoneMasked}}. Ingresá los 6 dígitos para confirmar y recuperar tu registro.",
       "inputLabel": "Código de verificación",
       "confirmButton": "Confirmar",
       "cancelButton": "Cancelar",
@@ -253,14 +253,14 @@
     "verifyButton": "Verificar",
     "changeButton": "Cambiar número",
     "addButton": "Agregar número",
-    "readonlyHint": "Para cambiar tu número te enviamos un código por WhatsApp al número nuevo.",
+    "readonlyHint": "Para cambiar tu número te enviamos un código por SMS al número nuevo.",
     "modal": {
       "titleVerify": "Verificá tu celular",
       "titleChange": "Cambiá tu número",
-      "phoneLabel": "Número de WhatsApp",
-      "phoneHint": "Te enviamos un código de 6 dígitos por WhatsApp a este número.",
+      "phoneLabel": "Número de celular",
+      "phoneHint": "Te enviamos un código de 6 dígitos por SMS a este número.",
       "sendButton": "Enviar código",
-      "codeSubtitle": "Enviamos un código de 6 dígitos por WhatsApp al {{phoneMasked}}.",
+      "codeSubtitle": "Enviamos un código de 6 dígitos por SMS al {{phoneMasked}}.",
       "codeLabel": "Código de verificación",
       "confirmButton": "Confirmar",
       "cancelButton": "Cancelar",
@@ -270,7 +270,7 @@
       "errorExpired": "El código venció. Pedí uno nuevo.",
       "errorUsed": "Ese código ya se usó. Pedí uno nuevo.",
       "errorRateLimited": "Demasiados intentos. Esperá un rato y probá de nuevo.",
-      "errorChannel": "No pudimos enviar el código por WhatsApp ahora. Probá de nuevo en unos minutos.",
+      "errorChannel": "No pudimos enviar el código por SMS ahora. Probá de nuevo en unos minutos.",
       "errorCountryNotSupported": "Solo podemos enviar el código a celulares de Argentina (+54) o Brasil (+55).",
       "errorGeneric": "No pudimos completar la verificación. Probá de nuevo.",
       "conflictTitle": "Necesitamos ayuda del equipo",
@@ -489,6 +489,8 @@
       "professionalLicense": "Título o certificado",
       "professionalLicensePlaceholder": "Licenciado en psicología",
       "experienceTypes": "¿Con qué tipos de pacientes tiene experiencia?",
+      "noPriorExperience": "Sin experiencia previa",
+      "experienceTypesNoneHint": "«Sin experiencia previa» reemplaza las demás opciones.",
       "adicciones": "Adicciones",
       "psicosis": "Psicosis",
       "trastorno_alimentar": "Trastorno Alimentar",
@@ -522,8 +524,9 @@
       "coordinates": "Coordenadas",
       "address": "Dirección",
       "addressPlaceholder": "Ingrese su dirección",
+      "selectSuggestion": "Elegí una de las sugerencias",
       "complement": "Complemento de la dirección",
-      "complementPlaceholder": "Apto/Bloco/etc",
+      "complementPlaceholder": "Piso/Depto/etc",
       "serviceRadius": "¿A cuántos km está dispuesto a atender?",
       "km": "km",
       "acceptsRemote": "Acepto realizar atenciones remotas/online",
@@ -737,14 +740,21 @@
     "save": "Guardar",
     "saveSuccess": "Información guardada con éxito",
     "saveUnconfirmed": "Guardado, pero no pudimos confirmar. Revisá los datos.",
+    "saveOffline": "No pudimos guardar. Revisá tu conexión; lo reintentamos solo",
+    "saveStatus": {
+      "saving": "Guardando…",
+      "saved": "Guardado",
+      "error": "No se guardó"
+    },
     "completionCard": {
-      "title": "Complete su Perfil Profesional"
+      "title": "Complete tu Perfil Profesional"
     },
     "pendingTasks": {
       "title_one": "Te falta {{count}} paso para postularte",
       "title_other": "Te faltan {{count}} pasos para postularte",
       "completedOf": "Ya completaste {{done}} de {{total}}",
       "completeAction": "Completar",
+      "toggleFields": "{{label}}: ver los {{count}} campos",
       "uploadAction": "Subir ahora"
     },
     "wizard": {
@@ -758,7 +768,8 @@
       "keepEditing": "Seguir editando",
       "allDone": "¡Tu registro está completo!",
       "allDoneBody": "Ya podés postularte a las vacantes disponibles.",
-      "viewVacancies": "Ver vacantes"
+      "viewVacancies": "Ver vacantes",
+      "unknown": "No pudimos verificar tu registro. Probá de nuevo en un momento."
     },
     "tabs": {
       "general": "Información General",
@@ -1173,7 +1184,7 @@
         "esperandoAgendamiento": {
           "title": "Registros completos esperando agenda",
           "que": "Personas que ya pasaron la selección inicial (triage) y esperan que se les agende la entrevista (encuadre). Es la fila de \"llamar primero\".",
-          "origen": "• El prestador completa el formulario de triage (Talentum) y el sistema lo califica.\n• Mientras nadie agenda la entrevista, la persona aparece acá.\n• Cuenta personas (no candidaturas) en vacantes vivas.",
+          "origen": "• El prestador completa el formulario de triage (Preselección) y el sistema lo califica.\n• Mientras nadie agenda la entrevista, la persona aparece acá.\n• Cuenta personas (no candidaturas) en vacantes vivas.",
           "cambia": "• El triage califica a alguien: sube.\n• Agendar la entrevista, mover la tarjeta o rechazar: baja."
         },
         "profesionalesBloqueados": {
@@ -1252,7 +1263,7 @@
         },
         "stage_PRE_SCREENING": {
           "title": "Pre Screening (columna)",
-          "que": "Prestadores que entraron al formulario de selección (Talentum) y todavía no terminaron de responder.",
+          "que": "Prestadores que entraron al formulario de selección (Preselección) y todavía no terminaron de responder.",
           "origen": "• Al abrir el link del formulario, la candidatura pasa a esta etapa.\n• Cuando la persona termina y el sistema evalúa, sale de acá.",
           "cambia": "• Alguien abre el formulario: sube.\n• Termina el triage: baja.",
           "ojo": "Es la etapa de menor permanencia. Un número estancado acá es gente que abrió el formulario y abandonó a mitad de camino."
@@ -1402,7 +1413,7 @@
       },
       "prioridades": {
         "esperandoAgendamiento": "Registros completos esperando agenda",
-        "esperandoAgendamientoSub": "Calificados por Talentum, sin encuadre agendado · personas distintas en vacantes activas",
+        "esperandoAgendamientoSub": "Calificados en la preselección, sin encuadre agendado · personas distintas en vacantes activas",
         "bloqueadosAlPostularse": "Bloqueados al postularse",
         "bloqueadosAlPostularseSub": "Intentaron postularse y fueron bloqueados (personas únicas)",
         "registrosIncompletos": "Registros incompletos",
@@ -1501,7 +1512,8 @@
       "interviewHosts": "Entrevistadores",
       "insuranceProviders": "Obras sociales",
       "pedidosIa": "Pedidos de la IA",
-      "presenceReview": "Revisión de presencia"
+      "presenceReview": "Revisión de presencia",
+      "shiftChangeRequests": "Pedidos de turno"
     },
     "dedup": {
       "title": "Centro de Duplicados",
@@ -1815,6 +1827,7 @@
         "phone_unverified": "Falta verificación de celular",
         "worker_availability": "Disponibilidad",
         "worker_service_areas": "Área de atención",
+        "worker_service_area_unlocated": "Dirección sin ubicar",
         "worker_not_found": "Worker no encontrado",
         "first_name": "Nombre",
         "last_name": "Apellido",
@@ -1856,6 +1869,21 @@
       }
     },
     "kanban": {
+      "reguaSignal": {
+        "kind": {
+          "CALL_PROFILE": "Llamar: completar perfil",
+          "CALL_PRESCREENING": "Llamar: preselección",
+          "BLOCKED_PRESCREENING": "Preselección bloqueada",
+          "VALIDATE_SHIFTS": "Validar horarios",
+          "MANUAL_OUT_OF_RADIUS": "Fuera de radio: revisar"
+        },
+        "action": {
+          "CALL_DONE": "Llamada realizada",
+          "APPROVED": "Aprobar para encuadre",
+          "DISMISSED": "Cerrar"
+        },
+        "error": "No se pudo actualizar la tarea. Intentá de nuevo."
+      },
       "columns": {
         "COMPATIBLE": "Compatibles",
         "INVITED": "Invitados",
@@ -1870,14 +1898,14 @@
         "CONVOKED": "Convocados"
       },
       "talentumStatus": {
-        "INITIATED": "Talentum: Iniciado",
-        "IN_PROGRESS": "Talentum: En progreso",
-        "COMPLETED": "Talentum: Completado",
-        "PENDING": "Talentum: Analizando...",
-        "QUALIFIED": "Talentum: Calificado",
-        "IN_DOUBT": "Talentum: En duda",
-        "NOT_QUALIFIED": "Talentum: No calificado",
-        "PRE_SCREENING": "Talentum: Pre Screening"
+        "INITIATED": "Preselección: Iniciado",
+        "IN_PROGRESS": "Preselección: En progreso",
+        "COMPLETED": "Preselección: Completado",
+        "PENDING": "Preselección: Analizando...",
+        "QUALIFIED": "Preselección: Calificado",
+        "IN_DOUBT": "Preselección: En duda",
+        "NOT_QUALIFIED": "Preselección: No calificado",
+        "PRE_SCREENING": "Preselección: Pre Screening"
       },
       "rejectionLabels": {
         "DISTANCE": "Distancia",
@@ -1887,8 +1915,8 @@
         "WORKER_DECLINED": "AT no acepta",
         "OVERQUALIFIED": "Sobrecualificado",
         "DEPENDENCY_MISMATCH": "Dependencia",
-        "TALENTUM_NOT_QUALIFIED": "Talentum no calificado",
-        "TALENTUM_EXPIRED": "Talentum expirado",
+        "TALENTUM_NOT_QUALIFIED": "Preselección: No calificado",
+        "TALENTUM_EXPIRED": "Preselección: Expirado",
         "WORKER_WITHDREW": "Abandonó la postulación",
         "OTHER": "Otro"
       },
@@ -1905,7 +1933,7 @@
         "site": "Portal"
       },
       "completadoBadge": {
-        "QUALIFIED": "Aprobado Talentum",
+        "QUALIFIED": "Preselección: Aprobado",
         "IN_DOUBT": "En duda",
         "COMPLETED": "En análisis"
       },
@@ -1955,7 +1983,7 @@
         "WORKER_DECLINED": "AT no acepta",
         "OVERQUALIFIED": "Sobrecualificado",
         "DEPENDENCY_MISMATCH": "Nivel de dependencia",
-        "TALENTUM_NOT_QUALIFIED": "Talentum: No calificado",
+        "TALENTUM_NOT_QUALIFIED": "Preselección: No calificado",
         "OTHER": "Otro motivo"
       },
       "moveReasonOptions": {
@@ -1967,6 +1995,7 @@
         "OTHER": "Otro"
       },
       "blockedBadge": "BLOQUEADO",
+      "blockedActionReason": "Registro incompleto",
       "blockedAttemptCount_one": "Intentó {{count}} vez",
       "blockedAttemptCount_other": "Intentó {{count}} veces",
       "stageLastMessage": "Mensaje de etapa ({{stage}}): {{date}}",
@@ -1985,45 +2014,41 @@
         "unknown": "No pudimos promover la tarjeta. Intentá de nuevo.",
         "worker_opted_out": "La persona pidió no recibir mensajes. Hablá con ella por otro canal antes de promover."
       },
-      "grades": {
-        "button": "Notas por pregunta",
-        "loading": "Cargando...",
-        "none": "sin notas por pregunta",
-        "unavailable": "no disponible",
-        "average": "Promedio del pre-screening (0-10)",
-        "noScore": "sin promedio",
-        "cutoff": "Corte",
-        "rule": "Regla",
-        "nota": "Nota",
-        "noVerdict": "sin veredicto",
-        "cumple": {
-          "si": "cumple",
-          "no": "no cumple",
-          "no_se": "no se sabe"
+      "answers": {
+        "button": "Ver respuestas",
+        "close": "Cerrar",
+        "loading": "Cargando respuestas…",
+        "none": "Todavía no empezó la preselección.",
+        "unavailable": "No pudimos cargar las respuestas. Probá de nuevo.",
+        "retry": "Reintentar",
+        "stoppedAt": "Se quedó en la pregunta {{position}} de {{total}}",
+        "noVerdict": "Todavía sin resultado",
+        "pending": "Todavía no respondió",
+        "notAvailable": "Respuesta no disponible",
+        "talentum": {
+          "origin": "respondió en el sistema anterior",
+          "noVerdict": "Sin resultado",
+          "empty": "No respondió ninguna pregunta."
         },
-        "motivo": {
-          "cumple": "cumple",
-          "parcial": "parcial",
-          "contradice": "contradice",
-          "no_responde": "no responde",
-          "fuera_de_tema": "fuera de tema",
-          "ambigua": "ambigua"
+        "verdict": {
+          "QUALIFIED": "Pasó la preselección",
+          "NOT_QUALIFIED": "No pasó la preselección",
+          "IN_DOUBT": "Con dudas: necesita revisión"
         },
-        "status": {
-          "GRADED": "calificada",
-          "NOT_ANALYZED": "no analizada",
-          "NOT_REACHED": "no alcanzada",
-          "ENGINE_FAILURE": "falla del motor"
+        "tone": {
+          "ok": "Cumple",
+          "bad": "No cumple",
+          "doubt": "Con dudas",
+          "neutral": "No se evalúa"
         },
-        "rules": {
-          "REQUIRED_NO": "obligatoria con no",
-          "REQUIRED_UNSURE": "obligatoria con duda",
-          "BELOW_CUTOFF": "debajo del corte",
-          "ABOVE_CUTOFF": "sobre el corte",
-          "EARLY_STOP": "corte anticipado",
-          "ENGINE_FAILURE": "falla del motor",
-          "NO_ANALYZED_QUESTION": "sin pregunta analizada",
-          "NEAR_CUTOFF": "cerca del corte"
+        "reason": {
+          "cumple": "responde lo que se pide",
+          "parcial": "responde solo una parte",
+          "contradice": "dice algo distinto de lo que se pide",
+          "no_responde": "no contesta la pregunta",
+          "fuera_de_tema": "habla de otra cosa",
+          "ambigua": "no queda claro qué quiso decir",
+          "engineFailure": "la IA no pudo analizar la respuesta"
         }
       }
     },
@@ -2129,7 +2154,12 @@
         "cancel": "Cancelar",
         "invalidEmail": "E-mail inválido",
         "selectAddress": "Seleccioná una dirección de la lista de sugerencias",
-        "saveError": "Error al guardar los cambios"
+        "saveError": "Error al guardar los cambios",
+        "demoteWarning": "Al guardar, pasa a «Registro incompleto» y pierde sus postulaciones. Falta: {{fields}}",
+        "demoteConfirm": "Guardar igual",
+        "demoteCancel": "Cancelar",
+        "noPointWarning": "Sin ubicar, la prestadora queda bloqueada para postularse",
+        "addressRequired": "La dirección no puede quedar vacía"
       },
       "serviceRadius": "Radio de atención",
       "termsOfUse": "Términos de uso",
@@ -2192,7 +2222,9 @@
       "modal": {
         "close": "Cerrar",
         "title": "Perfil del prestador"
-      }
+      },
+      "registrationWithPending": "Registro con pendientes",
+      "registrationUnverified": "No se pudo verificar"
     },
     "tags": {
       "title": "Etiquetas",
@@ -2228,7 +2260,6 @@
       "title": "Vacantes - Solicitudes",
       "vacanciesTitle": "Vacantes",
       "new": "Nueva",
-      "syncTalentum": "Sincronizar Talentum",
       "syncing": "Sincronizando...",
       "pagination": "{{start}}–{{end}} de {{total}}",
       "previousPage": "Página anterior",
@@ -2310,11 +2341,8 @@
       },
       "baja": {
         "showToggle": "Mostrar dadas de baja",
-        "talentumManualToggle": "Pausar a mano en Talentum",
         "badge": "Dada de baja",
         "readOnlyHint": "Solo consulta",
-        "talentumManualBadge": "Pausar a mano en Talentum",
-        "talentumManualResumeBadge": "Retomar a mano en Talentum",
         "selectAll": "Seleccionar todas las vacantes sin servicio",
         "selectRow": "Seleccionar vacante",
         "selectedCount": "{{count}} vacantes seleccionadas",
@@ -2332,8 +2360,7 @@
           "VACANCY_HAS_SERVICE": "Una vacante de un servicio contratado no se da de baja a mano: pausá o suspendé al paciente, o desactivá el servicio.",
           "VACANCY_ALREADY_DE_BAJA": "La vacante ya está dada de baja.",
           "VACANCY_NOT_FOUND": "Vacante no encontrada."
-        },
-        "talentumPendingBadge": "Talentum: pausa/retomada pendiente"
+        }
       }
     },
     "draftVacancy": {
@@ -2402,7 +2429,7 @@
       "todoTitle": "Lo que falta",
       "todoCount_one": "{{count}} dato",
       "todoCount_other": "{{count}} datos",
-      "todoThen": "Después de esto queda la configuración de Talentum y publicar.",
+      "todoThen": "Después de esto queda la configuración de Preselección y publicar.",
       "todo": {
         "professionType": "Tipo de profesional",
         "availableFor": "Disponible para",
@@ -2426,13 +2453,13 @@
       "publishedRedirectBanner": "Esta vacante ya fue publicada. Editá horario con el lápiz al lado de \"Días y Horarios\" y el estado tocando el badge — no es necesario abrir el formulario completo.",
       "dismissBanner": "Cerrar aviso",
       "talentumSync": {
-        "otherAccount": "Guardado, pero NO se pudo enviar a Talentum: la vacante fue creada allá por otra cuenta. Editala directamente en Talentum.",
-        "failed": "Guardado, pero NO se pudo enviar a Talentum. Probá de nuevo; si persiste, avisá a soporte."
+        "otherAccount": "Guardado, pero NO se pudo actualizar la publicación: la vacante fue creada por otra cuenta.",
+        "failed": "Guardado, pero NO se pudo actualizar la publicación. Probá de nuevo; si persiste, avisá a soporte."
       },
       "sourceChangeNotice": {
         "title": "El servicio contratado cambió y esta vacante ya está publicada",
         "message": {
-          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
+          "schedule": "El horario del servicio contratado cambió: la vacante ya muestra el horario nuevo y su descripción se vuelve a generar sola en unos minutos (revisala), pero los candidatos invitados no se enteran solos.",
           "providers_needed": "La cantidad de profesionales del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "age_range": "El rango etario del servicio contratado cambió: la vacante ya muestra el valor nuevo, pero la publicación y los candidatos invitados no se actualizan solos.",
           "generic": "El servicio contratado cambió: la publicación y los candidatos invitados no se actualizan solos."
@@ -2521,7 +2548,7 @@
       "tabs": {
         "encuadres": "Reclutamiento",
         "enquadre": "Encuadre",
-        "talentum": "Talentum",
+        "talentum": "Preselección",
         "links": "Links",
         "notes": "Anotaciones"
       },
@@ -2743,8 +2770,8 @@
         }
       },
       "prescreening": {
-        "title": "Configuración Pre-Screening Talentum",
-        "publishedWarning": "Ya publicada en Talentum — los cambios guardados se envían a Talentum automáticamente",
+        "title": "Configuración de Preselección",
+        "publishedWarning": "Ya publicada — los cambios guardados se actualizan automáticamente",
         "addQuestion": "Agregar Pregunta",
         "questionLabel": "Pregunta {{n}}",
         "questionPlaceholder": "¿Cuál es tu experiencia con pacientes TEA?",
@@ -2776,34 +2803,6 @@
           "desiredResponseRequired": "La respuesta esperada es obligatoria",
           "weightRange": "El peso debe estar entre 1 y 10"
         }
-      },
-      "talentumCard": {
-        "title": "Talentum Pre-Screening",
-        "active": "Activo",
-        "inactive": "Inactivo",
-        "description": "Descripción generada",
-        "regenerate": "Regenerar descripción",
-        "generating": "Generando…",
-        "generatingHint": "Generando contenido con IA… puede tardar hasta 1 minuto. No cierres ni recargues la página.",
-        "publishSwitch": "Publicar en Talentum",
-        "noQuestions": "Configurá al menos 1 pregunta antes de publicar",
-        "confirmPublish": "Esto creará un pre-screening en Talentum. ¿Continuar?",
-        "confirmUnpublish": "Esto eliminará el pre-screening de Talentum. Los candidatos ya no podrán responder. ¿Continuar?",
-        "publishing": "Publicando…",
-        "unpublishing": "Despublicando…",
-        "whatsappLink": "Link de preselección web",
-        "copyLink": "Copiar link",
-        "copied": "¡Copiado!",
-        "openWhatsApp": "Abrir link",
-        "slug": "Slug",
-        "publishedAt": "Publicado",
-        "questionsCount": "Preguntas",
-        "publishSuccess": "Vacante publicada en Talentum con éxito",
-        "unpublishSuccess": "Vacante despublicada de Talentum",
-        "publishError": "Error al publicar en Talentum",
-        "unpublishError": "Error al despublicar de Talentum",
-        "generateError": "Error al generar descripción",
-        "noDescription": "Sin descripción generada aún. Hacé clic en \"Regenerar\" para crear una."
       },
       "statusBadge": {
         "SEARCHING": "En búsqueda",
@@ -2872,7 +2871,7 @@
       },
       "descriptionEditor": {
         "title": "Editar descripción",
-        "subtitle": "Editá la descripción de la vacante. Si ya está publicada en Talentum, el cambio se refleja ahí automáticamente.",
+        "subtitle": "Editá la descripción de la vacante.",
         "placeholder": "Escribí la descripción de la vacante...",
         "save": "Guardar descripción",
         "saving": "Guardando...",
@@ -3042,10 +3041,7 @@
         "working": "Dando de baja…",
         "readOnlyBanner": "Vacante dada de baja: solo consulta.",
         "readOnlyDetail": "No se mueven candidatos ni se corre el match. Los candidatos y el historial quedan guardados.",
-        "error": "No se pudo dar de baja la vacante",
-        "talentumManual": "Pausar a mano en Talentum: el Talentum no aceptó pausar este proyecto por API.",
-        "talentumManualResume": "Retomar a mano en Talentum: el Talentum no aceptó retomar este proyecto por API.",
-        "talentumPending": "Talentum: la pausa o la retomada de este proyecto está pendiente (aún no se confirmó). Si persiste, hacelo a mano en Talentum."
+        "error": "No se pudo dar de baja la vacante"
       }
     },
     "vacancyModal": {
@@ -3112,7 +3108,6 @@
     },
     "createVacancy": {
       "pageTitle": "Nueva Vacante",
-      "pageSubtitle": "Completá los pasos para publicar la nueva vacante en Talentum",
       "step0Label": "Datos del Caso",
       "step1Label": "Domicilio",
       "step2Label": "Conflictos",
@@ -3124,8 +3119,6 @@
       "cancel": "Cancelar",
       "processing": "Procesando...",
       "prescreeningMinQuestion": "Agregá al menos 1 pregunta",
-      "publishButton": "Aceptar y enviar a Talentum",
-      "publishing": "Enviando a Talentum...",
       "errorLoadingCase": "Error al cargar el número de caso",
       "addressStep": {
         "title": "Confirmar domicilio del paciente",
@@ -3166,7 +3159,6 @@
       },
       "geminiStep": {
         "title": "Datos del Caso",
-        "description": "Pegá la información del caso tal como se la pasarías a una reclutadora. El sistema analizará el texto y completará automáticamente todos los campos de la vacante, las preguntas de pre-screening y la descripción para Talentum.",
         "workerTypeLabel": "Tipo de Profesional",
         "workerType_AT": "Acompañante Terapéutico (AT)",
         "workerType_CUIDADOR": "Cuidador/a",
@@ -3185,7 +3177,6 @@
       "review": {
         "vacancyData": "Datos de la Vacante",
         "prescreeningTitle": "Preguntas de Pre-Screening",
-        "talentumDescription": "Descripción generada para Talentum",
         "faqTitle": "Preguntas Frecuentes (FAQ)",
         "noFaq": "Sin preguntas frecuentes configuradas",
         "weight": "Peso",
@@ -3195,9 +3186,9 @@
     },
     "talentumConfig": {
       "pageTitle": "Configurar publicación",
-      "pageSubtitle": "Revisá el contenido antes de publicar en Talentum",
+      "pageSubtitle": "Revisá el contenido antes de publicar",
       "backButton": "Volver",
-      "publishButton": "Publicar en Talentum",
+      "publishButton": "Publicar",
       "publishing": "Publicando...",
       "generatingAI": "Generando contenido con IA...",
       "retryGenerate": "Reintentar",
@@ -3223,7 +3214,7 @@
         "saveButton": "Guardar descripción",
         "saving": "Guardando...",
         "saved": "Descripción guardada",
-        "savedAndPropagated": "Guardada y actualizada en Talentum"
+        "savedAndPropagated": "Guardada y actualizada"
       }
     },
     "createVacancyV2": {
@@ -3240,12 +3231,12 @@
       },
       "steps": {
         "vacancyData": "Datos de la vacante",
-        "talentumConfig": "Configuración Talentum",
+        "talentumConfig": "Preselección",
         "vacancyDetail": "Detalle y postulantes"
       },
       "admissionWarning": {
         "title": "Paciente en admisión",
-        "message": "Este paciente está en proceso de admisión. La vacante puede crearse pero revisá antes de publicar en Talentum."
+        "message": "Este paciente está en proceso de admisión. La vacante puede crearse pero revisá antes de publicar."
       },
       "patientSearch": {
         "placeholder": "Buscar paciente por nombre o documento...",
@@ -3349,6 +3340,7 @@
         "name": "Nombre",
         "cases": "Casos",
         "documents": "Documentación",
+        "registration": "Registro",
         "registeredAt": "Registro",
         "platform": "Plataforma",
         "view": "Ver",
@@ -3356,7 +3348,7 @@
       },
       "platformOptions": {
         "all": "Todas",
-        "talentum": "Talentum",
+        "talentum": "Preselección",
         "planillaOperativa": "Planilla Operativa",
         "anaCare": "Ana Care",
         "enliteApp": "Enlite App"
@@ -3597,6 +3589,7 @@
         "providerInactive": "Dado de baja",
         "createServiceError": "No se pudo crear el servicio",
         "updateServiceError": "No se pudo actualizar el servicio",
+        "slotHasActiveAllocation": "No se puede cambiar este horario: la franja tiene un prestador asignado en el itinerario. Finalizá la asignación en la pestaña Itinerario, cambiá el horario y volvé a asignarlo.",
         "providersNeededBelowOccupancy": "No se puede bajar la cantidad de prestadores por debajo de los ya asignados al itinerario.",
         "providersNeededCannotClear": "Una vez informada, la cantidad de prestadores no puede quedar vacía.",
         "providersNeededRequiredByLiveVacancy": "No se puede dejar vacía la cantidad de prestadores: hay una vacante activa que la lee. Cerrá la vacante antes de borrarla.",
@@ -4491,6 +4484,7 @@
           "overlap": "Conflicto de horario: el prestador ya atiende {{existing}} y el pedido es {{requested}}.",
           "overlapGap": "Entre direcciones distintas se exige un intervalo de {{minutes}} min.",
           "loadError": "No se pudo cargar el itinerario de este paciente.",
+          "presenceUnverified": "La falta quedó cargada, pero no pudimos verificar si ya había una entrada registrada hoy. Revisalo en el control de asistencia.",
           "refreshError": "La asignación se procesó, pero no fue posible actualizar el itinerario. Recargá la página.",
           "actionErrors": {
             "REASON_REQUIRED": "Elegí un motivo para continuar.",
@@ -4515,6 +4509,7 @@
             "REQUEST_NOT_UNDOABLE": "Este pedido ya no tiene nada futuro que deshacer.",
             "REQUEST_ALREADY_UNDONE": "Este pedido ya estaba deshecho. Actualizamos la pantalla.",
             "ALLOCATION_RESTORE_CONFLICT": "El titular ya tiene una asignación abierta en esa franja, por eso no se puede restaurar.",
+            "CHECK_IN_ALREADY_REGISTERED": "Ya hay una entrada registrada en ese turno de hoy. No se puede cargar la falta.",
             "ABSENCE_ALREADY_EXISTS": "Ya hay una falta cargada en uno de esos turnos.",
             "ABSENCE_DATE_IN_PAST": "La fecha ya pasó. Elegí hoy o una fecha futura.",
             "SUBSTITUTION_SHIFTS_MISMATCH": "Los turnos enviados no coinciden con los del período. Actualizamos la pantalla.",
@@ -5560,7 +5555,11 @@
             "move_to_discharged": "A baja",
             "release_paid_rehearsal": "Liberar ensayo pago",
             "retry_summary": "Reintentar resumen",
-            "revoke": "Revocar"
+            "revoke": "Revocar",
+            "close": "Cerrar",
+            "decide": "Decidir",
+            "reopen": "Reabrir",
+            "request": "Solicitar"
           },
           "category": {
             "Trabalhadores": "Trabajadores",
@@ -5589,8 +5588,11 @@
             "presence_alert": "Aviso de presencia a coordinación",
             "daily_report_pending": "Aviso de informe diario pendiente a coordinación",
             "presence_exception": "Revisión de presencia (excepciones de lugar)",
+            "presence_time": "Ajuste de hora (solicitar y decidir)",
+            "payroll_period": "Cierre del período de la planilla",
             "platform_costs": "Costos de la plataforma",
             "luz_prueba": "Luz (prueba)",
+            "mcp_db_query": "Consulta a la base por el conector de BI (solo lectura)",
             "recruitment_activity_per_person": "Actividad del embudo por reclutadora",
             "assistant_scoreboard": "Placar de los agentes",
             "assistant_escalation": "Reporte del asistente",
@@ -5612,7 +5614,7 @@
             "patient": "Paciente en operación (estado, embudo, caso)",
             "recruitment": "Reclutamiento",
             "recruitment_blocked": "Postulaciones bloqueadas",
-            "talentum": "Talentum",
+            "talentum": "Preselección",
             "prescreening": "Preselección",
             "analytics": "Analítica",
             "dedup": "Duplicados",
@@ -5661,6 +5663,7 @@
             "enquadre_event": "Eventos de encuadre (crear, convocados y cancelar)",
             "enquadre_result": "Resultado del encuadre (marcar y cerrar)",
             "enquadre_summary": "Resumen del encuadre (ver y descargar)",
+            "prescreening_answers": "Respuestas de la preselección (ver)",
             "interview_host": "Entrevistadores de encuadre y admisión",
             "catalog_insurance_providers": "Registro de obras sociales",
             "insurance_contracts": "Contratos de la obra social",
@@ -5765,11 +5768,11 @@
                 }
               },
               "talentum": {
-                "body": "Es la integración con Talentum, el portal donde se publican las búsquedas. Lo que se toca acá sale hacia afuera de la Enlite, a un portal público.",
+                "body": "Es la preselección, el portal donde se publican las búsquedas. Lo que se toca acá sale hacia afuera de la Enlite, a un portal público.",
                 "action": {
-                  "read": "Ver qué se publicó en Talentum y con qué estado.",
-                  "create": "Publicar una búsqueda en Talentum.",
-                  "update": "Actualizar o dar de baja una búsqueda ya publicada en Talentum."
+                  "read": "Ver qué se publicó y con qué estado.",
+                  "create": "Publicar una búsqueda.",
+                  "update": "Actualizar o dar de baja una búsqueda ya publicada."
                 }
               },
               "test_fixtures": {
@@ -6087,7 +6090,7 @@
           "label": "Vacantes: Revisión de dirección"
         },
         "vacancies.talentum": {
-          "label": "Vacantes: Talentum (paso 2)"
+          "label": "Vacantes: Preselección (paso 2)"
         },
         "vacancies.detail": {
           "label": "Vacantes: Detalles",
@@ -6097,10 +6100,11 @@
             "match": "Matching",
             "invites": "Invitaciones por WhatsApp",
             "prescreening": "Preselección",
-            "talentum": "Publicación en Talentum",
+            "talentum": "Publicación en Preselección",
             "patient": "Paciente (nombre)",
             "enquadreEvent": "Eventos de encuadre",
             "enquadreResult": "Resultado del encuadre",
+            "prescreeningAnswers": "Respuestas de la preselección",
             "enquadreSummary": "Resumen del encuadre"
           }
         },
@@ -6173,6 +6177,9 @@
         },
         "presenceReview": {
           "label": "Revisión de presencia"
+        },
+        "shiftChangeRequests": {
+          "label": "Pedidos de turno"
         }
       }
     },
@@ -6200,7 +6207,7 @@
       },
       "eligibleHint": "Solo templates aprobados por Meta como UTILITY, sin recordatorios, con variables que el sistema completa (nombre como token, número de caso).",
       "stages": {
-        "QUALIFIED": "Calificados (Talentum)",
+        "QUALIFIED": "Calificados (Preselección)",
         "IN_DOUBT": "En duda",
         "INTERVIEWED": "Entrevistados",
         "PRESENTED": "Presentados",
@@ -6909,10 +6916,10 @@
       },
       "pedidoIaActor": "Sol",
       "pedidoIaContext": "Pedidos del Sol",
-      "talentumWebhookText": "Webhook de Talentum: {{quantidade}} {{alarme}}",
-      "talentumWebhookTextSilencio": "Webhook de Talentum: sin eventos en 6 h",
+      "talentumWebhookText": "Webhook de Preselección: {{quantidade}} {{alarme}}",
+      "talentumWebhookTextSilencio": "Webhook de Preselección: sin eventos en 6 h",
       "talentumWebhookActor": "Enlite",
-      "talentumWebhookContext": "Webhook de Talentum",
+      "talentumWebhookContext": "Webhook de Preselección",
       "presenceOpen4h": "Turno sin salida registrada: pasaron más de 4 h del fin previsto ({{fecha}}).",
       "presenceOpen4hWithTime": "Turno sin salida registrada: pasaron más de 4 h del fin previsto ({{fecha}}, {{hora}}).",
       "presenceOpen4hNoDate": "Turno sin salida registrada: pasaron más de 4 h del fin previsto.",
@@ -6931,8 +6938,8 @@
         "inbox_pendente": "eventos sin procesar",
         "veredito_ausente": "postulaciones sin veredicto",
         "silencio": "sin eventos en 6 h",
-        "CONFLITO_HUMANO": "cambio manual en Talentum en conflicto con un movimiento del equipo",
-        "card_divergence": "postulaciones donde el Kanban no coincide con Talentum"
+        "CONFLITO_HUMANO": "cambio manual en Preselección en conflicto con un movimiento del equipo",
+        "card_divergence": "postulaciones donde el Kanban no coincide con Preselección"
       },
       "talentumWebhookAlarmUnknown": "avisos de alarma"
     },
@@ -7119,7 +7126,7 @@
         "versionConflict": "Otra persona ({{updatedBy}}) ya guardó un cambio en este prompt. Recargá para ver la versión actual antes de volver a guardar."
       },
       "preview": {
-        "notice": "SIMULACIÓN — lo que ves abajo es solo una vista previa con el texto que estás editando. No se guardó nada y no se envió nada a Talentum ni a nadie.",
+        "notice": "SIMULACIÓN — lo que ves abajo es solo una vista previa con el texto que estás editando. No se guardó nada y no se envió nada a Preselección ni a nadie.",
         "cta": "Simular con este texto",
         "title": "Simular con un caso real",
         "caseLabel": "Caso",
@@ -7144,7 +7151,7 @@
         "error": "No se pudo generar la simulación. Los textos de los editores se conservaron; probá de nuevo en unos instantes.",
         "errorUnavailable": "El modelo de IA no está disponible en este momento. Los textos de los editores se conservaron; probá de nuevo en unos instantes.",
         "errorNotFound": "El caso elegido ya no existe. Elegí otro.",
-        "notice": "SIMULACIÓN — nada se guardó, no se creó ninguna vacante y no se envió nada a Talentum ni a nadie. Refleja los textos que estaban en los editores al momento de simular.",
+        "notice": "SIMULACIÓN — nada se guardó, no se creó ninguna vacante y no se envió nada a Preselección ni a nadie. Refleja los textos que estaban en los editores al momento de simular.",
         "usedTitle": "Prompts que se ejercitaron",
         "notExercised": "Tu texto de «{{label}}» NO entró en esta simulación: la vacante elegida usa el prompt de «{{used}}». Para probarlo, elegí una vacante de ese tipo.",
         "notExercisedDetail": "No hubo error: la simulación simplemente no usó ese texto.",
@@ -7501,7 +7508,6 @@
       },
       "kinds": {
         "EXCEPTION_PENDING": "Excepción de lugar",
-        "EXIT_DECLARED": "Salida declarada",
         "CLOCK_UNVERIFIED": "Hora no verificable",
         "ENTRY_REFUSED_NO_ENTRY": "Entrada rechazada sin entrada aceptada"
       },
@@ -7523,6 +7529,7 @@
         "PATIENT_ELSEWHERE": "El paciente está en otro lugar (consulta, internación, salida)",
         "OTHER": "Otro motivo",
         "SERVER_DETECTED": "El servidor detectó otra ubicación; la prestadora no eligió motivo",
+        "PLACE_UNPROVEN": "No se pudo confirmar el lugar (dirección del paciente sin punto confiable); la prestadora no eligió motivo",
         "OCCURRENCE_NOT_OWNED": "El turno no es de la prestadora",
         "UNKNOWN_OCCURRENCE": "Turno que no existe en el itinerario",
         "CLOCK_SUSPECT": "Hora del teléfono sospechosa",
@@ -7568,6 +7575,73 @@
         "alreadyDecided": "Esta excepción ya tiene una decisión. La fila se actualizó.",
         "notFound": "No encontramos esa excepción. La fila se actualizó.",
         "unavailable": "El servicio de presencia no está disponible ahora. Probá de nuevo en unos minutos."
+      }
+    },
+    "shiftChangeRequests": {
+      "title": "Pedidos de turno",
+      "subtitle": "Pedidos de las cuidadoras para cambiar o cancelar un turno. Nada cambia en el turno hasta que alguien responde.",
+      "loading": "Cargando…",
+      "authzError": "No se pudo verificar tu acceso. Probá de nuevo.",
+      "noAccess": {
+        "title": "Sin acceso",
+        "message": "No tenés permiso para ver los pedidos de turno."
+      },
+      "filters": {
+        "label": "Situación del pedido",
+        "country": "País",
+        "open": "Pendientes",
+        "lapsed": "Sin respuesta",
+        "decided": "Respondidos"
+      },
+      "columns": {
+        "worker": "Prestador/a",
+        "case": "Caso",
+        "shift": "Turno",
+        "kind": "Motivo",
+        "receivedAt": "Recibido el",
+        "action": "Acciones",
+        "situation": "Situación"
+      },
+      "caseLabel": "Caso {{number}}",
+      "kinds": {
+        "TIME": "Cambiar el horario",
+        "CANCEL": "Cancelar el turno",
+        "OTHER": "Otro motivo"
+      },
+      "decisions": {
+        "RELEASED": "Salió del turno",
+        "DECLINED": "Mantiene el turno"
+      },
+      "lapsedCauses": {
+        "SHIFT_STARTED": "El turno ya empezó",
+        "SHIFT_NO_LONGER_HERS": "Ya no tiene ese turno",
+        "REPLACED": "Lo reemplazó otro pedido"
+      },
+      "actions": {
+        "decline": "Mantener el turno",
+        "release": "Sacarla del turno"
+      },
+      "empty": "No hay pedidos",
+      "loadMore": "Cargar más",
+      "dialog": {
+        "title": "Sacarla del turno",
+        "uncovered": "El turno del {{date}} queda sin cubrir",
+        "timeWarning": "Esto no cambia el horario: la saca de este turno.",
+        "reason": "Motivo de la salida",
+        "reasonPlaceholder": "Elegí un motivo",
+        "reasonLoadError": "No se pudieron cargar los motivos. Cerrá y probá de nuevo.",
+        "confirm": "Sacarla del turno",
+        "cancel": "Cancelar"
+      },
+      "presenceUnverified": "La sacamos del turno, pero no pudimos verificar si ya había una entrada registrada hoy. Revisalo en el control de asistencia.",
+      "errors": {
+        "load": "No se pudieron cargar los pedidos. Probá de nuevo.",
+        "generic": "No se pudo guardar la respuesta. Probá de nuevo.",
+        "CHECK_IN_ALREADY_REGISTERED": "Ya hay una entrada registrada en ese turno de hoy. No se la puede sacar.",
+        "shift_change_request_lapsed": "Ese pedido ya no se puede responder: el turno empezó o cambió. Actualizamos la lista.",
+        "shift_change_already_decided": "Ese pedido ya tiene una respuesta. Actualizamos la lista.",
+        "NOT_FOUND": "No encontramos ese pedido. Actualizamos la lista.",
+        "REASON_INVALID": "Ese motivo ya no está disponible. Elegí otro."
       }
     },
     "pedidosIa": {
@@ -8037,12 +8111,12 @@
         "firstName": "Nombre",
         "lastName": "Apellido",
         "birthDate": "Fecha de nacimiento",
-        "sex": "Sexo",
-        "gender": "Género",
+        "sex": "$t(workerRegistration.generalInfo.sex)",
+        "gender": "$t(workerRegistration.generalInfo.gender)",
         "documentType": "Tipo de documento",
         "documentNumber": "Número de documento",
-        "languages": "Idiomas",
-        "profession": "Profesión",
+        "languages": "$t(workerRegistration.generalInfo.languages)",
+        "profession": "$t(workerRegistration.generalInfo.profession)",
         "knowledgeLevel": "Nivel de conocimiento",
         "experienceTypes": "Tipos de experiencia",
         "yearsExperience": "Años de experiencia",
@@ -8062,29 +8136,30 @@
         "cartaRecomendacion": "Carta de recomendación",
         "professionalRegistration": "Matrícula profesional",
         "liabilityInsurance": "Seguro de responsabilidad civil",
-        "first_name": "Nombre",
-        "last_name": "Apellido",
-        "birth_date": "Fecha de nacimiento",
-        "document_number": "Número de documento",
-        "knowledge_level": "Nivel de conocimiento",
-        "title_certificate": "Título / Certificado",
-        "years_experience": "Años de experiencia",
-        "experience_types": "Tipos de experiencia",
-        "preferred_types": "Tipos de servicio preferidos",
-        "preferred_age_range": "Rango etario preferido",
-        "worker_service_areas": "Área de atención",
-        "worker_availability": "Disponibilidad horaria",
-        "phone": "Teléfono",
-        "phone_unverified": "Celular verificado",
-        "doc_resume_cv": "Currículum vitae",
-        "unvalidated_resume_cv": "Currículum vitae (en validación)",
-        "doc_identity_document": "Documento de identidad",
-        "unvalidated_identity_document": "Documento de identidad (en validación)",
-        "doc_criminal_record": "Antecedentes penales",
-        "unvalidated_criminal_record": "Antecedentes penales (en validación)",
-        "doc_at_certificate": "Certificado de Acompañante Terapéutico",
-        "unvalidated_at_certificate": "Certificado de Acompañante Terapéutico (en validación)",
-        "worker_documents": "Documentos"
+        "first_name": "$t(workerRegistration.generalInfo.firstName)",
+        "last_name": "$t(workerRegistration.generalInfo.lastName)",
+        "birth_date": "$t(workerRegistration.generalInfo.birthDate)",
+        "document_number": "CUIL/CUIT",
+        "knowledge_level": "$t(workerRegistration.generalInfo.knowledgeLevel)",
+        "title_certificate": "$t(workerRegistration.generalInfo.professionalLicense)",
+        "years_experience": "$t(workerRegistration.generalInfo.yearsExperience)",
+        "experience_types": "$t(workerRegistration.generalInfo.experienceTypes)",
+        "preferred_types": "$t(workerRegistration.generalInfo.preferredTypes)",
+        "preferred_age_range": "$t(workerRegistration.generalInfo.preferredAgeRange)",
+        "worker_service_areas": "$t(profile.tabs.address)",
+        "worker_service_area_unlocated": "Dirección sin ubicar",
+        "worker_availability": "$t(profile.tabs.availability)",
+        "phone": "$t(workerRegistration.generalInfo.phone)",
+        "phone_unverified": "$t(workerRegistration.generalInfo.phone) (sin verificar)",
+        "doc_resume_cv": "$t(documentTypes.resume_cv)",
+        "unvalidated_resume_cv": "$t(documentTypes.resume_cv) (en validación)",
+        "doc_identity_document": "$t(documentTypes.identity_document)",
+        "unvalidated_identity_document": "$t(documentTypes.identity_document) (en validación)",
+        "doc_criminal_record": "$t(documentTypes.criminal_record)",
+        "unvalidated_criminal_record": "$t(documentTypes.criminal_record) (en validación)",
+        "doc_at_certificate": "$t(documentTypes.at_certificate)",
+        "unvalidated_at_certificate": "$t(documentTypes.at_certificate) (en validación)",
+        "worker_documents": "$t(profile.tabs.documents)"
       },
       "bodyGeneric": "Su registro está incompleto. Lo redirigiremos a su perfil para completarlo.",
       "redirectNotice": "Lo redirigiremos a su perfil para que pueda completar los datos faltantes.",
@@ -8137,8 +8212,14 @@
       "composerPlaceholder": "Escribí tu respuesta",
       "send": "Enviar",
       "back": "Volver",
-      "status": { "active": "En curso", "done": "Finalizado" },
-      "day": { "today": "HOY", "yesterday": "AYER" },
+      "status": {
+        "active": "En curso",
+        "done": "Finalizado"
+      },
+      "day": {
+        "today": "HOY",
+        "yesterday": "AYER"
+      },
       "delivered": "Mensaje guardado",
       "say": {
         "changeSaved": {
@@ -8281,6 +8362,180 @@
       },
       "retry": "Reintentar",
       "logout": "Cerrar sesión"
+    }
+  },
+  "adminPresenceTime": {
+    "period": {
+      "title": "Cierre del mes",
+      "subtitle": "Cerrar congela la foto de las horas del mes. Con pendientes no se puede cerrar.",
+      "month": "Mes",
+      "country": "País",
+      "close": "Cerrar mes",
+      "closing": "Procesando…",
+      "closed": "Período cerrado. Líneas congeladas: {{lines}}.",
+      "reopenTitle": "Reapertura (dos personas)",
+      "reopenHint": "Una persona pide la reapertura y otra distinta la aprueba.",
+      "reopenRequest": "Pedir reapertura",
+      "reopenApprove": "Aprobar reapertura",
+      "reopenWaiting": "Reapertura pedida. Falta la aprobación de otra persona.",
+      "reopenOwnApproval": "La aprobación la hace otra persona, no quien pidió la reapertura.",
+      "reopened": "Período reabierto.",
+      "pendingTitle": "No se puede cerrar: hay pendientes",
+      "pendingHint": "Resolvé cada pendiente y volvé a intentar.",
+      "pendingCount": "{{count}} pendientes",
+      "retry": "Ya los resolví, volver a intentar",
+      "kinds": {
+        "PLACE_PENDING": "Lugar sin comprobar",
+        "ADJUSTMENT_UNDECIDED": "Ajuste sin decisión",
+        "OCCURRENCE_OPEN": "Turno abierto",
+        "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turno abierto sin entrada"
+      },
+      "pendingItem": "{{label}}: {{count}}",
+      "pendingKinds": {
+        "PLACE_PENDING": "Excepciones de lugar",
+        "ADJUSTMENT_UNDECIDED": "Ajustes sin decidir",
+        "OCCURRENCE_OPEN": "Turnos abiertos",
+        "OCCURRENCE_OPEN_WITHOUT_CHECK_IN": "Turnos abiertos sin entrada"
+      },
+      "closedBadge": "Cerrado · {{count}} líneas",
+      "closedBadgeNoCount": "Cerrado",
+      "closedOn": "Mes cerrado el {{date}}",
+      "reopenPending": "Reapertura pedida por {{name}} el {{date}} — esperando otra persona",
+      "someone": "otra persona",
+      "stateError": "No se pudo leer el estado del mes."
+    },
+    "tabs": {
+      "queue": "Pendientes ({{count}})",
+      "adjustments": "Ajustes por aprobar ({{count}})",
+      "period": "Cierre del mes"
+    },
+    "actions": {
+      "launch": "Lanzar ajuste",
+      "mirror": "Ver espejo",
+      "approve": "Aprobar",
+      "refuse": "Rechazar",
+      "launchWithoutQueue": "Ajuste sin fila",
+      "adjust": "Ajuste"
+    },
+    "launched": "Ajuste lanzado. Queda pendiente hasta que otra persona lo apruebe.",
+    "loading": "Cargando…",
+    "empty": "No hay ajustes pendientes.",
+    "noAccess": "Tu cuenta no tiene permiso para ver los ajustes pendientes.",
+    "filterCountry": "País",
+    "ownAdjustment": "Lo lanzaste vos: otra persona aprueba",
+    "reasons": {
+      "FORGOT_CHECK_IN": "Olvidó marcar la entrada",
+      "FORGOT_CHECK_OUT": "Olvidó marcar la salida",
+      "DEVICE_FAILURE": "Falla del teléfono",
+      "WRONG_SHIFT": "Turno equivocado",
+      "OTHER": "Otro motivo",
+      "EXTRA_TIME": "Tiempo extra",
+      "UNKNOWN": "Otro motivo"
+    },
+    "dialog": {
+      "title": "Lanzar ajuste de hora",
+      "help": "El ajuste queda pendiente: otra persona de coordinación tiene que aprobarlo para que la hora cuente.",
+      "country": "País",
+      "onDate": "Fecha del turno",
+      "from": "Desde",
+      "to": "Hasta",
+      "reason": "Motivo",
+      "note": "Detalle (obligatorio con \"Otro motivo\")",
+      "healthWarning": "No escribas datos de salud.",
+      "submit": "Lanzar",
+      "cancel": "Cancelar",
+      "rowTitle": "Ajuste de horas",
+      "shift": "Turno {{shift}}",
+      "workerCase": "Prestador/a {{worker}} · {{caseLabel}}",
+      "mirror": "Espejo",
+      "mirrorSummary": "Medido {{measured}} · Extensión {{extension}} · Ajustes {{adjustment}}",
+      "pendingNotice": "Queda pendiente: otra persona de coordinación lo aprueba.",
+      "noteLabel": "Nota",
+      "submitRow": "Lanzar ajuste",
+      "workerSearch": "Prestadora",
+      "workerPlaceholder": "Buscá por nombre",
+      "workerSearchPlaceholder": "Escribí el nombre",
+      "workerTypeName": "Escribí al menos 2 letras del nombre.",
+      "workerSearching": "Buscando…",
+      "workerNoResults": "Sin resultados.",
+      "workerSearchError": "No pudimos buscar. Probá de nuevo.",
+      "shiftPick": "Turno",
+      "shiftPlaceholder": "Elegí el turno",
+      "shiftOption": "{{caseLabel}} · {{start}}–{{end}}",
+      "noShifts": "Sin turnos ese día",
+      "shiftsError": "No pudimos leer los turnos. Probá de nuevo."
+    },
+    "validation": {
+      "invalidId": "Los identificadores del turno, del horario y de la prestadora tienen que ser válidos.",
+      "missingCountry": "Elegí el país.",
+      "missingDate": "Elegí la fecha del turno.",
+      "missingTime": "Completá desde y hasta.",
+      "inverted": "La hora de fin tiene que ser posterior a la de inicio.",
+      "tooLong": "El ajuste no puede pasar de 16 horas.",
+      "noteRequired": "Con \"Otro motivo\" el detalle es obligatorio.",
+      "missingWorker": "Elegí la prestadora.",
+      "missingShift": "Elegí el turno."
+    },
+    "mirror": {
+      "counted": "Cuenta: {{h}} h {{m}} min",
+      "nothing": "Nada cuenta todavía en este turno.",
+      "counts": "cuenta",
+      "notCounts": "no cuenta",
+      "incomplete": {
+        "NO_START": "Falta el inicio del turno.",
+        "NO_END": "Falta el fin del turno."
+      },
+      "types": {
+        "MEASURED": "Medido",
+        "EXTENSION": "Extensión",
+        "ADJUSTMENT": "Ajuste"
+      },
+      "states": {
+        "COUNTED": "contado",
+        "PENDING": "pendiente",
+        "REFUSED": "rechazado",
+        "OPEN": "abierto"
+      }
+    },
+    "errors": {
+      "load": "No se pudieron cargar los ajustes. Probá de nuevo.",
+      "generic": "No se pudo completar la operación. Probá de nuevo.",
+      "unavailable": "El servicio de presencia no está disponible ahora. Probá de nuevo en unos minutos.",
+      "ADJUSTMENT_INVERTED": "La hora de fin tiene que ser posterior a la de inicio.",
+      "ADJUSTMENT_TOO_LONG": "El ajuste no puede pasar de 16 horas.",
+      "ADJUSTMENT_IN_FUTURE": "El ajuste no puede estar en el futuro.",
+      "NOTE_REQUIRED": "Con \"Otro motivo\" el detalle es obligatorio.",
+      "NOTE_TOO_LONG": "El detalle pasa de 280 caracteres.",
+      "ADJUSTMENT_OUT_OF_RANGE": "El ajuste queda fuera del turno permitido.",
+      "ADJUSTMENT_TOO_OLD": "El turno es demasiado viejo para ajustarlo.",
+      "ADJUSTMENT_OVERLAP": "El ajuste se superpone con otro del mismo turno.",
+      "OCCURRENCE_NOT_OWNED": "El turno no es de esa prestadora.",
+      "UNKNOWN_OCCURRENCE": "Ese turno no existe en el itinerario.",
+      "ADJUSTMENT_ID_CONFLICT": "Ese envío ya se había registrado con otros datos. Abrí el formulario de nuevo.",
+      "ADJUSTMENT_NOT_FOUND": "No encontramos ese ajuste. La lista se actualizó.",
+      "ADJUSTMENT_ALREADY_DECIDED": "Ese ajuste ya tiene una decisión. La lista se actualizó.",
+      "ADJUSTMENT_SAME_ACTOR": "No podés decidir un ajuste que lanzaste vos.",
+      "PERIOD_CLOSED": "El período ya está cerrado.",
+      "PERIOD_NOT_OPEN": "El período no está abierto.",
+      "PERIOD_NOT_CLOSED": "El período no está cerrado.",
+      "REOPEN_SAME_ACTOR": "La reapertura la aprueba otra persona, no quien la pidió.",
+      "REOPEN_NOT_REQUESTED": "Nadie pidió la reapertura de este período todavía.",
+      "PRAZO_AJUSTE": "Pasó el plazo para ajustar ese turno.",
+      "OCCURRENCE_NOT_FOUND": "Ese turno no tiene marcaciones ni ajustes."
+    },
+    "noSlot": "Sin turno: no admite ajuste",
+    "launchedBy": {
+      "self": "Vos",
+      "other": "Otra persona"
+    },
+    "columns": {
+      "worker": "Prestador/a",
+      "shift": "Turno",
+      "range": "Desde–Hasta",
+      "reason": "Motivo",
+      "note": "Nota",
+      "launchedBy": "Lanzó",
+      "action": "Acción"
     }
   }
 }

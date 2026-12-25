@@ -6,6 +6,7 @@ jest.mock('@shared/logging', () => ({ reportError: jest.fn(), logger: { info: je
 jest.mock('@modules/identity', () => ({ AuthMiddleware: { getAuthContext: jest.fn() } }));
 jest.mock('@shared/audit/contactAccessFromRequest', () => ({ emitirTrilhaDeContato: jest.fn() }));
 
+import { CheckInAlreadyRegisteredError } from '../../../application/todayCheckIn';
 import { Request, Response } from 'express';
 import { reportError } from '@shared/logging';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
@@ -203,6 +204,7 @@ describe('AdminSubstitutionRequestController', () => {
       ['dia da semana', new AbsenceWeekdayMismatchError('a-1', 'd'), 422, 'ABSENCE_WEEKDAY_MISMATCH'],
       ['fora da vigência', new AbsenceOutsideAllocationError('a-1', 'd'), 422, 'ABSENCE_OUTSIDE_ALLOCATION'],
       ['substituto é o titular', new SubstituteIsTitularError('a-1', 'd'), 422, 'SUBSTITUTE_IS_TITULAR'],
+      ['entrada já registrada', new CheckInAlreadyRegisteredError('d'), 409, 'CHECK_IN_ALREADY_REGISTERED'],
       ['falta já aberta', new AbsenceAlreadyExistsError('a-1', 'd'), 409, 'ABSENCE_ALREADY_EXISTS'],
     ])('%s → %i %s', async (_nome, err, status, code) => {
       useCases.create.execute.mockRejectedValueOnce(err);

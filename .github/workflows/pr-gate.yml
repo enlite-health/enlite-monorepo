@@ -32,6 +32,7 @@ jobs:
     outputs:
       backend: ${{ steps.filtro.outputs.backend }}
       frontend: ${{ steps.filtro.outputs.frontend }}
+      prescreening: ${{ steps.filtro.outputs.prescreening }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,8 +80,11 @@ jobs:
             BACKEND=true; FRONTEND=true
           fi
 
-          echo "backend=$BACKEND"   >> "$GITHUB_OUTPUT"
-          echo "frontend=$FRONTEND" >> "$GITHUB_OUTPUT"
+          # D1038: fluxo ligado à pré-seleção no backend (matching/prescreening) liga SÓ o job `prescreening` do frontend-integration.
+          PRESCREENING=$FRONTEND
+          if grep -qiE '^worker-functions/src/(modules/matching/|.*prescreening)' <<< "$ALTERADOS"; then PRESCREENING=true; fi
+
+          { echo "backend=$BACKEND"; echo "frontend=$FRONTEND"; echo "prescreening=$PRESCREENING"; } >> "$GITHUB_OUTPUT"
 
   backend-quality:
     needs: changes
@@ -104,7 +108,7 @@ jobs:
   # Este job sobe a stack real e exercita o formulário como usuário.
   frontend-integration:
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.prescreening == 'true'
     uses: ./.github/workflows/_frontend-integration.yml
     secrets: inherit
     # T704 (spec 120): o job `prescreening` autentica no Google Cloud por OIDC (WIF `github-ci`); o chamador precisa conceder `id-token`.
@@ -112,6 +116,8 @@ jobs:
       contents: read
       id-token: write
     with:
+      # frontend intocado (PR só de backend ligado à pré-seleção): roda só o job `prescreening`.
+      somente_prescreening: ${{ needs.changes.outputs.frontend != 'true' }}
       # ⚠️ COBERTURA DECLARADAMENTE PARCIAL, e o job imprime o que ficou de fora.
       #
       # A suíte `@integration` inteira NÃO está verde hoje: 17 dos 42 specs falham

@@ -45,7 +45,7 @@ describe('corpo que não é a resposta da rota', () => {
 describe('useWorkerJobsByRadius', () => {
   it.each([
     [200, HOME, 'ok'],
-    [409, { code: 'NO_SERVICE_AREA' }, 'incomplete'],
+    [409, { code: 'NO_SERVICE_AREA' }, 'error'],
     [403, { code: 'ACCOUNT_INACTIVE' }, 'inactive'],
     [500, { success: false }, 'error'],
   ])('HTTP %i → %s', async (status, body, expected) => {
@@ -55,16 +55,18 @@ describe('useWorkerJobsByRadius', () => {
     await waitFor(() => expect(result.current.status).toBe(expected));
   });
 
-  it('200 com missing → incomplete com a lista do que falta (sem endereço, sem center)', async () => {
+  it('200 com missing (sem center) → error: a rota não é um segundo portão do cadastro', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     reply(200, INCOMPLETE);
     const { result } = renderHook(() => useWorkerJobsByRadius(true));
-    await waitFor(() => expect(result.current).toEqual({ status: 'incomplete', missing: ['address', 'availability'] }));
+    await waitFor(() => expect(result.current).toEqual({ status: 'error' }));
+    spy.mockRestore();
   });
 
-  it('409 NO_SERVICE_AREA (rota sem view) → incomplete [address]', async () => {
+  it('409 NO_SERVICE_AREA (rota sem view) → error', async () => {
     reply(409, { code: 'NO_SERVICE_AREA' });
     const { result } = renderHook(() => useWorkerJobsByRadius(true));
-    await waitFor(() => expect(result.current).toEqual({ status: 'incomplete', missing: ['address'] }));
+    await waitFor(() => expect(result.current).toEqual({ status: 'error' }));
   });
 
   it('desabilitado → idle (a home segue como sempre)', () => {

@@ -56,9 +56,26 @@ export const DESCRIPTION_LINES = [
   'Cuarta linea inventada: esta ultima frase existe solo para que el texto largo crezca al expandir.',
 ];
 
+/** Caso fixo (EN1411): o codigo do cabecalho do chat entra nos prints e nao pode mudar a cada rodada. */
+const FIXED_CASE_NUMBER = 1411;
+const FIXED_VACANCY_BASE = 7030;
+
+/**
+ * `vacancy_number` e UNIQUE (idx_job_postings_vacancy_number) e varias vagas vivem juntas ate o afterAll: um numero FIXO POR VAGA.
+ * Parte de um hash estavel do titulo (cada teste tem o seu) e sobe ate achar um numero livre no banco efemero do CI; sem sobra
+ * de rodada anterior o numero e o mesmo em toda rodada. Roda so na pilha prescreening (docker exec no Postgres do monolito).
+ */
+function fixedVacancyNumber(title: string): number {
+  let h = 0;
+  for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) % 2000;
+  for (let n = FIXED_VACANCY_BASE + h; ; n++) {
+    if (monolithSql(`SELECT 1 FROM job_postings WHERE vacancy_number = ${n}`).length === 0) return n;
+  }
+}
+
 function newVacancy(title: string, zone?: string, description?: string[], comQuestionario = true): string {
   const id = insertMinimalVacancy({ includeInPublicListing: true });
-  monolithSql(`UPDATE job_postings SET title = '${title}' WHERE id = '${id}'`);
+  monolithSql(`UPDATE job_postings SET title = '${title}', case_number = ${FIXED_CASE_NUMBER}, vacancy_number = ${fixedVacancyNumber(title)} WHERE id = '${id}'`);
   if (description) monolithSql(`UPDATE job_postings SET talentum_description = E'${description.join('\\n')}' WHERE id = '${id}'`);
   // Zona longa (so fixture): faz o texto da vaga passar da largura de uma linha em 360 px.
   if (zone) monolithSql(`UPDATE patient_addresses SET neighborhood = '${zone}' WHERE patient_id = (SELECT patient_id FROM job_postings WHERE id = '${id}')`);

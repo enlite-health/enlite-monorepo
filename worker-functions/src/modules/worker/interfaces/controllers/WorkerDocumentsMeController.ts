@@ -9,6 +9,8 @@ import { GetWorkerProgressUseCase } from '../../application/GetWorkerProgressUse
 import { UploadWorkerDocumentsUseCase } from '../../application/UploadWorkerDocumentsUseCase';
 import { IWorkerRepository } from '../../ports/IWorkerRepository';
 import { assertDocumentPathBelongsToWorker, matchesOwnedDocumentPrefix, matchesOwnedDocumentPrefixAny } from '../../domain/documentPathGuard';
+import { documentExpiryOf } from '../../domain/WorkerDocExpiry';
+import { operationDateOf } from '@shared/locale/operationDate';
 import { DocumentPathOwnershipError } from '../../infrastructure/GCSStorageService';
 
 const VALID_DOC_TYPES: DocumentType[] = [
@@ -82,7 +84,13 @@ export class WorkerDocumentsMeController {
       if (!worker) { res.status(404).json({ success: false, error: 'Worker not found' }); return; }
       const docs = await this.documentsRepo.findByWorkerId(worker.id);
       console.log('[WorkerDocsMeCtrl.getDocuments] docs found:', docs ? 'yes' : 'no', '| status:', docs?.documentsStatus ?? 'N/A');
-      res.status(200).json({ success: true, data: docs });
+      const data = docs && {
+        ...docs,
+        documentExpiry: documentExpiryOf(
+          await this.documentsRepo.findExpiryDates(worker.id), docs.documentValidations, operationDateOf('AR', new Date()),
+        ),
+      };
+      res.status(200).json({ success: true, data });
     } catch (err) {
       console.error('[WorkerDocsMeCtrl.getDocuments] ERROR:', err);
       res.status(500).json({ success: false, error: 'Internal server error' });

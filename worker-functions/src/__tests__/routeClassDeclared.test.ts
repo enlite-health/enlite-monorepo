@@ -8,7 +8,6 @@ import express from 'express';
 import { scanExpressRouter } from '@modules/identity/permissions';
 
 // Os controllers de webhook abrem conexão com o banco no construtor; aqui só a montagem importa.
-jest.mock('@modules/integration/interfaces/webhooks/controllers/TalentumWebhookController', () => ({ TalentumWebhookController: class {} }));
 jest.mock('@modules/notification/interfaces/controllers/TwilioWebhookController', () => ({ TwilioWebhookController: class {} }));
 
 const dub = <T>(): T => ({}) as T;
@@ -115,7 +114,7 @@ describe('T309 lote 4 — enquadre, tactiq, internalRoutes e jobs-only declaram 
     const rotas = varrer((a) => a.use('/api/internal', createInternalRoutes(dub(), jest.fn())));
     esperarClasse(
       rotas.filter((r) => r.method !== 'USE'),
-      11,
+      10,
       'service',
     );
   });

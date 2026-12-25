@@ -9,19 +9,20 @@ import { withActorContext } from '@shared/database/actorContext';
 import { utcCivilDayOf } from '@shared/locale/civilClock';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import type { ShiftDirectory, ShiftFacts } from '../application/ports/CoordinationAlertPorts';
-import { reviewItemKey, type ReviewItemEnricher, type ReviewItemFacts, type ReviewQueueEntry } from '../application/ports/PresenceReviewPorts';
+import type { CaseNumberDirectory } from '../application/ports/PresenceTimePorts';
+import { reviewItemKey, type EnrichTarget, type ItemFactsEnricher, type ReviewItemEnricher, type ReviewItemFacts, type ReviewQueueEntry, type StaffNameDirectory } from '../application/ports/PresenceReviewPorts';
 
 const DAY_MS = 86_400_000;
 const isoDay = (ms: number): string => utcCivilDayOf(new Date(ms));
 
 /** Janela do turno do item: o dia do turno; sem `on_date` (entrada recusada), o dia da recusa ± 1 (o turno pode virar a meia-noite). */
-function windowOf(e: ReviewQueueEntry): { from: string; to: string } {
+function windowOf(e: Pick<EnrichTarget, 'onDate' | 'occurredAt'>): { from: string; to: string } {
   if (e.onDate) return { from: e.onDate, to: e.onDate };
   const t = Date.parse(e.occurredAt);
   return { from: isoDay(t - DAY_MS), to: isoDay(t + DAY_MS) };
 }
 
-export class PgPresenceReviewEnricher implements ReviewItemEnricher {
+export class PgPresenceReviewEnricher implements ReviewItemEnricher, ItemFactsEnricher, StaffNameDirectory, CaseNumberDirectory {
   private poolMemo?: Pool;
 
   constructor(
@@ -37,13 +38,17 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher {
     return this.poolMemo;
   }
 
-  async enrich(items: ReadonlyArray<ReviewQueueEntry>): Promise<Map<string, ReviewItemFacts>> {
+  enrich(items: ReadonlyArray<ReviewQueueEntry>): Promise<Map<string, ReviewItemFacts>> {
+    return this.enrichKeyed(items.map((e) => ({ key: reviewItemKey(e), occurrenceId: e.occurrenceId, workerId: e.workerId, onDate: e.onDate, occurredAt: e.occurredAt })));
+  }
+
+  async enrichKeyed(items: ReadonlyArray<EnrichTarget>): Promise<Map<string, ReviewItemFacts>> {
     const [names, shifts] = await Promise.all([this.workerNames([...new Set(items.map((i) => i.workerId))]), this.shiftsOf(items)]);
     const cases = await this.caseNumbers([...new Set([...shifts.values()].map((s) => s.patientId))]);
     const out = new Map<string, ReviewItemFacts>();
     for (const e of items) {
       const shift = shifts.get(e.occurrenceId);
-      out.set(reviewItemKey(e), {
+      out.set(e.key, {
         workerName: names.get(e.workerId) ?? null,
         caseNumber: shift ? cases.get(shift.patientId) ?? null : null,
         startTime: shift?.startTime ?? null,
@@ -55,7 +60,7 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher {
   }
 
   /** Uma chamada da `ShiftDirectory` por janela distinta (a maioria dos itens tem `on_date`). */
-  private async shiftsOf(items: ReadonlyArray<ReviewQueueEntry>): Promise<Map<string, ShiftFacts>> {
+  private async shiftsOf(items: ReadonlyArray<EnrichTarget>): Promise<Map<string, ShiftFacts>> {
     const byWindow = new Map<string, { window: { from: string; to: string }; candidates: Array<{ occurrenceId: string; workerId: string }> }>();
     for (const e of items) {
       const window = windowOf(e);
@@ -71,7 +76,7 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher {
     return found;
   }
 
-  private async workerNames(workerIds: string[]): Promise<Map<string, string>> {
+  async workerNames(workerIds: string[]): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (workerIds.length === 0) return out;
     const { rows } = await withActorContext(this.pool, (client) =>
@@ -88,7 +93,19 @@ export class PgPresenceReviewEnricher implements ReviewItemEnricher {
     return out;
   }
 
-  private async caseNumbers(patientIds: string[]): Promise<Map<string, number>> {
+  /** `users.display_name` por `firebase_uid`, sob a RLS de quem lê (mesma fonte do autor do projeto terapêutico). */
+  async staffNames(uids: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const unique = [...new Set(uids)];
+    if (unique.length === 0) return out;
+    const { rows } = await withActorContext(this.pool, (client) =>
+      client.query<{ firebase_uid: string; display_name: string | null }>(`SELECT firebase_uid, display_name FROM users WHERE firebase_uid = ANY($1::text[])`, [unique]),
+    );
+    for (const r of rows) if (r.display_name) out.set(r.firebase_uid, r.display_name);
+    return out;
+  }
+
+  async caseNumbers(patientIds: string[]): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     if (patientIds.length === 0) return out;
     const { rows } = await withActorContext(this.pool, (client) =>

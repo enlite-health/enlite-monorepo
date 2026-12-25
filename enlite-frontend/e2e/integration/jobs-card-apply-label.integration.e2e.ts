@@ -60,6 +60,7 @@ import { readTextContrastRatio } from '../helpers/contrast-helper';
 import { countJobsRouteCalls, expectHomeBlocked } from '../helpers/home-blocked-helper';
 import { cardDaVagaNaHome } from '../helpers/bloqueados-067-helper';
 
+import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 test.use({ video: 'on' });
 
 /** WCAG AA, texto pequeno (< 18pt/24px ou < 14pt/18.5px bold). */
@@ -85,7 +86,7 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
 
   async function loginAndGoHome(page: Page, w: InsertEligibilityWorkerResult): Promise<void> {
     await login(page, w);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
     await expect(page.locator('#jobs-section')).toBeVisible({ timeout: 20_000 });
   }
 
@@ -95,7 +96,7 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
     const w = insertEligibilityWorker({ occupation: 'AT', docCriminalRecord: false });
     await login(page, w);
     const jobsCalls = countJobsRouteCalls(page);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
 
     await expectHomeBlocked(page, jobsCalls);
     await expect(page.getByRole('button', { name: /para postularte/i })).toHaveCount(0);
@@ -114,7 +115,7 @@ test.describe('@integration Card da vaga — rótulo do Postularse e bloqueio da
     });
     await login(page, w);
     const jobsCalls = countJobsRouteCalls(page);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
 
     const card = page.locator('[data-testid="pending-tasks-card"]');
     await expect(card).toBeVisible({ timeout: 15_000 });

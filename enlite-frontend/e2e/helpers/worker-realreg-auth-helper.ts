@@ -141,3 +141,13 @@ export async function loginNewWorker(
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/.*\/login/, { timeout: 20_000 });
 }
+
+/**
+ * Abre o app com a sessão da prestadora já instalada, sem passar pelo formulário. `installRealRegInterceptors` grava a sessão
+ * antes da 1ª navegação, então `/login` redireciona sozinho: quem digita no formulário (`loginNewWorker`) corre com o redirect.
+ */
+export async function openWithWorkerSession(page: Page, authUid: string, email: string): Promise<void> {
+  await installRealRegInterceptors(page, authUid, email);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Perfil' }), 'a prestadora está logada').toBeVisible({ timeout: 30_000 });
+}

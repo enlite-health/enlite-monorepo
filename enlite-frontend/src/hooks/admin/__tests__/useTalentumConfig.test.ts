@@ -12,7 +12,7 @@ vi.mock('@infrastructure/http/AdminApiService', () => ({
     generateAIContent: vi.fn(),
     updateTalentumDescription: vi.fn(),
     savePrescreeningConfig: vi.fn(),
-    publishToTalentum: vi.fn(),
+    publishVacancy: vi.fn(),
   },
 }));
 
@@ -22,7 +22,7 @@ const mockGetVacancy = vi.mocked(AdminApiService.getVacancyById);
 const mockGenerateAI = vi.mocked(AdminApiService.generateAIContent);
 const mockUpdateDesc = vi.mocked(AdminApiService.updateTalentumDescription);
 const mockSavePresc = vi.mocked(AdminApiService.savePrescreeningConfig);
-const mockPublish = vi.mocked(AdminApiService.publishToTalentum);
+const mockPublish = vi.mocked(AdminApiService.publishVacancy);
 
 const VACANCY_ID = 'vac-test-1';
 
@@ -251,7 +251,7 @@ describe('useTalentumConfig', () => {
     expect(mockPublish).toHaveBeenCalledWith(VACANCY_ID);
   });
 
-  it('publish calls publishToTalentum and re-fetches vacancy', async () => {
+  it('publish calls publishVacancy and re-fetches vacancy', async () => {
     const updatedVacancy = { ...MOCK_VACANCY, talentum_published_at: '2026-05-01T10:00:00Z' };
     mockPublish.mockResolvedValueOnce({ projectId: 'p1', publicId: 'pub1', whatsappUrl: 'wa.me/test' });
     // First getVacancyById for mount (already set in beforeEach), second for post-publish refetch

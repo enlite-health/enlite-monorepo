@@ -14,6 +14,7 @@ function fakeClient(prev: Row | null, reachedCompleted = true) {
     if (/FROM worker_job_applications WHERE worker_id/.test(sql)) return { rows: prev ? [prev] : [] };
     if (/AS reached/.test(sql)) return { rows: [{ reached: reachedCompleted }] };
     if (/INSERT INTO domain_events/.test(sql)) return { rows: [{ id: 'evt-1' }] };
+    if (/INSERT INTO worker_job_applications/.test(sql)) return { rows: [{ id: 'wja-9' }] };
     return { rows: [] };
   });
   return { client: { query } as unknown as PoolClient, query };
@@ -125,5 +126,66 @@ describe('moveApplicationStage', () => {
     const { client, query } = fakeClient(from('SELECTED'), false);
     await moveApplicationStage(client, { ...base, targetStage: 'COMPLETED' }, { skipJumpReason: true });
     expect(query.mock.calls.some((c) => /AS reached/.test(c[0]))).toBe(false);
+  });
+});
+
+describe('moveApplicationStage — application.created (spec 123, SUP-18)', () => {
+  const appEvents = (q: jest.Mock) =>
+    q.mock.calls
+      .filter((c) => /INSERT INTO domain_events/.test(c[0]) && c[1][0] === 'application.created')
+      .map((c) => JSON.parse(c[1][1]));
+
+  it('arrastar quem NÃO tinha candidatura cria a linha e emite application.created {source: kanban}', async () => {
+    const { client, query } = fakeClient(null);
+    await moveApplicationStage(client, { ...base, targetStage: 'PRE_SCREENING' }, { skipJumpReason: true });
+    expect(appEvents(query)).toEqual([{ applicationId: 'wja-9', workerId: 'w1', vacancyId: 'j1', source: 'kanban' }]);
+  });
+
+  it('mover candidatura que JÁ existia (mesmo vindo de INVITED) não emite: não é candidatura criada', async () => {
+    const a = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(a.client, base, { skipJumpReason: true });
+    const b = fakeClient(from('INVITED'));
+    await moveApplicationStage(b.client, { ...base, targetStage: 'PRE_SCREENING' }, { skipJumpReason: true });
+    expect(appEvents(a.query)).toEqual([]);
+    expect(appEvents(b.query)).toEqual([]);
+  });
+
+  it('criar a linha já em INVITED (convite, não postulação) não emite', async () => {
+    const { client, query } = fakeClient(null);
+    await moveApplicationStage(client, { ...base, targetStage: 'INVITED' }, { skipJumpReason: true });
+    expect(appEvents(query)).toEqual([]);
+  });
+});
+
+describe('moveApplicationStage — application.rejected (rejeição à mão para a régua do questionário)', () => {
+  const rejectedEvents = (q: jest.Mock) =>
+    q.mock.calls
+      .filter((c) => /INSERT INTO domain_events/.test(c[0]) && c[1][0] === 'application.rejected')
+      .map((c) => JSON.parse(c[1][1]));
+
+  it('levar a candidatura a REJECTED emite application.rejected com ids, depois do upsert', async () => {
+    const { client, query } = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(client, { ...base, targetStage: 'REJECTED', reasonCategory: 'OTHER' });
+    expect(rejectedEvents(query)).toEqual([{ applicationId: 'wja-9', workerId: 'w1', vacancyId: 'j1' }]);
+    const sqls = query.mock.calls.map((c) => c[0] as string);
+    const upsertAt = sqls.findIndex((s) => /INSERT INTO worker_job_applications/.test(s));
+    const eventAt = (query.mock.calls as unknown as Array<[string, unknown[]?]>)
+      .findIndex((c) => /INSERT INTO domain_events/.test(c[0]) && c[1]?.[0] === 'application.rejected');
+    expect(upsertAt).toBeLessThan(eventAt);
+  });
+
+  it('já estava REJECTED (só troca o motivo) ou foi para outra etapa: não emite', async () => {
+    const again = fakeClient(from('REJECTED'));
+    await moveApplicationStage(again.client, { ...base, targetStage: 'REJECTED', reasonCategory: 'OTHER' });
+    const other = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(other.client, base, { skipJumpReason: true });
+    expect(rejectedEvents(again.query)).toEqual([]);
+    expect(rejectedEvents(other.query)).toEqual([]);
+  });
+
+  it('recusa (sem motivo) não emite nada', async () => {
+    const { client, query } = fakeClient(from('PRE_SCREENING'));
+    await moveApplicationStage(client, { ...base, targetStage: 'REJECTED' });
+    expect(rejectedEvents(query)).toEqual([]);
   });
 });

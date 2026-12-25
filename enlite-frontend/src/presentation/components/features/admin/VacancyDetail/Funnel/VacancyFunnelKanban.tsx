@@ -9,6 +9,8 @@ import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY, COMPLETED_NOT_REACHED } fro
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { InviteBlockedError, blockedReasonMessage } from '@infrastructure/http/AdminMessagingApiService';
 import type { EncuadreRole } from '@domain/entities/EncuadreRole';
+import { AdminReguaApiService } from '@infrastructure/http/AdminReguaApiService';
+import type { ReguaSignalResolution } from '@domain/entities/ReguaSignal';
 import { AdminPresentationInviteApiService } from '@infrastructure/http/AdminPresentationInviteApiService';
 
 interface VacancyFunnelKanbanProps {
@@ -72,6 +74,15 @@ export function VacancyFunnelKanban({
       return err ? err.message : null;
     },
     [rejectBlocked],
+  );
+
+  /** Botão do sinal da régua (spec 123, DF-14): resolve e recarrega o funil. Falha sobe ao card (ele mostra o erro e reabilita). */
+  const handleResolveSignal = useCallback(
+    async (signalId: string, resolution: ReguaSignalResolution): Promise<void> => {
+      await AdminReguaApiService.resolveSignal(vacancyId, signalId, resolution);
+      await refetch();
+    },
+    [vacancyId, refetch],
   );
 
   /**
@@ -193,6 +204,7 @@ export function VacancyFunnelKanban({
           onRejectBlocked={readOnly ? undefined : handleRejectBlocked}
           onResendInvite={readOnly ? undefined : handleResendInvite}
           onPresentationInvite={readOnly ? undefined : handlePresentationInvite}
+          onResolveSignal={readOnly ? undefined : handleResolveSignal}
           readOnly={readOnly}
         />
       )}

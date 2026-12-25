@@ -492,7 +492,7 @@ describe('GooglePlacesAutocomplete — seleção por teclado e validação', () 
 
     fireEvent.blur(input);
     expect(
-      await screen.findByText(/selecione um endereço|seleccion/i),
+      await screen.findByText(/selectSuggestion/),
       'o campo precisa DIZER que o endereço não foi escolhido da lista',
     ).toBeInTheDocument();
   });
@@ -505,7 +505,7 @@ describe('GooglePlacesAutocomplete — seleção por teclado e validação', () 
     fireEvent.change(input, { target: { value: 'qualquer coisa' } });
     fireEvent.blur(input);
 
-    expect(screen.queryByText(/selecione um endereço|seleccion/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/selectSuggestion/)).not.toBeInTheDocument();
   });
 
   it('a prop `error` do formulário é renderizada abaixo do campo', () => {
@@ -697,5 +697,37 @@ describe('GooglePlacesAutocomplete — predição atrasada não sobrescreve o te
       'componente desmontado não pode receber o endereço resolvido tardiamente',
     ).not.toHaveBeenCalledWith('Endereço tardio');
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GooglePlacesAutocomplete — escolha obrigatória (regra de 24/12)', () => {
+  it('repassa guessFirstPredictionOnEnter=false: Enter sem seta NÃO resolve a 1ª predição', async () => {
+    placeDevolvido = { name: 'Av. Corrientes 1234' };
+    stubGoogle({
+      predicoes: { valor: [{ place_id: 'p1' }], status: 'OK' },
+      detalhes: { valor: { formatted_address: ENDERECO }, status: 'OK' },
+    });
+    const onChange = vi.fn();
+    const onPlaceSelected = vi.fn();
+
+    render(<GooglePlacesAutocomplete label="Dirección" onChange={onChange} onPlaceSelected={onPlaceSelected} guessFirstPredictionOnEnter={false} />);
+    await waitFor(() => expect(placeChangedHandlers.length).toBe(1));
+    await act(async () => { placeChangedHandlers.forEach((h) => h()); });
+
+    expect(getPlacePredictions).not.toHaveBeenCalled();
+    expect(onPlaceSelected).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalledWith(ENDERECO);
+  });
+
+  it('com guessFirstPredictionOnEnter=false, escolher de verdade (place completo) continua aplicando', async () => {
+    placeDevolvido = { formatted_address: ENDERECO, geometry: { location: { lat: () => -34.6, lng: () => -58.38 } as unknown as google.maps.LatLng } };
+    stubGoogle({ predicoes: { valor: [], status: 'OK' }, detalhes: { valor: {}, status: 'OK' } });
+    const onPlaceSelected = vi.fn();
+
+    render(<GooglePlacesAutocomplete label="Dirección" onPlaceSelected={onPlaceSelected} guessFirstPredictionOnEnter={false} />);
+    await waitFor(() => expect(placeChangedHandlers.length).toBe(1));
+    await act(async () => { placeChangedHandlers.forEach((h) => h()); });
+
+    expect(onPlaceSelected).toHaveBeenCalledTimes(1);
   });
 });

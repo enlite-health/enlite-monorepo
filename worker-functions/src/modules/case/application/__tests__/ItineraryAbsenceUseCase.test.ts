@@ -726,3 +726,51 @@ describe('ItineraryAbsenceUseCase.setSubstituteWith (spec 069, T209)', () => {
     });
   });
 });
+
+describe('ItineraryAbsenceUseCase.registerWith (spec 133 B2)', () => {
+  const NOW = new Date('2026-09-28T15:00:00Z');
+  const INPUT = { patientId: 'p-1', serviceId: 's-1', allocationId: 'alloc-1', date: '2026-09-28', reasonCategory: 'OTHER', actorUid: 'u-1', now: NOW };
+  const CALLER_CLIENT = { marker: 'caller-client' } as never;
+
+  function build() {
+    const reader = { readWith: jest.fn().mockResolvedValue(SELECTED_ROW) };
+    const writer = writerStub({ insertAbsence: jest.fn().mockResolvedValue({ id: 'abs-1', date: '2026-09-28' }) });
+    const allocationWriter = allocationWriterStub({ findAllocation: jest.fn().mockResolvedValue({ ...ACTIVE_ALLOCATION, slotId: 'slot-1' }) });
+    const runInTransaction = runInTransactionStub();
+    const [catalog, changeLog, requests] = [catalogStub(), changeLogStub(), requestStub()];
+    const presence = { statusOf: jest.fn().mockResolvedValue('NONE') };
+    const useCase = new ItineraryAbsenceUseCase(reader, writer, allocationWriter, runInTransaction, catalog, changeLog, requests, presence);
+    const databaseCalls = [allocationWriter.findAllocation, reader.readWith, catalog.findActiveByCode, requests.insert, writer.insertAbsence, changeLog.insert] as jest.Mock[];
+    return { useCase, runInTransaction, presence, databaseCalls };
+  }
+
+  it('today: opens no transaction, never calls the attendance, and every read and write uses the received client', async () => {
+    const { useCase, runInTransaction, presence, databaseCalls } = build();
+
+    const result = await useCase.registerWith(CALLER_CLIENT, INPUT);
+
+    expect(result).toEqual({ absenceId: 'abs-1', allocationId: 'alloc-1', date: '2026-09-28', substituteWorkerId: null, status: 'OPEN' });
+    expect(runInTransaction).not.toHaveBeenCalled();
+    expect(presence.statusOf).not.toHaveBeenCalled();
+    for (const call of databaseCalls) {
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(call.mock.calls[0][0]).toBe(CALLER_CLIENT);
+    }
+  });
+
+  it('control: `register` with the same input does call the attendance and open transactions', async () => {
+    const { useCase, runInTransaction, presence } = build();
+    await useCase.register(INPUT);
+    expect(presence.statusOf).toHaveBeenCalledTimes(1);
+    expect(runInTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [undefined, ServiceExitReasonRequiredError],
+    [42, ServiceExitReasonInvalidError],
+  ])('reason %p is refused before any database call, also when composed', async (reasonCategory, ErrorClass) => {
+    const { useCase, databaseCalls } = build();
+    await expect(useCase.registerWith(CALLER_CLIENT, { ...INPUT, reasonCategory })).rejects.toThrow(ErrorClass);
+    for (const call of databaseCalls) expect(call).not.toHaveBeenCalled();
+  });
+});

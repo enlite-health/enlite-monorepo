@@ -1,0 +1,126 @@
+/**
+ * regua-jornada-prestador.integration.e2e.ts @integration — spec 123 T075 (E112, CA-6)
+ *
+ * UMA prestadora INVENTADA percorre a jornada pela TELA no stack real (`regua123`: Vite + API + Postgres, USE_MOCK_AUTH=true):
+ * vê a vaga → entra (login) → clica Postularse → completa o cadastro nas telas do perfil. Depois de cada ação o teste LÊ DO BANCO o que
+ * a régua gerou. Nenhuma /api/** é interceptada ou simulada neste arquivo (o helper de login só troca o token do Firebase e deixa TODA /api/** passar para a API real).
+ *
+ * O QUE É TELA E O QUE NÃO É (medido nesta task, nada escondido):
+ *   TELA  — vaga pública, login, "Postularse" (navega ao chat), cadastro completo (dados gerais, endereço, disponibilidade, documentos).
+ *   NÃO   — (1) o chat de pré-screening: o stack `regua123` só tem o STUB do prescreening-service (carga do questionário) e não tem o
+ *           BFF/serviço/emulador de login que o chat exige; a tela mostra "No pudimos cargar las preguntas" (print no vídeo). O fim do
+ *           pré-screening entra como o evento COMPLETED que o serviço publicaria (rota interna, a mesma da T049), não como clique.
+ *           (2) o Pub/Sub é só log em NODE_ENV=test: cada `domain_events` pendente é ENTREGUE à API em `/api/internal/events/process`,
+ *           o que o push do Pub/Sub faria. (3) a candidatura nasce no INITIATED do serviço de pré-screening (a tela só navega ao chat, não chama
+ *           `track-channel`); como o chat não é alcançável aqui, o INITIATED entra pela mesma rota interna do COMPLETED.
+ *
+ * LACUNAS L1/L2 FECHADAS (spec 123 SUP-36/SUP-37): a candidatura que o pré-screening cria (INITIATED) emite `application.created` e abre a R02
+ * (cadastro incompleto); o `worker.registration_completed` fecha a R02 e abre a R03 da vaga.
+ *
+ * Side-effects: ZERO mensagem real. Passos ficam SCHEDULED (Cloud Tasks é log; nada dispara); a Twilio/SendGrid do stack não têm destino.
+ * Conferido no fim: `messaging_outbox WHERE status='sent'` = 0. Massa SINTÉTICA, sem PII.
+ *
+ * Como rodar (de enlite-frontend/): stack `docker compose -f docker-compose.yml -f docker-compose.test.yml -f docker-compose.regua123-ports.yml -p regua123
+ * up -d --build postgres api` (em worker-functions/) e o Vite do CI em :5179 (mesmo comando do cabeçalho de regua-sinais.integration.e2e.ts); depois,
+ * SEM exportar nada (e2e/helpers/regua123-stack-env.ts põe os 3 defaults do stack regua123 quando as três estão vazias):
+ *     npx playwright test --project=integration e2e/integration/regua-jornada-prestador.integration.e2e.ts
+ * ou, explícito (qualquer uma exportada desliga os defaults; a trava abaixo exige as três):
+ *   E2E_PG_CONTAINER=regua123-postgres E2E_BACKEND_URL=http://localhost:8089 PW_BASE_URL=http://localhost:5179 \
+ *   ABAC_TEST_DB_URL='postgresql://enlite_admin:enlite_password@[::1]:5434/enlite_e2e' \
+ *     npx playwright test --project=integration e2e/integration/regua-jornada-prestador.integration.e2e.ts
+ */
+import '../helpers/regua123-stack-env'; // PRIMEIRO: define os defaults do stack regua123 quando nenhuma das 3 variáveis foi exportada
+import { test, expect, type Page } from '@playwright/test';
+import { cleanupMinimalVacancy, cleanupWorkerByAuthUid, insertMinimalVacancy, resolveWorkerIdByAuthUid } from '../helpers/eligibility-worker-helper';
+import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
+import { installGoogleMapsFake } from '../helpers/google-maps-fake';
+import { fillAvailability, fillGeneralInfo, fillServiceAddress, uploadRequiredDocs } from '../helpers/worker-registration-ui-helper';
+import { safeSql } from '../helpers/abac-stack-helper';
+import { contaInstancias, entregarEventos, eventoPrescreening, instancias, passos, sql, travaDoStack } from '../helpers/regua-banco-helper';
+
+async function clicarPostularse(page: Page, vacancyId: string): Promise<void> {
+  await page.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });
+  const botao = page.getByRole('button', { name: /Postularse/i });
+  await expect(botao).toBeVisible({ timeout: 15_000 });
+  await botao.click();
+  await expect(page).toHaveURL(new RegExp(`/vacantes/${vacancyId}/prescreening$`), { timeout: 15_000 });
+}
+
+// Vídeo ligado (CA-6): a prova da jornada fica na pasta de resultados.
+test.use({ video: 'on' });
+
+test('@integration prestadora pela tela: vê a vaga, entra, clica Postularse e completa o cadastro; a régua gera o que se mede no banco (R03 → OK → R04)', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  travaDoStack(); // ANTES de qualquer SQL
+  const RUN = Date.now().toString(36);
+  const authUid = `e2e-regua123-jornada-${RUN}`;
+  const sessionId = crypto.randomUUID();
+  const vacancyId = insertMinimalVacancy({ includeInPublicListing: true });
+  let workerId = '';
+  await installGoogleMapsFake(page);
+  try {
+    // ── 1. VÊ A VAGA (sem login): a página pública mostra a vaga e o botão ───────────────────────────────────────────
+    await page.goto(`/vacantes/${vacancyId}`, { waitUntil: 'networkidle', timeout: 30_000 });
+    await expect(page.getByText(/CASO \d+ Test/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: /Postularse/i })).toBeVisible();
+
+    // ── 2. ENTRA (login pela tela) → ficha nasce INCOMPLETE_REGISTER; a régua ainda não tem nada dela ─────────────────
+    await loginNewWorker(page, authUid, `${authUid}@test.local`);
+    workerId = resolveWorkerIdByAuthUid(authUid) ?? '';
+    expect(workerId).not.toBe('');
+    expect(sql(`SELECT status FROM workers WHERE id = '${workerId}'`)).toBe('INCOMPLETE_REGISTER');
+    expect(contaInstancias(workerId), 'controle: sem instância antes de agir').toBe(0);
+
+    // ── 3. POSTULARSE pela tela leva ao chat; o INITIATED do pré-screening CRIA a candidatura e emite application.created → R02 abre (cadastro incompleto) ──
+    await clicarPostularse(page, vacancyId);
+    const envia = (type: 'INITIATED' | 'COMPLETED') => eventoPrescreening(request, { type, sessionId, workerId, jobPostingId: vacancyId });
+    await envia('INITIATED');
+    expect(sql(`SELECT count(*) FROM worker_job_applications WHERE worker_id = '${workerId}'`), 'o INITIATED criou a candidatura').toBe('1');
+    expect(await entregarEventos(request, workerId, 'application.created'), 'application.created da candidatura foi entregue').toBe(1);
+    const r02 = instancias(workerId, 'R02_PENDING_PROFILE');
+    expect(r02, 'R02 abre pela candidatura (cadastro incompleto)').toHaveLength(1);
+    expect(r02[0].fim).toBe('ABERTA');
+    expect(instancias(workerId, 'R03_PRESCREENING'), 'R03 só depois do cadastro completo').toHaveLength(0);
+    expect(passos(r02[0].id).length, 'a R02 agendou passos').toBeGreaterThan(0);
+
+    // ── 4. COMPLETA O CADASTRO pelas telas do perfil → REGISTERED e worker.registration_completed enfileirado ─────────
+    await fillGeneralInfo(page, 'AT');
+    await fillServiceAddress(page);
+    await fillAvailability(page);
+    await uploadRequiredDocs(page, 'AT');
+    await expect.poll(() => sql(`SELECT status FROM workers WHERE id = '${workerId}'`), { timeout: 30_000 }).toBe('REGISTERED');
+    expect(await entregarEventos(request, workerId, 'worker.registration_completed'), 'o evento do cadastro completo foi entregue').toBe(1);
+
+    // ── 5. CADASTRO COMPLETO fecha a R02 e abre a R03 da vaga pendente, com o P0 ─────────────────────────────────────────
+    expect(instancias(workerId, 'R02_PENDING_PROFILE')[0].fim, 'R02 fecha com o cadastro completo').toBe('STOPPED_BY_EVENT');
+    const r03 = instancias(workerId, 'R03_PRESCREENING');
+    expect(r03, 'R03 da vaga aberta pelo cadastro completo').toHaveLength(1);
+    expect(r03[0].fim).toBe('ABERTA');
+    const passosR03 = passos(r03[0].id);
+    expect(passosR03.length, 'a R03 agendou passos').toBeGreaterThan(0);
+    expect(passosR03.every((p) => p.endsWith(':SCHEDULED')), 'nada disparou (Cloud Tasks é log)').toBe(true);
+
+    // ── 6. PRÉ-SCREENING concluído (evento COMPLETED do serviço, não clique — ver cabeçalho) → R03 vira OK, R04 abre com o S0 ──
+    await envia('COMPLETED');
+    const r03Depois = passos(r03[0].id);
+    expect(r03Depois.filter((p) => p.startsWith('P_L1:')), 'COMPLETED cancela o lembrete pendente').toEqual(['P_L1:EMAIL:CANCELLED', 'P_L1:WHATSAPP:CANCELLED']);
+    expect(r03Depois.filter((p) => p.startsWith('OK:')), 'R03 vira OK nos 2 meios').toEqual(['OK:EMAIL:SCHEDULED', 'OK:WHATSAPP:SCHEDULED']);
+    const r04 = instancias(workerId, 'R04_ENCUADRE');
+    expect(r04, 'R04 abre com o COMPLETED').toHaveLength(1);
+    expect(r04[0].fim).toBe('ABERTA');
+    const passosR04 = passos(r04[0].id);
+    expect(passosR04.filter((p) => p.startsWith('S0:')), 'R04 tem o S0 nos 2 meios').toEqual(['S0:EMAIL:SCHEDULED', 'S0:WHATSAPP:SCHEDULED']);
+
+    // ── 7. NADA SAIU: zero mensagem enviada de verdade ────────────────────────────────────────────────────────────────
+    expect(sql(`SELECT count(*) FROM messaging_outbox WHERE status = 'sent'`), 'nenhum WhatsApp enviado').toBe('0');
+  } finally {
+    if (workerId) {
+      safeSql(`DELETE FROM messaging_outbox WHERE worker_id = '${workerId}'`);
+      safeSql(`DELETE FROM regua_instances WHERE worker_id = '${workerId}'`); // passos e sinais caem em CASCADE
+      safeSql(`DELETE FROM prescreening_event_receipt WHERE session_id = '${sessionId}'`);
+      safeSql(`DELETE FROM domain_events WHERE payload->>'workerId' = '${workerId}'`);
+    }
+    cleanupWorkerByAuthUid(authUid);
+    cleanupMinimalVacancy(vacancyId);
+  }
+});

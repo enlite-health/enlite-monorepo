@@ -78,7 +78,7 @@ export class MatchmakingService {
 
   private async loadJob(jobPostingId: string): Promise<JobPosting> {
     const result = await this.db.query(
-      `SELECT jp.id, jp.worker_profile_sought, jp.schedule_days_hours, jp.is_test,
+      `SELECT jp.id, jp.worker_profile_sought, jp.is_test,
               pa.lat  AS service_lat, pa.lng  AS service_lng,
               ${vacancyEffectiveRequiredSexSql('jp')} AS required_sex,
               ${vacancyEffectiveRequiredProfessionsSql('jp')} AS required_professions,
@@ -99,7 +99,6 @@ export class MatchmakingService {
     return {
       id: row.id,
       workerProfileSought: row.worker_profile_sought,
-      scheduleDaysHours: row.schedule_days_hours,
       diagnosis: row.diagnosis,
       patientZone: row.patient_zone,
       serviceLat: row.service_lat ? parseFloat(row.service_lat) : null,

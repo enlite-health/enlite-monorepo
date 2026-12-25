@@ -5,7 +5,7 @@
  * Fluxo medido por HTTP real em 18/09/2026 (`docs/funcionalidades/integracao-axonico/
  * estado-integracao-axonico.md`): login → achar paciente por DNI → dedupe → `PUT /api/comprobante`.
  * Porta separada da implementação (`infrastructure/AxonicoApiClient.ts`), mesmo padrão de
- * `ITalentumApiClient`/`TalentumApiClient`.
+ * porta + cliente com fábricas (`AnaCareClient`).
  *
  * `AxonicoSubmitResult` carrega SÓ `numeroComprobante`/`codAutorizacion` (D367) — a resposta real
  * do `PUT` traz blocos `paciente`/`diagnostico` com PII do paciente que a API do Axonico não

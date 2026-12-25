@@ -10,6 +10,7 @@
  * prestador, 3 casas) e `applied`. O sexo do prestador é decifrado 1x aqui, nunca em SQL nem em log. Sem `view`, nada muda.
  */
 import type { PoolClient } from 'pg';
+import { reportError } from '@shared/logging';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
@@ -20,9 +21,11 @@ import {
   type WorkerJobByRadius,
   type WorkerJobByRadiusWithSex,
 } from '../infrastructure/WorkerJobsByRadiusReader';
+import { readWorkerMissingFields } from '../../worker/infrastructure/WorkerCompletenessRepository';
 import {
-  missingProfileItems,
+  homeItemsFromMissingFields,
   passesSex,
+  profileApplied,
   type MatchProfileApplied,
   type MissingProfileItem,
 } from '../infrastructure/matchProfile';
@@ -54,6 +57,8 @@ type HomeDeps = {
   profileReader: typeof readWorkerHomeProfile;
   homeReader: typeof readJobsByRadiusForHome;
   decryptSex: (cipher: string) => Promise<string>;
+  /** The single completeness reader (SSOT): `null` = unknown. */
+  missingReader: typeof readWorkerMissingFields;
 };
 
 const runWithPool: RunInActorContext = (fn) => withActorContext(DatabaseConnection.getInstance().getPool(), fn);
@@ -64,6 +69,7 @@ const defaultHome = (): HomeDeps => {
     profileReader: readWorkerHomeProfile,
     homeReader: readJobsByRadiusForHome,
     decryptSex: (cipher) => kms.decrypt(cipher),
+    missingReader: readWorkerMissingFields,
   };
 };
 
@@ -98,19 +104,19 @@ export class ListJobsByRadiusForWorkerUseCase {
     this.home ??= defaultHome();
     const profile = await this.home.profileReader(client, workerId);
     if (profile === null) return { ok: false, code: 'ACCOUNT_INACTIVE' };
-    // Cadastro incompleto (decisão do Gabriel, 19/11): sem endereço, profissão, sexo ou disponibilidade não há mapa nem vaga.
-    // A lista nem é consultada e o sexo nem é decifrado.
-    const missing = missingProfileItems({
-      hasAddress: profile.center !== null,
-      hasProfession: profile.occupation !== null,
-      hasSex: profile.sexEncrypted !== null,
-      hasAvailability: profile.hasAvailability,
-    });
-    const applied = {
-      schedule: profile.hasAvailability,
-      profession: profile.occupation !== null,
-      sex: profile.sexEncrypted !== null,
-    };
+    // Cadastro incompleto (decisão do Gabriel, 19/11): o que falta vem da SSOT (fn_worker_missing_fields), um só leitor.
+    // A lista nem é consultada e o sexo nem é decifrado. SSOT `null` = "não sei" → falha fechada (mesmo caminho do perfil).
+    const tokens = await this.home.missingReader(client as never, workerId);
+    if (tokens === null) return { ok: false, code: 'ACCOUNT_INACTIVE' };
+    const missing = homeItemsFromMissingFields(tokens);
+    // SSOT completa mas sem ponto vivo = invariante violada: erro, nunca "incompleto".
+    if (missing.length === 0 && profile.center === null) {
+      reportError(new Error('SSOT says complete but the worker has no live service-area point'), {
+        source: 'ListJobsByRadiusForWorkerUseCase:ssot-vs-center',
+      });
+      return { ok: false, code: 'ACCOUNT_INACTIVE' };
+    }
+    const applied = { ...profileApplied(profile), sex: profile.sexEncrypted !== null };
     if (missing.length > 0) {
       return { ok: true, items: [], ...(profile.center ? { center: profile.center } : {}), applied, missing, nearest: [] };
     }

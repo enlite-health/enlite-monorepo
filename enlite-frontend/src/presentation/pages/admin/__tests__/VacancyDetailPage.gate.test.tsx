@@ -85,17 +85,8 @@ vi.mock(
 vi.mock(
   '@presentation/components/features/admin/VacancyDetail/VacancyPrescreeningConfig',
   () => ({
-    VacancyPrescreeningConfig: () => (
-      <div data-testid="vacancy-prescreening-config">PrescreeningConfig</div>
-    ),
-  }),
-);
-
-vi.mock(
-  '@presentation/components/features/admin/VacancyDetail/VacancyTalentumCard',
-  () => ({
-    VacancyTalentumCard: () => (
-      <div data-testid="vacancy-talentum-card">TalentumCard</div>
+    VacancyPrescreeningConfig: ({ isPublished }: { isPublished: boolean }) => (
+      <div data-testid="vacancy-prescreening-config" data-published={String(isPublished)}>PrescreeningConfig</div>
     ),
   }),
 );
@@ -201,7 +192,14 @@ describe('VacancyDetailPage — containers por célula (D286 fase 2)', () => {
     expect(aba('talentum')).toBeInTheDocument();
     await userEvent.click(aba('talentum')!);
     expect(screen.getByTestId('vacancy-prescreening-config')).toBeInTheDocument();
-    expect(screen.queryByTestId('vacancy-talentum-card')).not.toBeInTheDocument();
+  });
+
+  it.each([['APPLICABLE', 'true'], ['NO_QUESTIONNAIRE', 'false']])('applicability=%s (sem talentum_project_id) → aviso "publicada" = %s', async (applicability, esperado) => {
+    comEnforcement([], 'off');
+    vi.mocked(useVacancyDetail).mockReturnValue({ vacancy: { ...mockVacancy, applicability } as any, isLoading: false, error: null, refetch: mockRefetch });
+    renderPage();
+    await userEvent.click(aba('talentum')!);
+    expect(screen.getByTestId('vacancy-prescreening-config')).toHaveAttribute('data-published', esperado);
   });
 
   it('enforcement=off: tudo como antes (3 abas, card Paciente)', () => {

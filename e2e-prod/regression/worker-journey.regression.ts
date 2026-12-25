@@ -42,7 +42,7 @@ import {
 } from '../src/support/workerApi';
 // A FATIA 2 não monta mais payload nem sobe documento por API — quem faz isso
 // agora é a TELA (workerRegistrationUi). Sobra só o gerador de telefone único.
-import { uniqueArMobile } from '../src/support/workerRegistration';
+import { uniqueArMobile, seedWorkerPhone } from '../src/support/workerRegistration';
 import { initWorker } from '../src/support/trackedCreate';
 import { recordCreated } from '../src/support/ledger';
 import {
@@ -275,6 +275,10 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     const { idToken } = await signInWorker(WORKER_EMAIL_F2, WORKER_PASSWORD);
     workerIdToken = idToken;
 
+    // O telefone é só leitura na tela (24/11): semeado por API, a tela só o exibe (asserto em fillGeneralInfoViaUi).
+    workerCtx = await newWorkerApiContext(idToken);
+    await seedWorkerPhone(workerCtx, uniqueArMobile());
+
     // ── PASSO 3: o prestador abre o próprio perfil (o cadastro já autenticou) ──
     await openWorkerProfile(page);
 
@@ -282,7 +286,6 @@ test.describe('Jornada worker — FATIA 2 (cadastro → REGISTERED como is_test,
     // Nenhum blur de resgate. Se um campo não disparar o autosave sozinho, o
     // waitForResponse daquele campo estoura e o teste aponta QUAL campo quebrou.
     const { yearsExperience } = await fillGeneralInfoViaUi(page, {
-      phone: uniqueArMobile(),
       cuil: `20-${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}-9`,
       profession: 'CAREGIVER',
     });

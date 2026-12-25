@@ -41,6 +41,7 @@ const NEW_ERROR_CODES = [
   'WORKER_HAS_SCHEDULED_EXIT_UNDATED',
   'ALREADY_COVERED',
   'ABSENCE_CANCELLED',
+  'CHECK_IN_ALREADY_REGISTERED',
 ];
 /** Os códigos de erro que as rotas do pedido devolvem (F6): todos com texto, nos dois idiomas. */
 const F6_ERROR_CODES = [

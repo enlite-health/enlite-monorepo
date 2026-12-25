@@ -18,7 +18,7 @@
  *
  * Mocks (ÚNICOS):
  *   - /generate-ai-content (Gemini — custo)
- *   - /publish-talentum (não polui prod do Talentum)
+ *   - /publish (não polui prod do Talentum)
  *   - /api/admin/auth/profile (evita lookup de usuário)
  *   - Firebase Identity Toolkit (auth fake JWT)
  *
@@ -187,7 +187,7 @@ async function installInterceptors(page: Page): Promise<void> {
       return;
     }
 
-    if (url.includes('/publish-talentum')) {
+    if (url.includes('/publish')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -331,7 +331,7 @@ test.describe('Caminho feliz: criar vaga ponta-a-ponta @integration', () => {
     expect(descValue).toContain('Acompañante Terapéutico');
 
     // ── 11. Publicar Talentum (mockado) ─────────────────────────────────────
-    const publishBtn = page.getByRole('button', { name: /Publicar en Talentum/i });
+    const publishBtn = page.getByRole('button', { name: /^Publicar$/i });
     await publishBtn.scrollIntoViewIfNeeded();
     await publishBtn.click();
 

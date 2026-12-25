@@ -19,26 +19,28 @@ import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/wo
 import { createVacancy, initWorker } from '../src/support/trackedCreate';
 import { getTestPatient } from '../src/support/testPatient';
 import { cleanupPrescreeningFixtures } from '../src/support/prescreeningCleanup';
+import { loadTestQuestionnaire } from '../src/support/prescreeningQuestionnaire';
 
 const ADMIN_AUTH_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.auth', 'admin.json');
 const WORKER_PASSWORD = process.env.E2E_WORKER_PASSWORD ?? 'E2eProdWorker!2026#throwaway';
 const WORKER_EMAIL = `gabriel+e2e-worker-chat-${Date.now()}@gmail.com`;
 const VERDICT_STAGES = ['QUALIFIED', 'NOT_QUALIFIED', 'IN_DOUBT'];
-const QUESTIONS = [
-  { question: '[E2E] ¿Tenés experiencia previa en el rol?', desiredResponse: 'Tiene experiencia previa', weight: 5 },
-  { question: '[E2E] ¿Podés trabajar los fines de semana?', desiredResponse: 'Puede trabajar sábados y domingos', weight: 5 },
-];
 const ANSWERS = ['Sí, tengo experiencia previa en el rol.', 'Sí, puedo trabajar sábados y domingos.'];
 
 interface FunnelItem { id: string; workerId: string | null; internalStage: string | null }
 interface FunnelBody { data: { stages: Record<string, FunnelItem[]> } }
 
-async function say(page: Page, text: string): Promise<void> {
-  const composer = page.getByTestId('chat-composer').getByRole('textbox');
+// `last`: na última resposta a sessão vira COMPLETED e o ChatScreen DESMONTA o composer
+// (`active` = activeQuestion nulo → renderiza só ChatComposerNote; ChatScreen.tsx:111) — o textbox
+// some, então `toHaveValue('')` nunca resolve. Nos turnos anteriores o composer fica e esvazia.
+async function say(page: Page, text: string, last = false): Promise<void> {
+  const composerBox = page.getByTestId('chat-composer');
+  const composer = composerBox.getByRole('textbox');
   await composer.click();
   await page.keyboard.type(text);
   await page.getByTestId('chat-send').click();
-  await expect(composer).toHaveValue('', { timeout: 30_000 });
+  if (last) await expect(composerBox, 'sessão COMPLETED: o composer é desmontado').toHaveCount(0, { timeout: 30_000 });
+  else await expect(composer).toHaveValue('', { timeout: 30_000 });
   await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 60_000 });
 }
 
@@ -88,8 +90,7 @@ test.describe('Prescreening chat — Publicar → chat → veredito → card (va
     const created = (await createRes.json()) as { data: { id: string; is_test: boolean } };
     vacancyId = created.data.id;
     expect(created.data.is_test, 'vaga is_test=true').toBe(true);
-    const pub = await adminCtx.post(`/api/admin/vacancies/${vacancyId}/prescreening-config`, { data: { questions: QUESTIONS, faq: [] } });
-    expect(pub.status(), 'Publicar: salvar o questionário (200)').toBe(200);
+    await loadTestQuestionnaire(adminCtx, vacancyId);
 
     // Chat pela TELA, como a prestadora.
     await page.goto('/login?next=%2F');
@@ -106,7 +107,7 @@ test.describe('Prescreening chat — Publicar → chat → veredito → card (va
     await page.getByTestId('chat-entry-start').click();
     await expect(page.getByTestId('chat-progress')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('chat-typing')).toHaveCount(0, { timeout: 60_000 });
-    for (const a of ANSWERS) await say(page, a);
+    for (const [i, a] of ANSWERS.entries()) await say(page, a, i === ANSWERS.length - 1);
 
     // Veredito: o funil sai de INICIADO para uma etapa de veredito.
     let item: FunnelItem | undefined;

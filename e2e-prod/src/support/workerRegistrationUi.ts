@@ -135,7 +135,7 @@ export async function openWorkerProfile(page: Page): Promise<void> {
  */
 export async function fillGeneralInfoViaUi(
   page: Page,
-  opts: { phone: string; cuil: string; profession: 'CAREGIVER' | 'AT' },
+  opts: { cuil: string; profession: 'CAREGIVER' | 'AT' },
 ): Promise<{ yearsExperience: string }> {
   await gotoTab(page, 'general');
 
@@ -158,11 +158,9 @@ export async function fillGeneralInfoViaUi(
     }, label);
   }
 
-  await expectSaved(page, put, 'PUT', async () => {
-    const phone = page.locator('input[type="tel"]').first();
-    await phone.fill(opts.phone);
-    await phone.press('Tab');
-  }, 'teléfono');
+  // Telefone: SÓ LEITURA na tela desde 24/11 (muda só pela verificação por código; fora do autosave).
+  // O spec semeia por API antes (`seedWorkerPhone`); aqui se prova que a tela o mostra.
+  await expect(page.getByTestId('phone-readonly'), 'teléfono (solo lectura) visible con el valor sembrado').toHaveValue(/\d/, { timeout: 15_000 });
 
   // ── Os 5 seletores — o coração desta regressão ────────────────────────────
   // Eram `<select>` nativos; viraram Combobox (spec 070, `GeneralInfoFormFields.tsx`), então o gesto

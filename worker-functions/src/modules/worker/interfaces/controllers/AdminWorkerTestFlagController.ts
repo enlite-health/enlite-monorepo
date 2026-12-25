@@ -4,6 +4,7 @@ import { WorkerRepository } from '../../infrastructure/WorkerRepository';
 import { UpdateWorkerTestFlagUseCase } from '../../application/UpdateWorkerTestFlagUseCase';
 import { WorkerAuditRepository, extractWorkerAuditActor } from '../../infrastructure/WorkerAuditRepository';
 import { logger, reportError } from '@shared/logging';
+import { staffActor } from '@shared/audit/actorSource';
 
 /**
  * AdminWorkerTestFlagController
@@ -44,17 +45,17 @@ export class AdminWorkerTestFlagController {
     }
 
     try {
-      const isTest = await this.useCase.execute(id, parsed.data.isTest);
-      if (isTest === null) {
+      const result = await this.useCase.execute(id, parsed.data.isTest, staffActor(uid));
+      if (result === null) {
         res.status(404).json({ success: false, error: 'Worker not found' });
         return;
       }
-      logger.info({ msg: 'worker test-flag updated', workerId: id, isTest, uid });
-      await this.auditRepo.recordFieldChanges({
-        workerId: id,
-        fields: [{ field: 'isTest', before: null, after: isTest }],
-        actor: extractWorkerAuditActor(req),
-      });
+      const { isTest, waiverGranted } = result;
+      logger.info({ msg: 'worker test-flag updated', workerId: id, isTest, waiverGranted, uid });
+      const fields = [{ field: 'isTest', before: null, after: isTest }];
+      // Dispensa de celular verificado gravada junto com a marca: a trilha guarda só o flag, nunca o telefone.
+      if (waiverGranted) fields.push({ field: 'phoneVerificationWaived', before: null, after: true });
+      await this.auditRepo.recordFieldChanges({ workerId: id, fields, actor: extractWorkerAuditActor(req) });
       res.status(200).json({ success: true, data: { isTest } });
     } catch (err) {
       const e = err instanceof Error ? err : new Error(String(err));

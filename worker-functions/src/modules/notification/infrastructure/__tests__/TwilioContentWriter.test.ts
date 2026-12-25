@@ -107,6 +107,15 @@ describe('criarContent — reversível', () => {
     expect(corpo.variables).toEqual({ '1': 'worker_name', '2': 'case_number' });
   });
 
+  it('SUP-40: variável conhecida vai com amostra realista (nome → María), não com o próprio nome', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXa' } });
+    await new TwilioContentWriter(...LIGADO).criarContent({
+      ...conteudo, language: 'pt_BR', variaveis: ['nome', 'hora_1', 'dia_1'],
+    });
+    const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(corpo.variables).toEqual({ '1': 'María', '2': '14:00', '3': 'terça' });
+  });
+
   it('sem variável nenhuma manda mapa vazio, não undefined', async () => {
     const espiao = espiaoFetch({ ok: true, json: { sid: 'HXa' } });
     await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, variaveis: [] });
@@ -144,6 +153,41 @@ describe('criarContent — reversível', () => {
   });
 });
 
+describe('criarContent — quick-reply com botões (DF-11)', () => {
+  const botoes = [
+    { id: 'REGUA_APPLY', title: 'Me interesa' },
+    { id: 'REGUA_DECLINE', title: 'No por ahora' },
+  ];
+
+  it('com botões monta twilio/quick-reply com actions {id,title} e o mesmo body', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXq' } });
+    await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, botoes });
+    const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(corpo.types['twilio/quick-reply']).toEqual({ body: conteudo.body, actions: botoes });
+    expect(corpo.types['twilio/text']).toBeUndefined();
+    expect(corpo.variables).toEqual({ '1': 'worker_name' });
+  });
+
+  it('🔒 sem botões (ausente ou lista vazia) continua twilio/text', async () => {
+    for (const extra of [{}, { botoes: [] }]) {
+      const espiao = espiaoFetch({ ok: true, json: { sid: 'HXt' } });
+      await new TwilioContentWriter(...LIGADO).criarContent({ ...conteudo, ...extra });
+      const corpo = JSON.parse((espiao.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(corpo.types['twilio/text'].body).toBe(conteudo.body);
+      expect(corpo.types['twilio/quick-reply']).toBeUndefined();
+    }
+  });
+
+  it('🔒 11 botões falha ANTES da rede; 10 passam', async () => {
+    const espiao = espiaoFetch({ ok: true, json: { sid: 'HXl' } });
+    const w = new TwilioContentWriter(...LIGADO);
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `REGUA_X${i}`, title: `B${i}` }));
+    await expect(w.criarContent({ ...conteudo, botoes: mk(11) })).rejects.toThrow(/10 botões/);
+    expect(espiao).toHaveBeenCalledTimes(0);
+    await expect(w.criarContent({ ...conteudo, botoes: mk(10) })).resolves.toEqual({ sid: 'HXl' });
+  });
+});
+
 describe('submeterParaAprovacao — IRREVERSÍVEL', () => {
   it('POSTa no endpoint de aprovação do WhatsApp com nome e categoria', async () => {
     const espiao = espiaoFetch({ ok: true, json: {} });
@@ -176,5 +220,33 @@ describe('submeterParaAprovacao — IRREVERSÍVEL', () => {
     await new TwilioContentWriter(...LIGADO).criarContent(conteudo);
     expect(espiao).toHaveBeenCalledTimes(1);
     expect((espiao.mock.calls[0] as [string])[0]).not.toContain('ApprovalRequests');
+  });
+});
+
+describe('listarContents — idempotência da régua (reusar o que já existe na conta)', () => {
+  it('desligado: 0 chamadas de rede e erro explícito', async () => {
+    const espiao = espiaoFetch({ ok: true });
+    await expect(new TwilioContentWriter('ACfake', 'tokenfake', undefined).listarContents()).rejects.toBeInstanceOf(TwilioSubmissionDisabledError);
+    expect(espiao).toHaveBeenCalledTimes(0);
+  });
+
+  it('segue next_page_url até o fim e devolve {sid, friendlyName}', async () => {
+    const paginas = [
+      { contents: [{ sid: 'HX1', friendly_name: 'a' }], meta: { next_page_url: 'https://content.twilio.com/v1/Content?PageSize=50&Page=1' } },
+      { contents: [{ sid: 'HX2', friendly_name: 'b' }], meta: { next_page_url: null } },
+    ];
+    const espiao = jest.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => paginas[0], text: async () => '' })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => paginas[1], text: async () => '' });
+    global.fetch = espiao as unknown as typeof fetch;
+    const r = await new TwilioContentWriter(...LIGADO).listarContents();
+    expect(r).toEqual([{ sid: 'HX1', friendlyName: 'a' }, { sid: 'HX2', friendlyName: 'b' }]);
+    expect(espiao.mock.calls[0][0]).toContain('/v1/Content');
+    expect(espiao.mock.calls[1][0]).toBe('https://content.twilio.com/v1/Content?PageSize=50&Page=1');
+  });
+
+  it('erro HTTP falha alto (não devolve lista vazia, que faria criar duplicata)', async () => {
+    espiaoFetch({ ok: false, status: 401, text: 'nope' });
+    await expect(new TwilioContentWriter(...LIGADO).listarContents()).rejects.toThrow(/Twilio 401 ao listar Contents/);
   });
 });

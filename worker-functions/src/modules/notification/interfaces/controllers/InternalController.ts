@@ -9,7 +9,6 @@ import { ItineraryDailyRunHealthService } from '@shared/events/ItineraryDailyRun
 import { TalentumWebhookHealthService, TalentumWebhookHealth } from '@shared/events/TalentumWebhookHealthService';
 import { OutboxProcessor } from '../../infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '../../infrastructure/BulkDispatchScheduler';
-import { BulkDispatchTalentumScheduler } from '../../infrastructure/BulkDispatchTalentumScheduler';
 import { MessagingRetentionService } from '../../infrastructure/MessagingRetentionService';
 import { logger, reportError } from '@shared/logging';
 
@@ -50,7 +49,22 @@ const SweepSafeQuerySchema = z.object({
  * whatsapp-paced com rate limit 0.5 msg/s. Reprocessar um evento já
  * entregue NÃO re-envia mensagem.
  */
-export const SWEEP_SAFE_EVENTS = ['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created'] as const;
+export const SWEEP_SAFE_EVENTS = [
+  'worker.mirror_requested',
+  'worker.registration_completed',
+  'vacancy.created',
+  // spec 123 SUP-18: falha transitória do Pub/Sub não pode perder a postulação (a régua não abriria). Idempotente: a
+  // instância é única por chave (EXCLUDE do banco) e o passo é upsert.
+  'application.created',
+  // Tentativa barrada por cadastro incompleto (a R02 só nasce daqui). Idempotente: mesma máquina do application.created.
+  'application.blocked',
+  // Rejeição à mão: sem o sweep, uma falha do Pub/Sub deixaria os lembretes do questionário (R03) correndo. Idempotente:
+  // R03 já encerrada sai da busca de instância aberta e o STOPPED não repete nada.
+  'application.rejected',
+  // spec 123 SUP-18 (T045): idem — sem o sweep a R01 não recebe o C-E (aviso de vaga encerrada). Idempotente: R01 fechada sai
+  // da busca e C-E já disparado é no-op na máquina.
+  'vacancy.closed',
+] as const;
 
 /**
  * Controller for internal endpoints triggered by Pub/Sub push, Cloud Tasks, and Cloud Scheduler.
@@ -66,7 +80,6 @@ export class InternalController {
     private readonly eventProcessor: DomainEventProcessor,
     private readonly outboxProcessor: OutboxProcessor,
     private readonly bulkDispatchScheduler: BulkDispatchScheduler,
-    private readonly bulkDispatchTalentumScheduler: BulkDispatchTalentumScheduler,
     private readonly domainEventBacklogService: DomainEventBacklogService,
     private readonly anaCareMirrorHealthService: AnaCareMirrorHealthService,
     private readonly messagingRetentionService: MessagingRetentionService,
@@ -414,23 +427,6 @@ export class InternalController {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error({ error: error.message }, 'processBulkDispatch error');
       reportError(error, { source: 'InternalController:processBulkDispatch' });
-      res.status(500).json({ success: false, error: 'Internal server error' });
-    }
-  }
-
-  /**
-   * POST /api/internal/bulk-dispatch/talentum-incomplete
-   * Trigger: Cloud Scheduler (daily) — lembrete para workers com prescreening Talentum
-   * em INITIATED/IN_PROGRESS há >5 dias.
-   */
-  async processBulkDispatchTalentum(req: Request, res: Response): Promise<void> {
-    try {
-      const result = await this.bulkDispatchTalentumScheduler.run();
-      res.status(200).json({ success: true, ...result });
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error(String(err));
-      logger.error({ error: error.message }, 'processBulkDispatchTalentum error');
-      reportError(error, { source: 'InternalController:bulkDispatchTalentum' });
       res.status(500).json({ success: false, error: 'Internal server error' });
     }
   }

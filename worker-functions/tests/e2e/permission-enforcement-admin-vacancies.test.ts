@@ -147,7 +147,7 @@ describe('família admin.vacancies sob a decisão real por célula (HTTP real, b
     return {
       vac: de('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect', 'getVacancyById']),
       crud: de('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']),
-      talentum: de('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
+      talentum: de('talentum', ['publish', 'unpublishFromTalentum', 'generateTalentumDescription',
         'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
         'getTalentumStatus', 'savePrescreeningConfig']),
       match: de('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']),
@@ -264,11 +264,11 @@ describe('família admin.vacancies sob a decisão real por célula (HTTP real, b
   });
 
   describe('as células de fronteira', () => {
-    it('publicar no Talentum é talentum:write — expor lá fora não é escrever aqui dentro', async () => {
-      expect((await chamar('POST', '/api/admin/vacancies/v1/publish-talentum', U.editora)).status).toBe(403);
-      expect(await chamar('POST', '/api/admin/vacancies/v1/publish-talentum', U.fronteira)).toMatchObject({
+    it('publicar a vaga é talentum:write — expor lá fora não é escrever aqui dentro', async () => {
+      expect((await chamar('POST', '/api/admin/vacancies/v1/publish', U.editora)).status).toBe(403);
+      expect(await chamar('POST', '/api/admin/vacancies/v1/publish', U.fronteira)).toMatchObject({
         status: 200,
-        body: { chegou: 'talentum.publishToTalentum' },
+        body: { chegou: 'talentum.publish' },
       });
     });
 

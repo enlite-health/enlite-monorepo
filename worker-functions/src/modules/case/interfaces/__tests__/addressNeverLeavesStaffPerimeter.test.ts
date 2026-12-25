@@ -80,6 +80,16 @@ const ALLOWED_FILES: Record<string, string> = {
 };
 
 /**
+ * Exceção NOMEADA da D1040 (spec 133, B1-T9) — vale SÓ para a string `address_type` e SÓ no Reader do itinerário, que lê o
+ * valor e o traduz na hora para a categoria (casa, escola, trabalho, outro). O parentesco e o texto livre do "Otro" seguem
+ * só da equipe. Não é entrada de ALLOWED_FILES: isso liberaria também `access_notes` no Reader.
+ */
+const KIND_EXCEPTION_FILES: Record<string, string> = {
+  'src/modules/case/infrastructure/WorkerItineraryReader.ts':
+    'D1040 (5): o prestador vê a categoria do endereço mostrado; o valor cru não sai do leitor (patientAddressKindOf).',
+};
+
+/**
  * Spec 077 (§8.3 + decisão P3, 29/10): superfície do ITINERÁRIO do prestador (`GET /api/workers/me/itinerary`).
  * Não está em `publicSurface()` (vive em modules/case), então entra na varredura do teste 2 por nome.
  */
@@ -158,10 +168,17 @@ describe('endereço do paciente não sai do perímetro do staff (lex C2.2/C2.5; 
     (needle) => {
       const offenders = walk(SRC)
         .filter((p) => fs.readFileSync(p, 'utf8').includes(needle))
-        .filter((p) => isAllowed(p) === null);
+        .filter((p) => isAllowed(p) === null)
+        .filter((p) => !(needle === 'address_type' && Object.keys(KIND_EXCEPTION_FILES).some((suffix) => p.replace(/\\/g, '/').endsWith(suffix))));
       expect(offenders).toEqual([]);
     },
   );
+
+  it('D1040: a exceção do tipo é estreita — o Reader lê address_type e nunca address_type_other', () => {
+    const reader = fs.readFileSync(path.join(SRC, 'modules/case/infrastructure/WorkerItineraryReader.ts'), 'utf8');
+    expect(reader).toContain('address_type');
+    expect(reader).not.toContain('address_type_other');
+  });
 
   it('address_formatted / lat / lng de patient_addresses: nenhum arquivo da superfície pública projeta (exceções nomeadas 077: lat/lng e address_formatted só no Reader)', () => {
     const surface = Array.from(new Set([...publicSurface(), ...itinerarySurface()]));

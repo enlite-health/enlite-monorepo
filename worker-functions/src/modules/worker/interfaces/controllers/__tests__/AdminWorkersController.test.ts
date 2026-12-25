@@ -318,7 +318,7 @@ describe('AdminWorkersController — listWorkers', () => {
     // count query
     mockQuery.mockResolvedValueOnce({ rows: [{ total: '1' }] });
     // data query
-    mockQuery.mockResolvedValueOnce({ rows: [makeListRow()] });
+    mockQuery.mockResolvedValueOnce({ rows: [makeListRow({ documents_status: 'approved' })] });
     const [req, res] = mockReqRes({}, { limit: '10', offset: '0' } as any);
 
     await controller.listWorkers(req, res);
@@ -334,6 +334,17 @@ describe('AdminWorkersController — listWorkers', () => {
     expect(body.data[0].casesCount).toBe(3);
     expect(body.data[0].documentsComplete).toBe(true);
     expect(body.data[0].platform).toBe('talentum');
+  });
+
+  it('documentsComplete vem só de documents_status, não do status do cadastro (spec 131 BO-10)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ total: '1' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [makeListRow({ status: 'REGISTERED', documents_status: 'submitted' })] });
+    const [req, res] = mockReqRes({}, { limit: '10', offset: '0' } as any);
+
+    await controller.listWorkers(req, res);
+
+    const body = (res.json as jest.Mock).mock.calls[0][0];
+    expect(body.data[0].documentsComplete).toBe(false);
   });
 
   it('aplica filtro platform=talentum', async () => {

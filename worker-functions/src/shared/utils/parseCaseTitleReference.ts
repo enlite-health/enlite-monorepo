@@ -1,11 +1,9 @@
 /**
  * parseCaseTitleReference — spec 027 Fase 6 (T063).
  *
- * Parser COMPARTILHADO dos 3 sítios que leem um título de projeto Talentum (ou
+ * Parser COMPARTILHADO dos sítios que leem um título de projeto Talentum (ou
  * `data.name` do webhook) para extrair o caso e o ordinal de vaga:
- *   - SyncTalentumVacanciesUseCase.processProject
  *   - CreateJobPostingFromTalentumUseCase.execute
- *   - SyncTalentumWorkersUseCase.linkToCases (via extractCaseNumber)
  * Também reusado por GeminiVacancyParserHelpers (T065) para a extração de
  * `case_number` a partir do título Talentum.
  *
@@ -38,9 +36,8 @@
  * vêm com o separador `-`/`#`, **e** (b) o número está ANCORADO NO INÍCIO do título
  * (`BARE_PATTERN`). Sem a âncora, texto livre com número no meio — "Turno 8-14",
  * "Cuidador 2026-09" — casava como se fosse referência de caso (`caseNumber=8`/`2026`)
- * e vinculava o worker ao caso errado, sem erro nem log: o próprio código mede que
- * ~68% dos títulos do Talentum são texto livre (`ProcessTalentumPrescreening.ts:196-200`,
- * 400 de 590 não batem "CASO N"). Título que não casar com segurança devolve
+ * e vinculava o worker ao caso errado, sem erro nem log: medido em produção, ~68% dos
+ * títulos do Talentum são texto livre (400 de 590 não batem "CASO N"). Título que não casar com segurança devolve
  * `{null, null}` — nunca um palpite.
  *
  * ⚠️ O segundo número tem DOIS significados diferentes conforme o formato — e o critério

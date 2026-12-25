@@ -25,7 +25,7 @@ export const MobileBottomNav = ({ navItems }: MobileBottomNavProps): JSX.Element
             end={item.href === '/'}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center gap-1 px-3 py-2 flex-1 transition-colors ${
-                isActive ? 'text-primary' : 'text-gray-400'
+                isActive ? 'text-primary' : 'text-neutral-600'
               }`
             }
           >

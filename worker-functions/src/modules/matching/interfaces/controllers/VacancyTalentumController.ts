@@ -2,26 +2,22 @@ import { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import {
-  PublishVacancyToTalentumUseCase,
-  PublishError,
-  SyncTalentumVacanciesUseCase,
   TalentumDescriptionService,
   UpdateTalentumDescriptionUseCase,
   UpdateDescriptionError,
-  SyncVacancyContentToTalentumUseCase,
   GeminiApiError,
 } from '@modules/integration';
 import { loggingAls, reportError } from '@shared/logging';
+import { PublishVacancyUseCase, PublishError, type AuditActor } from '@modules/integration/application/PublishVacancyUseCase';
 import { buildVacancyPublishedPort } from './vacancyPublishedPortAdapter';
 import {
   JobPostingAuditRepository,
 } from '../../infrastructure/JobPostingAuditRepository';
-import type { AuditActor, FastVertexAiServicesFactory } from '@modules/integration';
+import type { FastVertexAiServicesFactory } from '@modules/integration';
 import { QuestionnaireLoadFailedError, type QuestionnaireLoadPort } from '@modules/integration/ports/VacancyPublishedPort';
 import { lockQuestionnaireWrite } from '@shared/lockQuestionnaireWrite';
 import { sendQuestionnaireLoadFailed } from './questionnaireLoadFailedResponse';
 import { vacancyIsDeBaja, sendVacancyDeBajaRefusal } from './vacancyDeBajaGuard';
-import { getVacancyTalentumStatus } from './vacancyTalentumStatusHelper';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
 import { loadVacancyForAiContent } from './vacancyAiContentQuery';
 
@@ -31,7 +27,6 @@ import { loadVacancyForAiContent } from './vacancyAiContentQuery';
  * Talentum integration + prescreening configuration endpoints.
  * Split from VacanciesController to respect the 400-line limit.
  *
- * Onda B: publishToTalentum / unpublishFromTalentum pass actor to use case.
  * savePrescreeningConfig audits UPDATED (prescreening_config) best-effort.
  */
 export class VacancyTalentumController {
@@ -81,17 +76,16 @@ export class VacancyTalentumController {
     });
   }
 
-  async publishToTalentum(req: Request, res: Response): Promise<void> {
+  /** POST /vacancies/:id/publish — publica a vaga sem a Talentum (spec 120, T904a). */
+  async publish(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      // Spec 084 (R2/P7): vaga dada de baja não publica (nem republica) no Talentum — o projeto só é pausado.
       if (await vacancyIsDeBaja(this.db, id)) {
         sendVacancyDeBajaRefusal(res, 'VACANCY_DE_BAJA_TALENTUM_REFUSED');
         return;
       }
-      const actor = this.extractActor(req);
-      const useCase = new PublishVacancyToTalentumUseCase(buildVacancyPublishedPort(this.db, this.questionnaireLoader));
-      const result = await useCase.publish({ jobPostingId: id }, actor);
+      const useCase = new PublishVacancyUseCase(buildVacancyPublishedPort(this.db, this.questionnaireLoader));
+      const result = await useCase.publish({ jobPostingId: id }, this.extractActor(req));
       res.status(200).json({ success: true, data: result });
     } catch (error: unknown) {
       if (error instanceof QuestionnaireLoadFailedError) {
@@ -103,65 +97,9 @@ export class VacancyTalentumController {
         return;
       }
       const msg = error instanceof Error ? error.message : String(error);
-      reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:publishToTalentum' });
-      res.status(500).json({ success: false, error: 'Failed to publish to Talentum', details: msg });
+      reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:publish' });
+      res.status(500).json({ success: false, error: 'Failed to publish vacancy', details: msg });
     }
-  }
-
-  async unpublishFromTalentum(req: Request, res: Response): Promise<void> {
-    try {
-      const { id } = req.params;
-      // Spec 084 (R2/P7): despublicar APAGA o projeto no Talentum — nunca numa vaga dada de baja (a baixa só pausa).
-      if (await vacancyIsDeBaja(this.db, id)) {
-        sendVacancyDeBajaRefusal(res, 'VACANCY_DE_BAJA_TALENTUM_REFUSED');
-        return;
-      }
-      const actor = this.extractActor(req);
-      const useCase = new PublishVacancyToTalentumUseCase();
-      await useCase.unpublish({ jobPostingId: id }, actor);
-      res.status(200).json({ success: true, message: 'Vacancy unpublished from Talentum' });
-    } catch (error: unknown) {
-      if (error instanceof PublishError) {
-        res.status(error.statusCode).json({ success: false, error: error.message });
-        return;
-      }
-      const msg = error instanceof Error ? error.message : String(error);
-      reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:unpublishFromTalentum' });
-      res.status(500).json({ success: false, error: 'Failed to unpublish from Talentum', details: msg });
-    }
-  }
-
-  /**
-   * GET /api/admin/vacancies/:id/talentum-status
-   *
-   * Verifica se a vaga está realmente publicada no Talentum (fonte de
-   * verdade externa), não apenas se `talentum_project_id` está preenchido
-   * no nosso banco. Usado pelo E2E para provar publish/unpublish.
-   * Lógica delegada a vacancyTalentumStatusHelper (limite de 400 linhas).
-   */
-  async getTalentumStatus(req: Request, res: Response): Promise<void> {
-    const { id } = req.params;
-    const result = await getVacancyTalentumStatus(this.db, id);
-
-    if (result.kind === 'not_found') {
-      res.status(404).json({ success: false, error: 'Vacancy not found' });
-      return;
-    }
-    if (result.kind === 'error') {
-      reportError(new Error(result.message), { source: 'VacancyTalentumController:getTalentumStatus', vacancyId: id });
-      res.status(502).json({ success: false, error: 'Failed to check Talentum status', details: result.message });
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      data: {
-        published: result.published,
-        exists: result.exists,
-        ...(result.whatsappUrl ? { whatsappUrl: result.whatsappUrl } : {}),
-        ...(result.audioEnabled !== undefined ? { audioEnabled: result.audioEnabled } : {}),
-      },
-    });
   }
 
   async generateTalentumDescription(req: Request, res: Response): Promise<void> {
@@ -170,12 +108,9 @@ export class VacancyTalentumController {
       const actor = this.extractActor(req);
       const descService = new TalentumDescriptionService();
       const result = await descService.generateDescription(id, actor);
-      // Vaga já publicada: a descrição nova (já gravada) segue ao Talentum; NOT_PUBLISHED não aparece na resposta.
-      const talentumSync = await new SyncVacancyContentToTalentumUseCase(this.db).propagate(id, actor);
       res.status(200).json({
         success: true,
         data: { description: result.description },
-        ...(talentumSync.status !== 'NOT_PUBLISHED' ? { talentumSync } : {}),
       });
     } catch (error: unknown) {
       reportError(error instanceof Error ? error : new Error(String(error)), { source: 'VacancyTalentumController:generateTalentumDescription' });
@@ -259,22 +194,6 @@ export class VacancyTalentumController {
       const msg = error instanceof Error ? error.message : String(error);
       reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:getPrescreeningConfig' });
       res.status(500).json({ success: false, error: 'Failed to fetch prescreening config', details: msg });
-    }
-  }
-
-  async syncFromTalentum(req: Request, res: Response): Promise<void> {
-    try {
-      const force = req.query.force === 'true';
-      const useCase = new SyncTalentumVacanciesUseCase(this.questionnaireLoader);
-      const report = await useCase.execute({ force });
-      res.status(200).json({ success: true, data: report });
-    } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : String(error);
-      const isTalentumError = msg.includes('Talentum') || msg.includes('tl_auth');
-      const status = isTalentumError ? 502 : 500;
-      const label = isTalentumError ? 'Talentum communication' : 'sync';
-      reportError(error instanceof Error ? error : new Error(msg), { source: 'VacancyTalentumController:syncFromTalentum' });
-      res.status(status).json({ success: false, error: `Failed ${label}`, details: msg });
     }
   }
 
@@ -429,12 +348,8 @@ export class VacancyTalentumController {
         ),
       ]);
 
-      // Vaga já publicada: o banco gravou; o conteúdo segue ao Talentum (caminho único) e o resultado volta aditivo.
-      const talentumSync = await new SyncVacancyContentToTalentumUseCase(this.db).propagate(id, actor);
-
       res.status(200).json({
         success: true,
-        ...(talentumSync.status !== 'NOT_PUBLISHED' ? { talentumSync } : {}),
         data: {
           questions: savedQuestions.rows.map(row => ({
             id: row.id, question: row.question, responseType: row.response_type,

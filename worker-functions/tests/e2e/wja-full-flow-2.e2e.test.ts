@@ -2,7 +2,7 @@
  * wja-full-flow-2.e2e.test.ts  (Part 2 of 2)
  *
  * Smoke E2E — WJA Full Flow (Fase A do gate de regressão do core).
- * Steps 7-9: RECHAZAR (auto + manual) + invariantes (o REPROGRAMAR automático saiu, spec 052).
+ * Steps 7-9: candidatura de C, RECHAZAR manual + invariantes (o REPROGRAMAR automático saiu, spec 052).
  *
  * Depende do estado deixado no banco por wja-full-flow-1.e2e.test.ts (Part 1).
  * Lê IDs do arquivo de estado .wja-full-flow-state.json gerado por part1.
@@ -15,9 +15,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { createApiClient, getMockToken, waitForBackend } from './helpers';
-import { envelope } from '../fixtures/talentumPayload';
-import { postTalentumAndDrain } from './helpers/talentumWebhook';
-import type { AnalyzedBlock } from './wja-full-flow-types';
 import {
   CASE_NUMBER, PHONE_A, PHONE_B, PHONE_C,
   EMAIL_A, EMAIL_B, EMAIL_C,
@@ -41,8 +38,6 @@ function loadState(): SharedState {
   const raw = fs.readFileSync(STATE_FILE, 'utf-8');
   return JSON.parse(raw) as SharedState;
 }
-
-const PROF_C = 'wff-prof-c-fixed';
 
 // ── Suite part2 ───────────────────────────────────────────────────────────
 
@@ -121,58 +116,23 @@ describe('WJA Full Flow Part 2 — RECHAZAR + Invariantes @integration', () => {
     await pool.end();
   });
 
-  // ── Step 7: RECHAZAR auto — Worker C com NOT_QUALIFIED ────────────────────
+  // ── Step 7: Worker C ──────────────────────────────────────────────────────
+  // Spec 120: o auto-reject por NOT_QUALIFIED vinha do webhook da Talentum (desligado, 410). Aqui Worker C
+  // só ganha a candidatura (a trigger 189 cria o encuadre) para a invariante final de 3 encuadres.
 
-  describe('Step 7 — RECHAZAR auto: Worker C recebe NOT_QUALIFIED → REJECTED', () => {
-    it('webhook ANALYZED+NOT_QUALIFIED → WJA Worker C stage=REJECTED (F3 auto-reject)', async () => {
-      // Worker C ainda não tem WJA — primeiro precisa de um INITIATED pra criar a linha.
-      // O fluxo Talentum real envia INITIATED → IN_PROGRESS → COMPLETED → ANALYZED.
-      // Pulamos pra INITIATED + ANALYZED direto pra brevidade.
-      const initRes = await postTalentumAndDrain(api, envelope({
-        subtype: 'INITIATED',
-        prescreening: { id: 'wff-psc-c-init', name: `CASO ${CASE_NUMBER} WFF E2E` },
-        profile: { id: PROF_C, email: EMAIL_C, phoneNumber: PHONE_C },
-      }));
-      expect(initRes.ack.status).toBe(200);
-      expect(initRes.drain).toMatchObject({ processed: 1, failed: 0 });
-
-      const res = await postTalentumAndDrain(
-        api,
-        envelope({
-          subtype: 'ANALYZED',
-          prescreening: { id: PSC_C, name: `CASO ${CASE_NUMBER} WFF E2E` },
-          profile: { id: PROF_C, email: EMAIL_C, phoneNumber: PHONE_C },
-          response: {
-            id: 'wff-resp-c',
-            state: [],
-            score: 30,
-            statusLabel: 'NOT_QUALIFIED',
-          } as AnalyzedBlock,
-        }),
+  describe('Step 7 — Worker C recebe a candidatura', () => {
+    it('WJA INVITED de Worker C criada por INSERT direto', async () => {
+      await pool.query(
+        `INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source)
+         VALUES ($1, $2, 'INVITED', 'system')
+         ON CONFLICT (worker_id, job_posting_id) DO NOTHING`,
+        [workerCId, jobPostingId],
       );
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ processed: 1, failed: 0 });
-
-      // NOT_QUALIFIED nunca persiste — auto-rejeitado para REJECTED na mesma transação
       const { rows } = await pool.query(
-        `SELECT application_funnel_stage FROM worker_job_applications
-         WHERE worker_id = $1 AND job_posting_id = $2`,
+        `SELECT application_funnel_stage FROM worker_job_applications WHERE worker_id = $1 AND job_posting_id = $2`,
         [workerCId, jobPostingId],
       );
       expect(rows).toHaveLength(1);
-      expect(rows[0].application_funnel_stage).toBe('REJECTED');
-    });
-
-    it('encuadres.resultado=RECHAZADO + rejection_reason_category=TALENTUM_NOT_QUALIFIED', async () => {
-      const { rows } = await pool.query(
-        `SELECT resultado, rejection_reason_category
-         FROM encuadres
-         WHERE worker_id = $1 AND job_posting_id = $2`,
-        [workerCId, jobPostingId],
-      );
-      expect(rows).toHaveLength(1);
-      expect(rows[0].resultado).toBe('RECHAZADO');
-      expect(rows[0].rejection_reason_category).toBe('TALENTUM_NOT_QUALIFIED');
     });
   });
 
@@ -254,8 +214,7 @@ describe('WJA Full Flow Part 2 — RECHAZAR + Invariantes @integration', () => {
     });
 
     it('Stage history: transições de Worker A foram registradas em stage_history', async () => {
-      // Worker A passou por: INVITED → PRE_SCREENING → IN_PROGRESS → COMPLETED → QUALIFIED
-      // (migration 230: subtype INITIATED do Talentum → PRE_SCREENING no banco)
+      // Worker A passou por: INVITED → PRE_SCREENING → IN_PROGRESS → COMPLETED → QUALIFIED (UPDATEs da parte 1)
       const { rows } = await pool.query(
         `SELECT sh.old_value, sh.new_value
          FROM worker_job_application_stage_history sh

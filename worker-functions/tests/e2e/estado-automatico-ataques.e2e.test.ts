@@ -6,8 +6,8 @@
  *   A1  foguete em serviço INCOMPLETO (sem horário; sem diagnóstico) → 422 PATIENT_NOT_READY, 0 vaga nova, paciente e trilha intactos;
  *   A2  `PUT /vacancies/:id` com cada um dos 4 valores de estado derivado (SEARCHING_REPLACEMENT, RAPID_RESPONSE, ACTIVE, PENDING_ACTIVATION)
  *       → 400 VACANCY_STATUS_NOT_WRITABLE, vaga e paciente intactos (4 casos);
- *   A3  envio à Talentum (STUB) com o paciente devolvido ao funil por SQL → o estado continua no funil (o lançamento não move) — com controle
- *       positivo: o stub RECEBEU o projeto;
+ *   A3  publicação com o paciente devolvido ao funil por SQL → o estado continua no funil (o lançamento não move) — com controle
+ *       positivo: a vaga saiu de rascunho;
  *   A4  `PUT /vacancies/:id` com campos do ciclo de vida (título, `ON_HOLD`, de volta a `SEARCHING`) → 200 e `patients.status` + trilha do
  *       paciente com a MESMA contagem;
  *   A5  a derivação não toca estado humano: paciente `ON_HOLD` com o itinerário quase cheio, evento de alocação → continua `ON_HOLD`
@@ -17,8 +17,7 @@
  *       (REPLACEMENT com metade coberta, ACTIVE com tudo coberto, 1 linha `system` cada); o S2 sem vaga viva não entra na completude.
  * Os ataques que só fazem sentido SEM o botão (PUT/arrasto direto do estado derivado) são da F5 (D6).
  *
- * Outbound mapeado: foguete, vagas, ações de estado e alocação só fazem SELECT/INSERT/UPDATE em Postgres. O único caminho que sai do processo é
- * o envio à Talentum (A3) e ele vai ao STUB local (`TalentumV2Stub`, porta 9914 = a que o `docker-compose.test.yml` entrega ao container); Twilio,
+ * Outbound mapeado: foguete, vagas, ações de estado e alocação só fazem SELECT/INSERT/UPDATE em Postgres. Twilio,
  * WhatsApp, Ana Care, Google e Short.io nunca são chamados. Fixtures sintéticas (sobrenome " QA"), nenhum texto clínico.
  */
 import { Pool } from 'pg';
@@ -26,18 +25,14 @@ import { createApiClient, waitForBackend } from './helpers';
 import { staffAuth, type StaffAuth } from './helpers/staffAuth';
 import { semearFaixas } from './helpers/seedFaixaDoServico';
 import { seedPatientDiagnosis } from './helpers/seedPatientDiagnosis';
-import { TalentumV2Stub } from '../../src/modules/integration/infrastructure/__tests__/talentumV2Stub';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? '';
 const TAG = 'estado-auto-ataques-';
 const HORARIO = [{ dayOfWeek: 1, startTime: '08:00', durationMinutes: 240 }];
-const STUB_PORT = Number(process.env.TALENTUM_STUB_PORT ?? 9914);
 const LEGADOS = ['SEARCHING_REPLACEMENT', 'RAPID_RESPONSE', 'ACTIVE', 'PENDING_ACTIVATION'] as const;
 
 describe('Ataques ao fluxo automático do estado do paciente (D807) @integration', () => {
   const api = createApiClient();
-  const stub = new TalentumV2Stub();
-  let closeStub: () => Promise<void>;
   let pool: Pool;
   let asAdmin: StaffAuth;
   let seq = 0;
@@ -169,7 +164,6 @@ describe('Ataques ao fluxo automático do estado do paciente (D807) @integration
     api.post(`/api/admin/patients/${patientId}/status-actions`, corpo, asAdmin);
 
   beforeAll(async () => {
-    closeStub = (await stub.serve(STUB_PORT)).close;
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL, max: 3 });
     asAdmin = await staffAuth('estado-auto-ataques-admin', 'admin');
@@ -185,7 +179,6 @@ describe('Ataques ao fluxo automático do estado do paciente (D807) @integration
     // O admin inserido no beforeAll não pode sobrar: staff ACTIVE sem grupo reprova a pré-condição de `iam-config-export-import` (F12) quando esta suíte roda antes dela.
     await pool.query(`DELETE FROM users WHERE firebase_uid = $1`, [asAdmin.uid]);
     await pool.end();
-    if (closeStub) await closeStub();
   });
 
   it('A1: foguete em serviço INCOMPLETO (sem horário; sem diagnóstico) → 422 PATIENT_NOT_READY, 0 vaga nova, paciente e trilha intactos', async () => {
@@ -229,7 +222,7 @@ describe('Ataques ao fluxo automático do estado do paciente (D807) @integration
     });
   });
 
-  it('A3: envio à Talentum (STUB) com o paciente devolvido ao funil (ADMISSION) ou a Activo por SQL → o estado não muda; nenhuma linha vacancy_launch', async () => {
+  it('A3: publicação com o paciente devolvido ao funil (ADMISSION) ou a Activo por SQL → o estado não muda; nenhuma linha vacancy_launch', async () => {
     for (const estado of ['ADMISSION', 'ACTIVE']) {
       const { patientId, vacancyId } = await pacienteComVaga(`a3-${estado.toLowerCase()}`);
       // fixture: devolve o paciente ao estado (a trilha ganha 1 linha sem change_source) e prepara o envio (pergunta + descrição prontas)
@@ -240,14 +233,12 @@ describe('Ataques ao fluxo automático do estado do paciente (D807) @integration
       );
       await pool.query(`UPDATE job_postings SET talentum_description = 'Descripción de prueba' WHERE id = $1`, [vacancyId]);
       const trilhaAntes = await trilha(patientId);
-      const projetosAntes = stub.projects.size;
 
-      const pub = await api.post(`/api/admin/vacancies/${vacancyId}/publish-talentum`, {}, asAdmin);
+      const pub = await api.post(`/api/admin/vacancies/${vacancyId}/publish`, {}, asAdmin);
       expect(pub.status).toBe(200);
-      // controle positivo: o envio ACONTECEU (o stub recebeu o projeto e a vaga guardou o vínculo) — senão "não moveu" seria vazio
-      expect(stub.projects.size).toBe(projetosAntes + 1);
-      const { rows: [vaga] } = await pool.query<{ talentum_project_id: string | null }>('SELECT talentum_project_id FROM job_postings WHERE id = $1', [vacancyId]);
-      expect(vaga.talentum_project_id).toMatch(/^stub-proj-\d+$/);
+      // controle positivo: a publicação ACONTECEU (a vaga saiu de rascunho) — senão "não moveu" seria vazio
+      const { rows: [vaga] } = await pool.query<{ is_draft: boolean }>('SELECT is_draft FROM job_postings WHERE id = $1', [vacancyId]);
+      expect(vaga.is_draft).toBe(false);
 
       expect(await statusDe(patientId)).toBe(estado);
       expect(await trilha(patientId)).toBe(trilhaAntes);

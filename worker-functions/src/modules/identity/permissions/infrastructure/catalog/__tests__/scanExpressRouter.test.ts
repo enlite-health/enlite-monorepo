@@ -430,6 +430,7 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'funnel:create', 'funnel:update',
       'talentum:create', 'talentum:update',
       'prescreening:create', 'prescreening:update',
+      'prescreening_answers:read',
       'interview:create', 'interview:update',
       'messaging:create', 'messaging:update',
       'worker:update',
@@ -467,6 +468,10 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'daily_report_pending:receive',
       // Emenda 077 §6: descrição em CELL_DESCRIPTION; a rota real é adminPresenceReviewRoutes (fora do fixture de 2 rotas).
       'presence_exception:review',
+      // Spec 126 F5: descrição em CELL_DESCRIPTION; a rota real é adminPresenceTimeRoutes (fora do fixture de 2 rotas).
+      'presence_time:request', 'presence_time:decide',
+      // Spec 126 F8: descrição em CELL_DESCRIPTION; a rota real é adminPayrollPeriodRoutes (fora do fixture de 2 rotas).
+      'payroll_period:close', 'payroll_period:reopen',
       // Spec 080 (assistentes no app): 13 células com descrição em CELL_DESCRIPTION; as rotas reais vivem no
       // assistants-service (não neste fixture de 2 rotas), então saem aqui como complemento.
       'assistant_maria:chat', 'assistant_lucero:chat', 'assistant_candela:chat',
@@ -483,6 +488,8 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       // Spec 078 (M2): as 2 células da Luz como agente — consumidor é a porta MCP (`AgentCapabilityCells` + `AgentCellGuard`), sem rota REST.
       'worker_application:create',
       'handover:create',
+      // Spec 124: célula do conector claude.ai (BI) — consumidor é o guard da porta MCP (`DbQueryAccessGuard`), sem rota REST.
+      'mcp_db_query:read',
     ]);
   });
 

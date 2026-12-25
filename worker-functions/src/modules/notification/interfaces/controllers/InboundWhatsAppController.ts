@@ -2,17 +2,17 @@ import { Request, Response } from 'express';
 import { Pool } from 'pg';
 import twilio from 'twilio';
 import { TriggerWorkerHandoverUseCase } from '../../application/TriggerWorkerHandoverUseCase';
-import { logger } from '@shared/logging';
+import { logger, reportError } from '@shared/logging';
 import { maskPhoneForLog } from '@shared/utils/phoneMask';
+import { normalizeSearch } from '@shared/utils/normalizeSearch';
 import { matchesOptOut, OPT_OUT_BUTTON_PAYLOAD } from '../../domain/optOutMatch';
 import { RegisterOptOutUseCase } from '../../application/RegisterOptOutUseCase';
 import { ChatwootClient } from '../../infrastructure/ChatwootClient';
+import type { ReguaReplyInput, ReguaReplyOutcome } from '../../../regua/application/replyPorts';
+import { consumeReguaReply } from '../../../regua/application/consumeReguaReply';
 
 /** Mensagem NOVA do botão "Hablar con el equipo" (emenda do celular verificado): nunca é resposta ao código. */
 const UNIR_DATOS_PREFIX = 'quiero unir mis datos';
-
-const foldText = (t: string): string =>
-  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 /**
  * A mensagem é RESPOSTA a uma mensagem de template de AUTENTICAÇÃO (código OTP, D758)? Reconhece pela mensagem original:
@@ -23,7 +23,7 @@ const foldText = (t: string): string =>
 export async function isAuthTemplateReply(db: Pick<Pool, 'query'>, body: Record<string, string>): Promise<boolean> {
   const originalSid = body['OriginalRepliedMessageSid'] ?? '';
   if (!originalSid) return false;
-  if (foldText(body['Body'] ?? '').startsWith(UNIR_DATOS_PREFIX)) return false;
+  if (normalizeSearch(body['Body'] ?? '').trim().startsWith(UNIR_DATOS_PREFIX)) return false;
   try {
     const { rowCount } = await db.query(`SELECT 1 FROM otp_challenges WHERE twilio_sid = $1 LIMIT 1`, [originalSid]);
     return (rowCount ?? 0) > 0;
@@ -61,6 +61,11 @@ export class InboundWhatsAppController {
      * foi injetado — flag separada do espelho de outbound, então deploy é neutro.
      */
     private readonly chatwootMirror?: ChatwootClient,
+    /**
+     * Opcional (spec 123, DF-11/DF-12): resposta à régua de comunicação. `CONSUMED` encerra aqui (sem handover nem espelho
+     * para a Luz); `NOT_MINE` segue o caminho de sempre. Ausente = comportamento anterior.
+     */
+    private readonly reguaReply?: { execute(input: ReguaReplyInput): Promise<ReguaReplyOutcome> },
   ) {}
 
   async handleInbound(req: Request, res: Response): Promise<void> {
@@ -117,6 +122,13 @@ export class InboundWhatsAppController {
       return;
     }
 
+    // Resposta à régua (botão REGUA_* ou dígito de escolha): depois do OTP e antes do texto livre, para o que a régua
+    // consome nunca chegar ao espelho do Chatwoot (DF-12).
+    if (await this.consumedByRegua({ phone: from.replace('whatsapp:', ''), buttonPayload, body: (body['Body'] ?? '').trim(), originalSid: originalMessageSid })) {
+      res.status(200).send();
+      return;
+    }
+
     // Texto livre (sem ButtonPayload)
     if (!buttonPayload) {
       const bodyText = (body['Body'] ?? '').trim();
@@ -139,6 +151,11 @@ export class InboundWhatsAppController {
 
     // 4. Twilio espera 200 OK
     res.status(200).send();
+  }
+
+  /** Falha da régua não derruba o 200 do Twilio: segue como NOT_MINE (comportamento de antes). Mesma função da rota da Luz. */
+  private consumedByRegua(input: ReguaReplyInput): Promise<boolean> {
+    return consumeReguaReply(this.reguaReply, input, reportError, 'InboundWhatsAppController:reguaReply');
   }
 
   /**

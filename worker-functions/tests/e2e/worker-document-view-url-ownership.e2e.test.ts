@@ -443,4 +443,18 @@ describe('Worker document ownership — trava por PREFIXO do dono em view, delet
       expect(row.rowCount).toBe(0);
     });
   });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // GET /api/workers/me/documents — documentExpiry (spec 133)
+  // ─────────────────────────────────────────────────────────────────────
+  it('GET documents: documentExpiry traz o documento com data e validação; o validado sem data fica de fora', async () => {
+    const validacao = { validatedBy: 'qa@e2e.local', validatedAt: '2026-01-01T00:00:00.000Z' };
+    await pool.query(
+      `UPDATE worker_documents SET criminal_record_expiry = '2099-01-31', document_validations = $2::jsonb WHERE worker_id = $1`,
+      [workerBId, JSON.stringify({ criminal_record: validacao, liability_insurance: validacao })],
+    );
+    const res = await api.get('/api/workers/me/documents', authHeaders(workerBToken));
+    expect(res.status).toBe(200);
+    expect(res.data.data.documentExpiry).toEqual({ criminal_record: { expiresOn: '2099-01-31', status: 'VALID' } });
+  });
 });

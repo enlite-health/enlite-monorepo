@@ -5,7 +5,6 @@
 
 // Domain
 export type { WebhookPartner, PartnerContext } from './domain/WebhookPartner';
-export type { ITalentumApiClient, TalentumQuestion, TalentumFaq, TalentumProject, TalentumQuestionWithId, CreatePrescreeningInput, CreatePrescreeningResult, ListPrescreeningsOpts } from './domain/ITalentumApiClient';
 export type { WorkerMirrorRecord, WorkerMirrorAddress } from './domain/WorkerMirrorRecord';
 export type { WorkerMirrorProvider, WorkerMirrorUpsertResult } from './domain/WorkerMirrorProvider';
 export type { IAnaCareApiClient, AnaCareNursePayload, AnaCareNurse, AnaCareNurseType, AnaCareHiringType, AnaCarePagedResponse, AnaCareNurseBulkItem, AnaCareNurseBulkPayload } from './domain/IAnaCareApiClient';
@@ -25,7 +24,6 @@ export type { IWebhookPartnerRepository } from './ports/IWebhookPartnerRepositor
 
 // Infrastructure
 export { WebhookPartnerRepository } from './infrastructure/WebhookPartnerRepository';
-export { TalentumApiClient } from './infrastructure/TalentumApiClient';
 export { TalentumDescriptionService } from './infrastructure/TalentumDescriptionService';
 export type { GenerateDescriptionInput, GeneratedDescription } from './infrastructure/TalentumDescriptionService';
 export { GeminiVacancyParserService } from './infrastructure/GeminiVacancyParserService';
@@ -69,16 +67,10 @@ export { AnaCarePatientDocumentRepository } from './infrastructure/AnaCarePatien
 export { AxonicoLancamentoRepository } from './infrastructure/AxonicoLancamentoRepository';
 
 // Application — use cases
-export { PublishVacancyToTalentumUseCase, PublishError } from './application/PublishVacancyToTalentumUseCase';
-export type { AuditActor } from './application/PublishVacancyToTalentumUseCase';
-export { SyncTalentumVacanciesUseCase } from './application/SyncTalentumVacanciesUseCase';
-export type { SyncReport } from './application/SyncTalentumVacanciesUseCase';
+export { PublishError } from './application/PublishVacancyUseCase';
+export type { AuditActor } from './application/PublishVacancyUseCase';
 export { UpdateTalentumDescriptionUseCase, UpdateDescriptionError } from './application/UpdateTalentumDescriptionUseCase';
-export { SyncVacancyContentToTalentumUseCase } from './application/SyncVacancyContentToTalentumUseCase';
-export type { TalentumSyncResult, TalentumSyncStatus } from './application/SyncVacancyContentToTalentumUseCase';
-export { SyncTalentumWorkersUseCase, parseSyncOptions } from './application/SyncTalentumWorkersUseCase';
-export type { WorkerSyncReport, WorkerSyncOptions } from './application/SyncTalentumWorkersUseCase';
-export { CreateJobPostingFromTalentumUseCase, talentumPrescreeningIdResolver } from './application/CreateJobPostingFromTalentumUseCase';
+export { CreateJobPostingFromTalentumUseCase } from './application/CreateJobPostingFromTalentumUseCase';
 export type { CreateJobPostingFromTalentumInput, CreateJobPostingFromTalentumResult } from './application/CreateJobPostingFromTalentumUseCase';
 export { BackfillWorkerMirrorUseCase } from './application/BackfillWorkerMirrorUseCase';
 export type { BackfillOptions, BackfillSummary } from './application/BackfillWorkerMirrorUseCase';
@@ -88,7 +80,6 @@ export { createAnaCareMirrorHandler } from './application/AnaCareMirrorEventHand
 export type { AnaCareMirrorHandlerDeps } from './application/AnaCareMirrorEventHandler';
 
 // Interfaces / Webhooks
-export { TalentumWebhookController } from './interfaces/webhooks/controllers/TalentumWebhookController';
 export { PartnerAuthMiddleware } from './interfaces/webhooks/middleware/PartnerAuthMiddleware';
 export { createWebhookRoutes } from './interfaces/webhooks/routes/webhookRoutes';
 export { createAdminIntegrationsRoutes } from './interfaces/routes/adminIntegrationsRoutes';

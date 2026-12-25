@@ -24,7 +24,6 @@
  * LISTA (comportamento gravado como está, sem conserto):
  *   - 457 `by-status/:status` responde 500 `Erro interno` para QUALQUER status válido: a consulta seleciona `first_name`/`last_name`, colunas que
  *         já não existem em `workers` (viraram `*_encrypted`). A rota está quebrada e sem uso; só o 400 de status inválido funciona.
- *   - 458 `docs-expiring` responde 500 `Erro interno` sempre (a view `workers_docs_expiry_alert` não resolve).
  *   - 454/452 devolvem `caseNumber`, `vacancyNumber` e `patientName` SEMPRE `null`: a consulta junta a vaga, mas o mapeador descarta as colunas.
  *   - 455 `occupation` de prestador INEXISTENTE responde 200 e `{ workerId, occupation }` — o UPDATE não casa linha nenhuma e ninguém avisa.
  *   - 453 `doc-expiry` de prestador inexistente responde 500 (violação de FK vira `Erro interno`); data inválida também.
@@ -322,11 +321,26 @@ describe('L3b · scheduler · prestadores × encuadres — 10 rotas (caracteriza
   });
 
   describe('#458 GET /api/workers/docs-expiring', () => {
-    it('500 `Erro interno` sempre, mesmo com validade gravada (LISTA: rota quebrada)', async () => {
+    it('200 com o prestador de documento vencido, as três datas e as flags', async () => {
       const w = await novoPrestador();
-      await enviar('put', `/api/workers/${w}/doc-expiry`, { criminalRecordExpiry: '2026-12-20' }, admin.headers);
+      await enviar('put', `/api/workers/${w}/doc-expiry`, { criminalRecordExpiry: '2020-01-15' }, admin.headers);
       const res = await get('/api/workers/docs-expiring', admin.headers);
-      expect([res.status, res.body]).toEqual([500, { success: false, error: 'Erro interno' }]);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ success: true, total: res.body.data.length });
+      expect(res.body.data.filter((d: { workerId: string }) => d.workerId === w)).toEqual([
+        {
+          workerId: w,
+          criminalRecordExpiry: expect.stringMatching(/^2020-01-15T/),
+          insuranceExpiry: null,
+          professionalRegExpiry: null,
+          criminalExpiringSoon: false,
+          insuranceExpiringSoon: false,
+          profregExpiringSoon: false,
+          criminalExpired: true,
+          insuranceExpired: false,
+          profregExpired: false,
+        },
+      ]);
     });
 
     it('401 sem token; 403 para role worker', async () => {

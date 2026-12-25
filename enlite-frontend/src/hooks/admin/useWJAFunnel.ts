@@ -3,6 +3,7 @@ import { startVisiblePolling } from './visiblePolling';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { ApiError } from '@infrastructure/http/ApiError';
 import type { EncuadreRole } from '@domain/entities/EncuadreRole';
+import type { ReguaSignal } from '@domain/entities/ReguaSignal';
 import { MOVE_REASON_REQUIRED, COMPATIBLE_READ_ONLY, COMPLETED_NOT_REACHED } from '@domain/entities/MoveReason';
 
 export interface MoveEncuadreError {
@@ -66,6 +67,8 @@ interface FunnelEncuadre {
   convocation?: { startsAt: string; workerResponse?: 'confirmed' | 'declined' | null } | null;
   /** Spec 052: código do evento de enquadre (`ENC-` + 6 caracteres) em que a pessoa foi marcada Selecionada ou Resposta rápida. Derivado no servidor. */
   enquadreOrigin?: { eventCode: string } | null;
+  /** Spec 123 (DF-14): sinais abertos do recrutador (chip + ações no card). Não move coluna e não traz contato (DF-25). */
+  reguaSignals?: ReguaSignal[];
 }
 
 export interface FunnelStages {

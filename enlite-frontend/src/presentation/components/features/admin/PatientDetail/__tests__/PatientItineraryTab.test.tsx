@@ -63,6 +63,16 @@ vi.mock('@infrastructure/http/AdminSubstitutionRequestsApiService', () => ({
   },
 }));
 
+// O fluxo é o real; `flowStub.on` troca-o por um botão que "conclui sem conferir a presença" (spec 133 C4).
+const flowStub = vi.hoisted(() => ({ on: false }));
+vi.mock('../itinerary/NewSubstitutionFlow', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../itinerary/NewSubstitutionFlow')>();
+  return {
+    NewSubstitutionFlow: (props: Parameters<typeof real.NewSubstitutionFlow>[0]) =>
+      flowStub.on ? <button data-testid="stub-concluir" onClick={() => props.onCreated(true)} /> : <real.NewSubstitutionFlow {...props} />,
+  };
+});
+
 beforeAll(async () => {
   await i18n.use(initReactI18next).init({
     lng: 'es',
@@ -304,6 +314,49 @@ describe('PatientItineraryTab — a aba do itinerário (spec 069)', () => {
       renderTab();
       expect(screen.getByTestId('itinerario-cartao-reserva-svc-1')).toHaveTextContent('Vacante CASO EN1412#01 · 3 en Respuesta Rápida');
       expect(screen.getByTestId('itinerario-cartao-reserva-svc-2')).toHaveTextContent('Sin vacante abierta');
+    });
+
+    it('attendance fora: a aba avisa que não foi possível conferir a entrada de hoje', () => {
+      flowStub.on = true;
+      mockUsePatientItinerary.mockReturnValue(hookState({ itinerary: SINGLE }));
+      renderTab();
+      fireEvent.click(screen.getByTestId('itinerario-nova-substituicao'));
+      expect(screen.queryByTestId('itinerario-presenca-nao-conferida')).toBeNull();
+      fireEvent.click(screen.getByTestId('stub-concluir'));
+      expect(screen.getByTestId('itinerario-presenca-nao-conferida')).toHaveTextContent('no pudimos verificar');
+      flowStub.on = false;
+    });
+
+    it.each(['serviço', 'paciente'])('attendance fora: o aviso some ao trocar de %s, e não volta', (what) => {
+      flowStub.on = true;
+      try {
+        mockUsePatientItinerary.mockReturnValue(hookState());
+        const tree = (patient: PatientDetail) => (
+          <MemoryRouter initialEntries={[`/admin/patients/${PATIENT.id}?serviceId=svc-1`]}>
+            <PatientItineraryTab patient={patient} />
+          </MemoryRouter>
+        );
+        const { rerender } = render(tree(PATIENT));
+        fireEvent.click(screen.getByTestId('itinerario-nova-substituicao'));
+        fireEvent.click(screen.getByTestId('stub-concluir'));
+        expect(screen.getByTestId('itinerario-presenca-nao-conferida')).toBeInTheDocument();
+
+        if (what === 'paciente') {
+          rerender(tree({ ...PATIENT, id: 'otro-paciente' }));
+          expect(screen.queryByTestId('itinerario-presenca-nao-conferida')).toBeNull();
+          rerender(tree(PATIENT));
+        } else {
+          fireEvent.click(screen.getByTestId('itinerario-voltar-servicos'));
+          fireEvent.click(screen.getByTestId('itinerario-cartao-abrir-svc-2'));
+          expect(screen.getByTestId('itinerario-servico-tela-svc-2')).toBeInTheDocument();
+          expect(screen.queryByTestId('itinerario-presenca-nao-conferida')).toBeNull();
+          fireEvent.click(screen.getByTestId('itinerario-voltar-servicos'));
+          fireEvent.click(screen.getByTestId('itinerario-cartao-abrir-svc-1'));
+        }
+        expect(screen.queryByTestId('itinerario-presenca-nao-conferida')).toBeNull();
+      } finally {
+        flowStub.on = false;
+      }
     });
 
     it('"Nueva sustitución" monta o fluxo no ponto de montagem (passo 1 de 4); o X fecha e o ponto some', async () => {

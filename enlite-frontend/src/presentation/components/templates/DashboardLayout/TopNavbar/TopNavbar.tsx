@@ -20,7 +20,7 @@ export const TopNavbar = ({
 
       <div className="hidden md:inline-flex items-center gap-7 flex-[0_0_auto]">
         <div className="inline-flex items-center gap-2">
-          <img className="w-7 h-5" alt={t('topNavbar.countryFlagAlt', 'Country flag')} src="https://c.animaapp.com/rTGW2XnX/img/group-237688@2x.png" />
+          <img className="w-7 h-5" alt={t('topNavbar.countryFlagAlt', 'Country flag')} src="/flags/ar.svg" />
           <span className="font-body-web-body-14-web-medium font-[number:var(--body-web-body-14-web-medium-font-weight)] text-graygray-800 text-[length:var(--body-web-body-14-web-medium-font-size)] tracking-[var(--body-web-body-14-web-medium-letter-spacing)] leading-[var(--body-web-body-14-web-medium-line-height)] [font-style:var(--body-web-body-14-web-medium-font-style)] whitespace-nowrap">
             {t('topNavbar.country', 'Argentina')}
           </span>

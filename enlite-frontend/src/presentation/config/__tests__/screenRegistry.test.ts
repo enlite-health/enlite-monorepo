@@ -86,6 +86,8 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       'knowledge_technical:read',
       // Spec 086 — Master-only, sem tela: aba "Luz (prueba)" do widget de assistentes (não é rota/tela do registry).
       'luz_prueba:chat',
+      // Spec 124 (#1079) — célula do conector de BI do claude.ai (MCP read-only), sem tela no painel.
+      'mcp_db_query:read',
       // Spec 022, Bloco 4 (D-22, citação literal): `own_notifications:*` não tem tela própria
       // no registry (o sino não é uma rota de `App.tsx`, e o teste do registry exige `route`
       // existente) — fica SEM entrada dedicada por desenho do próprio mecanismo, mesmo
@@ -107,9 +109,15 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       'patient_status:move_to_suspended',
       // Spec 048: destinatário do aviso do 12º dia (consulta por célula no job) — não controla elemento de tela.
       'patient_therapeutic_project:incomplete_alert',
+      // Spec 126 (F6/F8): consumidas DENTRO da tela `presenceReview` (botões de ajuste de hora e de fechar/reabrir a folha), mas fora de `cells` do registry
+      // de propósito: `cells` abre menu e rota pelo OU, e a tela inteira é guardada só por `presence_exception:review`.
+      'payroll_period:close',
+      'payroll_period:reopen',
       'prescreening:write',
       // Emenda 077 §5.4 (F-g): `presence_alert:receive` decide só quem RECEBE o aviso à coordenação (resolvedor no back); sem tela, sem rota.
       'presence_alert:receive',
+      'presence_time:decide',
+      'presence_time:request',
       'recruitment:read',
       'recruitment:write',
       // Spec 081 (T064) — Master-only, sem tela (consumida só pela rota de atividade e pela Maria).
@@ -202,7 +210,7 @@ describe('screensByCell / containersOfTab / screenById', () => {
     expect(s.containers?.find((c) => c.id === 'patient')?.resource).toBe('patient_identity');
     expect(containersOfTab(s, 'links').map((c) => c.resource)).toEqual(['vacancy']);
     expect(containersOfTab(s, 'notes').map((c) => c.resource)).toEqual(['vacancy']);
-    expect(containersOfTab(s, 'encuadres').map((c) => c.resource)).toEqual(['funnel', 'match', 'messaging']);
+    expect(containersOfTab(s, 'encuadres').map((c) => c.resource)).toEqual(['funnel', 'match', 'messaging', 'prescreening_answers']);
     expect(containersOfTab(s, 'talentum').map((c) => c.resource)).toEqual(['prescreening', 'talentum']);
     // patient_identity:read é UMA célula: ficha do paciente, lista, kanban, vaga
     expect(todasAsCelulas().get('patient_identity:read')).toEqual(expect.arrayContaining(['patients.detail', 'vacancies.detail']));
@@ -240,6 +248,11 @@ describe('screensByCell / containersOfTab / screenById', () => {
     expect(screenByRoute('/admin/rota-inexistente')).toBeUndefined();
     expect(screenByRoute('/admin/patients/', [])).toBeUndefined();
     expect(screenByRoute(undefined)).toBeUndefined();
+  });
+
+  it('spec 133: the shift change requests screen opens with the itinerary cell, which it shares with the patient detail', () => {
+    expect(screenByRoute('/admin/turnos/pedidos')).toEqual({ id: 'shiftChangeRequests', route: '/admin/turnos/pedidos', cells: ['patient_itinerary:update'] });
+    expect(todasAsCelulas().get('patient_itinerary:update')).toEqual(['patients.detail', 'shiftChangeRequests']);
   });
 
   it('tela desconhecida é erro, não undefined silencioso', () => {

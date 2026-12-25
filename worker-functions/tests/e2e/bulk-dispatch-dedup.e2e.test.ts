@@ -17,22 +17,10 @@
  */
 
 import { Pool } from 'pg';
-import axios from 'axios';
 
-const API_URL = process.env.API_URL || 'http://localhost:8080';
 const DATABASE_URL =
   process.env.DATABASE_URL ||
   'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
-const INTERNAL_SECRET = process.env.INTERNAL_TOKEN_SECRET || 'test-secret-for-e2e-only';
-
-const internalApi = axios.create({
-  baseURL: `${API_URL}/api/internal`,
-  headers: { 'X-Internal-Secret': INTERNAL_SECRET },
-  validateStatus: () => true,
-});
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const TODAY_DATE = new Date().toISOString().slice(0, 10);
 
 describe('Fase 5 — Dedup e idempotência do bulk dispatch', () => {
   let pool: Pool;
@@ -107,69 +95,6 @@ describe('Fase 5 — Dedup e idempotência do bulk dispatch', () => {
     await pool.query(`DELETE FROM workers WHERE id = $1`, [eligibleWorkerId]);
 
     await pool.end();
-  });
-
-  it('endpoint Talentum retorna 200 na primeira execução', async () => {
-    const res = await internalApi.post('/bulk-dispatch/talentum-incomplete', {});
-    expect(res.status).toBe(200);
-    expect(res.data.success).toBe(true);
-    expect(res.data.batchId).toMatch(UUID_RE);
-  });
-
-  it('worker_reminder_state tem no máximo 1 row para worker+template+dia após 1a execução', async () => {
-    const { rows } = await pool.query(
-      `SELECT status, sent_date::text AS sent_date, batch_id
-       FROM worker_reminder_state
-       WHERE worker_id = $1
-         AND template_slug = 'talentum_incomplete_reminder'
-         AND sent_date = CURRENT_DATE`,
-      [eligibleWorkerId],
-    );
-
-    // Se o worker foi processado (não filtrado por email ou estado), deve ter 1 row
-    // Se foi filtrado pela query (email @test.enlite vs @enlite.import), rows.length = 0 é aceitável
-    expect(rows.length).toBeLessThanOrEqual(1);
-
-    if (rows.length === 1) {
-      expect(rows[0].sent_date).toBe(TODAY_DATE);
-      expect(rows[0].batch_id).toMatch(UUID_RE);
-      expect(['pending', 'sent', 'failed']).toContain(rows[0].status);
-    }
-  });
-
-  it('segunda execução não duplica row em worker_reminder_state', async () => {
-    // Segunda chamada ao endpoint no mesmo dia
-    const res = await internalApi.post('/bulk-dispatch/talentum-incomplete', {});
-    expect(res.status).toBe(200);
-
-    const { rows } = await pool.query(
-      `SELECT COUNT(*)::int AS cnt
-       FROM worker_reminder_state
-       WHERE worker_id = $1
-         AND template_slug = 'talentum_incomplete_reminder'
-         AND sent_date = CURRENT_DATE`,
-      [eligibleWorkerId],
-    );
-
-    // No máximo 1 row no dia, mesmo após 2 execuções
-    expect(rows[0].cnt).toBeLessThanOrEqual(1);
-  });
-
-  it('terceira execução não duplica whatsapp_bulk_dispatch_logs', async () => {
-    // Terceira chamada para confirmar idempotência completa
-    await internalApi.post('/bulk-dispatch/talentum-incomplete', {});
-
-    const { rows } = await pool.query(
-      `SELECT COUNT(*)::int AS cnt
-       FROM whatsapp_bulk_dispatch_logs
-       WHERE worker_id = $1
-         AND template_slug = 'talentum_incomplete_reminder'
-         AND dispatched_at::date = CURRENT_DATE`,
-      [eligibleWorkerId],
-    );
-
-    // No máximo 1 log por worker por dia
-    expect(rows[0].cnt).toBeLessThanOrEqual(1);
   });
 
   it('NOT EXISTS em worker_reminder_state exclui worker já processado hoje', async () => {

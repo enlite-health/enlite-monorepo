@@ -19,7 +19,14 @@ const mockQuery = jest.fn();
 jest.mock('@shared/database/DatabaseConnection', () => ({
   DatabaseConnection: {
     getInstance: jest.fn().mockReturnValue({
-      getPool: jest.fn().mockReturnValue({ query: mockQuery }),
+      // `connect` (spec 123 T045): o UPDATE de status roda numa transação; BEGIN/COMMIT/ROLLBACK não consomem a fila de respostas.
+      getPool: jest.fn().mockReturnValue({
+        query: mockQuery,
+        connect: async () => ({
+          query: (sql: string, params?: unknown[]) => (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql) ? Promise.resolve({ rows: [] }) : mockQuery(sql, params)),
+          release: jest.fn(),
+        }),
+      }),
     }),
   },
 }));

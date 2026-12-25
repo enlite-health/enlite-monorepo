@@ -3,8 +3,13 @@
 
 locals {
   automatic_secrets = [
+    # chatwoot-api-token e enlite-api-keys: estavam em texto puro no env do
+    # worker-functions de prd (aplicados por gcloud, fora do YAML). Viraram secret em 15/12/2026.
+    "chatwoot-api-token",
+    "enlite-api-keys",
     "groq-api-key",
     "internal-token-secret",
+    "regua-link-hmac-secret", # SUP-17: HMAC do link /regua/acao (env REGUA_LINK_HMAC_SECRET); valor por gcloud, fora do HCL
     "sendgrid-api-key",
     "short-io-api-key",
     "short-io-domain",

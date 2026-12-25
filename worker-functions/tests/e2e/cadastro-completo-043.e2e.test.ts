@@ -100,7 +100,7 @@ async function makeAlmostCompleteWorker(tag: string): Promise<string> {
   workerIds.push(id);
   await gravarVerificacao(pool, id); // "tudo que o recálculo exige" inclui o celular verificado (migration 594)
   await pool.query(
-    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km) VALUES ($1, 'Av. Corrientes 1234', 10)`,
+    `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude) VALUES ($1, 'Av. Corrientes 1234', 10, -34.6037, -58.3816)`,
     [id],
   );
   await pool.query(

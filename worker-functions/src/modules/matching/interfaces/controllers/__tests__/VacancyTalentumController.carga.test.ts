@@ -3,20 +3,16 @@
  * (publish ou sync sem loader) passaria despercebida: os testes do port e do use case isolados continuam verdes.
  */
 const mockBuildPort = jest.fn();
-const mockSyncCtor = jest.fn();
 
 jest.mock('@shared/database/DatabaseConnection', () => ({
   DatabaseConnection: { getInstance: jest.fn().mockReturnValue({ getPool: jest.fn().mockReturnValue({ query: jest.fn().mockResolvedValue({ rows: [] }) }) }) },
 }));
-jest.mock('../vacancyTalentumStatusHelper', () => ({ getVacancyTalentumStatus: jest.fn() }));
+jest.mock('@modules/integration/application/PublishVacancyUseCase', () => ({
+  PublishVacancyUseCase: jest.fn().mockImplementation(() => ({ publish: jest.fn().mockResolvedValue({ ok: true }) })),
+  PublishError: class PublishError extends Error {},
+}));
 jest.mock('../vacancyPublishedPortAdapter', () => ({ buildVacancyPublishedPort: (...a: unknown[]) => mockBuildPort(...a) }));
 jest.mock('@modules/integration', () => ({
-  SyncTalentumVacanciesUseCase: function (...a: unknown[]) {
-    mockSyncCtor(...a);
-    return { execute: jest.fn().mockResolvedValue({}) };
-  },
-  PublishVacancyToTalentumUseCase: jest.fn().mockImplementation(() => ({ publish: jest.fn().mockResolvedValue({ ok: true }) })),
-  PublishError: class PublishError extends Error {},
   TalentumDescriptionService: jest.fn(),
   GeminiVacancyParserService: jest.fn(),
   GeminiApiError: class GeminiApiError extends Error {},
@@ -37,15 +33,9 @@ describe('VacancyTalentumController — repasse do loader do questionário (spec
 
   beforeEach(() => jest.clearAllMocks());
 
-  it('publishToTalentum monta o port do publish com o loader', async () => {
-    await controller.publishToTalentum({ params: { id: 'jp-1' }, headers: {}, body: {} } as unknown as Request, res());
+  it('publish monta o port do publish com o loader', async () => {
+    await controller.publish({ params: { id: 'jp-1' }, headers: {}, body: {} } as unknown as Request, res());
     expect(mockBuildPort).toHaveBeenCalledTimes(1);
     expect(mockBuildPort.mock.calls[0][1]).toBe(loader);
-  });
-
-  it('syncFromTalentum constrói o use case do sync com o loader', async () => {
-    await controller.syncFromTalentum({ query: {}, headers: {} } as unknown as Request, res());
-    expect(mockSyncCtor).toHaveBeenCalledTimes(1);
-    expect(mockSyncCtor.mock.calls[0][0]).toBe(loader);
   });
 });

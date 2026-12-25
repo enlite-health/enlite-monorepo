@@ -40,6 +40,7 @@ export default defineConfig({
    * deliberado: aponte o arquivo, com as variáveis de ambiente que eles exigem.
    */
   testIgnore: [
+    '**/cadastro-131/**', // spec 131: tem config e stack próprios (playwright.visual-131.config.ts)
     '**/staging-journey-clean.e2e.ts',
     '**/staging-full-journey.e2e.ts',
     '**/vacancy-enum-i18n-real.e2e.ts',

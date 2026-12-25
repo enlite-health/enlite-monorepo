@@ -158,6 +158,16 @@ describe('PublicVacancyController.getById', () => {
     expect(data.title).toBe(row.title);
   });
 
+  it.each([
+    ['horário efetivo vence o texto legado', [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00' }], 'Lunes 09:00-12:00'],
+    ['só texto legado → mostra o legado', null, 'Texto legado 08-14'],
+  ])('schedule_days_hours: %s', async (_n, schedule, esperado) => {
+    mockQuery.mockResolvedValueOnce({ rows: [makeVacancyRow({ schedule, schedule_days_hours: 'Texto legado 08-14' })] });
+    const [req, res] = mockReqRes({ id: VACANCY_ID });
+    await controller.getById(req, res);
+    expect((res.json as jest.Mock).mock.calls[0][0].data.schedule_days_hours).toBe(esperado);
+  });
+
   it('returns 200 with vacancy data when found by slug (caso{N}-{N})', async () => {
     const row = makeVacancyRow();
     mockQuery.mockResolvedValueOnce({ rows: [row] });

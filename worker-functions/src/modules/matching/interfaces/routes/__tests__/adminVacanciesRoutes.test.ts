@@ -50,8 +50,13 @@ jest.mock('../../controllers/VacancyBajaController', () => ({
 }));
 
 // Spec 116 T307: o router monta o controller das notas por pergunta INTERNAMENTE; sem rede nem banco: o gateway HTTP e o decisor de merge são dublês, o Pg real roda sobre um pool falso.
-jest.mock('../../../infrastructure/HttpPrescreeningGradesClient', () => ({
-  HttpPrescreeningGradesClient: jest.fn().mockImplementation(() => ({ gradesOf: async (sessionId: string) => ({ sessionId }) })),
+jest.mock('../../../infrastructure/HttpPrescreeningAnswersClient', () => ({
+  HttpPrescreeningAnswersClient: jest.fn().mockImplementation(() => ({ answersOf: async (sessionId: string) => ({ sessionId }) })),
+}));
+const mockTrail = jest.fn();
+jest.mock('@shared/audit/resourceAccessLog', () => ({
+  logResourceAccess: (type: string, action: string, idFrom: (req: unknown) => string) =>
+    (req: unknown, _res: unknown, next: () => void) => { mockTrail(type, action, idFrom(req)); next(); },
 }));
 jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonicalWorkerId: async (_pool: unknown, id: string) => id }));
 
@@ -59,7 +64,6 @@ jest.mock('@shared/database/resolveCanonicalWorkerId', () => ({ resolveCanonical
 const ESPERADO: Record<string, string> = {
   'DELETE /interview-slots/:slotId': 'interview:delete',
   'DELETE /vacancies/:id': 'vacancy:delete',
-  'DELETE /vacancies/:id/publish-talentum': 'talentum:update',
   'DELETE /vacancies/:vacancyId/workers/:workerId/contact-notes/:noteId': 'funnel:update',
   'GET /dashboard/alerts': 'dashboard:read',
   'GET /dashboard/conversion-by-channel': 'dashboard:read',
@@ -73,11 +77,10 @@ const ESPERADO: Record<string, string> = {
   'GET /vacancies/:id/notes': 'vacancy:read',
   'GET /vacancies/:id/prescreening-config': 'prescreening:read',
   'GET /vacancies/:id/social-links-stats': 'vacancy:read',
-  'GET /vacancies/:id/talentum-status': 'talentum:read',
   'GET /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:read',
   'GET /vacancies/:vacancyId/workers/:workerId/delivery-status': 'messaging:read',
   // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
-  'GET /vacancies/:vacancyId/workers/:workerId/prescreening-grades': 'funnel:read',
+  'GET /vacancies/:vacancyId/workers/:workerId/prescreening-answers': 'prescreening_answers:read',
   'GET /vacancies/by-address': 'vacancy:read',
   'GET /vacancies/cases-for-select': 'vacancy:read',
   'GET /vacancies/filter-options': 'vacancy:read',
@@ -95,19 +98,18 @@ const ESPERADO: Record<string, string> = {
   'POST /vacancies/:id/match': 'match:execute',
   'POST /vacancies/:id/notes': 'vacancy:update',
   'POST /vacancies/:id/prescreening-config': 'prescreening:update',
-  'POST /vacancies/:id/publish-talentum': 'talentum:update',
+  'POST /vacancies/:id/publish': 'talentum:update',
   'POST /vacancies/:id/resolve-address-review': 'vacancy:update',
   'POST /vacancies/:id/social-links': 'vacancy:create',
   // F3 (vaga-le-do-servico): "marcar como atendido" — a MESMA célula do PUT da vaga, nenhuma célula nova.
   'POST /vacancies/:id/source-change-notices/:field/ack': 'vacancy:update',
   'POST /vacancies/:vacancyId/workers/:workerId/contact-notes': 'funnel:create',
+  // spec 123 T061 (DF-14/DF-25): "Ligação feita" / "Aprovar para encuadre" / "Encerrar" no card — a MESMA célula das escritas do Kanban.
+  'POST /vacancies/:id/regua-signals/:signalId/resolve': 'funnel:update',
   // "Promover" card ELEGIBLE (D300): mesma célula de reject/restore — escrita no funil.
   'POST /vacancies/blocked-applications/:blockedId/promote': 'funnel:update',
   'POST /vacancies/blocked-applications/:blockedId/reject': 'funnel:update',
   'POST /vacancies/blocked-applications/:blockedId/restore': 'funnel:update',
-  // PR-8b 8b.4: sync em massa exige create E update (regra-orquestrador 15/09); o scanner só
-  // carimba o 1º guard — o 2º é provado em pr8b-ambiguous-routes.test.ts.
-  'POST /vacancies/sync-talentum': 'talentum:create',
   'PUT /encuadres/:id/move': 'funnel:update',
   'PUT /encuadres/:id/result': 'funnel:update',
   'PUT /vacancies/:id': 'vacancy:update',
@@ -127,9 +129,9 @@ function build(): express.Router {
     dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
       'getVacancyById']) as never,
     dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-    dubleDe('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
-      'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
-      'getTalentumStatus', 'savePrescreeningConfig']) as never,
+    dubleDe('talentum', ['publish', 'generateTalentumDescription',
+      'updateTalentumDescription', 'generateAIContent', 'getPrescreeningConfig',
+      'savePrescreeningConfig']) as never,
     dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
     dubleDe('social', ['generateSocialLink', 'getSocialLinksStats']) as never,
     dubleDe('funnel', ['getEncuadreFunnel', 'moveEncuadre', 'rejectBlockedApplication',
@@ -140,6 +142,7 @@ function build(): express.Router {
     permissionsDouble(),
     dubleDe('addr', ['resolveAddressReview']) as never,
     dubleDe('table', ['getEncuadreFunnelTable']) as never,
+    { execute: async () => ({ status: 'RESOLVED' }) } as never,
   );
 }
 
@@ -152,7 +155,7 @@ function declaradas(): Record<string, string | null> {
   );
 }
 
-describe('família admin.vacancies — 49 rotas declaram célula', () => {
+describe('família admin.vacancies — 50 rotas declaram célula', () => {
   it('a família é `admin.vacancies` — o nome que PERMISSION_ENFORCED_ROUTES liga', () => {
     expect(ADMIN_VACANCIES_FAMILY).toBe('admin.vacancies');
   });
@@ -165,25 +168,26 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
     expect(undeclaredRoutes(scanExpressRouter(build()), () => true)).toEqual([]);
   });
 
-  it('a família soma exatamente 49 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116)', () => {
-    expect(Object.keys(ESPERADO)).toHaveLength(49);
-    expect(scanExpressRouter(build())).toHaveLength(49);
+  it('a família soma exatamente 47 rotas — a conta que saiu do PENDING_DECLARATIONS + promote (D300) + ack do aviso (F3) + baja (spec 084) + notas por pergunta (spec 116) + publish sem Talentum (spec 120) - 4 rotas da Talentum (120 L6) + resolver sinal da régua (spec 123)', () => {
+    expect(Object.keys(ESPERADO)).toHaveLength(47);
+    expect(scanExpressRouter(build())).toHaveLength(47);
   });
 
-  it('as 2 rotas de controller OPCIONAL estão presentes — montadas como em produção', () => {
+  it('as 3 rotas de dependência OPCIONAL estão presentes — montadas como em produção', () => {
     const rotas = declaradas();
     expect(rotas['POST /vacancies/:id/resolve-address-review']).toBe('vacancy:update');
     expect(rotas['GET /vacancies/:id/funnel-table']).toBe('funnel:read');
+    expect(rotas['POST /vacancies/:id/regua-signals/:signalId/resolve']).toBe('funnel:update');
   });
 
-  it('sem os controllers opcionais, o router encolhe para 47 — o motivo de o teste montar com eles', () => {
+  it('sem os controllers opcionais, o router encolhe para 44 — o motivo de o teste montar com eles', () => {
     const semOpcionais = createAdminVacanciesRoutes(
       dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect',
         'getVacancyById']) as never,
       dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-      dubleDe('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription',
-        'updateTalentumDescription', 'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig',
-        'getTalentumStatus', 'savePrescreeningConfig']) as never,
+      dubleDe('talentum', ['publish', 'generateTalentumDescription',
+        'updateTalentumDescription', 'generateAIContent', 'getPrescreeningConfig',
+        'savePrescreeningConfig']) as never,
       dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
       dubleDe('social', ['generateSocialLink', 'getSocialLinksStats']) as never,
       dubleDe('funnel', ['getEncuadreFunnel', 'moveEncuadre', 'rejectBlockedApplication',
@@ -193,7 +197,7 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       authDouble(),
       permissionsDouble(),
     );
-    expect(scanExpressRouter(semOpcionais)).toHaveLength(47);
+    expect(scanExpressRouter(semOpcionais)).toHaveLength(44);
   });
 
   describe('as células que separam ações de peso diferente', () => {
@@ -217,17 +221,8 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       expect(declaradas()['PUT /encuadres/:id/result']).toBe('funnel:update');
     });
 
-    it('publicar/despublicar no Talentum é talentum:update — sai da nossa base para um portal externo', () => {
-      for (const rota of [
-        'POST /vacancies/:id/publish-talentum',
-        'DELETE /vacancies/:id/publish-talentum',
-      ]) {
-        expect(declaradas()[rota]).toBe('talentum:update');
-      }
-    });
-
-    it('sincronizar em massa com o Talentum é talentum:create (+ update, PR-8b 8b.4 — ambíguo)', () => {
-      expect(declaradas()['POST /vacancies/sync-talentum']).toBe('talentum:create');
+    it('publicar a vaga é talentum:update', () => {
+      expect(declaradas()['POST /vacancies/:id/publish']).toBe('talentum:update');
     });
 
     it('o dashboard do coordenador é dashboard:read — não vacancy:read', () => {
@@ -319,14 +314,11 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       ['get', '/api/admin/vacancies/v1/match-results', 'match.getMatchResults'],
       ['post', '/api/admin/vacancies/v1/match', 'match.triggerMatch'],
       ['put', '/api/admin/encuadres/v1/result', 'match.updateEncuadreResult'],
-      ['post', '/api/admin/vacancies/v1/publish-talentum', 'talentum.publishToTalentum'],
-      ['delete', '/api/admin/vacancies/v1/publish-talentum', 'talentum.unpublishFromTalentum'],
+      ['post', '/api/admin/vacancies/v1/publish', 'talentum.publish'],
       ['post', '/api/admin/vacancies/v1/generate-talentum-description', 'talentum.generateTalentumDescription'],
       ['put', '/api/admin/vacancies/v1/talentum-description', 'talentum.updateTalentumDescription'],
       ['post', '/api/admin/vacancies/v1/generate-ai-content', 'talentum.generateAIContent'],
-      ['post', '/api/admin/vacancies/sync-talentum', 'talentum.syncFromTalentum'],
       ['get', '/api/admin/vacancies/v1/prescreening-config', 'talentum.getPrescreeningConfig'],
-      ['get', '/api/admin/vacancies/v1/talentum-status', 'talentum.getTalentumStatus'],
       ['post', '/api/admin/vacancies/v1/prescreening-config', 'talentum.savePrescreeningConfig'],
       ['post', '/api/admin/vacancies/v1/social-links', 'social.generateSocialLink'],
       ['get', '/api/admin/vacancies/v1/social-links-stats', 'social.getSocialLinksStats'],
@@ -357,7 +349,7 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
       ['post', '/api/admin/vacancies/v1/notes', 'AUX'],
       ['get', '/api/admin/vacancies/v1/workers/w1/delivery-status', 'AUX'],
       // spec 116 T307: `v1`/`w1` não são UUID — o controller REAL responde 400 sem tocar banco.
-      ['get', '/api/admin/vacancies/v1/workers/w1/prescreening-grades', 'AUX'],
+      ['get', '/api/admin/vacancies/v1/workers/w1/prescreening-answers', 'AUX'],
   ] as const)('%s %s → %s', async (metodo, caminho, esperado) => {
     const app = appDeRota('adminVacancies', '/api/admin', build);
 
@@ -376,11 +368,13 @@ describe('família admin.vacancies — 49 rotas declaram célula', () => {
     const pool = jest.spyOn(DatabaseConnection.getInstance(), 'getPool').mockReturnValue({ query } as never);
     const app = appDeRota('adminVacancies', '/api/admin', build);
 
-    const res = await request(app).get(`/api/admin/vacancies/${vaga}/workers/${worker}/prescreening-grades`);
+    const res = await request(app).get(`/api/admin/vacancies/${vaga}/workers/${worker}/prescreening-answers`);
 
     pool.mockRestore();
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ source: 'SERVICE', sessionId: outro });
+    // Ler as respostas é ler a prestadora: o id da trilha é o do worker, não o da vaga.
+    expect(mockTrail).toHaveBeenCalledWith('worker', 'read_prescreening_answers', worker);
     expect(query).toHaveBeenCalledTimes(3);
   });
 });

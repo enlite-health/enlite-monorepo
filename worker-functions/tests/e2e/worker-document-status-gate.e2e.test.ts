@@ -87,8 +87,8 @@ describe('Worker document status gate â€” regras de obrigatoriedade por profissÃ
     await gravarVerificacao(pool, workerId);
 
     await pool.query(
-      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km)
-       VALUES ($1, 'Calle Falsa 123', 5)`,
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, latitude, longitude)
+       VALUES ($1, 'Calle Falsa 123', 5, -34.6037, -58.3816)`,
       [workerId],
     );
 

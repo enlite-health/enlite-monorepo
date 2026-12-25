@@ -1,5 +1,5 @@
 /**
- * PresenceReviewPage (emenda 077 §6, T-806-57): os 4 tipos de item, a decisão que EXIGE código de resolução, o read-back depois de decidir,
+ * PresenceReviewPage (emenda 077 §6, T-806-57): os 3 tipos de item, a decisão que EXIGE código de resolução, o read-back depois de decidir,
  * os filtros e o "Sin acceso" sem a célula. Texto REAL em es (não a chave): a tela mostra o que o texto do §3.5/§6 manda.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
@@ -33,14 +33,13 @@ beforeAll(async () => {
 });
 
 const item = (over: Partial<PresenceReviewItem> = {}): PresenceReviewItem => ({
-  kind: 'EXCEPTION_PENDING', id: 'ev-1', occurredAt: '2026-11-25T14:00:00.000Z', onDate: '2026-11-25', startTime: '08:00', endTime: '16:00',
+  kind: 'EXCEPTION_PENDING', id: 'ev-1', occurrenceId: 'occ-0', workerId: 'w-1', slotId: 'slot-1', occurredAt: '2026-11-25T14:00:00.000Z', onDate: '2026-11-25', startTime: '08:00', endTime: '16:00',
   workerName: 'Fulana Prueba', caseNumber: 1234, reason: 'GPS_INDOOR', exceptionKind: 'GEO_DECLARED', distanceM: 180, accuracyM: 40, ...over,
 });
-const FOUR: PresenceReviewItem[] = [
+const THREE: PresenceReviewItem[] = [
   item(),
-  item({ kind: 'EXIT_DECLARED', id: 'dec-1', workerName: 'Otra Prueba', caseNumber: 12, reason: null, exceptionKind: null, distanceM: null, accuracyM: null }),
   item({ kind: 'CLOCK_UNVERIFIED', id: 'ev-2', reason: null, exceptionKind: null }),
-  item({ kind: 'ENTRY_REFUSED_NO_ENTRY', id: 'occ-1', onDate: null, startTime: null, endTime: null, caseNumber: null, reason: 'OUT_OF_WINDOW', exceptionKind: null, distanceM: null, accuracyM: null }),
+  item({ kind: 'ENTRY_REFUSED_NO_ENTRY', id: 'occ-1', slotId: null, onDate: null, startTime: null, endTime: null, caseNumber: null, reason: 'OUT_OF_WINDOW', exceptionKind: null, distanceM: null, accuracyM: null }),
 ];
 const page = (items: PresenceReviewItem[], over: Partial<Page> = {}): Page => ({ country: 'AR', countries: ['AR'], items, nextCursor: null, ...over });
 
@@ -86,11 +85,11 @@ describe('PresenceReviewPage — gate por célula', () => {
 describe('PresenceReviewPage — a fila', () => {
   beforeEach(() => { api.getQueue.mockReset(); api.decide.mockReset(); postura(CELL); });
 
-  it('os 4 tipos aparecem com as colunas do §6; Aprobar/Rechazar SÓ na exceção de lugar e "a conferir" nos outros 3', async () => {
-    api.getQueue.mockResolvedValue(page(FOUR));
+  it('os 3 tipos aparecem com as colunas do §6; Aprobar/Rechazar SÓ na exceção de lugar e "a conferir" nos outros 2', async () => {
+    api.getQueue.mockResolvedValue(page(THREE));
     render(<PresenceReviewPage />);
     const rows = await screen.findAllByTestId('presence-row');
-    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['EXCEPTION_PENDING', 'EXIT_DECLARED', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY']);
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY']);
     for (const col of ['Tipo', 'Fecha y horario del turno', 'Prestador/a', 'Paciente (nº de caso)', 'Motivo elegido', 'Distancia y precisión', 'Acción']) {
       expect(screen.getByRole('columnheader', { name: col })).toBeInTheDocument();
     }
@@ -105,9 +104,8 @@ describe('PresenceReviewPage — a fila', () => {
     expect(exc.getByRole('button', { name: 'Rechazar' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Aprobar' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Rechazar' })).toHaveLength(1);
-    expect(screen.getAllByText('A conferir en la validación mensual')).toHaveLength(3);
-    expect(within(rows[1]).getByText('Caso 12')).toBeInTheDocument();
-    expect(within(rows[3]).getByText('Fuera del horario permitido')).toBeInTheDocument();
+    expect(screen.getAllByText('A conferir en la validación mensual')).toHaveLength(2);
+    expect(within(rows[2]).getByText('Fuera del horario permitido')).toBeInTheDocument();
   });
 
   it('exceção detectada pelo servidor (sem motivo escolhido) e motivo desconhecido: texto humano, nunca o código cru', async () => {
@@ -116,6 +114,13 @@ describe('PresenceReviewPage — a fila', () => {
     expect(await screen.findByText('El servidor detectó otra ubicación; la prestadora no eligió motivo')).toBeInTheDocument();
     expect(screen.getByText('Otro motivo')).toBeInTheDocument();
     expect(screen.queryByText('ALGO_NOVO')).not.toBeInTheDocument();
+  });
+
+  it('lugar não provado (PLACE_UNPROVEN, sem motivo): texto humano, nunca o código cru', async () => {
+    api.getQueue.mockResolvedValue(page([item({ reason: null, exceptionKind: 'PLACE_UNPROVEN' })]));
+    render(<PresenceReviewPage />);
+    expect(await screen.findByText('No se pudo confirmar el lugar (dirección del paciente sin punto confiable); la prestadora no eligió motivo')).toBeInTheDocument();
+    expect(screen.queryByText('PLACE_UNPROVEN')).not.toBeInTheDocument();
   });
 
   it('fila vazia diz que não há nada; erro de carga diz que falhou', async () => {
@@ -129,13 +134,13 @@ describe('PresenceReviewPage — a fila', () => {
   });
 
   it('filtro por tipo: relê a fila com o kind; o filtro de país só existe com mais de um país e relê com ele', async () => {
-    api.getQueue.mockResolvedValue(page(FOUR, { countries: ['AR', 'BR'] }));
+    api.getQueue.mockResolvedValue(page(THREE, { countries: ['AR', 'BR'] }));
     render(<PresenceReviewPage />);
     await screen.findAllByTestId('presence-row');
-    chooseCombo(screen.getByTestId('presence-filter-kind'), 'Salida declarada');
-    await waitFor(() => expect(api.getQueue).toHaveBeenLastCalledWith({ country: undefined, kind: 'EXIT_DECLARED' }));
+    chooseCombo(screen.getByTestId('presence-filter-kind'), 'Hora no verificable');
+    await waitFor(() => expect(api.getQueue).toHaveBeenLastCalledWith({ country: undefined, kind: 'CLOCK_UNVERIFIED' }));
     chooseCombo(screen.getByTestId('presence-filter-country'), 'BR');
-    await waitFor(() => expect(api.getQueue).toHaveBeenLastCalledWith({ country: 'BR', kind: 'EXIT_DECLARED' }));
+    await waitFor(() => expect(api.getQueue).toHaveBeenLastCalledWith({ country: 'BR', kind: 'CLOCK_UNVERIFIED' }));
   });
 
   it('sem 2º país não há filtro de país; "Cargar más" pede a próxima página pelo cursor e acrescenta', async () => {
@@ -155,7 +160,7 @@ describe('PresenceReviewPage — a decisão', () => {
   beforeEach(() => { api.getQueue.mockReset(); api.decide.mockReset(); postura(CELL); });
 
   it('🔴 a decisão EXIGE o código: sem escolher, o botão fica desabilitado e a API não é chamada; as 5 opções são os textos do §3.5', async () => {
-    api.getQueue.mockResolvedValue(page(FOUR));
+    api.getQueue.mockResolvedValue(page(THREE));
     const user = userEvent.setup();
     render(<PresenceReviewPage />);
     await user.click(await screen.findByRole('button', { name: 'Aprobar' }));
@@ -169,7 +174,7 @@ describe('PresenceReviewPage — a decisão', () => {
   });
 
   it('feliz: aprobar com código grava e RELÊ a fila (read-back): o item sai porque o attendance deixou de devolvê-lo', async () => {
-    api.getQueue.mockResolvedValueOnce(page(FOUR)).mockResolvedValueOnce(page(FOUR.slice(1)));
+    api.getQueue.mockResolvedValueOnce(page(THREE)).mockResolvedValueOnce(page(THREE.slice(1)));
     api.decide.mockResolvedValue({ eventId: 'ev-1', decision: 'APPROVED', resolutionCode: 'INDOOR_CONFIRMED' });
     const user = userEvent.setup();
     render(<PresenceReviewPage />);
@@ -178,7 +183,7 @@ describe('PresenceReviewPage — a decisão', () => {
     await user.click(screen.getByTestId('presence-dialog-confirm'));
     await waitFor(() => expect(api.decide).toHaveBeenCalledWith('ev-1', 'APPROVED', 'INDOOR_CONFIRMED'));
     await waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getAllByTestId('presence-row')).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByTestId('presence-row')).toHaveLength(2));
     expect(screen.queryByTestId('presence-dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('Excepción de lugar')).not.toBeInTheDocument();
   });

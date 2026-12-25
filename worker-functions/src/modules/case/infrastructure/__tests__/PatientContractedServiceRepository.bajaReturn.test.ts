@@ -32,6 +32,7 @@ function cliente(jobPostingsRows: { baixa?: unknown[]; volta?: unknown[] }) {
     chamadas.push({ sql, params });
     if (/^UPDATE job_postings SET status_before_baja = status/.test(sql)) return { rows: jobPostingsRows.baixa ?? [], rowCount: (jobPostingsRows.baixa ?? []).length };
     if (/^UPDATE job_postings SET status = COALESCE\(status_before_baja/.test(sql)) return { rows: jobPostingsRows.volta ?? [], rowCount: (jobPostingsRows.volta ?? []).length };
+    if (/INSERT INTO domain_events/.test(sql)) return { rows: [{ id: 'evt-1' }], rowCount: 1 };
     if (/^SELECT \* FROM patient_contracted_services WHERE id/.test(sql)) return { rows: [SERVICE_ROW], rowCount: 1 };
     if (/^UPDATE patient_contracted_services SET/.test(sql)) return { rows: [], rowCount: 1 };
     return { rows: [], rowCount: 0 };
@@ -101,6 +102,10 @@ describe('PatientContractedServiceRepository — a ÚNICA volta de vaga baixada 
         changes: { before: { status: 'SEARCHING', baja_reason: null }, after: { status: 'DE_BAJA', baja_reason: 'SERVICE' } },
       }),
     );
+    // Spec 123 (E028): a vaga baixada pelo serviço emite vacancy.closed(DE_BAJA) na mesma transação (mesmo client).
+    const evento = chamadas.find((c) => /INSERT INTO domain_events/.test(c.sql));
+    expect(evento?.params[0]).toBe('vacancy.closed');
+    expect(JSON.parse(evento?.params[1] as string)).toMatchObject({ vacancyId: 'v-baixa', status: 'DE_BAJA' });
     expect(talentum.pause).toHaveBeenCalledWith(['v-baixa']);
     expect(talentum.resume).not.toHaveBeenCalled();
   });
