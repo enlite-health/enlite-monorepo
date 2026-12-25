@@ -56,14 +56,14 @@ describe('POST /v1/persons/:personId/chat-push — real HTTP, real database (spe
   const absorb = (absorbed: string, survivor: string) =>
     pool.query(`UPDATE iam.person SET merged_into_id = $1, merged_at = now() WHERE id = $2`, [survivor, absorbed]);
   /** A worker file whose login belongs to `personId`; `token` = `undefined` means no device at all. */
-  const worker = async (personId: string, token?: string | null, name = 'synthetic'): Promise<string> => {
+  const worker = async (personId: string, token?: string | null, name = 'synthetic', status = 'REGISTERED'): Promise<string> => {
     const id = randomUUID();
     const uid = `chatpush-${id}-${RUN}`;
     workers.push(id);
     await pool.query(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', $1, $2)`, [uid, personId]);
     await pool.query(
-      `INSERT INTO workers (id, auth_uid, email, phone, status, is_test, first_name_encrypted) VALUES ($1,$2,$3,$4,'REGISTERED',true,$5)`,
-      [id, uid, `${id}@exemplo.invalid`, `+00${BigInt('0x' + randomBytes(5).toString('hex'))}`, seal(name)],
+      `INSERT INTO workers (id, auth_uid, email, phone, status, is_test, first_name_encrypted) VALUES ($1,$2,$3,$4,$6,true,$5)`,
+      [id, uid, `${id}@exemplo.invalid`, `+00${BigInt('0x' + randomBytes(5).toString('hex'))}`, seal(name), status],
     );
     if (token !== undefined) {
       await pool.query(
@@ -221,6 +221,18 @@ describe('POST /v1/persons/:personId/chat-push — real HTTP, real database (spe
     await absorb(absorbed, survivor);
     expect(await call(absorbed, { conversationId: randomUUID() })).toEqual({ status: 200, body: { status: 'sent' } });
     expect(pushes.map((m) => m.token)).toEqual(['tok-synthetic-survivor']);
+  });
+
+  it('a disabled account gets no push; the active control does', async () => {
+    const gone = await person();
+    await worker(gone, 'tok-synthetic-disabled', 'synthetic', 'DISABLED');
+    expect(await call(gone, { conversationId: randomUUID() })).toEqual({ status: 200, body: { status: 'no_device' } });
+    expect(pushes).toHaveLength(0);
+
+    const active = await person();
+    await worker(active, 'tok-synthetic-active');
+    expect(await call(active, { conversationId: randomUUID() })).toEqual({ status: 200, body: { status: 'sent' } });
+    expect(pushes.map((m) => m.token)).toEqual(['tok-synthetic-active']);
   });
 
   it('captured body has identifiers only', async () => {

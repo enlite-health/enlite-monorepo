@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { excludeDisabledWorkersSql } from '@shared/database/activeWorkerFilter';
 import type { ActiveWorkerDevice, WorkerDeviceStatusView } from '../domain/WorkerDevice';
 import type {
   ChatPushRecipients,
@@ -189,7 +190,8 @@ export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPus
       `SELECT d.worker_id
          FROM worker_devices d JOIN workers w ON w.id = d.worker_id
         WHERE w.auth_uid IN (SELECT iam.person_login_uids($1::uuid))
-          AND d.status = 'ativo' AND d.fcm_token_enc IS NOT NULL`,
+          AND d.status = 'ativo' AND d.fcm_token_enc IS NOT NULL
+          AND ${excludeDisabledWorkersSql('w')}`,
       [personId],
     );
     return rows.map((r) => r.worker_id);
