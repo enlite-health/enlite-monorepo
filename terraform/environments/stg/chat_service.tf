@@ -139,11 +139,13 @@ module "cloud_run_chat_service" {
   max_scale             = 1 # one fixed instance (spec 134 phase 1)
   execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
   cloud_sql_instances   = [module.sql_enlite_chat_db.connection_name]
-  ingress               = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  ingress               = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  # Same values as the service's deploy workflow; undeclared, an apply would remove them.
+  vpc_access = { network = "enlite-vpc", subnetwork = "enlite-egress-southamerica-west1" }
 }
 
 # allUsers on purpose: the chat engine is a plain HTTP client that mints no Google identity token. The barriers are the
-# internal-only ingress (not reachable from the internet) and the basic credential checked by the service's guard.
+# restricted ingress (internal and load balancer only), the single path on the load balancer and the service's guard.
 resource "google_cloud_run_v2_service_iam_member" "chat_service_all_users" {
   project  = var.project_id
   location = "southamerica-west1"
