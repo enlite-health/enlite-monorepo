@@ -1,5 +1,6 @@
 // Spec 134 phase 0: hardened Tinode 0.25.5 configuration, rendered by templatefile(). Variables: api_key_salt,
-// auth_token_key, uid_key, db_password, sql_connection_name. The rendered file holds secrets: never in VM metadata.
+// auth_token_key, uid_key, db_password, sql_connection_name,
+// engine_auth_url (chat-service login route, carries the Basic credential). The rendered file holds secrets: never in VM metadata.
 // The DSN goes through the cloud-sql-proxy unix socket on the machine; TLS to the database is done by the proxy.
 {
 	"listen": ":6060",
@@ -23,7 +24,7 @@
 
 	"auth_config": {
 		"logical_names": ["basic:rest", "rest:", "anonymous:"],
-		"rest": { "server_url": "http://127.0.0.1:5155/", "allow_new_accounts": true, "use_separate_endpoints": false },
+		"rest": { "server_url": "${engine_auth_url}", "allow_new_accounts": true, "use_separate_endpoints": false },
 		"basic": { "add_to_tags": false, "min_login_length": 3, "min_password_length": 6 },
 		"token": { "expire_in": 3600, "serial_num": 1, "key": "${auth_token_key}" },
 		"code": { "expire_in": 900, "max_retries": 3, "code_length": 6 }

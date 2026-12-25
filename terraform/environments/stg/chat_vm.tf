@@ -8,7 +8,6 @@ locals {
   # Pinned by the upstream digest; the images are copied into our registry before apply-2.
   chat_images = {
     tinode = "${local.chat_registry}/tinode@sha256:b6ef0b270010f925daeb73b1c1fee81566e50e842732b0ad96812022c7638f2e"
-    node   = "${local.chat_registry}/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
     proxy  = "${local.chat_registry}/cloud-sql-proxy@sha256:0b4577061002d9326daa1f59ae0e4dff80f06992951e87074fb16e19e23f28fd"
   }
   chat_iap_range = "35.235.240.0/20"
@@ -30,6 +29,8 @@ resource "google_secret_manager_secret_version" "chat_tinode_conf" {
     uid_key             = random_bytes.chat_uid_encryption_key.base64
     db_password         = random_password.chat_engine_db.result
     sql_connection_name = module.sql_enlite_chat_db.connection_name
+    # The engine takes the credential only inside the URL; user as in the service deploy (ENGINE_AUTH_USER).
+    engine_auth_url = "${replace(module.cloud_run_chat_service.uri, "https://", "https://engine:${random_password.chat_engine_auth.result}@")}/internal/engine-auth"
   })
 }
 
@@ -88,7 +89,6 @@ resource "google_compute_instance" "chat_engine" {
   metadata = {
     enable-oslogin         = "TRUE"
     block-project-ssh-keys = "TRUE"
-    auth-stub              = file("${path.module}/chat_auth_stub.mjs")
     startup-script = templatefile("${path.module}/chat_vm_startup.sh.tftpl", {
       project_id          = var.project_id
       registry_host       = local.chat_registry_host

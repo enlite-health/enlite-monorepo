@@ -13,11 +13,6 @@ resource "random_bytes" "chat_uid_encryption_key" {
   length = 16
 }
 
-resource "random_password" "chat_stub_secret" {
-  length  = 32
-  special = false
-}
-
 resource "random_password" "chat_root_password" {
   length  = 32
   special = false
@@ -29,7 +24,6 @@ locals {
     "chat-api-key-salt"       = random_bytes.chat_api_key_salt.base64
     "chat-uid-encryption-key" = random_bytes.chat_uid_encryption_key.base64
     "chat-db-password"        = random_password.chat_engine_db.result
-    "chat-stub-secret"        = random_password.chat_stub_secret.result
     "chat-root-password"      = random_password.chat_root_password.result
   }
   # for_each rejects sensitive values, so the names are listed apart from the values.
@@ -38,7 +32,6 @@ locals {
     "chat-api-key-salt",
     "chat-uid-encryption-key",
     "chat-db-password",
-    "chat-stub-secret",
     "chat-root-password",
   ])
 }

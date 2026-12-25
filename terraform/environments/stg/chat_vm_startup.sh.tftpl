@@ -28,24 +28,18 @@ secret() {
 }
 
 secret chat-tinode-conf $RUN/tinode.conf
-secret chat-stub-secret $RUN/stub-secret
-secret chat-root-password $RUN/root-password
-printf 'STUB_BIND=127.0.0.1\nSTUB_SECRET=%s\nSTUB_ROOT_PASSWORD=%s\n' \
-  "$(cat $RUN/stub-secret)" "$(cat $RUN/root-password)" >$RUN/stub.env
-rm $RUN/stub-secret $RUN/root-password
-metadata attributes/auth-stub >$RUN/auth-stub.mjs
 
 # The root filesystem of COS is read-only: docker credentials go under /var.
 export HOME=/var/lib/chat
 docker-credential-gcr configure-docker --registries=${registry_host}
 retry docker pull -q ${images.proxy}
-retry docker pull -q ${images.node}
 retry docker pull -q ${images.tinode}
 
 # The COS host firewall drops inbound by default; who may reach these ports is decided by the VPC firewall.
 iptables -w -C INPUT -p tcp -m multiport --dports 6060,16060 -j ACCEPT 2>/dev/null ||
   iptables -w -A INPUT -p tcp -m multiport --dports 6060,16060 -j ACCEPT
 
+# chat-auth-stub: phase 0 container still on the disk of the existing machine.
 docker rm -f chat-engine chat-auth-stub chat-sql-proxy >/dev/null 2>&1 || true
 
 # --mount and not -v: the socket directory carries the connection name, which has ':'.
@@ -53,13 +47,7 @@ docker run -d --name chat-sql-proxy --restart=always --network host \
   --mount type=bind,source=$RUN/cloudsql,target=/cloudsql \
   ${images.proxy} --unix-socket /cloudsql ${sql_connection_name}
 
-# The stub goes up first: without it the engine exits with code 1.
-docker run -d --name chat-auth-stub --restart=always --network host \
-  --env-file $RUN/stub.env \
-  --mount type=bind,source=$RUN/auth-stub.mjs,target=/auth-stub.mjs,readonly \
-  ${images.node} node /auth-stub.mjs
-rm $RUN/stub.env
-
+# The engine exits with code 1 if chat-service does not answer at start; --restart=always tries again.
 # Not the image entrypoint: it logs to a file, and here the log must reach stderr.
 docker run -d --name chat-engine --restart=always --network host \
   --mount type=bind,source=$RUN/cloudsql,target=/cloudsql \
