@@ -226,6 +226,7 @@ export class AccountLinkService {
       survivorId,
       absorbedIds: [absorbedId],
       fieldChoices,
+      survivorIsRequester: true,
       audit: {
         source: 'self_service_link',
         executedBy: authUid,

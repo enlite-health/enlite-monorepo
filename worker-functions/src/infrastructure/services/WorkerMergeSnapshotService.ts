@@ -350,7 +350,8 @@ async function restoreStatusAfterUndo(
  * Rows the undo must hand back by changing ONLY the owner. Deleting them is refused (daily report, foreign keys) or, worse,
  * cascades: deleting an assignment deletes its absences.
  */
-const OWNER_ONLY_RESTORE = new Set(['daily_reports', 'patient_itinerary_absence', 'patient_itinerary_assignment',
+// worker_devices: only the owner goes back, so a later wipe or operator revoke is never overwritten by the snapshot.
+const OWNER_ONLY_RESTORE = new Set(['worker_devices', 'daily_reports', 'patient_itinerary_absence', 'patient_itinerary_assignment',
   'patient_itinerary_change_log', 'patient_itinerary_substitution_request', 'patient_itinerary_worker_request', 'worker_notices']);
 
 /**
@@ -399,6 +400,7 @@ async function restoreFkRows(
         [absorbedId, row['id'], survivorId],
       );
       if ((moved.rowCount ?? 0) > 0) continue;
+      if (tableName === 'worker_devices') continue; // never re-inserted as it was before the merge
       if (tableName === 'worker_notices') continue; // discarded by the retention meanwhile: it does not come back
     }
 

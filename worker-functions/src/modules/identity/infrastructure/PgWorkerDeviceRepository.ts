@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { ActiveWorkerDevice, WorkerDeviceStatusView } from '../domain/WorkerDevice';
 import type {
   ChatPushRecipients,
@@ -6,6 +6,9 @@ import type {
   RegisterDeviceRecord,
   RevokedDeviceView,
   WorkerDeviceRepository,
+  WorkerDeviceJoin,
+  DeviceJoin,
+  DeviceJoinUndo,
 } from '../ports/WorkerDeviceRepository';
 
 /**
@@ -13,7 +16,7 @@ import type {
  * este arquivo não importa o logger de propósito. A unicidade do ativo é do índice `uq_worker_devices_ativo_por_worker`.
  * A tabela não tem RLS (como `otp_challenges`): `pool.connect()` cru, sem contexto de ator, é o molde do WF para ela.
  */
-export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPushRecipients {
+export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPushRecipients, WorkerDeviceJoin {
   constructor(private readonly pool: Pick<Pool, 'connect' | 'query'>) {}
 
   async registerReplacingActive(record: RegisterDeviceRecord): Promise<RegisteredDevice> {
@@ -111,6 +114,45 @@ export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPus
           }
         : null,
     };
+  }
+
+  async revokeExtraOnJoin(tx: PoolClient, join: DeviceJoin): Promise<number> {
+    // Without a requester session (operator merge) the most recently registered active device is the one in use.
+    const { rowCount } = await tx.query(
+      `UPDATE worker_devices
+          SET status = 'revogado', revoked_at = NOW(), revoked_reason = 'substituido'
+        WHERE id IN (SELECT id FROM worker_devices
+                      WHERE worker_id IN ($1, $2) AND status = 'ativo'
+                      ORDER BY ($3::boolean AND worker_id = $1) DESC, registered_at DESC, id
+                     OFFSET 1)`,
+      [join.survivorId, join.absorbedId, join.survivorIsRequester],
+    );
+    return rowCount ?? 0;
+  }
+
+  async restoreAfterJoinUndo(tx: PoolClient, undo: DeviceJoinUndo): Promise<{ reactivated: number; keptRevoked: number }> {
+    const params = [undo.survivorId, undo.absorbedId, undo.mergeAuditId];
+    // The join ran in one transaction, so what it revoked has revoked_at = audit created_at.
+    const reactivated = await tx.query(
+      `UPDATE worker_devices d
+          SET status = 'ativo', revoked_at = NULL, revoked_reason = NULL
+        WHERE d.worker_id IN ($1, $2) AND d.revoked_reason = 'substituido' AND d.wiped_at IS NULL
+          AND d.revoked_at = (SELECT created_at FROM worker_merge_audit WHERE id = $3)
+          AND NOT EXISTS (SELECT 1 FROM worker_devices a WHERE a.worker_id = d.worker_id AND a.status = 'ativo')
+          -- Same phone under the other account: wiping or blocking that row since the join covers this one too.
+          AND NOT EXISTS (SELECT 1 FROM worker_devices p, worker_merge_audit m
+                           WHERE m.id = $3 AND p.worker_id IN ($1, $2) AND p.installation_id = d.installation_id
+                             AND (p.wiped_at >= m.created_at
+                                  OR (p.revoked_reason = 'operador' AND p.revoked_at >= m.created_at)))`,
+      params,
+    );
+    const kept = await tx.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total FROM worker_devices d, worker_merge_audit m
+        WHERE m.id = $3 AND d.worker_id IN ($1, $2) AND d.status = 'revogado'
+          AND (d.revoked_at >= m.created_at OR d.wiped_at >= m.created_at)`,
+      params,
+    );
+    return { reactivated: reactivated.rowCount ?? 0, keptRevoked: kept.rows[0].total };
   }
 
   async findAuthUid(workerId: string): Promise<string | null> {
