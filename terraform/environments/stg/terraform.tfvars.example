@@ -2,3 +2,7 @@ project_id = "enlite-stg"
 region     = "southamerica-west1"
 # Person allowed to impersonate chat-stage-tester (stage proofs of spec 134).
 chat_stage_tester_member = "user:someone@example.com"
+# Chat alerts and probe (spec 134 phase 10).
+chat_alert_email                = "someone@example.com"
+chat_probe_conversation_id      = "00000000-0000-0000-0000-000000000000"
+chat_probe_firebase_web_api_key = "public-web-api-key"
