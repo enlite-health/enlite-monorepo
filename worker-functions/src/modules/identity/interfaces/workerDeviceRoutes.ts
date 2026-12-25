@@ -21,6 +21,7 @@ export function createWorkerDeviceServiceRoutes(serviceGuard: RequestHandler, co
   router.post('/workers/:workerId/device', serviceGuard, classeService, (req: Request, res: Response) => controller.register(req, res));
   router.get('/workers/:workerId/device', serviceGuard, classeService, (req: Request, res: Response) => controller.get(req, res));
   router.post('/workers/:workerId/device/wiped', serviceGuard, classeService, (req: Request, res: Response) => controller.confirmWipe(req, res));
+  router.post('/workers/:workerId/device/replaced', serviceGuard, classeService, (req: Request, res: Response) => controller.replaced(req, res));
   return router;
 }
 
