@@ -101,6 +101,22 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(consent).toEqual({ lgpd_consent_at: null, terms_accepted_at: null, privacy_accepted_at: null });
   });
 
+  it('the logged account keeps its device although the imported record holds a newer one', async () => {
+    const x = await propria('dev');
+    const imp = await importada('dev', phone(77));
+    const device = async (workerId: string, daysAgo: number) => (await pool.query(
+      `INSERT INTO worker_devices (worker_id, installation_id, public_key, registered_at)
+       VALUES ($1, gen_random_uuid(), 'synthetic-key', NOW() - make_interval(days => $2)) RETURNING id`,
+      [workerId, daysAgo],
+    )).rows[0].id as string;
+    const mine = await device(x, 10);
+    await device(imp, 1);
+
+    expect((await confirm('dev', imp, phone(77))).status).toBe(200);
+    const active = await pool.query(`SELECT id, worker_id FROM worker_devices WHERE worker_id = ANY($1::uuid[]) AND status = 'ativo'`, [[x, imp]]);
+    expect(active.rows).toEqual([{ id: mine, worker_id: x }]);
+  });
+
   it('T-D764 (a) com lgpdOptIn:true (a web marcou a caixa) o aceite é gravado em X, na transação da absorção', async () => {
     const x = await propria('aopt');
     const imp = await importada('aopt', phone(9));

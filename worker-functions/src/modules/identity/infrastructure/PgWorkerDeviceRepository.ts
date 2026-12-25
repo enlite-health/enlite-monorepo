@@ -137,7 +137,12 @@ export class PgWorkerDeviceRepository implements WorkerDeviceRepository, WorkerD
           SET status = 'ativo', revoked_at = NULL, revoked_reason = NULL
         WHERE d.worker_id IN ($1, $2) AND d.revoked_reason = 'substituido' AND d.wiped_at IS NULL
           AND d.revoked_at = (SELECT created_at FROM worker_merge_audit WHERE id = $3)
-          AND NOT EXISTS (SELECT 1 FROM worker_devices a WHERE a.worker_id = d.worker_id AND a.status = 'ativo')`,
+          AND NOT EXISTS (SELECT 1 FROM worker_devices a WHERE a.worker_id = d.worker_id AND a.status = 'ativo')
+          -- Same phone under the other account: wiping or blocking that row since the join covers this one too.
+          AND NOT EXISTS (SELECT 1 FROM worker_devices p, worker_merge_audit m
+                           WHERE m.id = $3 AND p.worker_id IN ($1, $2) AND p.installation_id = d.installation_id
+                             AND (p.wiped_at >= m.created_at
+                                  OR (p.revoked_reason = 'operador' AND p.revoked_at >= m.created_at)))`,
       params,
     );
     const kept = await tx.query<{ total: number }>(

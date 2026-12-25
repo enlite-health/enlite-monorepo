@@ -61,11 +61,11 @@ async function account(phone: string | null = null): Promise<Account> {
 const syntheticPhone = (): string => `549782${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
 
 /** Active device registered `daysAgo` days ago. */
-async function device(owner: Account, daysAgo: number): Promise<string> {
+async function device(owner: Account, daysAgo: number, installationId: string = randomUUID(), publicKey = 'synthetic-key'): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO worker_devices (worker_id, installation_id, public_key, registered_at)
-     VALUES ($1, $2, 'synthetic-key', NOW() - make_interval(days => $3)) RETURNING id`,
-    [owner.id, randomUUID(), daysAgo],
+     VALUES ($1, $2, $4, NOW() - make_interval(days => $3)) RETURNING id`,
+    [owner.id, installationId, daysAgo, publicKey],
   );
   return rows[0].id;
 }
@@ -138,6 +138,19 @@ describe('account link route (HTTP): the account making the request keeps its de
     expect(res.body.data.status).toBe('merged');
     expect(await devices(me, other)).toEqual({ [mine]: active(me), [theirs]: replaced(me) });
   });
+
+  it('same phone (installation_id) in both accounts: the requester row stays active with its own key', async () => {
+    const me = await account();
+    const other = await account(syntheticPhone());
+    const phoneInstall = randomUUID();
+    const mine = await device(me, 10, phoneInstall, 'my-key');
+    const theirs = await device(other, 1, phoneInstall, 'their-key');
+
+    const res = await linkOverHttp(me, other);
+    expect(res.status).toBe(200);
+    expect(await devices(me, other)).toEqual({ [mine]: active(me), [theirs]: replaced(me) });
+    expect(await new PgWorkerDeviceRepository(pool).findActive(me.id)).toMatchObject({ deviceId: mine, publicKey: 'my-key' });
+  });
 });
 
 describe('admin merge (no device session): the most recently registered active device stays', () => {
@@ -205,6 +218,33 @@ describe('admin merge (no device session): the most recently registered active d
     await pool.query(`UPDATE worker_devices SET wiped_at = NOW() WHERE id = $1`, [old]);
     await undo(auditId);
     expect((await devices(absorbed))[old]).toEqual(replaced(absorbed));
+  });
+
+  it.each([
+    ['revoked by an operator', (owner: Account, _install: string) => new PgWorkerDeviceRepository(pool).revokeActive(owner.id, 'qa-operator')],
+    ['wiped', (owner: Account, install: string) => new PgWorkerDeviceRepository(pool).confirmWipe(owner.id, install)],
+  ])('undo does not reactivate the other row of the same phone once it was %s after the merge', async (_kind, happens) => {
+    const kept = await account();
+    const absorbed = await account();
+    const phoneInstall = randomUUID();
+    await device(kept, 1, phoneInstall);
+    const old = await device(absorbed, 10, phoneInstall);
+
+    const auditId = await adminMerge(kept, absorbed);
+    await happens(kept, phoneInstall);
+    await undo(auditId);
+    expect((await devices(absorbed))[old]).toEqual(replaced(absorbed));
+  });
+
+  it('undo does not bring back a device row deleted after the merge', async () => {
+    const kept = await account();
+    const absorbed = await account();
+    const gone = await device(absorbed, 1);
+
+    const auditId = await adminMerge(kept, absorbed);
+    await pool.query(`DELETE FROM worker_devices WHERE id = $1`, [gone]);
+    await undo(auditId);
+    expect(await devices(kept, absorbed)).toEqual({});
   });
 
   it.each(['kept', 'absorbed'])('one active device (%s account): it stays active', async (side) => {
