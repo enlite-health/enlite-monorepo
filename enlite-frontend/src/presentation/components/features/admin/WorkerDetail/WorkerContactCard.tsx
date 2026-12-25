@@ -4,6 +4,7 @@ import { Text } from '@presentation/components/atoms/Text';
 import { getPlatformLabel } from '@presentation/pages/admin/workersData';
 import { getDocumentTypeLabel } from './workerDetailLabels';
 import { formatInstant } from '@presentation/utils/dateTimeFormat';
+import { MissingFieldsBadges } from '@presentation/components/molecules/MissingFieldsBadges';
 
 interface WorkerContactCardProps {
   status: string;
@@ -19,6 +20,8 @@ interface WorkerContactCardProps {
   dataSources: string[];
   createdAt: string;
   updatedAt: string;
+  /** Spec 131: `null`/absent = the API could not verify; the green badge needs `[]`. */
+  missingFields?: string[] | null;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -32,6 +35,8 @@ const STATUS_I18N_KEYS: Record<string, string> = {
   INCOMPLETE_REGISTER: 'admin.workerDetail.statusIncomplete',
   DISABLED: 'admin.workerDetail.statusDisabled',
 };
+
+const PENDING_COLOR = 'bg-amber-100 text-amber-800';
 
 function formatPhoneDisplay(raw: string | null): string | null {
   if (!raw) return null;
@@ -69,11 +74,17 @@ export function WorkerContactCard({
   dataSources,
   createdAt,
   updatedAt,
+  missingFields = null,
 }: WorkerContactCardProps) {
   const { t } = useTranslation();
   const fullName = [firstName, lastName].filter(Boolean).join(' ') || email || '—';
-  const statusLabel = STATUS_I18N_KEYS[status] ? t(STATUS_I18N_KEYS[status]) : status;
-  const statusColor = STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-600';
+  // Single rule (BO-01): the green badge needs REGISTERED and an empty pending list. null = unverified, never green.
+  const registeredWithPending = status === 'REGISTERED' && (missingFields === null || missingFields.length > 0);
+  const statusLabel = registeredWithPending
+    ? t(missingFields === null ? 'admin.workerDetail.registrationUnverified' : 'admin.workerDetail.registrationWithPending')
+    : STATUS_I18N_KEYS[status] ? t(STATUS_I18N_KEYS[status]) : status;
+  const statusColor = registeredWithPending ? PENDING_COLOR : (STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-600');
+  const pendingList = missingFields && missingFields.length > 0 ? missingFields : null;
   const platformLabel = getPlatformLabel(t, platform);
   const created = formatInstant(createdAt, {}, 'pt-BR') ?? '';
   const updated = formatInstant(updatedAt, {}, 'pt-BR') ?? '';
@@ -107,14 +118,15 @@ export function WorkerContactCard({
       </Heading>
 
       <div className="flex flex-col gap-3">
-        <Field label={`${t('admin.workerDetail.statusLabel')}:`} value={null} />
-        <div className="-mt-3 ml-0">
+        <p className="leading-snug flex flex-wrap items-center gap-2">
+          <Text as="span" size="sm" weight="medium" color="secondary">{`${t('admin.workerDetail.statusLabel')}:`}</Text>
           <span className={`inline-flex px-3 py-0.5 rounded-full ${statusColor}`}>
             <Text as="span" size="xs" weight="medium" color="inherit">
               {statusLabel}
             </Text>
           </span>
-        </div>
+        </p>
+        {pendingList && <MissingFieldsBadges fields={pendingList} />}
         <Field label={`${t('admin.workerDetail.phone')}:`} value={formatPhoneDisplay(phone)} />
         {whatsappPhone && whatsappPhone !== phone && (
           <Field label={`${t('admin.workerDetail.whatsapp')}:`} value={formatPhoneDisplay(whatsappPhone)} />

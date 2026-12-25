@@ -24,6 +24,8 @@ export interface RegisterOptOutResult {
  * vivia inline em InboundWhatsAppController.handleOptOut e
  * PeriskopeWebhookController.handleOptOut — agora unificada aqui).
  *
+ * Também encerra as réguas de comunicação abertas do worker (todas as R01–R04), com os passos pendentes cancelados.
+ *
  * NÃO cobre o auto-bloqueio por falha de entrega (`undelivered_cap` /
  * `ON CONFLICT DO NOTHING`, TwilioWebhookController): política diferente
  * (não é pedido do worker, não deve sobrescrever um opt-in). Fica separado.
@@ -65,6 +67,17 @@ export class RegisterOptOutUseCase {
                      reason       = EXCLUDED.reason,
                      source       = EXCLUDED.source`,
       [workerId, phone, reason, input.source],
+    );
+
+    // Régua de comunicação (spec 123): a baixa encerra NA HORA toda régua aberta do worker e cancela os passos pendentes,
+    // em vez de cada passo sair SKIPPED/OPT_OUT até a sequência acabar sozinha. Task velha de passo cancelado é ignorada.
+    await this.db.query(
+      `WITH ended AS (
+         UPDATE regua_instances SET ended_at = GREATEST(now(), started_at + interval '1 millisecond'), end_reason = 'STOPPED_BY_EVENT'
+          WHERE worker_id = $1 AND ended_at IS NULL
+         RETURNING id)
+       UPDATE regua_steps SET status = 'CANCELLED' WHERE status = 'SCHEDULED' AND instance_id IN (SELECT id FROM ended)`,
+      [workerId],
     );
 
     return { ok: true, workerId };

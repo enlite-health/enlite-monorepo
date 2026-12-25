@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
+  // Spec 131: a régua visual roda só pelo playwright.visual-131.config.ts (stack + imagem Docker próprios).
+  testIgnore: '**/cadastro-131/**',
   globalSetup: './e2e/global-setup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
@@ -29,20 +31,20 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
+      testIgnore: ['**/cadastro-131/**', '**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts', '**/presence-time.e2e.ts', '**/period-close.e2e.ts'],
     },
 
     // Chromium-admin — testes admin que fazem login manual (não usam o storageState do worker)
     {
       name: 'chromium-admin',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: ['**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/kanban-column-collapse.e2e.ts', '**/worker-detail-blocked-encuadre.e2e.ts', '**/prestadores-localidad-filter-visual.e2e.ts', '**/match-modal-select-and-totals.e2e.ts', '**/management-dashboard-visual.e2e.ts', '**/management-dashboard-por-prestador.e2e.ts', '**/management-dashboard-ayuda.e2e.ts', '**/kanban-role-modal.e2e.ts', '**/kanban-schedule-modal.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts'],
+      testMatch: ['**/admin-chat-group-picker-visual.e2e.ts', '**/admin-patient-chat-roles-visual.e2e.ts', '**/admin-patient-chat-ids-roles-visual.e2e.ts', '**/vacancy-detail-localized-edit.e2e.ts', '**/kanban-card-notes-button.e2e.ts', '**/kanban-card-blocked-notes-button.e2e.ts', '**/vacancy-enum-i18n-real.e2e.ts', '**/kanban-column-collapse.e2e.ts', '**/worker-detail-blocked-encuadre.e2e.ts', '**/prestadores-localidad-filter-visual.e2e.ts', '**/match-modal-select-and-totals.e2e.ts', '**/management-dashboard-visual.e2e.ts', '**/management-dashboard-por-prestador.e2e.ts', '**/management-dashboard-ayuda.e2e.ts', '**/kanban-role-modal.e2e.ts', '**/kanban-schedule-modal.e2e.ts', '**/fsm-picker-visual.e2e.ts', '**/admin-presence-review.e2e.ts', '**/presence-time.e2e.ts', '**/period-close.e2e.ts'],
     },
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
+      testIgnore: ['**/cadastro-131/**', '**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
         // Os três specs de chat/papel semeiam chat_ids EXCLUSIVOS com paciente
         // aleatório e escrevem os mesmos arquivos em e2e/__screenshots__/. Com
         // fullyParallel, rodar em mais de um projeto faz o segundo levar 409 no
@@ -54,13 +56,13 @@ export default defineConfig({
         '**/fsm-picker-visual.e2e.ts',
         '**/vacancy-enum-i18n-real.e2e.ts',
         // Fila de revisão de presença (077 §6): stack local inteiro + login próprio — só no `chromium-admin`.
-        '**/admin-presence-review.e2e.ts'],
+        '**/admin-presence-review.e2e.ts', '**/presence-time.e2e.ts', '**/period-close.e2e.ts'],
     },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
       dependencies: ['setup'],
-      testIgnore: ['**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
+      testIgnore: ['**/cadastro-131/**', '**/integration/**', '**/prescreening/**', '**/admin-chat-group-picker-visual.e2e.ts',
         // Os três specs de chat/papel semeiam chat_ids EXCLUSIVOS com paciente
         // aleatório e escrevem os mesmos arquivos em e2e/__screenshots__/. Com
         // fullyParallel, rodar em mais de um projeto faz o segundo levar 409 no
@@ -72,7 +74,7 @@ export default defineConfig({
         '**/fsm-picker-visual.e2e.ts',
         '**/vacancy-enum-i18n-real.e2e.ts',
         // Fila de revisão de presença (077 §6): stack local inteiro + login próprio — só no `chromium-admin`.
-        '**/admin-presence-review.e2e.ts'],
+        '**/admin-presence-review.e2e.ts', '**/presence-time.e2e.ts', '**/period-close.e2e.ts'],
     },
 
     // Integration — full-stack tests (real backend + real DB). No Firebase Emulator needed.

@@ -108,6 +108,26 @@ describe('BlockedApplicationRepository (banco real)', () => {
     expect(Array.isArray(rows[0].missing_fields_at_attempt)).toBe(true);
   });
 
+  it('application.blocked: 1ª tentativa incompleta grava 1 evento (payload sem PII); a 2ª NÃO grava outro', async () => {
+    const workerId = await makeWorker('INCOMPLETE_REGISTER', 'upsert-evt');
+    upsertWorkerIds.push(workerId);
+    const nEventos = async (): Promise<number> =>
+      (await pool.query(`SELECT count(*)::int AS n FROM domain_events WHERE event = 'application.blocked' AND payload->>'workerId' = $1`, [workerId])).rows[0].n;
+
+    try {
+      const repo = new BlockedApplicationRepository();
+      await repo.upsert({ workerId, jobPostingId: VACANCY_ID, reason: 'registration_incomplete', acquisitionChannel: null });
+      expect(await nEventos()).toBe(1);
+      const { rows } = await pool.query(`SELECT payload FROM domain_events WHERE event = 'application.blocked' AND payload->>'workerId' = $1`, [workerId]);
+      expect(rows[0].payload).toEqual({ workerId, vacancyId: VACANCY_ID, source: 'portal' });
+
+      await repo.upsert({ workerId, jobPostingId: VACANCY_ID, reason: 'registration_incomplete', acquisitionChannel: null });
+      expect(await nEventos()).toBe(1);
+    } finally {
+      await pool.query(`DELETE FROM domain_events WHERE payload->>'workerId' = $1`, [workerId]);
+    }
+  });
+
   it('segunda tentativa incrementa attempt_count SEM duplicar linha', async () => {
     const workerId = await makeWorker('INCOMPLETE_REGISTER', 'upsert-2');
     upsertWorkerIds.push(workerId);

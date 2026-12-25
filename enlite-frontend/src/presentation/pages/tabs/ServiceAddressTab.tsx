@@ -10,6 +10,7 @@ import { DistanceSlider } from '@presentation/components/shared/DistanceSlider';
 import { InputWithIcon } from '@presentation/components/molecules';
 import { useAutoSave } from '@presentation/hooks/useAutoSave';
 import { useToast } from '@presentation/hooks/useToast';
+import { resolveAutosaveError } from '@presentation/utils/resolveAutosaveError';
 import { Checkbox, Typography } from '@presentation/components/atoms';
 import { extractAddressComponents } from '@application/use-cases/extractAddressComponents';
 
@@ -27,6 +28,11 @@ interface ServiceAddressTabProps {
   registerBeforeNextGuard?: (guard: BeforeNextGuard | null) => void;
 }
 
+/** Ponto vivo (a régua da migration 625 e do servidor): coordenada finita e diferente de (0,0). */
+function pontoVivo({ lat, lng }: { lat: number; lng: number }): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+}
+
 export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTabProps): JSX.Element {
   const { t } = useTranslation();
   const { saveServiceArea, getProgress } = useWorkerApi();
@@ -35,6 +41,10 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
   const showToast = useToast();
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number }>({ lat: 0, lng: 0 });
   const coordinatesRef = useRef({ lat: 0, lng: 0 });
+  // Regra (Gabriel, 24/12): a dirección só vale ESCOLHIDA na lista do Google. True só quando o texto é o
+  // que uma sugestão produziu, ou o gravado COM ponto vivo; qualquer edição do texto desliga.
+  const placeValidRef = useRef(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [autoFilled, setAutoFilled] = useState<AutoFilledFields>({ city: '', postalCode: '', neighborhood: '' });
   const autoFilledRef = useRef<AutoFilledFields>({ city: '', postalCode: '', neighborhood: '' });
   const [, setIsLoading] = useState(true);
@@ -43,7 +53,6 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
     register,
     control,
     reset,
-    watch,
     trigger,
     formState: { errors },
     getValues,
@@ -87,6 +96,8 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
             setCoordinates(coords);
             coordinatesRef.current = coords;
           }
+          // Endereço antigo gravado em (0,0) ou sem ponto NÃO conta como escolhido: precisa escolher de novo.
+          placeValidRef.current = pontoVivo(coordinatesRef.current);
         }
       } catch (error) {
         console.error('Failed to fetch worker data:', error);
@@ -104,7 +115,11 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
     if (!registerBeforeNextGuard) return;
 
     registerBeforeNextGuard(async () => {
-      const isAddressValid = await trigger('address');
+      const textoOk = await trigger('address');
+      // Texto preenchido não basta: sem escolha na lista (ou sem ponto) o Siguiente não avança.
+      const escolhido = placeValidRef.current && pontoVivo(coordinatesRef.current);
+      if (textoOk && !escolhido) setSuggestionError(t('workerRegistration.serviceAddress.selectSuggestion'));
+      const isAddressValid = textoOk && escolhido;
       if (!isAddressValid) {
         const input = document.querySelector<HTMLInputElement>(
           '[data-testid="address-autocomplete-input"]',
@@ -116,10 +131,16 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
     });
 
     return () => registerBeforeNextGuard(null);
-  }, [registerBeforeNextGuard, trigger]);
+  }, [registerBeforeNextGuard, trigger, t]);
 
   const triggerSave = useAutoSave(
     async () => {
+      const { lat, lng } = coordinatesRef.current;
+      // F03: without a chosen suggestion (or with a 0/0 point) nothing is saved and no success toast shows.
+      if (!placeValidRef.current || !pontoVivo({ lat, lng })) {
+        setSuggestionError(t('workerRegistration.serviceAddress.selectSuggestion'));
+        return;
+      }
       const formData = getValues();
       await saveServiceArea({
         address: formData.address,
@@ -136,7 +157,7 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
     500,
     (error) => {
       showToast(
-        error instanceof Error ? error.message : t('workerRegistration.serviceAddress.saveError'),
+        resolveAutosaveError(error, t, 'workerRegistration.serviceAddress.saveError'),
         'error',
         'profile-save',
       );
@@ -145,6 +166,8 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
 
   const handlePlaceSelected = (place: google.maps.places.PlaceResult): void => {
     if (place.geometry?.location) {
+      placeValidRef.current = true;
+      setSuggestionError(null);
       const lat = place.geometry.location.lat();
       const lng = place.geometry.location.lng();
       coordinatesRef.current = { lat, lng };
@@ -176,9 +199,19 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
               containerClassName="w-full md:flex-[2]"
               placeholder={t('workerRegistration.serviceAddress.addressPlaceholder')}
               value={field.value}
-              onChange={field.onChange}
+              onChange={(texto) => {
+                // Editar o texto invalida a escolha (senão grava texto novo com o ponto do endereço anterior).
+                // Ao escolher, o componente chama onChange ANTES de onPlaceSelected, que religa a escolha.
+                placeValidRef.current = false;
+                field.onChange(texto);
+              }}
               onPlaceSelected={handlePlaceSelected}
-              error={errors.address?.message}
+              guessFirstPredictionOnEnter={false}
+              onValidationChange={(isValid) => {
+                // Só DESLIGA aqui: ligar é de `handlePlaceSelected`, que exige o ponto da sugestão.
+                if (!isValid) placeValidRef.current = false;
+              }}
+              error={errors.address?.message ?? suggestionError ?? undefined}
               requireSelection={true}
             />
           )}
@@ -231,7 +264,8 @@ export function ServiceAddressTab({ registerBeforeNextGuard }: ServiceAddressTab
       </div>
 
       {/* Map */}
-      <ServiceAreaMap lat={coordinates.lat} lng={coordinates.lng} address={watch('address')} />
+      {/* Sem `address`: o mapa geocodificaria o texto DIGITADO e mostraria um pino que nunca é gravado. */}
+      <ServiceAreaMap lat={coordinates.lat} lng={coordinates.lng} />
 
       {/* Service Radius with Slider */}
       <div className="flex flex-col gap-3">

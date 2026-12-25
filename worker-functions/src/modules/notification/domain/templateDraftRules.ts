@@ -58,6 +58,9 @@ import { OPT_OUT_EXACT, OPT_OUT_CONTAINS, normalizeForOptOut } from './optOutMat
 /** Limite de corpo documentado pela Meta para template de WhatsApp. */
 export const LIMITE_CORPO = 1024;
 
+/** Teto de botões do twilio/quick-reply (F5, spec 123). */
+export const LIMITE_BOTOES = 10;
+
 /** Categorias que a Meta aceita na submissão. */
 export const CATEGORIAS = ['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const;
 export type Categoria = (typeof CATEGORIAS)[number];

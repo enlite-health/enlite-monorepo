@@ -275,7 +275,7 @@ const LEITORES: Leitor[] = [
         const workerId = (await admin.query(`SELECT id FROM workers WHERE auth_uid LIKE '${TAG}-%' LIMIT 1`)).rows[0]?.id ?? (await seedWorker([1]));
         const out = await runHardFilter(
           identityPool, kmsStub,
-          { id: ctx.vacancyId, workerProfileSought: null, scheduleDaysHours: null, diagnosis: null, patientZone: null,
+          { id: ctx.vacancyId, workerProfileSought: null, diagnosis: null, patientZone: null,
             serviceLat: null, serviceLng: null, requiredSex: null, requiredProfessions: ['AT'], pathologyTypes: null,
             realm: DataRealm.fromIsTest(false) },
           null, false, false,

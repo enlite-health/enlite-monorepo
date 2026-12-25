@@ -87,4 +87,18 @@ describe('lockLiveVacancySnapshot / softDeleteVacancyRow', () => {
     expect((ok.query.mock.calls[0] as unknown as [string])[0]).toMatch(/SET status = 'CLOSED', deleted_at = NOW\(\)/);
     await expect(softDeleteVacancyRow(clientWith([]) as never, 'v1')).resolves.toBe(false);
   });
+
+  it('soft-delete emite vacancy.closed(CLOSED) só quando a vaga NÃO estava CLOSED (spec 123 E028)', async () => {
+    const eventos = (c: { query: jest.Mock }) => c.query.mock.calls.filter((x) => /INSERT INTO domain_events/.test(String(x[0])));
+    const viva = { query: jest.fn(async (sql: string) => ({ rows: /domain_events/.test(sql) ? [{ id: 'evt-1' }] : [{ id: 'v1', status_before: 'SEARCHING' }] })) };
+    await softDeleteVacancyRow(viva as never, 'v1');
+    expect(eventos(viva)).toHaveLength(1);
+    expect(JSON.parse((eventos(viva)[0][1] as unknown[])[1] as string)).toMatchObject({ vacancyId: 'v1', status: 'CLOSED' });
+    const jaFechada = { query: jest.fn(async () => ({ rows: [{ id: 'v1', status_before: 'CLOSED' }] })) };
+    await softDeleteVacancyRow(jaFechada as never, 'v1');
+    expect(eventos(jaFechada as never)).toHaveLength(0);
+    const inexistente = { query: jest.fn(async () => ({ rows: [] })) };
+    await softDeleteVacancyRow(inexistente as never, 'v1');
+    expect(inexistente.query).toHaveBeenCalledTimes(1);
+  });
 });

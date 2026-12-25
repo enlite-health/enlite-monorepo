@@ -18,6 +18,11 @@ jest.mock('@shared/database/DatabaseConnection', () => ({
   },
 }));
 
+const mockApplicability = jest.fn();
+jest.mock('../../../infrastructure/vacancyApplicabilityReader', () => ({
+  readVacancyApplicability: (...a: unknown[]) => mockApplicability(...a),
+}));
+
 import { Request, Response } from 'express';
 import { VacanciesController } from '../VacanciesController';
 import { NOME_REDIGIDO, CELL_WORKER_CONTACT_READ } from '@modules/identity/permissions';
@@ -65,7 +70,19 @@ function encuadres(res: Response) {
 }
 
 describe('GET /vacancies/:id — a projeção vale mesmo sem KMS no caminho', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockApplicability.mockResolvedValue('APPLICABLE');
+  });
+
+  it('devolve applicability lida do leitor (NO_QUESTIONNAIRE chega na resposta)', async () => {
+    prepararVaga();
+    mockApplicability.mockResolvedValue('NO_QUESTIONNAIRE');
+    const [req, res] = reqRes(['vacancy:read']);
+    await new VacanciesController().getVacancyById(req, res);
+    expect(mockApplicability).toHaveBeenCalledWith(expect.anything(), 'jp-1');
+    expect((res.json as jest.Mock).mock.calls[0][0].data.applicability).toBe('NO_QUESTIONNAIRE');
+  });
 
   it('sem worker_contact:read, o nome e o telefone NÃO atravessam a fronteira', async () => {
     prepararVaga();

@@ -62,6 +62,7 @@ import { signUpWorker, newWorkerApiContext, deleteWorkerAuthAccount } from '../s
 import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/workerRegistration';
 import { createVacancy, initWorker } from '../src/support/trackedCreate';
 import { getTestPatient } from '../src/support/testPatient';
+import { loadTestQuestionnaire } from '../src/support/prescreeningQuestionnaire';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_AUTH_FILE = path.join(__dirname, '..', '.auth', 'admin.json');
@@ -305,6 +306,8 @@ test.describe.serial('Spec 009 · Fase 1 — Kanban do staff', () => {
     const criada = (await createRes.json()) as { data: { id: string; is_test: boolean } };
     kanban.vacancyId = criada.data.id;
     expect(criada.data.is_test, 'a vaga persistiu como is_test=true').toBe(true);
+    // Sem questionário carregado a vaga não aceita candidatura (409 VACANCY_NOT_PUBLISHABLE).
+    await loadTestQuestionnaire(adminCtx!, kanban.vacancyId);
 
     // ── a postulação cria a WJA (source=manual → coluna INICIADO) ─────────────
     const applyRes = await workerCtx.post('/api/worker-applications/track-channel', {

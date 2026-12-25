@@ -813,3 +813,87 @@ describe('InboundWhatsAppController', () => {
     });
   });
 });
+
+// ─── Régua de comunicação (spec 123 T055, DF-11/DF-12) ───
+describe('InboundWhatsAppController — respostas da régua', () => {
+  const FROM = 'whatsapp:+5491112345678';
+  const mirror = () => ({ mirrorIncomingMessage: jest.fn().mockResolvedValue(undefined) });
+  const build = (reguaReply: { execute: jest.Mock }, m = mirror()) => ({
+    m,
+    c: new InboundWhatsAppController({ query: jest.fn().mockResolvedValue({ rows: [], rowCount: 0 }) } as any, undefined, m as any, reguaReply),
+  });
+
+  beforeEach(() => {
+    mockValidateRequest.mockReturnValue(true);
+    process.env.CHATWOOT_INBOUND_MIRROR_ENABLED = 'true';
+  });
+  afterEach(() => {
+    jest.clearAllMocks();
+    delete process.env.CHATWOOT_INBOUND_MIRROR_ENABLED;
+  });
+
+  it('"2" sem instância esperando → NOT_MINE: segue o caminho de sempre e o espelho é chamado', async () => {
+    const reply = { execute: jest.fn().mockResolvedValue('NOT_MINE') };
+    const { c, m } = build(reply);
+    const res = mockRes();
+
+    await c.handleInbound(mockReq({ From: FROM, Body: '2', MessageSid: 'SM-dig' }), res);
+
+    expect(reply.execute).toHaveBeenCalledWith({ phone: '+5491112345678', buttonPayload: '', body: '2', originalSid: '' });
+    expect(m.mirrorIncomingMessage).toHaveBeenCalledWith({ phone: '+5491112345678', content: '2', externalId: 'SM-dig' });
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('"2" com S2 aberto → CONSUMED: 200 e o espelho NÃO é chamado (a Luz não vê)', async () => {
+    const reply = { execute: jest.fn().mockResolvedValue('CONSUMED') };
+    const { c, m } = build(reply);
+    const res = mockRes();
+
+    await c.handleInbound(mockReq({ From: FROM, Body: '2', MessageSid: 'SM-dig' }), res);
+
+    expect(reply.execute).toHaveBeenCalledTimes(1);
+    expect(m.mirrorIncomingMessage).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.send).toHaveBeenCalled();
+  });
+
+  it('botão REGUA_DECLINE com o SID da mensagem original chega ao caso de uso e responde 200', async () => {
+    const reply = { execute: jest.fn().mockResolvedValue('CONSUMED') };
+    const { c } = build(reply);
+    const res = mockRes();
+
+    await c.handleInbound(mockReq({ From: FROM, ButtonPayload: 'REGUA_DECLINE', OriginalRepliedMessageSid: 'SM-c0' }), res);
+
+    expect(reply.execute).toHaveBeenCalledWith({ phone: '+5491112345678', buttonPayload: 'REGUA_DECLINE', body: '', originalSid: 'SM-c0' });
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('opt-out ("baja") vem antes da régua: o caso de uso nem é chamado', async () => {
+    const reply = { execute: jest.fn() };
+    const { c } = build(reply);
+
+    await c.handleInbound(mockReq({ From: FROM, Body: 'baja', MessageSid: 'SM-baja' }), mockRes());
+
+    expect(reply.execute).not.toHaveBeenCalled();
+  });
+
+  it('falha no caso de uso não derruba o 200 do Twilio e segue como NOT_MINE', async () => {
+    const reply = { execute: jest.fn().mockRejectedValue(new Error('db fora')) };
+    const { c, m } = build(reply);
+    const res = mockRes();
+
+    await c.handleInbound(mockReq({ From: FROM, Body: 'hola', MessageSid: 'SM-x' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(m.mirrorIncomingMessage).toHaveBeenCalled();
+  });
+
+  it('sem o caso de uso injetado, nada muda (deploy neutro)', async () => {
+    const m = mirror();
+    const c = new InboundWhatsAppController({ query: jest.fn() } as any, undefined, m as any);
+
+    await c.handleInbound(mockReq({ From: FROM, Body: '2', MessageSid: 'SM-dig' }), mockRes());
+
+    expect(m.mirrorIncomingMessage).toHaveBeenCalled();
+  });
+});

@@ -11,6 +11,7 @@
  * Guards, na ordem: config desligada · template · link · worker · país · DISABLED · opt-out ·
  * idempotência 7 d (sob advisory lock — dois cliques simultâneos não geram dois convites).
  */
+import { contactBasisDenial } from '../../regua/domain/canReceive';
 import type { Pool, PoolClient } from 'pg';
 import { logger } from '@shared/logging';
 import { optedOutExistsSql } from '@shared/database/messagingOptOutFilter';
@@ -90,11 +91,11 @@ export class InvitePresentationMeetingUseCase {
 
     if (!worker) return skip('WORKER_NOT_FOUND');
     // lex C2: 'AR' no banco é DEFAULT, não medição — o país vale por DOIS sinais (coluna + telefone +54).
-    if (worker.country !== PRESENTATION_INVITE_COUNTRY) return skip('COUNTRY_BLOCKED');
-    if (!worker.phone_ar) return skip('COUNTRY_MISMATCH');
-    // lex C1: só quem ELA MESMA entregou o dado e aceitou o aviso (self-cadastro). Ficha importada de
-    // planilha/ClickUp nunca teve relação com a Enlite — convite ativo sem base legal (Ley 25.326 art. 5/27).
-    if (!worker.has_link) return skip('SIN_VINCULO');
+    // lex C1/C2: base compartilhada com a régua (regua/domain/canReceive.ts); o segundo sinal (+54) segue só aqui —
+    // a régua deixou de exigi-lo em 17/12/2026 e o convite ficou como estava (ordem: país, telefone, vínculo).
+    const basis = contactBasisDenial({ country: worker.country, hasLink: worker.has_link });
+    const denial = basis === 'COUNTRY_BLOCKED' || worker.phone_ar ? basis : 'COUNTRY_MISMATCH';
+    if (denial) return skip(denial);
 
     const { rows: [cfg] } = await this.db.query<SettingsRow>(
       `SELECT s.enabled, s.meet_link, s.schedule_label, s.template_slug, t.body, t.category, t.is_active

@@ -86,8 +86,10 @@ describe('ApplyToVacancyUseCase', () => {
 
   it('worker REGISTERED → cria WJA+encuadre com os MESMOS params do app e retorna wjaId', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] }); // assertWorkerCanApply
-    mockQuery.mockImplementation(async (sql: string) =>
-      ehConsultaDePublicavel(sql) ? publicavelRow('SEARCHING', true) : { rows: [] });
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (ehConsultaDePublicavel(sql)) return publicavelRow('SEARCHING', true);
+      return /INSERT INTO domain_events/.test(sql) ? { rows: [{ id: 'evt-1' }] } : { rows: [] };
+    });
 
     const result = await useCase.execute(mockDb as any, PARAMS);
 
@@ -105,6 +107,33 @@ describe('ApplyToVacancyUseCase', () => {
       workerPhone: '+5491155001122',
     });
     expect(mockRecordBlocked.execute).not.toHaveBeenCalled();
+  });
+
+  it('spec 123 (SUP-18): postulação emite application.created {applicationId, workerId, vacancyId, source:portal} pelo client da transação da candidatura', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'REGISTERED' }] }); // assertWorkerCanApply
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (ehConsultaDePublicavel(sql)) return publicavelRow('SEARCHING', true);
+      if (/INSERT INTO domain_events/.test(sql)) return { rows: [{ id: 'evt-1' }] };
+      return { rows: [] };
+    });
+
+    await useCase.execute(mockDb as any, PARAMS);
+
+    const calls = mockQuery.mock.calls as [string, unknown[]?][];
+    const insertAt = calls.findIndex((c) => /INSERT INTO domain_events/.test(c[0]));
+    expect(insertAt).toBeGreaterThan(-1);
+    expect(calls[insertAt][1]![0]).toBe('application.created');
+    expect(JSON.parse(calls[insertAt][1]![1] as string)).toEqual({
+      applicationId: 'wja-1', workerId: 'w-1', vacancyId: 'jp-1', source: 'portal',
+    });
+  });
+
+  it('spec 123: candidatura recusada (vaga baixada, worker inelegível) NÃO emite application.created', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'INCOMPLETE_REGISTER' }] });
+
+    await useCase.execute(mockDb as any, PARAMS);
+
+    expect(mockQuery.mock.calls.some((c: unknown[]) => /INSERT INTO domain_events/.test(String(c[0])))).toBe(false);
   });
 
   it('worker INCOMPLETE_REGISTER → ok:false 403 registration_incomplete + tentativa bloqueada instrumentada', async () => {

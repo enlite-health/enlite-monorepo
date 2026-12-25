@@ -197,7 +197,7 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'PUT /api/admin/patients/:id/emergency-contact → patient_family:update',
         'PUT /api/admin/patients/:id/status → patient:update',
         'POST /api/admin/patients/:id/status-actions → patient:update',
-        // ── admin.workers (31) — a 3ª, espalhada em 4 arquivos
+        // ── admin.workers (30) — a 3ª, espalhada em 4 arquivos
         // Spec 024 (D1/D401, 21/09): as 4 rotas de catálogo (`/worker-tags`) migram para `tag:*` —
         // dado diferente do perfil do prestador. `:tags/:tagId` (atribuir/remover DE UM prestador)
         // continua em `worker:update`.
@@ -230,12 +230,10 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/workers/:id/documents/upload-url → worker_document:create',
         'POST /api/admin/workers/:id/documents/view-url → worker_document:read',
         'POST /api/admin/workers/:id/tags/:tagId → worker:update',
-        'POST /api/admin/workers/sync-talentum → talentum:create+talentum:update',
         'PUT /api/admin/workers/:id/service-area → worker:update',
-        // ── admin.vacancies (45) — a 4ª e maior, um arquivo só
+        // ── admin.vacancies (41) — a 4ª e maior, um arquivo só
         'DELETE /api/admin/interview-slots/:slotId → interview:delete',
         'DELETE /api/admin/vacancies/:id → vacancy:delete',
-        'DELETE /api/admin/vacancies/:id/publish-talentum → talentum:update',
         'DELETE /api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes/:noteId → funnel:update',
         'GET /api/admin/dashboard/alerts → dashboard:read',
         'GET /api/admin/dashboard/conversion-by-channel → dashboard:read',
@@ -249,11 +247,10 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/vacancies/:id/notes → vacancy:read',
         'GET /api/admin/vacancies/:id/prescreening-config → prescreening:read',
         'GET /api/admin/vacancies/:id/social-links-stats → vacancy:read',
-        'GET /api/admin/vacancies/:id/talentum-status → talentum:read',
         'GET /api/admin/vacancies/:vacancyId/workers/:workerId/contact-notes → funnel:read',
         'GET /api/admin/vacancies/:vacancyId/workers/:workerId/delivery-status → messaging:read',
         // spec 116 T307: notas por pergunta do pré-screening — a MESMA célula da lista do Kanban.
-        'GET /api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades → funnel:read',
+        'GET /api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-answers → prescreening_answers:read',
         'GET /api/admin/vacancies/by-address → vacancy:read',
         'GET /api/admin/vacancies/cases-for-select → vacancy:read',
         'GET /api/admin/vacancies/filter-options → vacancy:read',
@@ -269,7 +266,8 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/vacancies/:id/match → match:execute',
         'POST /api/admin/vacancies/:id/notes → vacancy:update',
         'POST /api/admin/vacancies/:id/prescreening-config → prescreening:update',
-        'POST /api/admin/vacancies/:id/publish-talentum → talentum:update',
+        'POST /api/admin/vacancies/:id/publish → talentum:update',
+        'POST /api/admin/vacancies/:id/regua-signals/:signalId/resolve → funnel:update',
         'POST /api/admin/vacancies/:id/resolve-address-review → vacancy:update',
         'POST /api/admin/vacancies/:id/social-links → vacancy:create',
         // F3 (vaga-le-do-servico): "marcar como atendido" o aviso de vaga publicada — a MESMA célula do PUT da vaga.
@@ -282,7 +280,6 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/vacancies/blocked-applications/:blockedId/promote → funnel:update',
         'POST /api/admin/vacancies/blocked-applications/:blockedId/reject → funnel:update',
         'POST /api/admin/vacancies/blocked-applications/:blockedId/restore → funnel:update',
-        'POST /api/admin/vacancies/sync-talentum → talentum:create+talentum:update',
         'PUT /api/admin/encuadres/:id/move → funnel:update',
         'PUT /api/admin/encuadres/:id/result → funnel:update',
         'PUT /api/admin/vacancies/:id → vacancy:update',
@@ -444,6 +441,10 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests → patient_itinerary:update',
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/undo → patient_itinerary:update',
         'POST /api/admin/patients/:id/contracted-services/:sid/substitution-requests/:rid/cover → patient_itinerary:update',
+        // spec 133 B2 — pedidos de turno da cuidadora: a leitura também é :update (a fila só serve a quem responde).
+        'GET /api/admin/shift-change-requests → patient_itinerary:update',
+        'POST /api/admin/shift-change-requests/:requestId/decline → patient_itinerary:update',
+        'POST /api/admin/shift-change-requests/:requestId/release → patient_itinerary:update',
         // spec 029 (prompts de IA editáveis) — as 6 rotas de `ai-prompts`.
         'GET /api/admin/ai-prompts → ai_prompt:read',
         'GET /api/admin/ai-prompts/:slug → ai_prompt:read',
@@ -545,6 +546,19 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         // emenda 077 §6 (fila de revisão de presença, `adminPresenceReviewRoutes.ts`): família admin.patients, célula presence_exception:review (Master recebe pelo sync D338).
         'GET /api/admin/presence/review-queue → presence_exception:review',
         'POST /api/admin/presence/exceptions/:eventId/decision → presence_exception:review',
+        // spec 126 F5 (ajuste de hora da coordenação, `adminPresenceTimeRoutes.ts`): família admin.patients, células presence_time:request (lança) e presence_time:decide (lê pendentes e decide).
+        'GET /api/admin/presence-time/pending → presence_time:decide',
+        'POST /api/admin/presence-time/adjustments → presence_time:request',
+        'POST /api/admin/presence-time/adjustments/:id/decision → presence_time:decide',
+        'GET /api/admin/presence-time/mirror/:occurrence → presence_time:decide',
+        // spec 126 F10: turnos do prestador no dia (monta o ajuste "sin fila" sem digitar uuid) — mesma célula de quem lança.
+        'GET /api/admin/presence-time/shifts → presence_time:request',
+        // spec 126 F8 (fechar e reabrir o período da folha, `adminPayrollPeriodRoutes.ts`): família admin.patients, payroll_period:close fecha; payroll_period:reopen pede e aprova a reabertura.
+        'POST /api/admin/presence-time/period/close → payroll_period:close',
+        'POST /api/admin/presence-time/period/reopen/request → payroll_period:reopen',
+        'POST /api/admin/presence-time/period/reopen/approve → payroll_period:reopen',
+        // spec 126 F10: estado do período (proxy do attendance) — lê quem fecha; não há célula de leitura de período.
+        'GET /api/admin/presence-time/period/state → payroll_period:close',
         // spec 082 (painel de custos, `adminCostsRoutes.ts`): família admin.integrations, célula platform_costs:read (só Acesso Master).
         'GET /api/admin/costs/overview → platform_costs:read',
       ].sort(),

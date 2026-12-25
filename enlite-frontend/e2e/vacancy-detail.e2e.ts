@@ -203,7 +203,7 @@ test.describe('VacancyDetailPage', () => {
 
     // 3 abas visíveis
     await expect(page.getByRole('button', { name: /Reclutamiento/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Talentum/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Preselección/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Links/i })).toBeVisible();
 
     // Aba Reclutamiento é a default (estilo ativo)
@@ -232,7 +232,7 @@ test.describe('VacancyDetailPage', () => {
     await expect(page.locator('text=Palermo').first()).toBeVisible();
 
     // Troca para aba Talentum — cards fixos continuam
-    await page.getByRole('button', { name: /Talentum/i }).click();
+    await page.getByRole('button', { name: /Preselección/i }).click();
     await expect(page.locator('text=11001').first()).toBeVisible();
     await expect(page.locator('text=Palermo').first()).toBeVisible();
 
@@ -268,8 +268,8 @@ test.describe('VacancyDetailPage', () => {
     await expect(page.locator('text=11001').first()).toBeVisible({ timeout: 15000 });
 
     // Aba Talentum — verifica conteúdo Talentum aparece
-    await page.getByRole('button', { name: /Talentum/i }).click();
-    await expect(page.getByRole('button', { name: /Talentum/i })).toHaveClass(/bg-primary/);
+    await page.getByRole('button', { name: /Preselección/i }).click();
+    await expect(page.getByRole('button', { name: /Preselección/i })).toHaveClass(/bg-primary/);
 
     // Aba Links — verifica que Meet links aparece
     await page.getByRole('button', { name: /Links/i }).click();

@@ -2,7 +2,7 @@
  * matchProfile — spec 096 (DD-1, CA-2): horário (por dia), profissão e sexo, cada um com positivo e negativo.
  * Funções puras: o teste lê o mesmo texto que roda. A prova contra o banco é o e2e de back (T104).
  */
-import { matchProfileSql, MISSING_PROFILE_ITEMS, missingProfileItems, passesSex, profileApplied, type ProfileCompleteness } from '../matchProfile';
+import { matchProfileSql, MISSING_PROFILE_ITEMS, homeItemsFromMissingFields, passesSex, profileApplied } from '../matchProfile';
 
 const OPTS = { jp: 'jp', workerParam: '$2', occupationParam: '$4' };
 
@@ -71,27 +71,30 @@ describe('profileApplied', () => {
   });
 });
 
-describe('missingProfileItems — cadastro completo para a home (decisão 19/11)', () => {
-  const FULL: ProfileCompleteness = { hasAddress: true, hasProfession: true, hasSex: true, hasAvailability: true };
-
-  it('completo → nada falta', () => {
-    expect(missingProfileItems(FULL)).toEqual([]);
+describe('homeItemsFromMissingFields — SSOT tokens to home items', () => {
+  it('131/BO-03: worker_service_area_unlocated (endereço sem ponto) → item "address", não "registration"', () => {
+    expect(homeItemsFromMissingFields(['worker_service_area_unlocated'])).toEqual(['address']);
   });
 
-  it.each([
-    ['hasAddress', 'address'],
-    ['hasProfession', 'profession'],
-    ['hasSex', 'sex'],
-    ['hasAvailability', 'availability'],
-  ] as const)('só %s faltando → exatamente [%s]', (campo, item) => {
-    expect(missingProfileItems({ ...FULL, [campo]: false })).toEqual([item]);
+  it('empty -> empty', () => {
+    expect(homeItemsFromMissingFields([])).toEqual([]);
   });
 
-  it('dois faltando → os dois, na ordem em que a tela pede', () => {
-    expect(missingProfileItems({ ...FULL, hasSex: false, hasAddress: false })).toEqual(['address', 'sex']);
+  it('worker_availability -> availability', () => {
+    expect(homeItemsFromMissingFields(['worker_availability'])).toEqual(['availability']);
   });
 
-  it('tudo faltando → os 4 itens', () => {
-    expect(missingProfileItems({ hasAddress: false, hasProfession: false, hasSex: false, hasAvailability: false })).toEqual([...MISSING_PROFILE_ITEMS]);
+  it('experience_types (unmapped token) -> registration', () => {
+    expect(homeItemsFromMissingFields(['experience_types'])).toEqual(['registration']);
+  });
+
+  it('sex + first_name -> sex, registration', () => {
+    expect(homeItemsFromMissingFields(['sex', 'first_name'])).toEqual(['sex', 'registration']);
+  });
+
+  it('stable order and dedup regardless of input order', () => {
+    expect(
+      homeItemsFromMissingFields(['phone', 'worker_availability', 'doc_x', 'sex', 'profession', 'worker_service_areas']),
+    ).toEqual([...MISSING_PROFILE_ITEMS]);
   });
 });

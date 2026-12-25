@@ -5,7 +5,7 @@
  * Há DOIS donos: `matching/domain/vacancyLifecycle.ts` (o selo: rascunho/baja) e `matching/domain/vacancyPublication.ts` ("publicável":
  * feed, página pública, candidatura, short link, a Luz, o painel e a marcação do Talentum leem dele). A F4 re-apontou os leitores que
  * decidiam "vaga aberta" por lista própria (`PublicJobsQueryBuilder`, `FindNearbyVacanciesForWorkerUseCase`, `PublicVacancyController`,
- * `VacancyCrudController`, `propagateVacancyEditToTalentum`): saíram da allowlist e o teste abaixo EXIGE que
+ * `VacancyCrudController`, `propagateVacancyEdit`): saíram da allowlist e o teste abaixo EXIGE que
  * não tenham voltado. Sobram os que a LISTA do design mantém ("vaga viva" com 3 donos, painéis legados): congelados, sem novos.
  * Uma NOVA lista literal de status de vaga num arquivo fora da allowlist reprova.
  *
@@ -32,7 +32,7 @@ const RE_APONTADOS_NA_F4 = [
   'modules/matching/application/FindNearbyVacanciesForWorkerUseCase.ts',
   'modules/matching/interfaces/controllers/PublicVacancyController.ts',
   'modules/matching/interfaces/controllers/VacancyCrudController.ts',
-  'modules/matching/application/propagateVacancyEditToTalentum.ts',
+  'modules/matching/application/propagateVacancyEdit.ts',
 ];
 
 /** Outros arquivos que JÁ tinham lista literal quando a F2 mediu (painéis, fusão, OpenAPI…): congelados também, sem justificar novos. */
@@ -102,8 +102,8 @@ describe('contrato: allowlist congelada das listas literais de status de vaga', 
   it('os leitores re-apontados na F4 NÃO têm lista própria (leem de vacancyPublication.ts)', () => {
     for (const f of RE_APONTADOS_NA_F4) {
       expect(comLista).not.toContain(f);
-      // `propagateVacancyEditToTalentum` perdeu o ramo de status: não lê o dono, só não tem lista. Os outros leem.
-      if (!f.endsWith('propagateVacancyEditToTalentum.ts')) {
+      // `propagateVacancyEdit` perdeu o ramo de status: não lê o dono, só não tem lista. Os outros leem.
+      if (!f.endsWith('propagateVacancyEdit.ts')) {
         expect(readFileSync(join(SRC, f), 'utf8')).toMatch(/vacancyPublication|vagaPublicavelSql|vacancyShortLinks/);
       }
     }

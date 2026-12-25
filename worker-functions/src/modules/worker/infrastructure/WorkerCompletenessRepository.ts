@@ -54,7 +54,7 @@ const TAG = '[WorkerCompletenessRepository]';
  * `criminal_record_url` fora daqui é achado de revisão).
  */
 export async function fetchWorkerDocumentRow(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   workerId: string,
 ): Promise<WorkerDocumentRow | null> {
   const { rows } = await pool.query<WorkerDocumentRow>(
@@ -87,7 +87,7 @@ export async function fetchWorkerDocumentRow(
  * ausência" que originou este módulo.
  */
 export async function readWorkerMissingFields(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   workerId: string,
 ): Promise<string[] | null> {
   let missing: string[];
@@ -124,4 +124,31 @@ export async function readWorkerMissingFields(
     logger.child({ workerId }).warn({ msg: `${TAG} failed to expand worker_documents token (non-fatal)` });
     return missing;
   }
+}
+
+/**
+ * Leitor em lote do admin (spec 131, BO-01/BO-02/BO-10): `fn_worker_missing_fields` CRU (sem expandir
+ * `worker_documents` em `doc_*`) para vários ids numa consulta só. Alimenta a ficha e a página da lista.
+ *
+ * `null` por id = "não apurei" (erro de banco ou id sem linha), nunca "nada falta" — `[]` é que diz isso.
+ * Nunca loga o conteúdo da pendência, só a falha.
+ */
+export async function readWorkerMissingFieldsRaw(
+  pool: Pick<Pool, 'query'>,
+  ids: readonly string[],
+): Promise<Map<string, string[] | null>> {
+  const out = new Map<string, string[] | null>(ids.map((id) => [id, null]));
+  if (ids.length === 0) return out;
+  try {
+    const { rows } = await pool.query<{ id: string; missing: string[] | null }>(
+      'SELECT id, public.fn_worker_missing_fields(id) AS missing FROM workers WHERE id = ANY($1::uuid[])',
+      [ids],
+    );
+    for (const r of rows) out.set(r.id, r.missing ?? null);
+  } catch (err: unknown) {
+    const e = err instanceof Error ? err : new Error(String(err));
+    reportError(e, { source: 'WorkerCompletenessRepository:readWorkerMissingFieldsRaw' });
+    logger.warn({ msg: `${TAG} failed to read missing fields in batch`, count: ids.length });
+  }
+  return out;
 }

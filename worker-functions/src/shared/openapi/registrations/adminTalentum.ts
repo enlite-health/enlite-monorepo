@@ -23,34 +23,15 @@ const SavePrescreeningConfigBody = z.object({
 
 registry.registerPath({
   method: 'post',
-  path: '/api/admin/vacancies/{id}/publish-talentum',
+  path: '/api/admin/vacancies/{id}/publish',
   tags: ['Admin · Talentum'],
-  summary: 'Publica vaga no Talentum',
+  summary: 'Publica a vaga',
   description:
-    'Sincroniza a vaga para o Talentum criando o prescreening correspondente. ' +
-    'Requer que a vaga tenha descrição e configuração de prescreening.',
+    'Publica a vaga. Requer que a vaga tenha descrição e configuração de prescreening.',
   security: [{ firebaseAuth: [] }],
   request: { params: z.object({ id: UuidParam }) },
   responses: {
-    200: { description: 'Vaga publicada no Talentum.', content: { 'application/json': { schema: OkMessage } } },
-    401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    404: { description: 'Vaga não encontrada.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-  },
-});
-
-registry.registerPath({
-  method: 'delete',
-  path: '/api/admin/vacancies/{id}/publish-talentum',
-  tags: ['Admin · Talentum'],
-  summary: 'Remove vaga do Talentum',
-  description:
-    'Desativa o prescreening correspondente no Talentum. ' +
-    'Candidatos em andamento continuam sendo processados.',
-  security: [{ firebaseAuth: [] }],
-  request: { params: z.object({ id: UuidParam }) },
-  responses: {
-    200: { description: 'Vaga removida do Talentum.', content: { 'application/json': { schema: OkMessage } } },
+    200: { description: 'Vaga publicada.', content: { 'application/json': { schema: OkMessage } } },
     401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
     404: { description: 'Vaga não encontrada.', content: { 'application/json': { schema: ErrorResponseSchema } } },
     500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
@@ -126,28 +107,6 @@ registry.registerPath({
     200: { description: 'Conteúdo gerado pela IA.', content: { 'application/json': { schema: OkMessage } } },
     401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
     404: { description: 'Vaga não encontrada.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-  },
-});
-
-registry.registerPath({
-  method: 'post',
-  path: '/api/admin/vacancies/sync-talentum',
-  tags: ['Admin · Talentum'],
-  summary: 'Sincroniza vagas com Talentum',
-  description:
-    'Busca todas as vagas do Talentum e sincroniza com o banco local. ' +
-    'Suporta flag `?force=true` para ignorar cache e reprocessar tudo.',
-  security: [{ firebaseAuth: [] }],
-  request: {
-    query: z.object({
-      force: z.enum(['true', 'false']).optional().openapi({ description: 'Ignora cache e reprocessa tudo.', example: 'true' }),
-    }),
-  },
-  responses: {
-    200: { description: 'Relatório de sincronização.', content: { 'application/json': { schema: OkMessage } } },
-    401: { description: 'Não autenticado.', content: { 'application/json': { schema: ErrorResponseSchema } } },
-    502: { description: 'Falha na comunicação com Talentum.', content: { 'application/json': { schema: ErrorResponseSchema } } },
     500: { description: 'Erro interno.', content: { 'application/json': { schema: ErrorResponseSchema } } },
   },
 });

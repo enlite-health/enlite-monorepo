@@ -1,7 +1,17 @@
 /** Leitura das perguntas do NOSSO banco no formato do Talentum (único mapeador: publish, sync e edição de descrição). */
 import type { Pool } from 'pg';
-import type { TalentumQuestion } from '../domain/ITalentumApiClient';
 import { normalizePrescreeningResponseType } from '@shared/utils/normalizePrescreeningResponseType';
+
+export interface TalentumQuestion {
+  question: string;
+  type: 'text';
+  responseType: ('text' | 'audio')[];
+  desiredResponse: string;
+  weight: number; // 1–10
+  required: boolean;
+  analyzed: boolean;
+  earlyStoppage: boolean;
+}
 
 export interface PrescreeningQuestionRow {
   question: string;

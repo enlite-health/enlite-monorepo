@@ -166,15 +166,11 @@ describe('API real das rotas de diagnóstico — REQ-21 contra o CATÁLOGO REAL 
     expect(crossPatient.status).toBe(404);
   });
 
-  it('teste 6 — clinical_specialty SAIU do payload da admissão, mas a COLUNA e a view patients_ro seguem intactas (Postgres real)', async () => {
+  it('teste 6 — clinical_specialty SAIU do payload da admissão, mas a COLUNA patients.clinical_specialty segue intacta (Postgres real)', async () => {
     const column = await pool.query<{ exists: boolean }>(
       `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_name = 'patients' AND column_name = 'clinical_specialty') AS exists`,
     );
     expect(column.rows[0].exists).toBe(true);
-    const view = await pool.query<{ exists: boolean }>(
-      `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_name = 'patients_ro' AND column_name = 'clinical_specialty') AS exists`,
-    );
-    expect(view.rows[0].exists).toBe(true);
     // clinicalSegments é OUTRA coluna (migration 037) — não é assunto desta fase, e segue existindo.
     const segments = await pool.query<{ exists: boolean }>(
       `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_name = 'patients' AND column_name = 'clinical_segments') AS exists`,

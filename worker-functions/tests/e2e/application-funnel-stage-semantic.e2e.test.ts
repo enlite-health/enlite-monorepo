@@ -19,7 +19,7 @@
  *
  * Tests:
  *   S1 — trackChannel cria WJA com stage INVITED (não PRE_SCREENING)
- *   S2 — SyncTalentumWorkersUseCase cria WJA com stage INVITED
+ *   S2 — WJA vindo da Talentum nasce com stage INVITED
  *   S3 — Sync NÃO regride WJA já em PRE_SCREENING+ (ON CONFLICT DO NOTHING preserva)
  *   S4 — INSERT sem stage falha com NOT NULL constraint (schema test — migration 187)
  */
@@ -105,9 +105,9 @@ describe('application_funnel_stage semântica (migration 187)', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════
-  // S2 — SyncTalentumWorkersUseCase cria WJA com stage INVITED
+  // S2 — WJA vindo da Talentum nasce com stage INVITED
   //
-  // Replicar o INSERT do SyncTalentumWorkersUseCase.linkToCases.
+  // INSERT que o sync legado da Talentum fazia (use case removido na spec 120).
   // Worker detectado no dashboard Talentum → stage = INVITED.
   // ═══════════════════════════════════════════════════════════════
 

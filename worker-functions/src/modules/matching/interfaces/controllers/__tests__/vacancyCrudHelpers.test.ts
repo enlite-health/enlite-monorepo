@@ -176,9 +176,9 @@ describe('buildInsertParams — F2/F5 (vaga-le-do-servico-contratado): vaga com 
 
 describe('withEffectiveFields — F5: a resposta traz horário e quantidade EFETIVOS, lidos pela peça', () => {
   it('troca schedule e providers_needed crus pelos efetivos; lê por db.query com a peça (cast só lá)', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [{ schedule: [{ dayOfWeek: 1 }], providers_needed: '3' }] });
-    const out = await withEffectiveFields({ query } as unknown as Pool, { id: 'jp-1', schedule: null, providers_needed: null, title: 'T' });
-    expect(out).toEqual({ id: 'jp-1', schedule: [{ dayOfWeek: 1 }], providers_needed: '3', title: 'T' });
+    const query = jest.fn().mockResolvedValue({ rows: [{ schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00' }], providers_needed: '3' }] });
+    const out = await withEffectiveFields({ query } as unknown as Pool, { id: 'jp-1', schedule: null, schedule_days_hours: 'Texto legado 08-14', providers_needed: null, title: 'T' });
+    expect(out).toEqual({ id: 'jp-1', schedule: [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00' }], schedule_days_hours: 'Lunes 09:00-12:00', providers_needed: '3', title: 'T' });
     const sql = String(query.mock.calls[0][0]);
     expect(sql).toContain('pcs_eff.providers_needed::text');
     expect(sql).toContain('LEFT JOIN patient_contracted_services');
@@ -190,7 +190,7 @@ describe('withEffectiveFields — F5: a resposta traz horário e quantidade EFET
       rows: [{ schedule: null, providers_needed: null, age_range_min: null, age_range_max: null, effective_provider_age_band: 'AGE_30_45' }],
     });
     const out = await withEffectiveFields({ query } as unknown as Pool, { id: 'jp-1', age_range_min: 99, age_range_max: 99 });
-    expect(out).toEqual({ id: 'jp-1', schedule: null, providers_needed: null, age_range_min: 30, age_range_max: 44 });
+    expect(out).toEqual({ id: 'jp-1', schedule: null, schedule_days_hours: null, providers_needed: null, age_range_min: 30, age_range_max: 44 });
     expect(out).not.toHaveProperty('effective_provider_age_band');
     expect(String(query.mock.calls[0][0])).toContain('pcs_eff.provider_age_band');
   });

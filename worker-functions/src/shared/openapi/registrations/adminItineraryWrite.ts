@@ -89,7 +89,7 @@ const absenceErrors = {
     description:
       'Dois códigos possíveis. `ITINERARY_OVERLAP`: a data do substituto colide com outra alocação/ausência dele — ' +
       'a trava é do banco; a resposta traz os dois horários e, entre endereços, a folga mínima. ' +
-      '`ABSENCE_ALREADY_EXISTS`: já há uma ausência aberta nesta alocação/data.',
+      '`ABSENCE_ALREADY_EXISTS`: já há uma ausência aberta nesta alocação/data. `CHECK_IN_ALREADY_REGISTERED`: a data é hoje e o turno já tem entrada registrada.',
     content: { 'application/json': { schema: ErrorResponseSchema } },
   },
   422: {

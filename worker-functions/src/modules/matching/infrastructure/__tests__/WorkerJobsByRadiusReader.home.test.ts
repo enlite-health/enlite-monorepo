@@ -21,7 +21,7 @@ describe('WorkerJobsByRadiusReader — view=home', () => {
 
   it('com perfil: acrescenta required_sex (interno) e os predicados; params ganham occupation no fim', () => {
     const { sql, params } = buildJobsByRadiusSql(W, 10, { hasAvailability: true, occupation: 'AT' });
-    expect(sql).toContain('AS already_applied,\n              CASE WHEN jp.contracted_service_id IS NOT NULL THEN pcs_eff.required_sex ELSE jp.required_sex END AS required_sex');
+    expect(sql).toContain('AS prescreening_completed,\n              CASE WHEN jp.contracted_service_id IS NOT NULL THEN pcs_eff.required_sex ELSE jp.required_sex END AS required_sex');
     expect(sql).toContain('worker_availability wa');
     expect(sql).toContain('ANY(');
     expect(params).toEqual(['AR', W, 10, 'AT']);

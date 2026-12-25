@@ -23,7 +23,7 @@ describe('arquitetura: sem campo clínico em adaptador de vendor (R-2, R-6)', ()
   const adaptadores = arquivos.filter(({ f, src }) => isVendorAdapter(f, src));
 
   it('controle: a varredura acha os adaptadores de vendor (contagem > 0)', () => {
-    expect(adaptadores.length).toBeGreaterThan(10);
+    expect(adaptadores.length).toBeGreaterThan(5); // 6 após a remoção do vendor Talentum (era >10)
     expect(adaptadores.map(({ f }) => path.basename(f))).toEqual(
       expect.arrayContaining(['TalentumDescriptionService.ts', 'GeminiVacancyParserService.ts']),
     );

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@presentation/hooks/useAuth';
 import { useState, useEffect, useMemo } from 'react';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
@@ -12,8 +13,10 @@ import { useWorkerJobsByRadius } from '@presentation/hooks/useWorkerJobsByRadius
 import type { JobRadiusKm } from '@domain/entities/WorkerJobByRadius';
 import { useWorkerNavItems } from '@presentation/config/workerNavigation';
 import { TopNavbar } from '@presentation/components/templates/DashboardLayout/TopNavbar';
+import { Text } from '@presentation/components/atoms';
 import { PendingTasksCard } from '@presentation/components/organisms/PendingTasksCard';
 import { useWorkerRegistrationStore } from '@presentation/stores/workerRegistrationStore';
+import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
 import { identifyClarity } from '@infrastructure/analytics/clarity';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
 
@@ -29,14 +32,26 @@ export const WorkerHome = (): JSX.Element => {
   const navItems = useWorkerNavItems();
   const profilePhoto = useWorkerRegistrationStore((state) => state.data.generalInfo.profilePhoto);
 
+  // 131 F20: "registro completo" aparece 1× ao voltar do resumo (`state.fromSummary`); o state é limpo para um
+  // recarregar/voltar não repetir a confirmação.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const fromSummary = Boolean((location.state as { fromSummary?: boolean } | null)?.fromSummary);
+  const [showAllDone, setShowAllDone] = useState(false);
+  useEffect(() => {
+    if (!fromSummary) return;
+    setShowAllDone(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [fromSummary, navigate, location.pathname]);
+
   // Completude SÓ do servidor (Fase 1/DD1) — `missingFields` é a MESMA
   // função que decide a postulação (fn_worker_missing_fields), nunca
   // recalculada aqui. `null`/ausente = "não apurei" (camada 0, D302):
   // fail-closed, nunca tratado como completo.
   const missingFields = workerData?.missingFields;
-  const isCompletenessKnown = Array.isArray(missingFields);
-  const isFullyRegistered = isCompletenessKnown && missingFields.length === 0;
-  const hasPendingTasks = isCompletenessKnown && missingFields.length > 0;
+  const verdict = registrationVerdict(missingFields);
+  const isFullyRegistered = verdict === 'complete';
+  const hasPendingTasks = verdict === 'incomplete';
 
   // 096: mapa por raio. Uma chamada (100 km, perfil de match); o slider filtra no cliente. Cadastro incompleto ⇒ bloco
   // genérico (sem listar o que falta) NO LUGAR do mapa e da lista (nem a pública). Falha da rota ⇒ FALHA
@@ -46,7 +61,7 @@ export const WorkerHome = (): JSX.Element => {
   // Cadastro incompleto (ou ainda não apurado = fail-closed) ⇒ bloco genérico no lugar do mapa e da lista, e a rota
   // `/workers/me/jobs` (e o Google Maps) nem são acionados: o hook só é habilitado com o cadastro COMPLETO segundo o servidor.
   const radiusState = useWorkerJobsByRadius(Boolean(user?.id) && !isLoading && isFullyRegistered, attempt);
-  const isLocked = !isLoading && !loadFailed && (!isFullyRegistered || radiusState.status === 'incomplete');
+  const isLocked = !isLoading && !loadFailed && !isFullyRegistered;
 
   const [radiusKm, setRadiusKm] = useState<JobRadiusKm>(DEFAULT_RADIUS_KM);
   // Nada em 100 km mas há vagas mais longe (`nearest`): a lista mostra as mais próximas, em vez de vazia.
@@ -91,15 +106,21 @@ export const WorkerHome = (): JSX.Element => {
 
       {!isLoading && !loadFailed && hasPendingTasks && (
         <PendingTasksCard
-          missingFields={missingFields as string[]}
+          missingFields={missingFields ?? []}
           profession={workerData?.profession}
           country={workerData?.country}
           className="mb-8"
         />
       )}
 
+      {showAllDone && isFullyRegistered && (
+        <div role="status" data-testid="registration-complete-confirmation" className="mb-6 rounded-[20px] bg-white p-4">
+          <Text weight="semibold" color="secondary">{t('profile.summary.allDone')}</Text>
+        </div>
+      )}
+
       {isLoading && <div data-testid="radius-loading" className="mb-6 h-24 animate-pulse rounded-[20px] bg-gray-100" />}
-      {isLocked && <RegistrationLockedNotice />}
+      {isLocked && <RegistrationLockedNotice missingFields={Array.isArray(missingFields) ? missingFields : []} />}
       {!isLoading && loadFailed && <HomeLoadErrorNotice onRetry={() => setLoadAttempt((n) => n + 1)} />}
       {!isLoading && !isLocked && !loadFailed && radiusState.status === 'error' && <HomeLoadErrorNotice onRetry={() => setAttempt((n) => n + 1)} />}
       {!isLoading && !isLocked && !loadFailed && <JobsRadiusMap state={radiusState} radiusKm={radiusKm} onRadiusChange={setRadiusKm} />}

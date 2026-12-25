@@ -746,6 +746,20 @@ describe('OutboxProcessor', () => {
       expect(mockQuery).toHaveBeenCalledTimes(4);
     });
 
+    it('linha da régua (slug regua_*) sai SEMPRE pela Twilio, mesmo com o worker em periskope, sem consultar o teto (SUP-15)', async () => {
+      process.env.PERISKOPE_DAILY_CAP = '5';
+      mockQuery
+        .mockResolvedValueOnce({ rows: [{ ...baseRow, template_slug: 'regua_c0_a_es_ar' }] })
+        .mockResolvedValueOnce({ rows: [{ whatsapp_phone_encrypted: null, phone: '+5491100005555', messaging_channel: 'periskope' }] })
+        .mockResolvedValueOnce({ rows: [] }) // UPDATE sent
+        .mockResolvedValueOnce({ rows: [] }); // INSERT log
+
+      await processor.processById('ob-ch-1');
+
+      expect(mockMessaging.sendWhatsApp).toHaveBeenCalledWith(expect.objectContaining({ channel: 'twilio', templateSlug: 'regua_c0_a_es_ar' }));
+      expect(mockQuery).toHaveBeenCalledTimes(4); // nenhum COUNT do teto Periskope
+    });
+
     it('canal twilio nunca consulta o teto diário do Periskope', async () => {
       process.env.PERISKOPE_DAILY_CAP = '5';
       mockQuery

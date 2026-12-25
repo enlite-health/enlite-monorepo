@@ -263,8 +263,12 @@ export class EnquadreEventService {
    * Google (id fixo, convidados = entrevistadora + TODOS os escolhidos, sem "modificar", lista oculta) → grava id e link →
    * `COMMIT`. Google falhou → o erro sobe e a transação faz `ROLLBACK`: nada fica gravado. `COMMIT` (ou o que vem depois do
    * Google) falhou com o evento já criado → apaga o evento pelo id fixo e o erro sobe.
+   * `releaseNoShow` (só a régua, no reagendamento do S4b — spec 123 R04): na MESMA transação, encerra a participação aberta FALTADA
+   * (`attendance='absent'`) dos escolhidos nesta vaga, com `returned` (volta a Convocados; a ausência fica). Reserva falhou → volta junto.
    */
-  async createEvent(vacancyId: string, input: CreateEnquadreEventInput, actor: EnquadreActor): Promise<EnquadreEventDetail> {
+  async createEvent(
+    vacancyId: string, input: CreateEnquadreEventInput, actor: EnquadreActor, options: { releaseNoShow?: boolean } = {},
+  ): Promise<EnquadreEventDetail> {
     const { db, calendar, impersonateEmail } = this.deps;
     // Caixa (não `let`): a atribuição acontece dentro do callback da transação e o `catch` precisa enxergá-la.
     const created: { value: { eventId: string; calendarId: string } | null } = { value: null };
@@ -285,6 +289,12 @@ export class EnquadreEventService {
         const end = start.plus({ minutes: input.durationMinutes });
 
         const workerIds = [...new Set(input.workerIds)];
+        if (options.releaseNoShow) {
+          // Só a faltada destrava o índice `uq_enquadre_participant_um_aberto`; participação aberta sem ausência nunca é liberada.
+          const missed = (await this.repo.listParticipants(client, vacancyId, null))
+            .filter((p) => workerIds.includes(p.worker_id) && p.release_kind === null && p.attendance === 'absent');
+          for (const p of missed) await this.repo.closeParticipant(client, p.id, 'returned');
+        }
         const available = await this.repo.listAvailableWorkers(client, vacancyId, workerIds);
         if (available.length !== workerIds.length) throw new EnquadreWorkerNotAvailableError();
         const invalid = available.filter((w) => !hasValidEmail(w.email)).length;

@@ -3,7 +3,8 @@ import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { withActorContext } from '@shared/database/actorContext';
 import { logger } from '@shared/logging';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { decidePresence, type PresenceConvocado } from '../domain/enquadrePresence';
+import { participantColumn } from '../domain/enquadreEvent';
+import { decidePresence, type EnquadreAttendance, type PresenceConvocado } from '../domain/enquadrePresence';
 import { EnquadrePresenceRepository } from '../infrastructure/EnquadrePresenceRepository';
 import { MeetScopeMissingError, MeetTransientError, type MeetConferencePort, type MeetParticipant } from './ports/MeetConferencePort';
 import type { AdmissionLogger } from './AdmissionMessagingService';
@@ -15,7 +16,16 @@ export interface EnquadrePresenceSummary {
   failed: number;
 }
 
+/** Presença medida de UM convocado, como a régua de comunicação a recebe (spec 123 T051). Só ids e o veredito. */
+export interface ReguaPresence {
+  attendance: EnquadreAttendance;
+  workerId: string;
+  jobPostingId: string;
+}
+
 export interface EnquadrePresenceDeps {
+  /** Opcional: quem avisa a régua. Falha dele nunca desfaz a medição. */
+  regua?: (e: ReguaPresence) => Promise<void>;
   meet: MeetConferencePort;
   db?: Pool;
   repo?: EnquadrePresenceRepository;
@@ -79,9 +89,10 @@ export class EnquadrePresenceService {
       return false;
     }
 
-    const convocados = await this.convocadosOf(ev.id);
+    const { convocados, owners } = await this.convocadosOf(ev.id);
     const result = decidePresence(convocados, participants);
-    await withActorContext(this.db, (client) => this.repo.save(ev.id, result.byConvocado, client));
+    const written = await withActorContext(this.db, (client) => this.repo.save(ev.id, result.byConvocado, client));
+    await this.notifyRegua(ev.id, result.byConvocado, owners, written);
 
     const groups = new Map<string, { kind: string; reason: string; count: number }>();
     for (const o of result.ownerless) {
@@ -99,6 +110,26 @@ export class EnquadrePresenceService {
     return true;
   }
 
+  /**
+   * Depois de gravar: vai à régua só a medida gravada NESTA rodada. Convocado já medido (o evento voltou à fila porque entrou outro)
+   * não é reentregue: a medida antiga já foi entregue e a R04 dele pode estar num encuadre novo. A falha só vira log; o resto segue.
+   */
+  private async notifyRegua(
+    eventId: string, byConvocado: ReadonlyMap<string, { attendance: EnquadreAttendance }>, owners: Map<string, { workerId: string; jobPostingId: string }>,
+    written: ReadonlySet<string>,
+  ): Promise<void> {
+    if (!this.deps.regua) return;
+    for (const [id, verdict] of byConvocado) {
+      const owner = written.has(id) ? owners.get(id) : undefined;
+      if (!owner) continue;
+      try {
+        await this.deps.regua({ attendance: verdict.attendance, ...owner });
+      } catch {
+        this.log.error({ event_id: eventId, reason: 'regua_failed' }, 'enquadre.presence.regua_failed');
+      }
+    }
+  }
+
   private async fetchParticipants(space: string, hostEmail: string): Promise<MeetParticipant[]> {
     const records = await this.deps.meet.listConferenceRecords(space, hostEmail);
     const out: MeetParticipant[] = [];
@@ -106,13 +137,18 @@ export class EnquadrePresenceService {
     return out;
   }
 
-  private async convocadosOf(eventId: string): Promise<PresenceConvocado[]> {
+  /** `owners` = quem a régua pode ouvir: só convocados cujo resultado o recrutador ainda não decidiu. */
+  private async convocadosOf(eventId: string): Promise<{ convocados: PresenceConvocado[]; owners: Map<string, { workerId: string; jobPostingId: string }> }> {
     const dec = (this.dec ??= new KMSEncryptionService());
     const rows = await this.repo.listConvocados(eventId);
     const out: PresenceConvocado[] = [];
+    const owners = new Map<string, { workerId: string; jobPostingId: string }>();
     for (const r of rows) {
+      // O recrutador já decidiu o resultado (card fora de Convocados): a ausência é gravada, mas não é no-show da régua.
+      const decided = participantColumn({ eventStatus: r.event_status, currentStage: r.current_stage, outcome: r.outcome }) !== 'CONVOKED';
+      if (!decided) owners.set(r.id, { workerId: r.worker_id, jobPostingId: r.job_posting_id });
       out.push({ id: r.id, name: `${await dec.decrypt(r.first_name_encrypted)} ${await dec.decrypt(r.last_name_encrypted)}`.trim() });
     }
-    return out;
+    return { convocados: out, owners };
   }
 }

@@ -1,19 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ChevronRight, X, AlertCircle } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { Button } from '@presentation/components/atoms/Button';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
-import { ProfileCompletionCard } from '@presentation/components/organisms/ProfileCompletionCard';
-import { useWorkerProfileProgress } from '@presentation/hooks/useWorkerProfileProgress';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
-import { validateRegistrationSteps } from '@presentation/utils/workerProgressValidation';
-import { areAllRequiredDocsComplete } from '@presentation/utils/workerDocumentRequirements';
-import { DocumentApiService } from '@infrastructure/http/DocumentApiService';
+import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
+import { buildPendingRows } from '@presentation/utils/pendingRows';
 import type { WorkerProgressResponse } from '@infrastructure/http/WorkerApiService';
-import type { WorkerDocumentsResponse } from '@infrastructure/http/DocumentApiService';
-import { labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
+import { MissingFieldsList } from '@presentation/components/molecules/MissingFieldsList';
+import { buildProfileUrl, destinationFor, labelKeyFor, phoneStepOf, type TabId } from '@presentation/utils/incompleteFieldDestinations';
 
 interface ProfileCompletionSummaryProps {
   /** Fecha o resumo e volta a editar o perfil. */
@@ -22,18 +19,14 @@ interface ProfileCompletionSummaryProps {
   onGoToTab: (tab: TabId) => void;
 }
 
-interface PendingTab {
-  tab: TabId;
-  label: string;
-}
-
 /**
  * Resumo de finalização do cadastro do prestador (P0 do UX review).
  *
  * Fecha o ciclo do fluxo: ao tocar "Finalizar" na última aba, o prestador vê
  * o que ainda falta (com link direto pra cada aba pendente) ou a confirmação
- * de que o cadastro está completo + CTA pra ver vacantes. Reusa o cálculo de
- * progresso canônico (`useWorkerProfileProgress`) já usado na Home.
+ * de que o cadastro está completo + CTA pra ver vacantes. Spec 131 (F14): usa o
+ * MESMO modelo da home (`buildPendingRows`, "Te faltan N pasos", sem percentual).
+ * F15: é um diálogo acessível (`role="dialog"`, Esc fecha).
  *
  * Ver ebrain:docs/arquitetura/repos/infra/docs/features/worker-registration-ux/ux-review-2026-06-28.md.
  */
@@ -46,29 +39,28 @@ export function ProfileCompletionSummary({
   const { getProgress, getAvailability } = useWorkerApi();
 
   const [workerData, setWorkerData] = useState<WorkerProgressResponse | null>(null);
-  const [documentsData, setDocumentsData] = useState<WorkerDocumentsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const { progress, isComplete: isRegistrationComplete } = useWorkerProfileProgress(workerData);
-  // Fase 2 de postulacao-documento-pendente: `useWorkerProfileProgress` só
-  // sabe de REGISTRO desde que documentos saíram de lá (DD1). Este resumo
-  // ainda precisa do veredito COMPLETO (registro + documentos) pra decidir
-  // "¡Tu registro está completo!" — sem este AND, um worker com registro OK
-  // e documento pendente veria a tela de parabéns incorretamente, mesmo a
-  // lista de pendências logo abaixo (que já checa `areAllRequiredDocsComplete`
-  // por conta própria) continuando certa. `isRegistrationComplete` já é
-  // `false` quando `workerData` é null (hook), então o `?.` abaixo nunca
-  // precisa decidir sozinho.
-  const isComplete =
-    isRegistrationComplete && areAllRequiredDocsComplete(documentsData, workerData?.profession);
+  // spec 130: one verdict, decided by the server (`missingFields`), the same one the home uses.
+  const verdict = registrationVerdict(workerData?.missingFields);
+  const isComplete = verdict === 'complete';
+  const titleId = useId();
+
+  // F15: Esc closes the dialog from anywhere (focus may still be on the page behind it).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   useEffect(() => {
     let cancelled = false;
     const load = async (): Promise<void> => {
       try {
-        const [data, docs, availability] = await Promise.all([
+        const [data, availability] = await Promise.all([
           getProgress(),
-          DocumentApiService.getDocuments(),
           getAvailability(),
         ]);
         if (cancelled) return;
@@ -76,7 +68,6 @@ export function ProfileCompletionSummary({
           ...data,
           availability: availability.length > 0 ? { slots: availability } : undefined,
         });
-        setDocumentsData(docs);
       } catch {
         if (!cancelled) setWorkerData(null);
       } finally {
@@ -87,18 +78,15 @@ export function ProfileCompletionSummary({
     return () => { cancelled = true; };
   }, [getProgress, getAvailability]);
 
-  const pendingTabs: PendingTab[] = (() => {
-    if (!workerData) return [];
-    const steps = validateRegistrationSteps(workerData);
-    const out: PendingTab[] = [];
-    if (!steps.step1) out.push({ tab: 'general', label: t('profile.tabs.general', 'Información General') });
-    if (!steps.step2) out.push({ tab: 'address', label: t('profile.tabs.address', 'Dirección de Atención') });
-    if (!steps.step3) out.push({ tab: 'availability', label: t('profile.tabs.availability', 'Disponibilidad') });
-    if (!areAllRequiredDocsComplete(documentsData, workerData.profession)) {
-      out.push({ tab: 'documents', label: t('profile.tabs.documents', 'Documentos') });
-    }
-    return out;
-  })();
+  // `phone_unverified` has its own row below (verify button); the list shows everything else.
+  // F14: N counts the rows the home shows (same function, same server `missingFields`), never tokens or a percentage.
+  const pendingCount = buildPendingRows(workerData?.missingFields ?? [], workerData?.profession).length;
+  const listedTokens = (workerData?.missingFields ?? []).filter((token) => token !== 'phone_unverified');
+
+  const goToField = (token: string): void => {
+    onClose();
+    navigate(buildProfileUrl(destinationFor(token)));
+  };
 
   // Passo "Tu celular" (emenda 077 §7.4): pendente na ficha nova; PRONTO com selo "Sin verificar"
   // e botão "Verificar" na ficha legada (o servidor tirou `phone_unverified`, o estado segue `unverified`).
@@ -133,11 +121,14 @@ export function ProfileCompletionSummary({
       data-testid="profile-completion-summary"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between mb-4">
-          <Heading level={2} weight="semibold" color="primary">
+          <Heading level={2} weight="semibold" color="primary" id={titleId}>
             {t('profile.summary.title', 'Resumen de tu registro')}
           </Heading>
           <button
@@ -145,7 +136,7 @@ export function ProfileCompletionSummary({
             onClick={onClose}
             aria-label={t('common.close', 'Cerrar')}
             data-testid="summary-close"
-            className="p-1 rounded-full hover:bg-gray-100 transition-colors"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
           >
             <X className="w-5 h-5 text-gray-500" />
           </button>
@@ -171,7 +162,7 @@ export function ProfileCompletionSummary({
               size="md"
               className="mt-2"
               data-testid="summary-view-vacancies"
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/', { state: { fromSummary: true } })}
             >
               {t('profile.summary.viewVacancies', 'Ver vacantes')}
             </Button>
@@ -179,43 +170,29 @@ export function ProfileCompletionSummary({
           </div>
         ) : (
           <div className="flex flex-col gap-4" data-testid="summary-pending">
-            {/*
-              BLOCKER 2 (gate 11/09): este card mostra SÓ o percentual de
-              REGISTRO (useWorkerProfileProgress não sabe de documentos
-              desde a Fase 2, DD1). Renderizar sempre fazia quem só tinha
-              documento pendente ver "100%" em cima de "Te falta completar:
-              Documentos" — mentira visual. Só faz sentido mostrar a barra
-              de registro quando o registro em si ainda está incompleto.
-            */}
-            {!isRegistrationComplete && <ProfileCompletionCard progress={progress} />}
-
             <div className="flex flex-col gap-2">
-              <Text size="sm" weight="semibold" color="primary">
-                {t('profile.summary.pendingIntro', 'Te falta completar:')}
+              <Text size="sm" weight="semibold" color="primary" data-testid="summary-pending-title">
+                {t('profile.pendingTasks.title', { count: pendingCount })}
               </Text>
-              {pendingTabs.map((p) => (
-                <button
-                  key={p.tab}
-                  type="button"
-                  data-testid={`summary-pending-${p.tab}`}
-                  onClick={() => onGoToTab(p.tab)}
-                  className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left transition-colors hover:bg-amber-100 group"
-                >
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <Text as="span" size="sm" weight="medium" color="inherit" className="text-amber-900 flex-1">
-                    {p.label}
-                  </Text>
-                  <ChevronRight className="w-4 h-4 text-amber-500 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-              ))}
+              {verdict === 'unknown' ? (
+                <Text size="sm" color="muted" data-testid="summary-unknown">
+                  {t('profile.summary.unknown', 'No pudimos verificar tu registro ahora. Intentá de nuevo en unos minutos.')}
+                </Text>
+              ) : (
+                <div data-clarity-mask="True" data-testid="summary-missing-fields">
+                  <MissingFieldsList tokens={listedTokens} onSelect={goToField} />
+                </div>
+              )}
               {phoneRow}
             </div>
+          </div>
+        )}
 
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="ghost" size="sm" onClick={onClose} data-testid="summary-keep-editing">
-                {t('profile.summary.keepEditing', 'Seguir editando')}
-              </Button>
-            </div>
+        {!isLoading && (
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose} data-testid="summary-keep-editing">
+              {t('profile.summary.keepEditing', 'Seguir editando')}
+            </Button>
           </div>
         )}
       </div>

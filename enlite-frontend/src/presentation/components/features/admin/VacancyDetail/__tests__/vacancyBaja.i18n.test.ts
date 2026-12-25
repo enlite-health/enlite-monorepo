@@ -17,12 +17,12 @@ const KEYS = [
   'admin.vacancyDetail.baja.button', 'admin.vacancyDetail.baja.confirmTitle', 'admin.vacancyDetail.baja.confirmBody',
   'admin.vacancyDetail.baja.confirm', 'admin.vacancyDetail.baja.cancel', 'admin.vacancyDetail.baja.working',
   'admin.vacancyDetail.baja.readOnlyBanner', 'admin.vacancyDetail.baja.readOnlyDetail', 'admin.vacancyDetail.baja.error',
-  'admin.vacancyDetail.baja.talentumManual', 'admin.vacancyDetail.baja.talentumManualResume', 'admin.vacancyDetail.baja.talentumPending',
-  'admin.vacancies.baja.talentumPendingBadge', 'admin.vacancies.filters.patientStatus.label',
+ 
+  'admin.vacancies.filters.patientStatus.label',
   // o selo tem 2 valores (F15): o resto da vaga fica sem selo
   'admin.vacancyDetail.lifecycle.rascunho', 'admin.vacancyDetail.lifecycle.baja',
-  'admin.vacancies.baja.showToggle', 'admin.vacancies.baja.talentumManualToggle', 'admin.vacancies.baja.badge',
-  'admin.vacancies.baja.readOnlyHint', 'admin.vacancies.baja.talentumManualBadge', 'admin.vacancies.baja.talentumManualResumeBadge',
+  'admin.vacancies.baja.showToggle', 'admin.vacancies.baja.badge',
+  'admin.vacancies.baja.readOnlyHint',
   'admin.vacancies.baja.selectAll', 'admin.vacancies.baja.selectRow', 'admin.vacancies.baja.selectedCount',
   'admin.vacancies.baja.bulkButton', 'admin.vacancies.baja.clearSelection', 'admin.vacancies.baja.confirmTitle',
   'admin.vacancies.baja.confirmBody', 'admin.vacancies.baja.confirmCases', 'admin.vacancies.baja.confirm',

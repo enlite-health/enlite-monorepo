@@ -88,6 +88,8 @@ export interface ExecuteMergeParams {
   fieldChoices?: Record<string, string>;
   /** auth_uid do admin que executou (para auditoria) */
   executedBy?: string;
+  /** The survivor's own session is making the request (app link), not an operator. */
+  survivorIsRequester?: boolean;
   /** Contexto de auditoria — QUEM/DE ONDE/COMO. Persistido + logado. */
   audit?: MergeAuditContext;
 }

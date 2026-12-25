@@ -5,6 +5,7 @@ locals {
   automatic_secrets = [
     "groq-api-key",
     "internal-token-secret",
+    "regua-link-hmac-secret", # SUP-17: HMAC do link /regua/acao (env REGUA_LINK_HMAC_SECRET); valor por gcloud, fora do HCL
     "sendgrid-api-key",
     "short-io-api-key",
     "short-io-domain",

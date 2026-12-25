@@ -29,10 +29,8 @@ import { withSystemDbContext } from '@shared/database/requestDbSession';
 import { vacancyRawColumnsSql } from '@shared/sql/vacancyEffectiveFieldsSql';
 import { withActorContext } from '@shared/database/actorContext';
 import { countVigenteForVacancy } from '@modules/case';
-import { SyncVacancyContentToTalentumUseCase, TalentumDescriptionService } from '@modules/integration';
-import type { TalentumSyncResult } from '@modules/integration';
-import { propagateVacancyEditToTalentum } from '../../application/propagateVacancyEditToTalentum';
-import { deleteVacancyTalentumProject } from '../../application/deleteVacancyTalentumProject';
+import { TalentumDescriptionService } from '@modules/integration';
+import { propagateVacancyEdit, type VacancyEditResult } from '../../application/propagateVacancyEdit';
 
 // Guarda de vaga de teste/QA (migration 248) e is_draft de criação (só válido
 // junto com is_test=true, ver createVacancy). Opcional no body, default false
@@ -215,24 +213,21 @@ export class VacancyCrudController {
   }
 
   /** Nunca lança: falha vira `talentumSync.status = FAILED` (a gravação local já foi commitada). */
-  private async propagateEditToTalentum(
+  private async propagateEdit(
     id: string,
     updated: Record<string, unknown>,
     scheduleChanged: boolean,
     actor: HumanActor,
-  ): Promise<TalentumSyncResult | null> {
-    if (!updated.talentum_project_id) return null; // rascunho/não publicada: nada a construir, nada a chamar
+  ): Promise<VacancyEditResult | null> {
+    if (updated.is_draft !== false) return null; // rascunho: nada a regerar, nada a chamar
     try {
-      return await propagateVacancyEditToTalentum(
-        { vacancyId: id, published: Boolean(updated.talentum_project_id), scheduleChanged, actor },
-        {
-          describer: new TalentumDescriptionService(),
-          content: new SyncVacancyContentToTalentumUseCase(this.db),
-        },
+      return await propagateVacancyEdit(
+        { vacancyId: id, published: true, scheduleChanged, actor },
+        { describer: new TalentumDescriptionService() },
       );
     } catch (err) {
-      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'VacancyCrudController:propagateEditToTalentum' });
-      return { status: 'FAILED', message: 'Talentum propagation failed' };
+      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'VacancyCrudController:propagateEdit' });
+      return { status: 'FAILED', message: 'Vacancy description regeneration failed' };
     }
   }
 
@@ -343,8 +338,8 @@ export class VacancyCrudController {
             await tryEnsureShortLink(this.db, id);
           });
         });
-        // Vaga publicada: o banco já gravou; o que mudou (horário) segue ao Talentum e o resultado volta aditivo.
-        const talentumSync = await this.propagateEditToTalentum(id, updated, scheduleChanged, actor);
+        // Vaga publicada: o banco já gravou; o que mudou (horário) regera a descrição pública e o resultado volta aditivo.
+        const talentumSync = await this.propagateEdit(id, updated, scheduleChanged, actor);
         res.status(200).json({
           success: true,
           data: await withEffectiveFields(this.db, updated),
@@ -362,7 +357,6 @@ export class VacancyCrudController {
     try {
       const { id } = req.params;
       const actor = extractHumanActor(req);
-      let talentumProjectId = null as string | null;
 
       await withActorContext(this.db, async (client) => {
         // Snapshot before soft-delete (FOR UPDATE: segura a vaga contra delete concorrente)
@@ -380,18 +374,14 @@ export class VacancyCrudController {
         // auditVacancyDeleted uses logEventSafe (SAVEPOINT) — FK failure cannot
         // abort this transaction; the soft-delete always commits.
         await auditVacancyDeleted(client, id, before, actor);
-        talentumProjectId = typeof before.talentum_project_id === 'string' && before.talentum_project_id ? before.talentum_project_id : null;
       });
-
-      // Regra do Gabriel (16/11): apagar a vaga apaga o projeto no Talentum. Depois do COMMIT; falha vira `talentumSync` (+ reportError), o delete não se desfaz.
-      const talentumSync = talentumProjectId ? await deleteVacancyTalentumProject({ vacancyId: id, projectId: talentumProjectId }) : null;
 
       // Free Short.io quota — the deleted vacancy's links will never be shared again.
       setImmediate(() => {
         void withSystemDbContext('job:vacancy-postdelete', () => tryPurgeShortLinks(this.db, id));
       });
 
-      res.status(200).json({ success: true, message: 'Vacancy deleted successfully', ...(talentumSync ? { talentumSync } : {}) });
+      res.status(200).json({ success: true, message: 'Vacancy deleted successfully' });
     } catch (error: unknown) {
       if (error instanceof VacancyNotFound) {
         res.status(404).json({ success: false, error: 'Vacancy not found' });

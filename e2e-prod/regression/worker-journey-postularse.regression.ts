@@ -43,8 +43,8 @@
  *   (buildInsertParams, vacancyCrudHelpers.ts — vaga real continua sempre nascendo
  *   is_draft=true, o DEFAULT do banco / migration 168; a exceção não vaza pra produção).
  *   Por isso o PASSO 5 abaixo passa `is_draft: false` + um status de STATUS_PUBLICAVEL —
- *   a vaga de fixture nasce publicável SEM passar por `publish-talentum` (Talentum real +
- *   Vertex, canais de terceiro sem teardown, proibidos nesta suíte). O PASSO 8 (fidelidade
+ *   a vaga de fixture nasce publicável SEM passar pelo publish (Vertex real,
+ *   canal de terceiro sem teardown, proibido nesta suíte). O PASSO 8 (fidelidade
  *   request↔DOM) só fica verde depois que este backend for deployado — antes disso, a vaga
  *   ainda nasce is_draft=true (default) e a asserção bateria 404. Ver "O que fica condicionado
  *   ao deploy" no relatório da mudança.
@@ -95,6 +95,7 @@ import { signUpWorker, newWorkerApiContext, deleteWorkerAuthAccount } from '../s
 import { uniqueArMobile, completeCaregiverRegistration } from '../src/support/workerRegistration';
 import { createVacancy, initWorker } from '../src/support/trackedCreate';
 import { getTestPatient } from '../src/support/testPatient';
+import { loadTestQuestionnaire } from '../src/support/prescreeningQuestionnaire';
 
 /**
  * Senha throwaway só-de-teste (idêntica às Fatias 1/2). NÃO é segredo de valor: a conta
@@ -214,6 +215,9 @@ test.describe('Jornada worker — FATIA 3 (postularse → WJA INVITED, vaga is_t
     expect(createBody.data.is_test, 'vaga persistida como is_test=true (segregada do matchmaking real)').toBe(true);
     const vacancyTitle = createBody.data.title;
     expect(vacancyTitle, 'create retorna o título auto-gerado (CASO …)').toContain('CASO');
+
+    // Sem questionário carregado a vaga não aceita candidatura (409 VACANCY_NOT_PUBLISHABLE).
+    await loadTestQuestionnaire(adminCtx, vacancyId);
 
     // ── PASSO 6: worker POSTULA (o caminho real que grava a WJA) ──
     const applyRes = await workerCtx.post('/api/worker-applications/track-channel', {

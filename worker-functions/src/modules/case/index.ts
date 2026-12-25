@@ -287,12 +287,17 @@ export {
 export type { PublicLeadBody, LeadServiceSlug } from './interfaces/validators/publicLeadSchema';
 export { ServiceHoursSummaryReader } from './infrastructure/ServiceHoursSummaryReader';
 export { countVigenteForVacancy } from './infrastructure/VacancyAllocationProbe';
+export { NoticeShiftReader } from './infrastructure/NoticeShiftReader';
 export { PresenceAlertsInternalController } from './interfaces/controllers/PresenceAlertsInternalController';
 export { createPresenceAlertsInternalRoutes } from './interfaces/routes/presenceAlertsInternalRoutes';
 export { DailyReportPendingAlertsInternalController } from './interfaces/controllers/DailyReportPendingAlertsInternalController';
 export { createDailyReportPendingAlertsInternalRoutes, mountDailyReportPendingAlertsInternal } from './interfaces/routes/dailyReportPendingAlertsInternalRoutes';
 export { PresenceReviewController } from './interfaces/controllers/PresenceReviewController';
 export { createAdminPresenceReviewRoutes } from './interfaces/routes/adminPresenceReviewRoutes';
+export { PresenceTimeController } from './interfaces/controllers/PresenceTimeController';
+export { createAdminPresenceTimeRoutes } from './interfaces/routes/adminPresenceTimeRoutes';
+export { PayrollPeriodController } from './interfaces/controllers/PayrollPeriodController';
+export { createAdminPayrollPeriodRoutes } from './interfaces/routes/adminPayrollPeriodRoutes';
 // T301 (DEC 3a): escrita nas tabelas do dono `patient` por quem mora fora de `case` passa por esta porta.
 export { patientWrite } from './infrastructure/PatientWritePg';
 export type { PatientWritePort, PatientWriteExecutor } from './application/ports/PatientWritePort';

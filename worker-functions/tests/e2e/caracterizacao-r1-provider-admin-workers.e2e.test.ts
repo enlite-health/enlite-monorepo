@@ -96,7 +96,8 @@ describe('R1 · provider · ficha do prestador no painel — rotas 382, 387, 388
       const desliga = await api.patch(`/api/admin/workers/${alvo}/test-flag`, { isTest: false }, admin);
       expect([desliga.status, desliga.data]).toEqual([200, { success: true, data: { isTest: false } }]);
       expect(await marca()).toBe(false);
-      const trilha = await pool.query(`SELECT event_type, field_name, changes, actor_type FROM worker_admin_audit_log WHERE worker_id = $1 ORDER BY created_at, id`, [alvo]);
+      // Só a linha do isTest: ligar grava também a dispensa de celular (linha `phoneVerificationWaived`, coberta em test-flag-dispensa-otp.e2e).
+      const trilha = await pool.query(`SELECT event_type, field_name, changes, actor_type FROM worker_admin_audit_log WHERE worker_id = $1 AND field_name = 'isTest' ORDER BY created_at, id`, [alvo]);
       expect(trilha.rows.map((r) => r.changes)).toEqual([{ before: null, after: true }, { before: null, after: false }]);
       expect(trilha.rows[0]).toMatchObject({ event_type: 'UPDATED', field_name: 'isTest', actor_type: 'HUMAN' });
     });

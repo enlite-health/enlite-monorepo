@@ -112,6 +112,7 @@ export class ExecuteAdminMergeUseCase {
           category: 'firebase', // categoria = regra de sobrevivente; o fluxo real vai em audit.source
           legalFieldExceptions: [],
           discoveredFks,
+          survivorIsRequester: params.survivorIsRequester,
           audit: { ...baseAudit, fieldChoices, appliedOverrides },
           flow: 'ADMIN_MERGE',
         });

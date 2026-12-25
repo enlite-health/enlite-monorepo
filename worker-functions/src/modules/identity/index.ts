@@ -105,6 +105,7 @@ export { createAdminUsersRoutes } from './interfaces/routes/adminUsersRoutes';
 export { createAdminAreaMembershipRoutes } from './interfaces/adminAreaMembershipRoutes';
 export { AreaMembershipController } from './interfaces/controllers/AreaMembershipController';
 export { createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes } from './interfaces/workerDeviceRoutes';
+export { PgWorkerDeviceRepository } from './infrastructure/PgWorkerDeviceRepository';
 export { WorkerDeviceController } from './interfaces/controllers/WorkerDeviceController';
 export { FcmPushSender } from './infrastructure/FcmPushSender';
 export { FcmReminderPushSender } from './infrastructure/FcmReminderPushSender';

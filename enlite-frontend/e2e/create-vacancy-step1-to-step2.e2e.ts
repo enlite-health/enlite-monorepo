@@ -13,7 +13,7 @@
  *
  * Mocks (TODAS as APIs externas):
  *   - `/generate-ai-content` → fixture (NÃO chama Gemini real, evita custo)
- *   - `/publish-talentum` → success (NÃO publica vaga real no Talentum)
+ *   - `/publish` → success (NÃO publica vaga real no Talentum)
  *   - `/prescreening-config` POST/GET → success
  *   - `/vacancies` POST/GET → fixture (NÃO escreve no banco)
  *
@@ -258,9 +258,9 @@ function installApiMocks(page: Page, c: FlowCounters): void {
     },
   );
 
-  // POST /vacancies/:id/publish-talentum — MOCKED (no real Talentum publish)
+  // POST /vacancies/:id/publish — MOCKED (no real Talentum publish)
   page.route(
-    `**/api/admin/vacancies/${CREATED_VACANCY_ID}/publish-talentum`,
+    `**/api/admin/vacancies/${CREATED_VACANCY_ID}/publish`,
     (route) => {
       c.publishCalled.calls++;
       route.fulfill({
@@ -385,7 +385,7 @@ test.describe('CreateVacancy — full flow Step 1 → Step 2 → Step 3', () => 
     // Stepper marks Step 2 active
     await expect(
       page.locator('ol[aria-label="Progreso"] li[aria-current="step"]'),
-    ).toContainText(/Configuración Talentum/i);
+    ).toContainText(/Preselección/i);
 
     // Vacancy create happened
     expect(c.vacancyCreated.calls).toBe(1);
@@ -417,7 +417,7 @@ test.describe('CreateVacancy — full flow Step 1 → Step 2 → Step 3', () => 
     });
 
     // ── STEP 2 → 3: Click Publicar en Talentum ────────────────────────────
-    await page.getByRole('button', { name: /publicar en talentum/i }).click();
+    await page.getByRole('button', { name: /^Publicar$/i }).click();
 
     // Should navigate to /admin/vacancies/:id (no /talentum suffix)
     await expect(page).toHaveURL(

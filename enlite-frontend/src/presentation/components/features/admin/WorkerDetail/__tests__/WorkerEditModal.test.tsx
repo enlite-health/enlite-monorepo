@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { WorkerEditModal } from '../WorkerEditModal';
 import { AdminApiService } from '@infrastructure/http/AdminApiService';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
-import { chooseCombo } from '@presentation/components/atoms/Combobox/testUtils';
+import { chooseCombo, comboLabels } from '@presentation/components/atoms/Combobox/testUtils';
 import type { WorkerDetail } from '@domain/entities/Worker';
 import type { AuthzContract } from '@domain/entities/Authz';
 
@@ -387,5 +387,57 @@ describe('WorkerEditModal', () => {
       await vi.advanceTimersByTimeAsync(400);
       expect(AdminApiService.updateWorkerProfile).not.toHaveBeenCalled();
     });
+  });
+
+  // ── spec 131 · T015 (fase 0, vermelhos): contrato do drawer — o conserto é a T303 ──────────────
+  // `missingFields` (pendências da regra única) chega no `worker`; o campo entra no tipo na T302.
+  const comPendencia = { ...baseWorker, missingFields: ['worker_service_area_unlocated'] } as WorkerDetail;
+  const semPendencia = { ...baseWorker, missingFields: [] } as WorkerDetail;
+
+  it('BO-04 — REGISTERED com pendência: salvar pede confirmação e não grava antes', async () => {
+    const onClose = vi.fn();
+    render(<WorkerEditModal worker={comPendencia} onClose={onClose} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('we-lastName'), { target: { value: 'Gómez' } });
+    fireEvent.click(screen.getByTestId('we-save'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(screen.queryByTestId('we-demote-confirm')).toBeInTheDocument();
+    expect(AdminApiService.updateWorkerProfile).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('BO-04 (controle) — REGISTERED sem pendência: salva direto, sem confirmação', async () => {
+    render(<WorkerEditModal worker={semPendencia} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('we-lastName'), { target: { value: 'Gómez' } });
+    fireEvent.click(screen.getByTestId('we-save'));
+    await waitFor(() => expect(AdminApiService.updateWorkerProfile).toHaveBeenCalledWith('w1', { lastName: 'Gómez' }));
+    expect(screen.queryByTestId('we-demote-confirm')).not.toBeInTheDocument();
+  });
+
+  it('BO-08 — apagar o endereço que existia e Guardar: drawer segue aberto, com erro, sem gravar', async () => {
+    const onClose = vi.fn();
+    render(<WorkerEditModal worker={baseWorker} onClose={onClose} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('gpa-input'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('we-save'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(screen.getAllByText('La dirección no puede quedar vacía').length).toBeGreaterThan(0);
+    expect(AdminApiService.updateWorkerServiceArea).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('worker-edit-modal')).toBeInTheDocument();
+  });
+
+  it('BO-09 — endereço sem sugestão: o erro aparece na faixa sob o cabeçalho, com o aviso de bloqueio', async () => {
+    renderModal();
+    fireEvent.change(screen.getByTestId('gpa-input'), { target: { value: 'Nueva dirección 999' } });
+    fireEvent.click(screen.getByTestId('we-save'));
+    await vi.advanceTimersByTimeAsync(400);
+    const faixa = screen.getByTestId('we-error-banner');
+    expect(faixa).toHaveTextContent('Seleccioná una dirección de la lista');
+    expect(screen.getAllByText('Sin ubicar, la prestadora queda bloqueada para postularse').length).toBeGreaterThan(0);
+    expect(AdminApiService.updateWorkerServiceArea).not.toHaveBeenCalled();
+  });
+
+  it('BO-16 — o raio oferece só 5/10/20/50 km, sem a opção "—"', () => {
+    renderModal();
+    expect(comboLabels(screen.getByTestId('we-radius'))).toEqual(['5 km', '10 km', '20 km', '50 km']);
   });
 });

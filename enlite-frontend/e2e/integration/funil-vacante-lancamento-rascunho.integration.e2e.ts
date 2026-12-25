@@ -7,7 +7,7 @@
  * (1) `foguete-move-para-busqueda`: o foguete (`activate-recruitment`) cria a vaga em RASCUNHO
  *     (`is_draft = true`) E move o paciente do funil para Búsqueda — na API, na coluna do Kanban
  *     do paciente e na trilha (`patient_status_history.change_source = 'recruitment_activation'`);
- *     sem chamar a Talentum (o stub fica em 0 chamadas) e sem gerar match.
+ *     sem gerar match.
  * (2) `kanban-sem-arrasto-admision-busqueda-recusado` (F5): o card não é arrastável, o gesto de arrastar para Búsqueda não manda
  *     PUT nenhum e, depois de recarregar, o card segue em Admisión; o PUT /status do mesmo par, pelas origens `kanban` e
  *     `admin_panel`, é 422 PATIENT_STATUS_NOT_MANUAL (o foguete é o único gatilho).
@@ -17,7 +17,6 @@
 
 import { test, expect } from '@playwright/test';
 import {
-  startTalentumStub,
   seedLaunchablePatient,
   clickFoguete,
   postContractedServiceViaApi,
@@ -57,7 +56,6 @@ test.describe('funil-vacante lancamento rascunho @integration', () => {
     const LNG = -67.73;
 
     const token = tokenFor(MOCK_ADMIN_USER);
-    const stub = await startTalentumStub();
     const patient = await seedLaunchablePatient(request, { status: 'ADMISSION', lat: LAT, lng: LNG });
 
     try {
@@ -91,8 +89,6 @@ test.describe('funil-vacante lancamento rascunho @integration', () => {
       expect(h1, 'trilha do paciente ganhou exatamente 1 linha (o movimento do foguete)').toBe(h0 + 1);
       expect(lastStatusChangeSource(patient.patientId), 'change_source da linha do foguete').toBe('recruitment_activation');
 
-      expect(stub.calls.length, 'chamadas ao stub da Talentum').toBe(0);
-
       const funnel = (await readFunnelApi(request, token, vacancyId)) as {
         stages: Record<string, Array<{ workerId?: string | null }>>;
       };
@@ -109,11 +105,9 @@ test.describe('funil-vacante lancamento rascunho @integration', () => {
         isDraft,
         h0,
         h1,
-        stubCalls: stub.calls.length,
         compatibleCount,
       });
     } finally {
-      await stub.close();
       patient.cleanup();
     }
   });

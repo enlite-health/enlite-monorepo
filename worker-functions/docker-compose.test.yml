@@ -58,7 +58,7 @@ services:
       - firebase_emulator_data:/root/.cache/firebase
     command: >
       sh -c "apk add --no-cache openjdk21-jre-headless &&
-             npm install -g firebase-tools@latest --quiet &&
+             npm install -g firebase-tools@15 --quiet &&
              firebase emulators:start --only auth,storage
              --project demo-enlite-test
              --export-on-exit /root/.cache/firebase"
@@ -120,6 +120,8 @@ services:
       E2E_OTP_CODE: "123456"
       USE_CERBOS: "false"
       INTERNAL_TOKEN_SECRET: test-secret-for-e2e-only
+      # Spec 123 (SUP-17): segredo do link do e-mail da régua; sem ele /regua/acao responde 503.
+      REGUA_LINK_HMAC_SECRET: test-only-regua-e2e
       # Spec 018 PR-4 (foto do paciente) — conserto #1/#2 da 2ª revisão: a API dockerizada (usada
       # pelo job de integração do FRONTEND, `_frontend-integration.yml`, contra o dev server do
       # Vite) precisa destas envs para a rota de foto não devolver 503
@@ -195,6 +197,10 @@ services:
       # nenhuma vaga publica. `PRESCREENING_AUTH=none` dispensa o ID token (só vale com NODE_ENV ≠ production: `prescreeningServiceOptsFromEnv`).
       PRESCREENING_SERVICE_URL: ${PRESCREENING_SERVICE_URL:-http://prescreening-stub:9916}
       PRESCREENING_AUTH: "none"
+      # attendance-service (spec 133 C4: a falta de hoje consulta a entrada): STUB local na porta 9917, aberto pelo próprio spec do painel. Sem ele a
+      # conexão é recusada, o mesmo "presença indisponível" de quando a URL não existia. `docker-compose.attendance-stub.yml` (backend) sobrescreve.
+      ATTENDANCE_SERVICE_URL: ${ATTENDANCE_SERVICE_URL:-http://host.docker.internal:9917}
+      ATTENDANCE_AUTH: "none"
       # Roster de atendentes de admissão (change agenda-admissao-atendentes).
       #
       # LIGADO aqui, que é arquivo só de teste, pelo mesmo motivo do bloco

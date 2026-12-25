@@ -32,8 +32,8 @@ function build(): express.Router {
   return createAdminVacanciesRoutes(
     dubleDe('vac', ['listVacancies', 'getVacanciesStats', 'getNextVacancyNumber', 'getCasesForSelect', 'getVacancyById']) as never,
     dubleDe('crud', ['createVacancy', 'updateVacancy', 'deleteVacancy']) as never,
-    dubleDe('talentum', ['publishToTalentum', 'unpublishFromTalentum', 'generateTalentumDescription', 'updateTalentumDescription',
-      'generateAIContent', 'syncFromTalentum', 'getPrescreeningConfig', 'getTalentumStatus', 'savePrescreeningConfig']) as never,
+    dubleDe('talentum', ['publish', 'generateTalentumDescription', 'updateTalentumDescription',
+      'generateAIContent', 'getPrescreeningConfig', 'savePrescreeningConfig']) as never,
     dubleDe('match', ['getMatchResults', 'triggerMatch', 'updateEncuadreResult']) as never,
     dubleDe('social', ['generateSocialLink', 'getSocialLinksStats']) as never,
     dubleDe('funnel', ['getEncuadreFunnel', 'moveEncuadre', 'rejectBlockedApplication', 'undismissBlockedApplication']) as never,
@@ -50,7 +50,6 @@ function build(): express.Router {
 const MUTANTES_PERMITIDAS = new Set([
   'DELETE /interview-slots/:slotId',
   'DELETE /vacancies/:id',                       // soft-delete (R2: a baixa é outro caminho)
-  'DELETE /vacancies/:id/publish-talentum',
   'DELETE /vacancies/:vacancyId/workers/:workerId/contact-notes/:noteId',
   'POST /interview-slots/:slotId/book',
   'POST /vacancies',
@@ -60,7 +59,7 @@ const MUTANTES_PERMITIDAS = new Set([
   'POST /vacancies/:id/match',
   'POST /vacancies/:id/notes',
   'POST /vacancies/:id/prescreening-config',
-  'POST /vacancies/:id/publish-talentum',
+  'POST /vacancies/:id/publish',                  // tira de rascunho; recusa DE_BAJA (409), nunca reativa
   'POST /vacancies/:id/resolve-address-review',
   'POST /vacancies/:id/social-links',
   'POST /vacancies/:id/source-change-notices/:field/ack',
@@ -69,7 +68,6 @@ const MUTANTES_PERMITIDAS = new Set([
   'POST /vacancies/blocked-applications/:blockedId/promote',
   'POST /vacancies/blocked-applications/:blockedId/reject',
   'POST /vacancies/blocked-applications/:blockedId/restore',
-  'POST /vacancies/sync-talentum',
   'PUT /encuadres/:id/move',
   'PUT /encuadres/:id/result',
   'PUT /vacancies/:id',                           // recusa DE_BAJA (409) — ver o 3º bloco

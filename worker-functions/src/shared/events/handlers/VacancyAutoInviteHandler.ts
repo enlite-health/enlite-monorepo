@@ -1,27 +1,23 @@
 import { Pool } from 'pg';
-import { CloudTasksClient } from '../CloudTasksClient';
 import { MatchmakingService } from '../../../modules/matching/infrastructure/MatchmakingService';
-import { TokenService } from '../../../modules/notification/infrastructure/TokenService';
-import { vacancyPublicUrl } from '../../utils/vacancyUrls';
-import { logger, reportError, loggingAls } from '../../logging';
+import { DEFAULT_RADIUS_KM } from '../../../modules/matching/infrastructure/MatchmakingTypes';
+import { logger, reportError } from '../../logging';
 import { getRequiredColumns, getRequiredSlugs } from '../../../modules/worker/application/workerDocumentPolicy';
-import { assertVacancyInviteAllowed } from '../../../modules/notification/application/VacancyInviteGuard';
-import { WorkerMessageAuditRepository } from '../../messaging/WorkerMessageAuditRepository';
+import type { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import type { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
+import type { Clock, ReguaFactsReader, ReguaRepository } from '@modules/regua/application/ports';
+import { canReceive } from '@modules/regua/domain/canReceive';
+import { inviteRadiusKm, withinRadius } from '@modules/regua/domain/inviteRadius';
 
-const TEMPLATE_SLUG_COMPLETE   = 'ar_vacancy_match_complete';
-const TEMPLATE_SLUG_INCOMPLETE = 'ar_vacancy_match_incomplete';
-
-// Queue dedicada com rate limit 0.5 msg/sec (config GCP) — paced pra
-// evitar burst que Meta classificaria como spam. Veja:
-// gcloud tasks queues describe whatsapp-paced --location=southamerica-east1
-const WHATSAPP_PACED_QUEUE = process.env.WHATSAPP_PACED_QUEUE ?? 'whatsapp-paced';
+// DF-5/SUP-6: a decisão "≥ 50 ATs a ≤ 5 km" precisa VER todos os compatíveis; o teto antigo de 20 a tornaria sempre falsa.
+// shortcut: 500 é folga sobre a mediana de 60 ATs a ≤ 30 km (F4); subir se uma vaga passar disso.
+const MATCH_TOP_N = 500;
 
 interface VacancyCreatedPayload {
   jobPostingId?: string;
 }
 
-interface PatientZoneRow {
-  patient_zone: string | null;
+interface VacancyGuardRow {
   is_test: boolean;
 }
 
@@ -35,34 +31,32 @@ interface WorkerDocumentsRow {
   at_certificate_url:            string | null;
 }
 
+export type VacancyAutoInviteDeps = {
+  open: Pick<OpenReguaUseCase, 'execute'>;
+  openManual: Pick<OpenManualContactUseCase, 'execute'>;
+  facts: Pick<ReguaFactsReader, 'recipient'>;
+  repo: Pick<ReguaRepository, 'lastDeclinedAt'>;
+  clock: Clock;
+  /** `canReceive`: `is_test` só barra em produção. */
+  isProduction: boolean;
+};
+
 /**
- * Handler para o evento `vacancy.created`.
+ * Handler para o evento `vacancy.created` (spec 123 T047, DF-5/DF-6/SUP-6). Não envia nada: decide quem entra na Régua 01.
  *
  * Fluxo:
- *   1. Busca zona do paciente via JOIN job_postings → patients
- *   2. Roda matchmaking (grava INVITED em worker_job_applications)
- *   3. Para cada candidato recém-convidado (alreadyApplied=false):
- *      a. Verifica idempotência (7 dias, qualquer template ar_vacancy_match_*)
- *      b. Decide template baseado em workerStatus:
- *           REGISTERED              → ar_vacancy_match_complete (3 vars)
- *           INCOMPLETE_REGISTER     → ar_vacancy_match_incomplete (4 vars)
- *           qualquer outro / null   → skip
- *      c. Gera token PII para worker_name via TokenService
- *      d. Para INCOMPLETE: monta lista de documentos pendentes
- *      e. Insere em messaging_outbox
- *      f. Publica Pub/Sub para processamento imediato
+ *   1. Vaga `is_test` → sai sem fazer nada.
+ *   2. Matchmaking UMA vez a 30 km (grava INVITED = "Compatibles"); só os recém-compatíveis (alreadyApplied=false) seguem.
+ *   3. Raio do convite: 5 km, ou 10 km se há < 50 ATs que PODEM RECEBER (`canReceive`) a ≤ 5 km.
+ *   4. No raio e pode receber → abre a R01 (C0 sai pelos passos da régua, nos 2 meios). Fora do raio (ou sem distância) →
+ *      nenhuma mensagem, só o sinal MANUAL_OUT_OF_RADIUS. No raio mas sem poder receber → nada.
  *
- * Idempotente: SELECT EXISTS com janela de 7 dias evita duplicação
- * em caso de retry do domain_event.
- *
- * Erro por candidato não bloqueia os demais — loop continua.
- *
- * Fix TD-019: patient_zone agora vem do paciente via JOIN com patients,
- * não mais do workZone do AT.
+ * Idempotente: reentrega do evento encontra o INVITED gravado (alreadyApplied) e a R01 já aberta (`opened:false`).
+ * Erro por AT não bloqueia os demais. Só ids em log/erro; nada de PII.
  */
 export function createVacancyAutoInviteHandler(
   db: Pool,
-  cloudTasks: CloudTasksClient,
+  deps: VacancyAutoInviteDeps,
 ): (payload: Record<string, unknown>) => Promise<void> {
   return async (payload: Record<string, unknown>): Promise<void> => {
     const { jobPostingId } = payload as VacancyCreatedPayload;
@@ -73,168 +67,73 @@ export function createVacancyAutoInviteHandler(
     const log = logger.child({ jobPostingId, handler: 'VacancyAutoInvite' });
     log.info('Starting auto-invite');
 
-    // 1. Buscar zona do paciente via JOIN (fix TD-019: não usa workZone do AT)
-    const zoneRes = await db.query<PatientZoneRow>(
-      `SELECT p.zone_neighborhood AS patient_zone, jp.is_test
-       FROM job_postings jp
-       LEFT JOIN patients p ON p.id = jp.patient_id
-       WHERE jp.id = $1
-       LIMIT 1`,
+    const vacancyRes = await db.query<VacancyGuardRow>(
+      `SELECT jp.is_test FROM job_postings jp WHERE jp.id = $1 LIMIT 1`,
       [jobPostingId],
     );
-    if (zoneRes.rows.length === 0) {
+    if (vacancyRes.rows.length === 0) {
       log.warn('Job posting not found, skipping');
       return;
     }
 
-    const row = zoneRes.rows[0];
-
-    // Guarda de vaga de teste/QA (migration 248, vacancyCrudHelpers.ts is_test):
-    // early-return ANTES de rodar matchmaking. Cobre matchmaking + WJA + outbox +
-    // WhatsApp de uma vez só, por ser o único ponto de entrada do handler.
-    //
-    // IMPLICAÇÃO (PR #128): o futuro teste do funil WhatsApp (tier-3) NÃO poderá
-    // usar o auto-invite pra disparar WhatsApp de vaga is_test — vai precisar
-    // disparar explicitamente via endpoint dedicado ou fluxo manual. Isso é
-    // diferente do isolamento de realm em SameRealmSpecification (que só filtra
-    // worker↔vaga por DataRealm dentro do matchmaking): aqui é bloqueio total,
-    // mesmo que exista worker is_test elegível na mesma zona.
-    if (row.is_test === true) {
+    // Guarda de vaga de teste/QA (migration 248, vacancyCrudHelpers.ts is_test): early-return ANTES do matchmaking,
+    // que gravaria INVITED. Bloqueio total, mesmo que exista worker is_test elegível (diferente do realm do matchmaking).
+    if (vacancyRes.rows[0].is_test === true) {
       log.info('is_test vacancy — skipping auto-invite');
       return;
     }
 
-    const patientZone = row.patient_zone ?? 'tu zona';
-
-    // 2. Rodar matchmaking — includeIncompleteRegister=true: workers com cadastro
-    //    pendente também recebem convite (template ar_vacancy_match_incomplete
-    //    avisa que tem vaga + pede pra completar perfil pra postular).
-    const matchService = new MatchmakingService();
-    const matchResult = await matchService.matchWorkersForJob(jobPostingId, {
+    // includeIncompleteRegister: cadastro pendente também é compatível (a R01 convida; a R02 cuida do cadastro depois).
+    const matchResult = await new MatchmakingService().matchWorkersForJob(jobPostingId, {
       includeIncompleteRegister: true,
+      radiusKm: DEFAULT_RADIUS_KM,
+      topN: MATCH_TOP_N,
     });
-
-    // 3. Filtrar candidatos recém-convidados (alreadyApplied=false → inseridos agora)
-    const newlyInvited = matchResult.candidates.filter(c => !c.alreadyApplied);
-    log.info(
-      { total: matchResult.candidates.length, newlyInvited: newlyInvited.length },
-      'Match complete',
+    const candidates = matchResult.candidates.filter(
+      (c) => !c.alreadyApplied && (c.workerStatus === 'REGISTERED' || c.workerStatus === 'INCOMPLETE_REGISTER'),
     );
+    log.info({ total: matchResult.candidates.length, candidates: candidates.length }, 'Match complete');
+    if (candidates.length === 0) return;
 
-    if (newlyInvited.length === 0) return;
+    const onError = (err: unknown, workerId: string, source: string): void => {
+      const error = err instanceof Error ? err : new Error(String(err));
+      log.warn({ workerId, error: error.message }, 'Failed to evaluate invite');
+      reportError(error, { source, jobPostingId, workerId });
+    };
 
-    // 4. TokenService para PII (worker_name)
-    const tokenService = new TokenService(db);
-    const auditRepo = new WorkerMessageAuditRepository();
-
-    const vacancyUrl = vacancyPublicUrl(jobPostingId);
-
-    let enqueued = 0;
-    let skipped = 0;
-
-    for (const candidate of newlyInvited) {
+    // SUP-6: a contagem do raio vem de quem PODE receber. Quem falhou na leitura fica fora de tudo (não vira "não pode").
+    const now = deps.clock.now();
+    const evaluated: { workerId: string; distanceKm: number | null; receives: boolean }[] = [];
+    for (const c of candidates) {
       try {
-        // Decide template baseado em workerStatus
-        const workerStatus = candidate.workerStatus;
-        if (workerStatus !== 'REGISTERED' && workerStatus !== 'INCOMPLETE_REGISTER') {
-          // DISABLED ou status desconhecido — skip
-          skipped++;
-          continue;
-        }
-
-        const isComplete     = workerStatus === 'REGISTERED';
-        const templateSlug   = isComplete ? TEMPLATE_SLUG_COMPLETE : TEMPLATE_SLUG_INCOMPLETE;
-
-        // Guard compartilhado (mesmas travas do disparo manual): opt-out,
-        // cooldown 3d, idempotência 7d (outbox + bulk logs) e throttle de
-        // não-resposta. Fonte única de verdade — auto e manual não divergem.
-        const guard = await assertVacancyInviteAllowed(db, candidate.workerId, jobPostingId);
-        if (!guard.allowed) {
-          skipped++;
-          log.info({ workerId: candidate.workerId, code: guard.code }, 'Convite bloqueado pelo guard');
-          continue;
-        }
-
-        // Token PII via TokenService (NÃO plaintext no JSONB)
-        const workerNameToken = await tokenService.generate(candidate.workerId, 'worker_name');
-
-        const traceId = loggingAls.getStore()?.traceId ?? null;
-
-        let variables: Record<string, string>;
-        if (isComplete) {
-          variables = {
-            worker_name: workerNameToken,
-            patient_zone: patientZone,
-            vacancy_url:  vacancyUrl,
-          };
-        } else {
-          const pendingDocs = await formatPendingDocuments(db, candidate.workerId);
-          variables = {
-            worker_name:       workerNameToken,
-            patient_zone:      patientZone,
-            pending_documents: pendingDocs,
-            vacancy_url:       vacancyUrl,
-          };
-        }
-
-        const insertRes = await db.query<{ id: string }>(
-          `INSERT INTO messaging_outbox
-             (worker_id, job_posting_id, template_slug, variables, status, attempts, trace_id)
-           VALUES ($1, $2, $3, $4::jsonb, 'pending', 0, $5)
-           RETURNING id`,
-          [
-            candidate.workerId,
-            jobPostingId,
-            templateSlug,
-            JSON.stringify(variables),
-            traceId,
-          ],
-        );
-
-        // Auditoria de DECISÃO (worker_message_audit, migration 474) — logo após o
-        // INSERT no outbox, snapshot em memória (candidate.workerStatus, lido acima,
-        // NUNCA uma releitura de workers.status). channel:null porque o canal só é
-        // resolvido depois, pelo OutboxProcessor (fora do escopo desta change — ver
-        // design.md §Decisão 1). Best-effort: WorkerMessageAuditRepository nunca lança.
-        const missingDocuments = isComplete
-          ? []
-          : await computeMissingDocumentSlugs(db, candidate.workerId);
-        await auditRepo.record(db, {
-          workerId: candidate.workerId,
-          jobPostingId,
-          templateSlug,
-          channel: null,
-          source: 'system',
-          traceId,
-          workerStatusAtDispatch: workerStatus,
-          documentsStatusAtDispatch: null,
-          missingDocuments,
-          outcome: 'queued',
-        });
-
-        // Agendar Cloud Task na queue whatsapp-paced — rate limit 0.5/s
-        // configurado no GCP previne burst que Meta classificaria como spam.
-        // Queue gerencia retry (max 3, backoff exponencial). Sweep 5min é
-        // safety net pra casos extremos onde a task falhou todas as tentativas.
-        await cloudTasks.schedule({
-          queue: WHATSAPP_PACED_QUEUE,
-          url: '/api/internal/outbox/process-paced',
-          body: { outboxId: insertRes.rows[0].id },
-        });
-        enqueued++;
+        const recipient = await deps.facts.recipient(c.workerId);
+        const receives = !!recipient && canReceive({
+          ...recipient, lastDeclinedAt: await deps.repo.lastDeclinedAt(c.workerId, now), isProduction: deps.isProduction, now,
+        }).ok;
+        evaluated.push({ workerId: c.workerId, distanceKm: c.distanceKm, receives });
       } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err));
-        log.warn({ workerId: candidate.workerId, error: error.message }, 'Failed to enqueue invite');
-        reportError(error, {
-          source: 'VacancyAutoInviteHandler:perCandidate',
-          jobPostingId,
-          workerId: candidate.workerId,
-        });
-        // Continua para próximo candidato
+        onError(err, c.workerId, 'VacancyAutoInviteHandler:evaluate');
       }
     }
 
-    log.info({ enqueued, skipped }, 'Auto-invite complete');
+    const radiusKm = inviteRadiusKm(evaluated.filter((e) => e.receives).map((e) => e.distanceKm));
+    let opened = 0;
+    let manual = 0;
+    let skipped = 0;
+    for (const e of evaluated) {
+      try {
+        if (!withinRadius(e.distanceKm, radiusKm)) {
+          if ((await deps.openManual.execute({ workerId: e.workerId, jobPostingId })).opened) manual++;
+        } else if (e.receives) {
+          if ((await deps.open.execute({ regua: 'R01_INVITE', workerId: e.workerId, jobPostingId })).opened) opened++;
+        } else {
+          skipped++;
+        }
+      } catch (err) {
+        onError(err, e.workerId, 'VacancyAutoInviteHandler:perCandidate');
+      }
+    }
+    log.info({ radiusKm, opened, manual, skipped }, 'Auto-invite complete');
   };
 }
 

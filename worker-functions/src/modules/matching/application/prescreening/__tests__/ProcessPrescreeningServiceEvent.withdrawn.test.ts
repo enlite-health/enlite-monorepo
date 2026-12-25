@@ -56,7 +56,7 @@ function makeClient(w: World) {
         else cur = STAGE_RANK[inc] >= STAGE_RANK[prev] ? inc : prev;
       }
       w.wja = { stage: cur, score: params[3] };
-      return ok([{ previous_stage: prev, current_stage: cur }]);
+      return ok([{ previous_stage: prev, current_stage: cur, application_id: 'wja-1' }]);
     }
     if (s.startsWith('UPDATE worker_job_applications')) {
       w.wjaWrites.push('UPDATE');
@@ -65,7 +65,8 @@ function makeClient(w: World) {
     }
     if (s.startsWith('UPDATE encuadres')) { w.encuadreCalls.push({ sql: s, params }); return ok(); }
     if (s.startsWith('INSERT INTO domain_events')) {
-      w.domainEvents.push(/'(funnel_stage\.[a-z_]+)'/.exec(s)![1]);
+      // enqueueDomainEvent (spec 123 SUP-36) traz o nome do evento como parâmetro; os demais, literal no SQL
+      w.domainEvents.push(s.includes('(event, payload, trace_id)') ? params[0] : /'(funnel_stage\.[a-z_]+)'/.exec(s)![1]);
       return ok([{ id: 'de-1' }]);
     }
     throw new Error(`SQL não roteado: ${s.slice(0, 80)}`);

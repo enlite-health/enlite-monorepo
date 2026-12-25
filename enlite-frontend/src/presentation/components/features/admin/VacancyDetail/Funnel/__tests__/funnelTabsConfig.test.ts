@@ -49,6 +49,12 @@ describe('funnelTabsConfig', () => {
     expect(bloqueado.color).toBe('bg-amber-500');
   });
 
+  it('toda coluna só leitura cancela o drop, para o card não cair na coluna vizinha (só o prescreening move até Completado)', () => {
+    const readOnly = VACANCY_FUNNEL_COLUMNS.filter((c) => c.droppable === false);
+    expect(readOnly.map((c) => c.id)).toEqual(['COMPATIBLE', 'INICIADO', 'PRE_SCREENING', 'BLOQUEADO', 'COMPLETED']);
+    for (const col of readOnly) expect({ id: col.id, cancelDrop: col.cancelDrop }).toEqual({ id: col.id, cancelDrop: true });
+  });
+
   it('nenhum id de coluna é IN_PROGRESS (vira Pre Screening)', () => {
     expect(VACANCY_FUNNEL_COLUMNS.map((c) => c.id)).not.toContain('IN_PROGRESS');
   });

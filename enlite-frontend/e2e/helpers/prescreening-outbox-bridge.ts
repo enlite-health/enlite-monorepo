@@ -11,11 +11,16 @@ import { serviceSql } from './prescreening-stack-helper';
 const MONOLITH_URL = process.env.MONOLITH_URL ?? 'http://localhost:8091';
 const INTERNAL_SECRET = 'test-secret-for-e2e-only';
 
-/** Entrega os eventos ainda nao publicados; devolve quantos entregou. 0 onde se esperava evento = falha do teste. */
-export async function flushOutbox(): Promise<number> {
+/**
+ * Entrega os eventos ainda nao publicados; devolve quantos entregou. 0 onde se esperava evento = falha do teste.
+ * `segurar`: tipos que ficam na outbox para a proxima chamada (ex.: `['ANALYZED']` abre o intervalo concluido -> veredito,
+ * que no Pub/Sub real existe porque cada evento e entregue por conta propria).
+ */
+export async function flushOutbox(segurar: readonly string[] = []): Promise<number> {
+  const fora = segurar.map((t) => `'${t.replace(/[^A-Z_]/g, '')}'`).join(',');
   const rows = serviceSql(
     `SELECT id, payload::text FROM prescreening.outbox_event
-      WHERE published_at IS NULL ORDER BY created_at, id`,
+      WHERE published_at IS NULL${fora ? ` AND type NOT IN (${fora})` : ''} ORDER BY created_at, id`,
   );
   let delivered = 0;
   for (const [id, payload] of rows) {

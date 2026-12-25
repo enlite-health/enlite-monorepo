@@ -23,7 +23,7 @@ export class OperadorTalentumConfigPage {
   private readonly questionBox = (i: number): Locator => this.page.getByPlaceholder('¿Cuál es tu experiencia con pacientes TEA?').nth(i);
   private readonly expectedBox = (i: number): Locator => this.page.getByPlaceholder('Experiencia mínima de 6 meses').nth(i);
   private readonly weightBox = (i: number): Locator => this.page.locator('input[type="number"]').nth(i);
-  readonly publish = (): Locator => this.page.getByRole('button', { name: 'Publicar en Talentum' });
+  readonly publish = (): Locator => this.page.getByRole('button', { name: 'Publicar', exact: true });
 
   private async type(box: Locator, text: string): Promise<void> {
     await box.click();
@@ -162,6 +162,10 @@ export class KanbanVagaPage {
   card = (wjaId: string): Locator => this.page.locator(`[data-testid="kanban-card-${wjaId}"][data-stage]`).first();
   coluna = (id: string): Locator => this.page.getByTestId(`kanban-column-${id}`);
   selo = (wjaId: string): Locator => this.card(wjaId).getByTestId('talentum-badge');
+  /** Second prescreening badge (internalStage); must not repeat the `selo` on a talentum card. */
+  seloCompletado = (wjaId: string): Locator => this.card(wjaId).getByTestId('completado-badge');
+  /** Motivo da recusa no card (Rechazados). */
+  motivo = (wjaId: string): Locator => this.card(wjaId).getByTestId('rejection-badge');
   /** A nota e o numero ao lado da estrela do card. */
   nota = (wjaId: string): Locator => this.card(wjaId).locator('svg.lucide-star + span');
 }

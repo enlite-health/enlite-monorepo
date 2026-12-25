@@ -4,20 +4,22 @@ import { OAuthTokenService } from '../OAuthTokenService';
 import { StatelessClientsStore } from '../StatelessClientsStore';
 import { EnliteOAuthProvider } from '../EnliteOAuthProvider';
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import type { StaffRecord } from '../../../interfaces/oauth/consentRoutes';
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
 
 const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
 
-function setup() {
+function setup(staff: StaffRecord | null = { email: 'ana@enlite.health', role: 'admin' }) {
   const tokens = new OAuthTokenService('a'.repeat(64), 'https://mcp.example.com');
   const clientsStore = new StatelessClientsStore(tokens);
   const renderConsentPage = jest.fn().mockReturnValue('<html>consent</html>');
-  const provider = new EnliteOAuthProvider({ tokens, clientsStore, renderConsentPage });
+  const staffLookup = { findByEmail: jest.fn().mockResolvedValue(staff) };
+  const provider = new EnliteOAuthProvider({ tokens, clientsStore, staffLookup, renderConsentPage });
   const client = clientsStore.registerClient({
     redirect_uris: [CALLBACK],
     client_name: 'Claude',
   }) as OAuthClientInformationFull;
-  return { tokens, provider, client, renderConsentPage, clientsStore };
+  return { tokens, provider, client, renderConsentPage, clientsStore, staffLookup };
 }
 
 function mintCode(
@@ -129,6 +131,31 @@ describe('EnliteOAuthProvider', () => {
     const result = await provider.exchangeRefreshToken(client, refresh);
     expect(tokens.verifyAccess(result.access_token)).toMatchObject({ role: 'admin' });
     expect(result.refresh_token).toBeTruthy();
+  });
+
+  it('exchangeRefreshToken: staff inativo/inexistente -> InvalidGrantError', async () => {
+    const { provider, client, tokens, staffLookup } = setup(null);
+    const refresh = tokens.signRefresh({
+      clientId: client.client_id,
+      scope: 'worker:read',
+      email: 'ana@enlite.health',
+      role: 'admin',
+    });
+    await expect(provider.exchangeRefreshToken(client, refresh)).rejects.toThrow(/staff inativo/);
+    expect(staffLookup.findByEmail).toHaveBeenCalledWith('ana@enlite.health');
+  });
+
+  it('exchangeRefreshToken: role relida do staff, nao a do refresh antigo', async () => {
+    const { provider, client, tokens } = setup({ email: 'ana@enlite.health', role: 'recruiter' });
+    const refresh = tokens.signRefresh({
+      clientId: client.client_id,
+      scope: 'worker:read',
+      email: 'ana@enlite.health',
+      role: 'admin',
+    });
+    const result = await provider.exchangeRefreshToken(client, refresh);
+    expect(tokens.verifyAccess(result.access_token)).toMatchObject({ role: 'recruiter' });
+    expect(tokens.verifyRefresh(result.refresh_token as string)).toMatchObject({ role: 'recruiter' });
   });
 
   it('refresh de outro client → InvalidGrantError', async () => {

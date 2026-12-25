@@ -35,8 +35,8 @@ export function profileApplied(profile: MatchProfile): MatchProfileApplied {
 }
 
 /** O que a home exige do cadastro para mostrar mapa e vagas (ordem = ordem em que a tela pede). */
-export type MissingProfileItem = 'address' | 'profession' | 'sex' | 'availability';
-export const MISSING_PROFILE_ITEMS = ['address', 'profession', 'sex', 'availability'] as const;
+export type MissingProfileItem = 'address' | 'profession' | 'sex' | 'availability' | 'registration';
+export const MISSING_PROFILE_ITEMS = ['address', 'profession', 'sex', 'availability', 'registration'] as const;
 
 /** Estado do cadastro, sem nenhum dado clínico nem o valor do sexo: só "tem / não tem". */
 export interface ProfileCompleteness {
@@ -46,14 +46,18 @@ export interface ProfileCompleteness {
   hasAvailability: boolean;
 }
 
-/** Itens que faltam para a home mostrar mapa e vagas; `[]` = cadastro completo. */
-export function missingProfileItems(c: ProfileCompleteness): MissingProfileItem[] {
-  const missing: MissingProfileItem[] = [];
-  if (!c.hasAddress) missing.push('address');
-  if (!c.hasProfession) missing.push('profession');
-  if (!c.hasSex) missing.push('sex');
-  if (!c.hasAvailability) missing.push('availability');
-  return missing;
+const TOKEN_TO_HOME_ITEM: Record<string, MissingProfileItem> = {
+  worker_service_areas: 'address',
+  worker_service_area_unlocated: 'address',
+  profession: 'profession',
+  sex: 'sex',
+  worker_availability: 'availability',
+};
+
+/** Maps the SSOT missing-field tokens to home items; any unmapped token collapses into one 'registration'. `[]` = complete. */
+export function homeItemsFromMissingFields(tokens: string[]): MissingProfileItem[] {
+  const found = new Set<MissingProfileItem>(tokens.map((t) => TOKEN_TO_HOME_ITEM[t] ?? 'registration'));
+  return MISSING_PROFILE_ITEMS.filter((i) => found.has(i));
 }
 
 /**

@@ -25,6 +25,7 @@ import {
 import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 import { readTextContrastRatio } from '../helpers/contrast-helper';
 
+import { gotoHomeInternally } from '../helpers/home-navigation-helper';
 /** WCAG AA, texto pequeno (< 18pt/24px ou < 14pt/18.5px bold). */
 const WCAG_AA_MIN_CONTRAST = 4.5;
 
@@ -49,7 +50,7 @@ test.describe('@integration Ajuda de antecedentes — "¿No lo tenés? Cómo sac
   test('feliz — home: abre o expansível no item de antecedentes e lê o texto', async ({ page }) => {
     const w = insertEligibilityWorker({ occupation: 'AT', docCriminalRecord: false });
     await login(page, w);
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
 
     const card = page.locator('[data-testid="pending-tasks-card"]');
     await expect(card).toBeVisible({ timeout: 20_000 });
@@ -136,7 +137,7 @@ test.describe('@integration Ajuda de antecedentes — "¿No lo tenés? Cómo sac
     const w = insertEligibilityWorker({ occupation: 'AT', phone: false });
     await login(page, w);
 
-    await page.goto('/', { waitUntil: 'networkidle', timeout: 30_000 });
+    await gotoHomeInternally(page);
     const card = page.locator('[data-testid="pending-tasks-card"]');
     await expect(card).toBeVisible({ timeout: 20_000 }); // ainda tem o phone pendente
     await expect(card.getByRole('button', { name: /¿No lo tenés\? Cómo sacarlo/i })).toHaveCount(0);

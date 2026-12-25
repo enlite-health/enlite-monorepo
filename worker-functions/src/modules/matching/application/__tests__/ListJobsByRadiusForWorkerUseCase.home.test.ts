@@ -10,7 +10,10 @@ const W = '11111111-1111-4111-8111-111111111111';
 const PROFILE = { center: { lat: -37.977, lng: -57.551 }, sexEncrypted: 'cifra', occupation: 'AT', hasAvailability: true };
 const base = { case_number: 1, vacancy_number: 1, title: 't', service: null, neighborhood: null, city: null, state: null, schedule: null, worker_type: [], distance_km: 1, applied_at: null, already_applied: false };
 
-function setup(profile: unknown, rows: Array<Record<string, unknown>>, sex = 'FEMALE') {
+jest.mock('@shared/logging', () => ({ ...jest.requireActual('@shared/logging'), reportError: jest.fn() }));
+import { reportError } from '@shared/logging';
+
+function setup(profile: unknown, rows: Array<Record<string, unknown>>, sex = 'FEMALE', ssot: string[] | null = []) {
   const client = { query: jest.fn(async () => ({ rows: [{ id: W, status: 'REGISTERED' }] })) } as unknown as PoolClient;
   const run = jest.fn(async (fn: (c: PoolClient) => Promise<unknown>) => fn(client));
   const reader = jest.fn();
@@ -18,6 +21,7 @@ function setup(profile: unknown, rows: Array<Record<string, unknown>>, sex = 'FE
     profileReader: jest.fn(async () => profile),
     homeReader: jest.fn(async () => rows),
     decryptSex: jest.fn(async () => sex),
+    missingReader: jest.fn(async () => ssot),
   };
   return { uc: new ListJobsByRadiusForWorkerUseCase(run as never, reader as never, home as never), reader, home };
 }
@@ -87,7 +91,7 @@ describe('ListJobsByRadiusForWorkerUseCase — view=home, fallback `nearest` (se
   });
 
   it('cadastro incompleto → nearest [] e nenhuma leitura de lista', async () => {
-    const { uc, home } = setup({ ...PROFILE, occupation: null }, [nr('x', 1)]);
+    const { uc, home } = setup({ ...PROFILE, occupation: null }, [nr('x', 1)], 'FEMALE', ['profession']);
     const out = await uc.execute('uid', 100, { view: 'home' });
     expect(out).toMatchObject({ items: [], nearest: [] });
     expect(home.homeReader).not.toHaveBeenCalled();
@@ -98,12 +102,12 @@ describe('ListJobsByRadiusForWorkerUseCase — view=home, cadastro incompleto (d
   const rows = [{ ...base, id: 'f', required_sex: 'F' }];
 
   it.each([
-    ['endereço', { ...PROFILE, center: null }, 'address', false],
-    ['profissão', { ...PROFILE, occupation: null }, 'profession', true],
-    ['sexo', { ...PROFILE, sexEncrypted: null }, 'sex', true],
-    ['disponibilidade', { ...PROFILE, hasAvailability: false }, 'availability', true],
-  ])('só %s faltando → items vazio, missing [%s], lista nem consultada, nada decifrado', async (_nome, profile, item, hasCenter) => {
-    const { uc, home } = setup(profile, rows);
+    ['endereço', { ...PROFILE, center: null }, 'address', false, 'worker_service_areas'],
+    ['profissão', { ...PROFILE, occupation: null }, 'profession', true, 'profession'],
+    ['sexo', { ...PROFILE, sexEncrypted: null }, 'sex', true, 'sex'],
+    ['disponibilidade', { ...PROFILE, hasAvailability: false }, 'availability', true, 'worker_availability'],
+  ])('só %s faltando → items vazio, missing [%s], lista nem consultada, nada decifrado', async (_nome, profile, item, hasCenter, token) => {
+    const { uc, home } = setup(profile, rows, 'FEMALE', [token]);
     const out = await uc.execute('uid', 10, { view: 'home' });
     expect(out).toMatchObject({ ok: true, items: [], missing: [item] });
     expect(out.ok && 'center' in out).toBe(hasCenter);
@@ -112,15 +116,47 @@ describe('ListJobsByRadiusForWorkerUseCase — view=home, cadastro incompleto (d
   });
 
   it('dois faltando (sem profissão e sem disponibilidade) → os dois, e applied diz quais valeram', async () => {
-    const { uc } = setup({ ...PROFILE, occupation: null, hasAvailability: false }, rows);
+    const { uc } = setup({ ...PROFILE, occupation: null, hasAvailability: false }, rows, 'FEMALE', ['profession', 'worker_availability']);
     await expect(uc.execute('uid', 10, { view: 'home' })).resolves.toMatchObject({
       items: [], missing: ['profession', 'availability'], applied: { schedule: false, profession: false, sex: true },
     });
   });
 
   it('sem endereço NÃO é mais 409 na view=home: 200 com missing [address]', async () => {
-    const { uc } = setup({ ...PROFILE, center: null }, rows);
+    const { uc } = setup({ ...PROFILE, center: null }, rows, 'FEMALE', ['worker_service_areas']);
     const out = await uc.execute('uid', 10, { view: 'home' });
-    expect(out.ok).toBe(true);
+    expect(out).toMatchObject({ ok: true, missing: ['address'] });
+  });
+});
+
+describe('ListJobsByRadiusForWorkerUseCase — view=home, decide pela SSOT (spec 130)', () => {
+  const rows = [{ ...base, id: 'f', required_sex: 'F' }];
+  beforeEach(() => (reportError as jest.Mock).mockClear());
+
+  it("SSOT ['worker_service_areas'] → missing ['address']", async () => {
+    const { uc } = setup(PROFILE, rows, 'FEMALE', ['worker_service_areas']);
+    await expect(uc.execute('uid', 10, { view: 'home' })).resolves.toMatchObject({ ok: true, items: [], missing: ['address'] });
+  });
+
+  it("SSOT ['experience_types'] → missing ['registration'], sem decifrar sexo nem ler a lista", async () => {
+    const { uc, home } = setup(PROFILE, rows, 'FEMALE', ['experience_types']);
+    await expect(uc.execute('uid', 10, { view: 'home' })).resolves.toMatchObject({ ok: true, items: [], missing: ['registration'] });
+    expect(home.decryptSex).not.toHaveBeenCalled();
+    expect(home.homeReader).not.toHaveBeenCalled();
+  });
+
+  it('SSOT null → erro (falha fechada), lista nem consultada', async () => {
+    const { uc, home } = setup(PROFILE, rows, 'FEMALE', null);
+    await expect(uc.execute('uid', 10, { view: 'home' })).resolves.toMatchObject({ ok: false });
+    expect(home.homeReader).not.toHaveBeenCalled();
+  });
+
+  it('SSOT [] e center null → erro e reportError 1x (nunca missing)', async () => {
+    const { uc } = setup({ ...PROFILE, center: null }, rows, 'FEMALE', []);
+    const out = await uc.execute('uid', 10, { view: 'home' });
+    expect(out).toMatchObject({ ok: false });
+    expect(out).not.toHaveProperty('missing');
+    expect(reportError).toHaveBeenCalledTimes(1);
+    expect(reportError).toHaveBeenCalledWith(expect.any(Error), { source: 'ListJobsByRadiusForWorkerUseCase:ssot-vs-center' });
   });
 });

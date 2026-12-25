@@ -17,7 +17,7 @@ export default function WorkerDetailPage() {
 
   // Lightweight fetch only to resolve the header title; WorkerDetailContent
   // owns the authoritative fetch + loading/error states for the body.
-  const { worker, fetchedForId } = useWorkerDetail(id);
+  const { worker, fetchedForId, refetch } = useWorkerDetail(id);
 
   // Id FUNDIDO na URL (candidaturas antigas do Talentum): a API devolve a ficha do worker
   // canônico. As abas de documentos e demais chamadas usam o id da ROTA, então a rota vai
@@ -67,7 +67,7 @@ export default function WorkerDetailPage() {
 
   return (
     <div className="w-full min-h-screen bg-background px-4 sm:px-8 lg:px-12 xl:px-[120px] py-8">
-      <WorkerDetailContent workerId={id} header={header} renderError={renderError} allowEdit />
+      <WorkerDetailContent workerId={id} header={header} renderError={renderError} allowEdit onWorkerSaved={refetch} />
     </div>
   );
 }

@@ -3,7 +3,7 @@
  *
  * Fase 2 de postulacao-documento-pendente (DD1/DD2): a home PAROU de buscar
  * `DocumentApiService.getDocuments()` e de calcular completude local
- * (`areAllRequiredDocsComplete`) — `isFullyRegistered`/`hasPendingTasks`
+ * (local document check) — `isFullyRegistered`/`hasPendingTasks`
  * vêm SÓ de `workerData.missingFields` (Fase 1, servidor). O card antigo
  * (`ProfileCompletionCard`) foi trocado por `PendingTasksCard`, que recebe
  * `missingFields`/`profession` crus e decide sozinho o que mostrar.
@@ -21,7 +21,12 @@ vi.mock('react-i18next', () => ({
 }));
 
 let mockUser: { id: string; name: string } | null = { id: 'worker-1', name: 'Ana Prestadora' };
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+// 131 F20: `location.state.fromSummary` = voltou do resumo de registro completo.
+let mockLocationState: { fromSummary?: boolean } | null = null;
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: '/', search: '', hash: '', key: 'k', state: mockLocationState }),
+}));
 
 vi.mock('@presentation/hooks/useAuth', () => ({
   useAuth: () => ({ user: mockUser }),
@@ -121,6 +126,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockUser = { id: 'worker-1', name: 'Ana Prestadora' };
   mockProfilePhoto = null;
+  mockLocationState = null;
 });
 
 // ── Sem usuário ───────────────────────────────────────────────────────────────
@@ -155,6 +161,17 @@ describe('WorkerHome — cadastro completo (missingFields: [] do servidor)', () 
     expect(screen.queryByTestId('pending-tasks-card')).not.toBeInTheDocument();
     expect(mockIdentifyClarity).toHaveBeenCalledWith('auth-1', { workerId: 'worker-1', workerStatus: 'REGISTERED' });
     expect(screen.getByTestId('jobs-embedded-section')).toHaveAttribute('data-missing-fields', '[]');
+  });
+
+  it('F20: voltando do resumo (state.fromSummary) mostra a confirmação profile.summary.allDone 1×', async () => {
+    mockLocationState = { fromSummary: true };
+    mockGetProgress.mockResolvedValue(makeWorker({ missingFields: [] }));
+    mockGetAvailability.mockResolvedValue([]);
+
+    render(<WorkerHome />);
+
+    await waitFor(() => expect(screen.getByTestId('jobs-embedded-section')).toBeInTheDocument());
+    expect(screen.queryAllByText('profile.summary.allDone')).toHaveLength(1);
   });
 
   it('data.status ausente → identifyClarity recebe workerStatus vazio (fallback ??)', async () => {

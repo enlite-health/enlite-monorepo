@@ -20,6 +20,7 @@
   "modules/patient-documents": ["patient", "media"],
   "modules/presence": ["profile"],
   "modules/reconciliation": ["patient"],
+  "modules/regua": ["notification"],
   "modules/terminology": ["phi"],
   "modules/worker": ["provider"]
  }

@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import type { GeocodingService } from '../../../infrastructure/services/GeocodingService';
 import type { GeocodeLocationType } from '../domain/geocodeQuality';
+import { deriveLocationFromGeocode } from './backfillPatientAddressLocation';
 
 /**
  * PatientAddressQueryHelper — a PERSISTÊNCIA dos endereços de um paciente pelo caminho do
@@ -86,6 +87,9 @@ export async function insertPatientAddress(
   let geocodeQuality: GeocodeLocationType | null = null;
   let geocodePartialMatch: boolean | null = null;
   let geocodedAt: Date | null = null;
+  // Província/localidade/bairro do geocode (15/12/2026: o painel gravava os 3 NULL e o feed
+  // público saía sem location_label). partial_match não decompõe — mesma régua do backfill.
+  let derived: ReturnType<typeof deriveLocationFromGeocode> = { state: null, city: null, neighborhood: null };
   try {
     const geo = await geocoder.geocode(input.addressFormatted);
     if (geo) {
@@ -94,6 +98,7 @@ export async function insertPatientAddress(
       geocodeQuality = geo.locationType ?? 'UNKNOWN';
       geocodePartialMatch = geo.partialMatch ?? false;
       geocodedAt = new Date();
+      derived = geo.partialMatch ? derived : deriveLocationFromGeocode(geo);
     }
   } catch {
     // best-effort
@@ -127,15 +132,15 @@ export async function insertPatientAddress(
       `INSERT INTO patient_addresses
          (patient_id, address_formatted, address_raw, display_order, source, lat, lng,
           neighborhood, logistics_corridor, access_notes, country, is_default,
-            geocode_quality, geocode_partial_match, geocoded_at)
+            geocode_quality, geocode_partial_match, geocoded_at, state, city)
        VALUES ($1, $2, $3,
          COALESCE($4, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM patient_addresses WHERE patient_id = $1 AND archived_at IS NULL)),
          'admin_manual', $5, $6, $7, $8, $9,
-         (SELECT country FROM patients WHERE id = $1), $10, $11, $12, $13)
+         (SELECT country FROM patients WHERE id = $1), $10, $11, $12, $13, $14, $15)
        RETURNING id, patient_id, address_formatted, address_raw, is_default`,
       [input.patientId, input.addressFormatted, input.addressRaw, input.displayOrder, lat, lng,
-        input.neighborhood, input.logisticsCorridor, input.accessNotes, isDefault,
-        geocodeQuality, geocodePartialMatch, geocodedAt],
+        input.neighborhood ?? derived.neighborhood, input.logisticsCorridor, input.accessNotes, isDefault,
+        geocodeQuality, geocodePartialMatch, geocodedAt, derived.state, derived.city],
     );
 
     return result.rows[0];

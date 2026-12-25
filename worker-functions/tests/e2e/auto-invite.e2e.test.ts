@@ -1,28 +1,23 @@
 /**
  * auto-invite.e2e.test.ts
  *
- * Valida o Fluxo A de recrutamento automático:
+ * Fluxo A de recrutamento automático, depois da spec 123 (T047, DF-6): o convite saiu do handler e passou para a Régua 01.
  *   POST /api/admin/vacancies → domain_event 'vacancy.created' inserido
- *   → VacancyAutoInviteHandler enfileira messaging_outbox com template
- *     'ar_vacancy_match_complete' (worker REGISTERED) ou
- *     'ar_vacancy_match_incomplete' (worker INCOMPLETE_REGISTER)
- *     para cada AT compatível.
+ *   → VacancyAutoInviteHandler roda o matchmaking e ABRE a R01 (regua_instances + C0 nos 2 meios) para cada AT compatível
+ *     que PODE receber e está no raio. NÃO enfileira mais `ar_vacancy_match_*` em messaging_outbox.
  *
  * Setup:
  *   - Cria paciente + endereço com lat/lng para habilitar geo-match
- *   - Cria worker REGISTERED com worker_service_areas na mesma região
- *   - Cria worker INCOMPLETE_REGISTER na mesma região
+ *   - Cria worker REGISTERED e worker INCOMPLETE_REGISTER na mesma região (AR, telefone +54, com vínculo: podem receber)
  *   - Cria vaga via API (dispara domain_event no setImmediate)
  *
  * Asserts:
  *   - domain_events tem row com event='vacancy.created'
- *   - messaging_outbox tem row com template_slug='ar_vacancy_match_complete' para REGISTERED
- *   - messaging_outbox tem row com template_slug='ar_vacancy_match_incomplete' para INCOMPLETE_REGISTER
- *   - variables.vacancy_url = 'https://app.enlite.health/vacantes/<id>'
- *   - variables.worker_name começa com 'tk_' (token PII)
- *   - Idempotência: re-processar evento não duplica outbox
+ *   - cada worker tem 1 instância R01 aberta com C0 SCHEDULED (WhatsApp e e-mail); 0 linha `ar_vacancy_match_%` no outbox
+ *   - Idempotência: re-processar o evento não duplica instância
+ *   - vaga is_test: nada é aberto, e a MESMA consulta acha instâncias para a vaga não-teste
  *
- * Nota: O handler é processado via POST /api/internal/events/process (Pub/Sub push).
+ * Nota: O handler é processado via POST /api/internal/events/process (Pub/Sub push). Cloud Tasks é desligado em NODE_ENV=test.
  */
 
 import { Pool } from 'pg';
@@ -69,6 +64,7 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     pool = new Pool({ connectionString: DATABASE_URL });
 
     // Limpar dados de testes anteriores (idempotente)
+    await pool.query(`DELETE FROM regua_instances WHERE worker_id IN (SELECT id FROM workers WHERE email LIKE '%@autoinvite.e2e')`);
     await pool.query(
       `DELETE FROM messaging_outbox
        WHERE template_slug IN ('ar_vacancy_match_complete', 'ar_vacancy_match_incomplete', 'vacancy_invited_auto')
@@ -116,8 +112,8 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     // 3. Worker REGISTERED com service area próxima (~3km de Palermo)
     const workerRegRes = await pool.query<{ id: string }>(
       `INSERT INTO workers
-         (auth_uid, email, country, timezone, status, occupation)
-       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'AT')
+         (auth_uid, email, country, timezone, status, occupation, phone, lgpd_consent_at)
+       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'REGISTERED', 'AT', '+5491100000001', now())
        RETURNING id`,
       [`uid-autoinvite-reg-${Date.now()}`, `worker-reg-${Date.now()}@autoinvite.e2e`],
     );
@@ -133,8 +129,8 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     // 4. Worker INCOMPLETE_REGISTER com service area próxima
     const workerIncRes = await pool.query<{ id: string }>(
       `INSERT INTO workers
-         (auth_uid, email, country, timezone, status, occupation)
-       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'INCOMPLETE_REGISTER', 'AT')
+         (auth_uid, email, country, timezone, status, occupation, phone, lgpd_consent_at)
+       VALUES ($1, $2, 'AR', 'America/Argentina/Buenos_Aires', 'INCOMPLETE_REGISTER', 'AT', '+5491100000002', now())
        RETURNING id`,
       [`uid-autoinvite-inc-${Date.now()}`, `worker-inc-${Date.now()}@autoinvite.e2e`],
     );
@@ -151,6 +147,7 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
   afterAll(async () => {
     if (pool) {
       if (vacancyId) {
+        await pool.query(`DELETE FROM regua_instances WHERE job_posting_id = $1`, [vacancyId]);
         await pool.query(`DELETE FROM messaging_outbox WHERE job_posting_id = $1`, [vacancyId]);
         await pool.query(`DELETE FROM domain_events WHERE payload->>'jobPostingId' = $1`, [vacancyId]);
         await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id = $1`, [vacancyId]);
@@ -195,7 +192,15 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     expect(rows[0].payload.jobPostingId).toBe(vacancyId);
   });
 
-  it('processa domain_event e enfileira ar_vacancy_match_complete para worker REGISTERED', async () => {
+  const instanciasR01 = async (vagaId: string, workerId: string) =>
+    (await pool.query<{ ended_at: Date | null; steps: string[] }>(
+      `SELECT i.ended_at, COALESCE((SELECT array_agg(s.step_code || '/' || s.medium || '/' || s.status ORDER BY s.step_code, s.medium)
+                                     FROM regua_steps s WHERE s.instance_id = i.id), '{}') AS steps
+         FROM regua_instances i WHERE i.regua = 'R01_INVITE' AND i.job_posting_id = $1 AND i.worker_id = $2`,
+      [vagaId, workerId],
+    )).rows;
+
+  it('processa domain_event e abre a R01 (C0 nos 2 meios) para o worker REGISTERED; 0 outbox antigo', async () => {
     const evtRes = await pool.query<{ id: string }>(
       `SELECT id FROM domain_events WHERE event = 'vacancy.created' AND payload->>'jobPostingId' = $1 LIMIT 1`,
       [vacancyId],
@@ -211,57 +216,25 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     );
     expect([200, 204]).toContain(processRes.status);
 
-    await waitForCondition(async () => {
-      const { rows } = await pool.query(
-        `SELECT id FROM messaging_outbox
-         WHERE job_posting_id = $1
-           AND template_slug IN ('ar_vacancy_match_complete', 'ar_vacancy_match_incomplete')`,
-        [vacancyId],
-      );
-      return rows.length > 0;
-    }, 8000);
+    await waitForCondition(async () => (await instanciasR01(vacancyId, workerRegisteredId)).length > 0, 8000);
 
-    // Worker REGISTERED deve ter template_slug = ar_vacancy_match_complete
-    const { rows } = await pool.query(
-      `SELECT worker_id, template_slug, status, variables
-       FROM messaging_outbox
-       WHERE job_posting_id = $1 AND worker_id = $2`,
-      [vacancyId, workerRegisteredId],
+    const rows = await instanciasR01(vacancyId, workerRegisteredId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].ended_at).toBeNull();
+    expect(rows[0].steps).toEqual(expect.arrayContaining(['C0/EMAIL/SCHEDULED', 'C0/WHATSAPP/SCHEDULED']));
+
+    const { rows: antigo } = await pool.query(
+      `SELECT id FROM messaging_outbox WHERE job_posting_id = $1 AND template_slug LIKE 'ar_vacancy_match_%'`,
+      [vacancyId],
     );
-
-    // Worker REGISTERED pode ou não ter sido matched dependendo do hard filter
-    // O assert chave é que SE foi matched, o template correto foi usado
-    if (rows.length > 0) {
-      expect(rows[0].template_slug).toBe('ar_vacancy_match_complete');
-      expect(rows[0].status).toBe('pending');
-
-      const vars = rows[0].variables as Record<string, string>;
-      expect(vars.worker_name).toMatch(/^tk_/);
-      expect(vars.patient_zone).toBeDefined();
-      expect(vars.vacancy_url).toBe(`https://app.enlite.health/vacantes/${vacancyId}`);
-      expect(vars.pending_documents).toBeUndefined(); // NÃO deve ter no template complete
-    }
+    expect(antigo).toHaveLength(0);
   });
 
-  it('outbox para worker INCOMPLETE_REGISTER usa template ar_vacancy_match_incomplete com pending_documents', async () => {
-    const { rows } = await pool.query(
-      `SELECT worker_id, template_slug, status, variables
-       FROM messaging_outbox
-       WHERE job_posting_id = $1 AND worker_id = $2`,
-      [vacancyId, workerIncompleteId],
-    );
-
-    if (rows.length > 0) {
-      expect(rows[0].template_slug).toBe('ar_vacancy_match_incomplete');
-      expect(rows[0].status).toBe('pending');
-
-      const vars = rows[0].variables as Record<string, string>;
-      expect(vars.worker_name).toMatch(/^tk_/);
-      expect(vars.patient_zone).toBeDefined();
-      expect(vars.vacancy_url).toBe(`https://app.enlite.health/vacantes/${vacancyId}`);
-      expect(typeof vars.pending_documents).toBe('string');
-      expect(vars.pending_documents.length).toBeGreaterThan(0);
-    }
+  it('worker INCOMPLETE_REGISTER também abre a R01 (a R02 cuida do cadastro depois)', async () => {
+    const rows = await instanciasR01(vacancyId, workerIncompleteId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].ended_at).toBeNull();
+    expect(rows[0].steps).toEqual(expect.arrayContaining(['C0/EMAIL/SCHEDULED', 'C0/WHATSAPP/SCHEDULED']));
   });
 
   it('domain_event fica com status processed após o sweep', async () => {
@@ -272,7 +245,7 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     expect(rows[0]?.status).toBe('processed');
   });
 
-  it('re-processar o mesmo domain_event não duplica messaging_outbox (idempotência)', async () => {
+  it('re-processar o mesmo domain_event não duplica a instância da R01 (idempotência)', async () => {
     const evtRes = await pool.query<{ id: string }>(
       `SELECT id FROM domain_events WHERE event = 'vacancy.created' AND payload->>'jobPostingId' = $1 LIMIT 1`,
       [vacancyId],
@@ -289,22 +262,20 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
     }
     await new Promise(r => setTimeout(r, 1500));
 
-    // Para cada worker, no máximo 1 linha no outbox (janela 7 dias)
+    // Para cada worker, exatamente 1 instância R01 da vaga (e nenhuma linha do template antigo)
     for (const wid of [workerRegisteredId, workerIncompleteId]) {
-      const { rows } = await pool.query(
-        `SELECT COUNT(*) AS cnt FROM messaging_outbox
-         WHERE job_posting_id = $1
-           AND template_slug IN ('ar_vacancy_match_complete', 'ar_vacancy_match_incomplete')
-           AND worker_id = $2`,
-        [vacancyId, wid],
-      );
-      expect(Number(rows[0].cnt)).toBeLessThanOrEqual(1);
+      expect(await instanciasR01(vacancyId, wid)).toHaveLength(1);
     }
+    const { rows } = await pool.query(
+      `SELECT id FROM messaging_outbox WHERE job_posting_id = $1 AND template_slug LIKE 'ar_vacancy_match_%'`,
+      [vacancyId],
+    );
+    expect(rows).toHaveLength(0);
   });
 
-  it('T044 (spec 027, Fase 4) — is_test=true NÃO gera messaging_outbox; a MESMA consulta acha >0 linha pra is_test=false (contagem zero não é "não olhei")', async () => {
+  it('T044 (spec 027, Fase 4) — is_test=true NÃO abre a R01; a MESMA consulta acha >0 linha pra is_test=false (contagem zero não é "não olhei")', async () => {
     // Mesmo patient/address/workers do describe — só muda is_test. Guarda em
-    // VacancyAutoInviteHandler.ts (~linhas 100-103): `is_test === true` retorna
+    // VacancyAutoInviteHandler.ts (guarda `is_test`): `is_test === true` retorna
     // ANTES de matchWorkersForJob, então nem chega a rodar matchmaking.
     const isTestRes = await api.post(
       '/api/admin/vacancies',
@@ -347,7 +318,7 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
       await new Promise(r => setTimeout(r, 1500));
 
       const { rows: zeroRows } = await pool.query(
-        `SELECT id FROM messaging_outbox WHERE job_posting_id = $1`,
+        `SELECT id FROM regua_instances WHERE job_posting_id = $1`,
         [isTestVacancyId],
       );
       expect(zeroRows.length).toBe(0);
@@ -357,11 +328,12 @@ describe('Fluxo A — convite automático pós-criação de vaga (templates Twil
       // (já processada pelos testes acima), TEM que achar linha — senão o
       // zero acima não provaria guarda nenhuma, só query quebrada/tabela vazia.
       const { rows: nonZeroRows } = await pool.query(
-        `SELECT id FROM messaging_outbox WHERE job_posting_id = $1`,
+        `SELECT id FROM regua_instances WHERE job_posting_id = $1`,
         [vacancyId],
       );
       expect(nonZeroRows.length).toBeGreaterThan(0);
     } finally {
+      await pool.query(`DELETE FROM regua_instances WHERE job_posting_id = $1`, [isTestVacancyId]);
       await pool.query(`DELETE FROM messaging_outbox WHERE job_posting_id = $1`, [isTestVacancyId]);
       await pool.query(`DELETE FROM worker_job_applications WHERE job_posting_id = $1`, [isTestVacancyId]);
       await pool.query(`DELETE FROM domain_events WHERE payload->>'jobPostingId' = $1`, [isTestVacancyId]);

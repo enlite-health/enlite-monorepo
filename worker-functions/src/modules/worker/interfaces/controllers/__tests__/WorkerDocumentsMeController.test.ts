@@ -29,12 +29,14 @@ jest.mock('../../../infrastructure/GCSStorageService', () => ({
 const mockFindByWorkerId = jest.fn();
 const mockUpdate = jest.fn();
 const mockClearDocumentField = jest.fn();
+const mockFindExpiryDates = jest.fn().mockResolvedValue(null);
 
 jest.mock('../../../infrastructure/WorkerDocumentsRepository', () => ({
   WorkerDocumentsRepository: jest.fn().mockImplementation(() => ({
     findByWorkerId: mockFindByWorkerId,
     update: mockUpdate,
     clearDocumentField: mockClearDocumentField,
+    findExpiryDates: mockFindExpiryDates,
   })),
 }));
 
@@ -148,7 +150,7 @@ describe('WorkerDocumentsMeController', () => {
       const [req, res] = mockReqRes();
       await controller.getDocuments(req, res);
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith({ success: true, data: { documentsStatus: 'submitted' } });
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: { documentsStatus: 'submitted', documentExpiry: {} } });
     });
 
     it('sem registro de documentos ainda (null) → 200 com data null', async () => {
@@ -157,6 +159,24 @@ describe('WorkerDocumentsMeController', () => {
       await controller.getDocuments(req, res);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({ success: true, data: null });
+    });
+
+    it('B1-T5 data.documentExpiry: só documento com data e validação, lido do próprio prestador', async () => {
+      const entry = { validatedBy: 'admin@example.test', validatedAt: '2026-01-01T00:00:00.000Z' };
+      mockFindByWorkerId.mockResolvedValue({ documentValidations: { criminal_record: entry } });
+      mockFindExpiryDates.mockResolvedValueOnce({
+        criminalRecordExpiry: '2000-01-01', insuranceExpiry: '2000-01-01', professionalRegExpiry: null,
+      });
+      const [req, res] = mockReqRes();
+      await controller.getDocuments(req, res);
+      expect(mockFindExpiryDates).toHaveBeenCalledWith(WORKER_ID);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: {
+          documentValidations: { criminal_record: entry },
+          documentExpiry: { criminal_record: { expiresOn: '2000-01-01', status: 'EXPIRED' } },
+        },
+      });
     });
 
     it('erro interno → 500', async () => {

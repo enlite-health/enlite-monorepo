@@ -12,6 +12,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import { JobPostingAuditRepository } from '../infrastructure/JobPostingAuditRepository';
+import { enqueueVacancyClosedIfChanged } from '@shared/events/enqueueVacancyClosed';
 import type { HumanActor } from '../interfaces/controllers/vacancyCrudAuditHelpers';
 import { decideManualBaja, DE_BAJA_STATUS, type BajaReason, type BajaRefusalCode } from '../domain/VacancyBajaPolicy';
 
@@ -78,6 +79,8 @@ export class BajaVacanciesUseCase {
           WHERE id = $1 AND deleted_at IS NULL AND contracted_service_id IS NULL AND status != '${DE_BAJA_STATUS}'`,
         [id, reason],
       );
+      // Spec 123 (E028): na MESMA transação da baixa — sem baixa, sem evento; a R01 aberta da vaga vai ao C-E.
+      await enqueueVacancyClosedIfChanged(client, { vacancyId: id, before, after: DE_BAJA_STATUS });
       await this.audit.logEventSafe(client, {
         jobPostingId: id,
         eventType: 'STATUS_CHANGED',

@@ -9,6 +9,8 @@ import { sameRealmAsVacancySql } from '@shared/database/testRealmSql';
 import { aptoMissingWhenBlockedSql, aptoWhenCompletedSql } from '@shared/database/workerAptoSql';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import { reportError } from '@shared/logging';
+import { PgReguaSignalStore } from '@modules/regua/infrastructure/PgReguaSignalStore';
+import { toKanbanReguaSignal, type KanbanReguaSignal } from '@modules/regua/interfaces/reguaSignalDto';
 import {
   assertWorkerApto,
   assertWorkerCanApply,
@@ -23,6 +25,7 @@ import {
   INTERVIEW_TIME_RESOLVED_SQL,
 } from '../../domain/interviewSchedule';
 import { prescreeningBadge } from '../../domain/prescreeningBadge';
+import { latestPrescreeningSessionIdSql } from '../../infrastructure/prescreeningSessionSql';
 import { REJECTION_REASON_CATEGORIES } from '../../domain/Encuadre';
 import { cellsOfRequest, projectWorkerFields, NOME_REDIGIDO, podeVerCandidatoDoMatch } from '@modules/identity/permissions';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
@@ -96,12 +99,33 @@ export class WJAFunnelController {
   private pubsub: PubSubClient;
   private blockedRepo: BlockedApplicationQueryRepository;
   private blockedWriteRepo: BlockedApplicationRepository;
+  private reguaSignals: PgReguaSignalStore;
 
   constructor() {
     this.db = DatabaseConnection.getInstance().getPool();
     this.pubsub = new PubSubClient();
     this.blockedRepo = new BlockedApplicationQueryRepository();
     this.blockedWriteRepo = new BlockedApplicationRepository();
+    this.reguaSignals = new PgReguaSignalStore(this.db);
+  }
+
+  /**
+   * Spec 123 T061 (DF-14): sinais ABERTOS da régua por AT, para o chip do card. Não move coluna. Falha de leitura não derruba o
+   * Kanban: sem chip e erro reportado (só o nome — a mensagem do banco pode ecoar dado pessoal).
+   */
+  private async reguaSignalsByWorker(vacancyId: string): Promise<Map<string, KanbanReguaSignal[]>> {
+    const byWorker = new Map<string, KanbanReguaSignal[]>();
+    try {
+      for (const s of await this.reguaSignals.listOpenForVacancy(vacancyId)) {
+        byWorker.set(s.workerId, [...(byWorker.get(s.workerId) ?? []), toKanbanReguaSignal(s)]);
+      }
+    } catch (err) {
+      const failure = new Error('ReguaSignalsReadFailed');
+      failure.name = err instanceof Error ? err.name : 'Error';
+      reportError(failure, { source: 'WJAFunnelController:getEncuadreFunnel', vacancyId });
+      byWorker.clear();
+    }
+    return byWorker;
   }
 
   /**
@@ -166,6 +190,8 @@ export class WJAFunnelController {
              tpl.updated_at AS talentum_latest_updated_at,
              (SELECT MAX(r.received_at) FROM prescreening_event_receipt r
                WHERE r.worker_id = wja.worker_id AND r.job_posting_id = wja.job_posting_id) AS service_receipt_at,
+             svs.completed AS service_session_completed,
+             svs.verdict AS service_session_verdict,
              (SELECT COUNT(*)::int FROM wja_contact_notes cn
               WHERE cn.worker_id = wja.worker_id AND cn.job_posting_id = wja.job_posting_id) AS contact_notes_count,
              -- "Levantou a mão": o PRÓPRIO prestador entrou nesta vaga pelo link
@@ -173,8 +199,11 @@ export class WJAFunnelController {
              -- este sinal o card fica idêntico a um convite frio e a pessoa espera
              -- em silêncio (caso Carina: 14 vagas em 3 semanas, ninguém falou com ela).
              -- NULL = não sabemos: a autoria só é gravada desde 06/08.
+             -- The prescreening WITHDRAWN receipt also stamps worker_self: but it is the
+             -- transition TO REJECTED: a withdrawal is not an application, so it does not count.
              (SELECT h.created_at::text FROM worker_job_application_stage_history h
               WHERE h.application_id = wja.id AND h.changed_by LIKE 'worker_self:%'
+                AND h.new_value <> 'REJECTED'
               ORDER BY h.created_at ASC LIMIT 1) AS self_applied_at,
              -- PEND-14/DEC-12: último template enfileirado POR ETAPA para esta candidatura
              -- (o card mostra "Último mensaje: <template> · <data>", trilha de medição Luz × humano).
@@ -204,6 +233,14 @@ export class WJAFunnelController {
               WHERE tp.worker_id = wja.worker_id AND tp.job_posting_id = wja.job_posting_id
               ORDER BY tp.updated_at DESC LIMIT 1
            ) tpl ON TRUE
+           -- Spec 120 (paridade do selo): a sessão MAIS RECENTE do serviço para o par — já concluída? com veredito final?
+           -- Por sessão, não por tipo do último recibo: COMPLETED e ANALYZED têm o mesmo occurred_at e chegam em qualquer ordem.
+           LEFT JOIN LATERAL (
+             SELECT bool_or(r.event_type = 'COMPLETED') AS completed,
+                    max(r.verdict) FILTER (WHERE r.event_type = 'ANALYZED' AND r.verdict <> 'PENDING') AS verdict
+               FROM prescreening_event_receipt r
+              WHERE r.session_id = ${latestPrescreeningSessionIdSql('wja.worker_id', 'wja.job_posting_id')}
+           ) svs ON TRUE
            LEFT JOIN LATERAL (
              SELECT ev.starts_at, ep.worker_response FROM enquadre_event_participants ep
                JOIN enquadre_events ev ON ev.id = ep.event_id
@@ -369,6 +406,8 @@ export class WJAFunnelController {
             latestTalentumStatus: row.talentum_latest_status,
             latestTalentumUpdatedAt: row.talentum_latest_updated_at,
             serviceReceiptAt: row.service_receipt_at,
+            serviceSessionCompleted: row.service_session_completed,
+            serviceSessionVerdict: row.service_session_verdict,
           }),
           workZone: row.work_zone,
           distanceKm: row.distance_km == null ? null : Number(row.distance_km),
@@ -451,6 +490,12 @@ export class WJAFunnelController {
 
       // Spec 084 (P4): vaga dada de baja abre em LEITURA — o front esconde arrasto/ações e mostra o aviso.
       const vacancyStatus = await vacancyStatusOf(this.db, id);
+      const signalsOf = await this.reguaSignalsByWorker(id);
+      for (const items of Object.values(stages)) {
+        for (const item of items as Array<{ workerId?: string | null; reguaSignals?: KanbanReguaSignal[] }>) {
+          item.reguaSignals = (item.workerId && signalsOf.get(item.workerId)) || [];
+        }
+      }
       res.json({
         success: true,
         data: {

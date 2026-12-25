@@ -4,6 +4,8 @@ import { workerSelfActor, actorSourceFromChangedBy } from '@shared/audit/actorSo
 import { txBoundPool } from '@shared/database/txBoundPool';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { PubSubClient } from '@shared/events/PubSubClient';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
+import { APPLICATION_CREATED_EVENT, type ApplicationCreatedPayload } from '@modules/regua/domain/types';
 import { logger } from '@shared/logging';
 import { TalentumPrescreeningRepository } from '../../infrastructure/TalentumPrescreeningRepository';
 import { PrescreeningEventReceiptRepository } from '../../infrastructure/PrescreeningEventReceiptRepository';
@@ -11,12 +13,18 @@ import { vacancyStatusOf } from '../../interfaces/controllers/vacancyDeBajaGuard
 import { DE_BAJA_STATUS } from '../../domain/VacancyBajaPolicy';
 import {
   matchScoreOf, overwritesScore, toFunnelInput,
-  type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningServiceEvent,
+  type PrescreeningEventOutcome, type PrescreeningEventResult, type PrescreeningEventType, type PrescreeningEventVerdict,
+  type PrescreeningServiceEvent,
 } from '../../domain/prescreeningEventContract';
 import { resolveEventOrder } from '../../domain/prescreeningEventOrder';
 import { detectManualChange, mirrorStatusFor, lastTrailActor } from './prescreeningFunnel';
 import { PrescreeningCardSync, cardOutcomeOf, type IPrescreeningConflictNotifier } from './PrescreeningCardSync';
 import { applyWithdrawnTransition, PRESCREENING_WITHDRAWN_REASON } from './prescreeningWithdrawal';
+
+/** Porta da régua de comunicação (spec 123 T049): recebe o que a régua precisa (tipo, veredito, ids) e decide o que fazer. */
+export type PrescreeningReguaForwarder = (e: {
+  type: PrescreeningEventType; verdict: PrescreeningEventVerdict | null; workerId: string; jobPostingId: string;
+}) => Promise<void>;
 
 /**
  * Consumidor dos eventos do serviço de pré-screening (spec 114, §9.2). Caminho neutro: só ids, não resolve pessoa por
@@ -31,6 +39,7 @@ export class ProcessPrescreeningServiceEvent {
     private readonly prescreeningRepo: TalentumPrescreeningRepository,
     private readonly pubsub: PubSubClient,
     private readonly conflictNotifier: IPrescreeningConflictNotifier,
+    private readonly regua?: PrescreeningReguaForwarder,
   ) {}
 
   async execute(event: PrescreeningServiceEvent): Promise<PrescreeningEventResult> {
@@ -79,6 +88,12 @@ export class ProcessPrescreeningServiceEvent {
     const manual = detectManualChange(toFunnelInput(event), prior?.status ?? null);
     const cardSync = new PrescreeningCardSync(
       this.prescreeningRepo.withPool(tx), tx, this.pubsub, this.conflictNotifier, (effect) => { effects.push(effect); },
+      // SUP-36: a candidatura nasce aqui (a tela leva ao chat e não chama track-channel); a régua só abre por `application.created`.
+      // O chat faz parte do portal, daí `source: 'portal'` (mesmo valor do ApplyToVacancyUseCase). Mesma transação do recibo.
+      async (c, a) => {
+        const payload: ApplicationCreatedPayload = { applicationId: a.applicationId, workerId: a.workerId, vacancyId: a.jobPostingId, source: 'portal' };
+        await enqueueDomainEvent(c, { event: APPLICATION_CREATED_EVENT, payload });
+      },
     );
     const outcome = await cardSync.syncCard(
       { id: event.sessionId, workerId, jobPostingId: event.jobPostingId, externalRef: event.sessionId, status: finalStatus },
@@ -87,6 +102,9 @@ export class ProcessPrescreeningServiceEvent {
       () => this.ensureEncuadreByIds(tx, workerId, event.jobPostingId),
       overwritesScore(event.type),
     );
+    // Régua DENTRO da transação (T049): se ela falhar o recibo é desfeito e o Pub/Sub reentrega; depois do COMMIT a reentrega
+    // viraria DUPLICATE_EVENT e a régua perderia o evento. Idempotente na régua, então um COMMIT que falha depois não duplica.
+    await this.regua?.({ type: event.type, verdict: event.verdict, workerId, jobPostingId: event.jobPostingId });
     // O card nunca devolve JOB_POSTING_EVENT (é desfecho de vaga, só do webhook antigo).
     return record(outcome as PrescreeningEventOutcome);
   }
@@ -116,6 +134,8 @@ export class ProcessPrescreeningServiceEvent {
       { workerId, jobPostingId: event.jobPostingId, applicationFunnelStage: 'REJECTED', matchScore: null, overwriteScore: false }, client,
     );
     await applyWithdrawnTransition(client, workerId, event.jobPostingId, previousStage, event.sessionId);
+    // Desistiu: os lembretes do questionário (R03) param. Na transação, como os demais tipos (T049).
+    await this.regua?.({ type: 'WITHDRAWN', verdict: null, workerId, jobPostingId: event.jobPostingId });
     return record(cardOutcomeOf(previousStage, currentStage, 'REJECTED') as PrescreeningEventOutcome);
   }
 

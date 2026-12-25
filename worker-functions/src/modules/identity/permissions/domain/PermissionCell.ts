@@ -109,6 +109,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   recruitment: 'Recrutamento',
   talentum: 'Recrutamento',
   prescreening: 'Recrutamento',
+  // Texto das respostas da prestadora na pré-seleção: ver o Kanban não basta.
+  prescreening_answers: 'Recrutamento',
   analytics: 'Analytics',
   dedup: 'Operações',
   dashboard: 'Operações',
@@ -125,6 +127,8 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   ai_prompt: 'Operações',
   // Spec 078 (pedidos do Sol) — mesma casa do `ai_prompt`: rotas na família `admin.integrations`.
   pedidos_ia: 'Operações',
+  // Spec 124 (conector claude.ai de BI) — mesma casa do `ai_prompt`; sem rota REST (a porta MCP checa a célula por chamada).
+  mcp_db_query: 'Operações',
   // Spec 078 (M2, decisões do lote 0) — categoria das 2 células NOVAS da Luz como agente no ABAC (`worker_application:create`,
   // `handover:create`). A DESCRIÇÃO (CELL_DESCRIPTION) entra no Lote 2 junto com o consumidor (a porta MCP): `catalogo-sem-orfao.test`
   // reprova chave de CELL_DESCRIPTION sem consumidor real. A candidatura em nome do prestador mora com o prestador; o aviso, com a comunicação.
@@ -143,6 +147,10 @@ export const RESOURCE_CATEGORY: Readonly<Record<string, PermissionCategory>> = {
   daily_report_pending: 'Operações',
   // Emenda 077 §6 — fila de revisão de presença da coordenação (painel); rotas em `adminPresenceReviewRoutes.ts`, família `admin.patients`.
   presence_exception: 'Operações',
+  // Spec 126 F5 — ajuste de hora da coordenação (lançar / decidir); rotas em `adminPresenceTimeRoutes.ts`, família `admin.patients`.
+  presence_time: 'Operações',
+  // Spec 126 F8 — fechar e reabrir o período da folha (reabrir em duas etapas, 2 pessoas); rotas em `adminPayrollPeriodRoutes.ts`, família `admin.patients`.
+  payroll_period: 'Operações',
   assistant_maria: 'Operações',
   assistant_lucero: 'Operações',
   assistant_candela: 'Operações',
@@ -523,6 +531,9 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'talentum:update': 'Publicar, despublicar, editar descrição ou sincronizar vagas/prestadores com o Talentum.',
   'prescreening:create': 'Criar a configuração de pré-seleção de uma vaga.',
   'prescreening:update': 'Editar a configuração de pré-seleção de uma vaga já existente.',
+  'prescreening_answers:read':
+    'Ver, no card do Kanban, o que a prestadora respondeu em cada pergunta da pré-seleção e a conclusão da IA. Sem esta célula '
+    + 'o botão "Ver respuestas" não aparece. Cada abertura fica registrada na trilha de leitura.',
   'interview:create': 'Criar um horário de entrevista novo para a vaga.',
   'interview:update': 'Reservar um horário de entrevista já criado.',
   'messaging:create': 'Criar template, rascunho de mensagem ou validar rascunho novo.',
@@ -564,7 +575,8 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
     'Montar o itinerário do paciente: criar, editar e encerrar faixas semanais de um serviço '
     + 'contratado, alocar e encerrar a alocação de um prestador que está em Selecionado (C) '
     + 'daquele serviço, e marcar o itinerário como montado. Não move o paciente de coluna nem '
-    + 'rejeita prestador.',
+    + 'rejeita prestador. Também ver e responder os pedidos de mudança ou cancelamento de turno '
+    + 'feitos pela cuidadora.',
 
   // ── Spec 024 (D1/D401, 21/09) — o catálogo de Etiquetas é DADO diferente do perfil do
   //    prestador: `tag:*` sai de `worker:*`. Atribuir/remover etiqueta DE UM prestador
@@ -608,6 +620,14 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'daily_report_pending:receive': 'Recibir el aviso a coordinación cuando el informe de una guardia sigue sin enviarse 4 horas después de la salida del prestador (solo ids y horarios, sin datos de persona).',
   // ── Emenda 077 §6 — ver a fila de revisão de presença (nome do prestador e nº do caso) e decidir as exceções de lugar (aprobar/rechazar com código de resolução).
   'presence_exception:review': 'Revisar la fila de presencia: ver prestador y caso de cada turno y aprobar o rechazar las excepciones de lugar con un código de resolución.',
+  // ── Spec 126 F5 — lançar um ajuste de hora (entrada/saída esquecida, tempo extra) sobre um turno; só lança, nunca aprova.
+  'presence_time:request': 'Cargar un ajuste de horario sobre un turno (entrada o salida olvidada, tiempo extra); no permite aprobarlo.',
+  // ── Spec 126 F5 — ver os ajustes pendentes (com o texto curto) e aprovar ou rechazar; só decide, nunca lança. Quem decide é OUTRA pessoa que quem lançou.
+  'presence_time:decide': 'Ver los ajustes de horario pendientes y aprobarlos o rechazarlos (una persona distinta de quien los cargó); no permite cargarlos.',
+  // ── Spec 126 F8 — fechar o período da folha (congela a foto das horas); só fecha, nunca reabre. Recusado com pendências (a tela lista quais).
+  'payroll_period:close': 'Cerrar el período de la planilla de horas (congela la foto del mes); no permite reabrirlo. Se rechaza si quedan pendientes.',
+  // ── Spec 126 F8 — pedir e aprovar a reabertura do período em duas etapas; quem aprova é OUTRA pessoa que quem pediu. Só reabre, nunca fecha.
+  'payroll_period:reopen': 'Pedir y aprobar la reapertura de un período cerrado (dos personas distintas); no permite cerrarlo.',
   'assistant_maria:chat': 'Conversar con la asistente de gestión de reclutamiento',
   'assistant_lucero:chat': 'Conversar con Lucero (gestora clínica, solo estados y conteos)',
   'assistant_candela:chat': 'Conversar con Candela (gestora de coordinación)',
@@ -649,6 +669,9 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'handover:create':
     'Avisar a equipe no Periskope (grupo, ticket e nota interna) que um prestador precisa de atendimento humano. '
     + 'Não envia mensagem ao prestador.',
+
+  // ── Spec 124 — célula da ferramenta `db_query_readonly` do conector claude.ai (BI), sem rota REST; checada por chamada no guard da porta MCP.
+  'mcp_db_query:read': 'Consultar o banco em SQL de leitura pelo conector claude.ai (BI)',
 };
 
 /**

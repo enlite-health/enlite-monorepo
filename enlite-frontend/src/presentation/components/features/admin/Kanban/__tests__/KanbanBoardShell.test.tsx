@@ -309,3 +309,23 @@ describe('KanbanBoardShell — droppableFrom (Rechazados → Completado)', () =>
   });
 });
 
+describe('KanbanBoardShell — cancelDrop com droppableFrom (Completado no quadro da vaga)', () => {
+  const GATED_CANCEL: KanbanColumnSpec[] = [
+    { id: 'TODO', title: 'A fazer', color: 'bg-slate-400', droppable: true },
+    { id: 'DOING', title: 'Fazendo', color: 'bg-blue-400', droppable: false, droppableFrom: ['DONE'], cancelDrop: true },
+    { id: 'DONE', title: 'Feito', color: 'bg-green-500', droppable: true },
+  ];
+
+  it('o card vindo da coluna listada em droppableFrom ainda entra', () => {
+    const { onDrop } = renderShell({ columns: GATED_CANCEL });
+    drag('c3', 'DOING');
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'c3', fromColumnId: 'DONE', toColumnId: 'DOING' }));
+  });
+
+  it('o card vindo de outra coluna é cancelado (não cai na vizinha)', () => {
+    const { onDrop } = renderShell({ columns: GATED_CANCEL });
+    drag('c1', 'DOING');
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+});
+

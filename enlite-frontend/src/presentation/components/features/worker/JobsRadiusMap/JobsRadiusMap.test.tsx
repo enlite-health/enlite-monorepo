@@ -55,8 +55,8 @@ describe('JobsRadiusMap', () => {
     expect(screen.getAllByTestId('radius-region')).toHaveLength(1);
   });
 
-  it("cadastro incompleto ('incomplete') e sem usuário ('idle'): este componente não desenha nada (o aviso e a lista são da home)", () => {
-    const { container, rerender } = render(<JobsRadiusMap state={{ status: 'incomplete', missing: ['address'] }} radiusKm={10} onRadiusChange={vi.fn()} />);
+  it("erro ('error') e sem usuário ('idle'): este componente não desenha nada (o aviso e a lista são da home)", () => {
+    const { container, rerender } = render(<JobsRadiusMap state={{ status: 'error' }} radiusKm={10} onRadiusChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
     rerender(<JobsRadiusMap state={{ status: 'idle' }} radiusKm={10} onRadiusChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
@@ -84,6 +84,13 @@ describe('JobsRadiusMap', () => {
     render(<JobsRadiusMap state={ok([])} radiusKm={100} onRadiusChange={vi.fn()} />);
     expect(screen.getByTestId('radius-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('radius-widen')).not.toBeInTheDocument();
+  });
+
+  // 131 F23: zero vacancies is said once (`radius-empty`), never also as a "0 vacantes" count line.
+  it('items=[] → only radius-empty, without the count line', () => {
+    render(<JobsRadiusMap state={ok([])} radiusKm={10} onRadiusChange={vi.fn()} />);
+    expect(screen.getByTestId('radius-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('radius-count')).not.toBeInTheDocument();
   });
 
   it.each([5, 10, 50, 100] as const)('fallback (nada em 100 km, `nearest` cheio), slider em %i km: "Sin vacantes en 100 km" + a mais próxima em km inteiro, SEM "Ampliar"', (r) => {

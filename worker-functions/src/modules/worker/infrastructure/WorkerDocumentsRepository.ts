@@ -7,13 +7,19 @@ import {
   DocumentsStatus,
   DocumentValidations,
 } from '../domain/WorkerDocuments';
+import type { WorkerDocExpiryDates } from '../domain/WorkerDocExpiry';
 import { getRequiredCamelFields } from '../application/workerDocumentPolicy';
 import { logger } from '@shared/logging';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 
+/** Shape of `WorkerDocExpiryDates`, over `worker_documents d`. `::text`: the date as stored; as a `Date`, the time zone could shift the day. */
+export const EXPIRY_COLUMNS = `d.criminal_record_expiry::text AS "criminalRecordExpiry", d.insurance_expiry::text AS "insuranceExpiry",
+  d.professional_reg_expiry::text AS "professionalRegExpiry"`;
+
 export interface IWorkerDocumentsRepository {
   create(dto: CreateWorkerDocumentsDTO): Promise<WorkerDocuments>;
   findByWorkerId(workerId: string): Promise<WorkerDocuments | null>;
+  findExpiryDates(workerId: string): Promise<WorkerDocExpiryDates | null>;
   update(dto: UpdateWorkerDocumentsDTO): Promise<WorkerDocuments>;
   review(dto: ReviewWorkerDocumentsDTO): Promise<WorkerDocuments>;
   delete(workerId: string): Promise<void>;
@@ -79,6 +85,14 @@ export class WorkerDocumentsRepository implements IWorkerDocumentsRepository {
 
     log.info({ msg: '[WorkerDocumentsRepo.findByWorkerId] found', status: result.rows[0].documents_status });
     return this.mapToEntity(result.rows[0]);
+  }
+
+  async findExpiryDates(workerId: string): Promise<WorkerDocExpiryDates | null> {
+    const result = await this.pool.query<WorkerDocExpiryDates>(
+      `SELECT ${EXPIRY_COLUMNS} FROM worker_documents d WHERE d.worker_id = $1`,
+      [workerId],
+    );
+    return result.rows[0] ?? null;
   }
 
   async update(dto: UpdateWorkerDocumentsDTO): Promise<WorkerDocuments> {

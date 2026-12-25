@@ -8,13 +8,12 @@
  *   1. POST   /api/admin/vacancies              → CREATED, actor_type=HUMAN, actor_user_id != null
  *   2. PUT    /api/admin/vacancies/:id          → STATUS_CHANGED e UPDATED com before/after corretos
  *   3. DELETE /api/admin/vacancies/:id          → DELETED, before != null
- *   4. publish-talentum (failure path)          → nenhuma linha escrita na falha (atomicidade)
- *   5. POST   /api/webhooks/talentum/prescreening → CREATED com actor_type=WEBHOOK, actor_user_id=NULL
+ *   4. publish (failure path)          → nenhuma linha escrita na falha (atomicidade)
+ *   5. (removido na spec 120: o webhook da Talentum responde 410 e não cria mais vaga)
  */
 
 import { Pool } from 'pg';
 import { createApiClient, createPatientFixture, getMockToken, waitForBackend } from './helpers';
-import { postTalentumAndDrain } from './helpers/talentumWebhook';
 
 const DATABASE_URL =
   process.env.DATABASE_URL ||
@@ -217,7 +216,7 @@ describe('Vacancy Audit Log — Onda B', () => {
 
   // ── 4. Publish failure → no audit row written ────────────────────────────
 
-  describe('4. publish-talentum failure → no DRAFT_CHANGED row written', () => {
+  describe('4. publish failure → no DRAFT_CHANGED row written', () => {
     let vacancyId: string;
 
     beforeAll(async () => {
@@ -233,59 +232,17 @@ describe('Vacancy Audit Log — Onda B', () => {
 
     it('publish without prescreening returns 400 (no prescreening questions)', async () => {
       const res = await api.post(
-        `/api/admin/vacancies/${vacancyId}/publish-talentum`,
+        `/api/admin/vacancies/${vacancyId}/publish`,
         {},
         auth(),
       );
-      // 400 = no prescreening questions; 502 = Talentum API not reachable in E2E
-      expect([400, 502]).toContain(res.status);
+      expect(res.status).toBe(400); // no prescreening questions
     });
 
     it('no DRAFT_CHANGED row written on publish failure (atomicity)', async () => {
       const rows = await getAuditRows(pool, vacancyId);
       const draftChanged = rows.filter(r => r.event_type === 'DRAFT_CHANGED');
       expect(draftChanged).toHaveLength(0);
-    });
-  });
-
-  // ── 5. Talentum webhook → CREATED with actor_type=WEBHOOK ────────────────
-
-  describe('5. POST /api/webhooks/talentum/prescreening → WEBHOOK CREATED', () => {
-    let createdJobPostingId: string | undefined;
-    const talentumProjectId = `e2e-audit-test-${Date.now()}`;
-
-    beforeAll(async () => {
-      // In E2E, USE_MOCK_AUTH=true bypasses Google token verification.
-      // Talentum PRESCREENING.CREATED payload format from talentumPrescreeningSchema.ts
-      // Ack assíncrono (spec 095): POST + drain (a vaga nasce no processador); o id da vaga sai do BANCO, não do corpo.
-      const res = await postTalentumAndDrain(api, {
-        action: 'PRESCREENING',
-        subtype: 'CREATED',
-        data: {
-          _id: talentumProjectId,
-          name: `CASO 88805-${Math.floor(Math.random() * 9000 + 1000)}`,
-        },
-      });
-      expect(res.ack.status).toBe(200);
-      expect(res.drain).toMatchObject({ selected: 1, processed: 1, failed: 0 });
-      createdJobPostingId = (
-        await pool.query<{ id: string }>(`SELECT id FROM job_postings WHERE talentum_project_id = $1`, [talentumProjectId])
-      ).rows[0]?.id;
-    });
-
-    it('the processor created the job posting (id read from the database)', () => {
-      expect(createdJobPostingId).toBeTruthy();
-      if (createdJobPostingId) createdVacancyIds.push(createdJobPostingId);
-    });
-
-    it('has a CREATED audit row with actor_type=WEBHOOK and actor_user_id=NULL', async () => {
-      if (!createdJobPostingId) return; // skip if skipped path
-      const rows = await getAuditRows(pool, createdJobPostingId);
-      const created = rows.find(r => r.event_type === 'CREATED');
-      expect(created).toBeDefined();
-      expect(created!.actor_type).toBe('WEBHOOK');
-      expect(created!.actor_user_id).toBeNull();
-      expect(created!.actor_label).toBe('talentum_webhook');
     });
   });
 });

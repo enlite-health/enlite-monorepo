@@ -511,7 +511,7 @@
 | 497 | DELETE | `/v1/me/simulation` | `worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:121` | permission | identity/permissions; montagem index.ts:653 |
 | 498 | POST | `/v1/me/simulation` | `worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:100` | permission | identity/permissions; montagem index.ts:653 |
 | 499 | GET | `/v1/me/simulation/groups` | `worker-functions/src/modules/identity/permissions/interface/meSimulationRoute.ts:78` | permission | identity/permissions; montagem index.ts:653 |
-| 500 | GET | `/v1/persons/:pid/tree` | `worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:16` | auth | identity (users/otp/devices); montagem index.ts:664 |
+| 500 | GET | `/v1/persons/:pid/tree` | `worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:18` | auth | identity (users/otp/devices); montagem index.ts:664 |
 | 501 | GET | `/v1/workers/:workerId/device` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:22` | auth | devices (identity); montagem index.ts:666 |
 | 502 | POST | `/v1/workers/:workerId/device` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:21` | auth | devices (identity); montagem index.ts:666 |
 | 503 | POST | `/v1/workers/:workerId/device/wiped` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:23` | auth | devices (identity); montagem index.ts:666 |
@@ -519,9 +519,11 @@
 | 505 | POST | `/api/internal/prescreening/events` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningEventsInternalRoutes.ts:37` | scheduler | eventos do prescreening-service mudam o card (spec 114); montagem index.ts:1034 |
 | 506 | POST | `/api/internal/prescreening/job-postings/:jobPostingId/load` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26` | scheduler | carga do questionario da vaga (spec 114); montagem index.ts:1041 |
 | 507 | POST | `/api/internal/prescreening/eligibility` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningEligibilityInternalRoutes.ts:52` | scheduler | elegibilidade da prestadora para o prescreening-service, OIDC da SA (spec 114); montagem index.ts:1049 |
-| 508 | GET | `/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-grades` | `worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230` | scheduler | notas por pergunta do pre-screening no card (spec 116); montagem index.ts:891 |
+| 508 | GET | `/api/admin/vacancies/:vacancyId/workers/:workerId/prescreening-answers` | `worker-functions/src/modules/matching/interfaces/routes/adminVacanciesRoutes.ts:230` | scheduler | notas por pergunta do pre-screening no card (spec 116); montagem index.ts:891 |
 | 509 | GET | `/api/workers/me/enquadres` | `worker-functions/src/index.ts:571` | scheduler | convocatorias ativas da prestadora no app (spec 119); montagem direta |
 | 510 | PUT | `/api/workers/me/enquadres/:eventId/response` | `worker-functions/src/index.ts:574` | scheduler | resposta da prestadora a convocatoria, com appChannel (spec 119); montagem direta |
 | 511 | POST | `/api/webhooks/google-calendar` | `worker-functions/src/index.ts:1122` | scheduler | webhook do Google Calendar da agenda do encuadre, token por hash (spec 119); montagem direta |
 | 512 | POST | `/api/internal/enquadre/calendar-watch/renew` | `worker-functions/src/index.ts:1125` | scheduler | job horario que renova os canais events.watch e le o delta (spec 119); montagem direta |
 | 513 | POST | `/api/internal/prescreening/reminders` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20` | scheduler | lembrete do pre-screening do chat novo, OIDC da SA na allowlist, so Twilio/template oficial (spec 120 T608); montagem index.ts:1066 |
+| 514 | GET | `/api/workers/me/prescreening/open` | `worker-functions/src/index.ts:579` | scheduler | questionario de pre-selecao aberto da propria prestadora, so ids (spec 120); montagem direta |
+| 515 | GET | `/v1/persons/root` | `worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:19` | auth | root person of a login or person id, service to service (spec 134); montagem index.ts:779 |

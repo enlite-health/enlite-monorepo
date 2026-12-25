@@ -178,7 +178,8 @@ export class TalentumPrescreeningRepository {
   //                                endpoint; Talentum não conhece canal social)
   //   F7.c (ADR-004): application_status removido — funnel_stage + source carregam toda a informação.
   //   Retorna previousStage para detectar transições (ex: SCREENED → QUALIFIED) e currentStage (a etapa FINAL: a
-  //   precedência pode manter uma mais alta que a pedida)
+  //   precedência pode manter uma mais alta que a pedida); previousStage nulo = o upsert CRIOU a candidatura
+  //   (applicationId é o id dela, para o evento `application.created` da régua, spec 123 SUP-36)
   //   Aceita client opcional para executar dentro de uma transação existente.
   // ─────────────────────────────────────────────────────────────────
   async upsertWorkerJobApplicationFromTalentum(
@@ -190,7 +191,7 @@ export class TalentumPrescreeningRepository {
       overwriteScore?: boolean;
     },
     client?: { query: Pool['query'] },
-  ): Promise<{ previousStage: string | null; currentStage: string }> {
+  ): Promise<{ previousStage: string | null; currentStage: string; applicationId: string }> {
     const db = client || this.pool;
 
     const result = await db.query(
@@ -219,11 +220,11 @@ export class TalentumPrescreeningRepository {
          match_score              = CASE WHEN $5::boolean THEN EXCLUDED.match_score ELSE worker_job_applications.match_score END,
          source                   = COALESCE(NULLIF(worker_job_applications.source, 'manual'), EXCLUDED.source),
          updated_at               = NOW()
-       RETURNING (SELECT application_funnel_stage FROM previous) AS previous_stage, application_funnel_stage AS current_stage`,
+       RETURNING (SELECT application_funnel_stage FROM previous) AS previous_stage, application_funnel_stage AS current_stage, id AS application_id`,
       [dto.workerId, dto.jobPostingId, dto.applicationFunnelStage, dto.matchScore, dto.overwriteScore ?? true],
     );
 
-    return { previousStage: result.rows[0]?.previous_stage ?? null, currentStage: result.rows[0].current_stage };
+    return { previousStage: result.rows[0]?.previous_stage ?? null, currentStage: result.rows[0].current_stage, applicationId: result.rows[0].application_id };
   }
 
   // ─────────────────────────────────────────────────────────────────

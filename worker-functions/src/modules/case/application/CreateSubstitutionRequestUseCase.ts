@@ -37,6 +37,9 @@ import { ServiceTeamMarkUseCase, type ServiceTeamMarkInput } from './ServiceTeam
 import { PatientStatusDerivation, type PatientStatusDerivationPort } from './PatientStatusDerivation';
 import { absenceErrorFromPg } from './ItineraryAbsenceUseCase';
 import { resolveSubstituteApplicationId, type SubstituteApplicationPort } from './substituteCover';
+import { assertNoCheckIn, couldBeToday, type TodayShift } from './todayCheckIn';
+import type { PresenceReader } from './ports/PresenceReaderPort';
+import { HttpPresenceReader } from '../infrastructure/HttpPresenceReader';
 import {
   SubstitutionNoShiftsInPeriodError,
   SubstitutionPeriodInPastError,
@@ -122,6 +125,8 @@ export interface CreateSubstitutionRequestResult {
   to: string;
   shiftCount: number;
   absences: CreatedSubstitutionAbsence[];
+  /** Turno de hoje gravado sem conferir a entrada (attendance fora). */
+  presenceUnverified?: true;
 }
 
 export interface CreatePermanentSubstitutionInput {
@@ -190,7 +195,19 @@ export class CreateSubstitutionRequestUseCase {
       marks: new ServiceTeamMarkUseCase(),
       derivation: new PatientStatusDerivation(),
     },
+    private readonly presence: PresenceReader = new HttpPresenceReader(),
   ) {}
+
+  /** Os turnos de HOJE de quem sai, para conferir no attendance. Transação própria, curta, para a chamada HTTP ficar fora. */
+  private async todayShifts(input: CreateSubstitutionRequestInput, now: Date): Promise<TodayShift[]> {
+    const { patientId, serviceId, outgoingWorkerId } = input;
+    const shifts = input.shifts.filter((s) => couldBeToday(s.date, now));
+    if (shifts.length === 0) return [];
+    const team = await this.runInTransaction((client) => this.team.readWith(client, patientId, serviceId));
+    if (team === null) return [];
+    const today = operationDateOf(team.country, now);
+    return shifts.filter((s) => s.date === today).map((s) => ({ slotId: s.slotId, date: s.date, workerId: outgoingWorkerId }));
+  }
 
   execute(input: CreateSubstitutionRequestInput): Promise<CreateSubstitutionRequestResult>;
   execute(input: CreatePermanentSubstitutionInput): Promise<CreatePermanentSubstitutionResult>;
@@ -203,6 +220,7 @@ export class CreateSubstitutionRequestUseCase {
     const { patientId, serviceId, type, outgoingWorkerId, from, to, reasonCategory, shifts, actorUid, now = new Date() } = input;
     if (reasonCategory === undefined || reasonCategory === null || reasonCategory === '') throw new ServiceExitReasonRequiredError();
     if (typeof reasonCategory !== 'string') throw new ServiceExitReasonInvalidError();
+    const presence = await assertNoCheckIn(this.presence, await this.todayShifts(input, now));
 
     return this.runInTransaction(async (client) => {
       const team = await this.team.readWith(client, patientId, serviceId);
@@ -263,7 +281,7 @@ export class CreateSubstitutionRequestUseCase {
         });
       }
 
-      return { requestId: header.id, type, from, to, shiftCount: created.length, absences: created };
+      return { requestId: header.id, type, from, to, shiftCount: created.length, absences: created, ...(presence.unverified && { presenceUnverified: true as const }) };
     });
   }
 

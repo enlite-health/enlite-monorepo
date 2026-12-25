@@ -26,10 +26,11 @@ export interface IClaimShellAbsorber {
 
 class ClaimConflictError extends Error {}
 
-/** Tabelas cujo conteúdo faz a ficha deixar de ser casca (documento, candidatura, encuadre, itinerário). */
+/**
+ * Tabelas cujo conteúdo faz a ficha deixar de ser casca (candidatura, encuadre, itinerário). Documento não entra: X é a
+ * sobrevivente e fica com os dela.
+ */
 const CONTENT_TABLES = [
-  'worker_documents',
-  'worker_additional_documents',
   'worker_job_applications',
   'encuadres',
   'patient_itinerary_assignment',
@@ -78,12 +79,18 @@ export class ClaimShellAbsorber implements IClaimShellAbsorber {
           const hit = await client.query(`SELECT 1 FROM ${table} WHERE worker_id = $1 LIMIT 1`, [args.existingId]);
           if ((hit.rowCount ?? 0) > 0) throw new ClaimConflictError(table);
         }
+        // `worker_documents` é UMA linha por ficha: com as duas preenchidas, a união apagaria a da importada.
+        const docs = await Promise.all(
+          [args.existingId, args.importedId].map((id) => client.query('SELECT 1 FROM worker_documents WHERE worker_id = $1', [id])),
+        );
+        if (docs.every((d) => (d.rowCount ?? 0) > 0)) throw new ClaimConflictError('worker_documents');
         await this.mergeService.executeSingleMerge({
           survivorId: args.existingId,
           absorbedId: args.importedId,
           phoneNormalized: imported.phone_normalized ?? '',
           category: 'ghost',
           legalFieldExceptions: [],
+          survivorIsRequester: true,
           audit: { source: 'claim_shell', executedBy: args.authUid, confirmedSamePerson: true },
           client,
           flow: 'CLAIM_SHELL_ABSORB',

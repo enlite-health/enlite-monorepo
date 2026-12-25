@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { routeClass } from '@modules/identity/permissions';
 import { PartnerAuthMiddleware } from '../middleware/PartnerAuthMiddleware';
-import { TalentumWebhookController } from '../controllers/TalentumWebhookController';
 import { TwilioWebhookController } from '@modules/notification/interfaces/controllers/TwilioWebhookController';
 import { InboundWhatsAppController } from '@modules/notification/interfaces/controllers/InboundWhatsAppController';
 import { PeriskopeWebhookController } from '@modules/notification/interfaces/controllers/PeriskopeWebhookController';
@@ -17,16 +16,13 @@ export function createWebhookRoutes(
   periskopeWebhookController?: PeriskopeWebhookController,
 ): Router {
   const router = Router();
-  const talentumController = new TalentumWebhookController();
   const twilioController = new TwilioWebhookController();
 
-  // ── Talentum — autenticado via partner key (X-Partner-Key) ──────
-  router.post(
-    '/talentum/prescreening',
-    routeClass('service'),
-    partnerAuth.requirePartnerKey(),
-    (req: Request, res: Response) => talentumController.handlePrescreening(req, res),
-  );
+  // ── Talentum — desligada (spec 120). 410 ANTES do partnerAuth: nenhuma chave, válida ou não,
+  // chega a autenticar. A inbox/processador/redrive ficam (dado histórico).
+  router.post('/talentum/prescreening', routeClass('service'), (_req: Request, res: Response) => {
+    res.status(410).json({ success: false, error: 'TALENTUM_DISABLED' });
+  });
 
   // ── Twilio Status — auth próprio via X-Twilio-Signature (sem partner key) ──
   router.post(

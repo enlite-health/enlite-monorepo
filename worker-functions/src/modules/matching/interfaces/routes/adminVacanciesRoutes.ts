@@ -16,13 +16,16 @@ import { VacancyAddressReviewController } from '../controllers/VacancyAddressRev
 import { WorkerVacancyDeliveryStatusController } from '../controllers/WorkerVacancyDeliveryStatusController';
 import { PromoteBlockedApplicationController } from '../controllers/PromoteBlockedApplicationController';
 import { VacancySourceChangeNoticeController } from '../controllers/VacancySourceChangeNoticeController';
-import { PrescreeningGradesController } from '../controllers/PrescreeningGradesController';
-import { GetPrescreeningGradesForApplicationUseCase } from '../../application/prescreening/GetPrescreeningGradesForApplicationUseCase';
+import { logResourceAccess } from '@shared/audit/resourceAccessLog';
+import { PrescreeningAnswersController } from '../controllers/PrescreeningAnswersController';
+import { GetPrescreeningAnswersForApplicationUseCase } from '../../application/prescreening/GetPrescreeningAnswersForApplicationUseCase';
 import { PgPrescreeningReceiptReader } from '../../infrastructure/PgPrescreeningReceiptReader';
-import { HttpPrescreeningGradesClient } from '../../infrastructure/HttpPrescreeningGradesClient';
+import { PgTalentumAnswersReader } from '../../infrastructure/PgTalentumAnswersReader';
+import { HttpPrescreeningAnswersClient } from '../../infrastructure/HttpPrescreeningAnswersClient';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { resolveCanonicalWorkerId } from '@shared/database/resolveCanonicalWorkerId';
 import { AuthMiddleware, type PermissionMiddleware } from '@modules/identity';
+import { registerReguaSignalRoutes, type ReguaSignalRouteDeps } from '@modules/regua/interfaces/reguaSignalRoutes';
 
 /**
  * Admin vacancies routes — /api/admin/vacancies/* and related encuadre/funnel/slots.
@@ -74,6 +77,8 @@ export function createAdminVacanciesRoutes(
   permissions: PermissionMiddleware,
   vacancyAddressReviewController?: VacancyAddressReviewController,
   funnelTableController?: WJAFunnelTableController,
+  // Spec 123 T061: caso de uso do botão do sinal da régua no card (opcional como os controllers acima; `index.ts` injeta).
+  reguaSignalResolver?: ReguaSignalRouteDeps['resolve'],
 ): Router {
   const router = Router();
   const perm = permissions.family(ADMIN_VACANCIES_FAMILY);
@@ -86,10 +91,11 @@ export function createAdminVacanciesRoutes(
   const sourceChangeNoticeController = new VacancySourceChangeNoticeController();
   // Idem (spec 116 T307): notas por pergunta, repassadas do prescreening-service. Montagem das portas aqui; pool lazy.
   const lazyPool = () => DatabaseConnection.getInstance().getPool();
-  const prescreeningGradesController = new PrescreeningGradesController(new GetPrescreeningGradesForApplicationUseCase(
+  const prescreeningAnswersController = new PrescreeningAnswersController(new GetPrescreeningAnswersForApplicationUseCase(
     new PgPrescreeningReceiptReader(lazyPool),
-    new HttpPrescreeningGradesClient(),
+    new HttpPrescreeningAnswersClient(),
     (workerId) => resolveCanonicalWorkerId(lazyPool(), workerId),
+    new PgTalentumAnswersReader(lazyPool),
   ));
 
   // ── Read (VacanciesController) ────────────────────────────────────────────────
@@ -160,11 +166,8 @@ export function createAdminVacanciesRoutes(
   );
 
   // ── Talentum (VacancyTalentumController) ─────────────────────────────────────
-  router.post('/vacancies/:id/publish-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.publishToTalentum(req, res),
-  );
-  router.delete('/vacancies/:id/publish-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.unpublishFromTalentum(req, res),
+  router.post('/vacancies/:id/publish', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
+    vacancyTalentumController.publish(req, res),
   );
   router.post('/vacancies/:id/generate-talentum-description', authMiddleware.requireStaff(), perm.require('talentum', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.generateTalentumDescription(req, res),
@@ -175,14 +178,8 @@ export function createAdminVacanciesRoutes(
   router.post('/vacancies/:id/generate-ai-content', authMiddleware.requireStaff(), perm.require('vacancy', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.generateAIContent(req, res),
   );
-  router.post('/vacancies/sync-talentum', authMiddleware.requireStaff(), perm.require('talentum', 'create'), perm.require('talentum', 'update'), (req: Request, res: Response) =>
-    vacancyTalentumController.syncFromTalentum(req, res),
-  );
   router.get('/vacancies/:id/prescreening-config', authMiddleware.requireStaff(), perm.require('prescreening', 'read'), (req: Request, res: Response) =>
     vacancyTalentumController.getPrescreeningConfig(req, res),
-  );
-  router.get('/vacancies/:id/talentum-status', authMiddleware.requireStaff(), perm.require('talentum', 'read'), (req: Request, res: Response) =>
-    vacancyTalentumController.getTalentumStatus(req, res),
   );
   router.post('/vacancies/:id/prescreening-config', authMiddleware.requireStaff(), perm.require('prescreening', 'update'), (req: Request, res: Response) =>
     vacancyTalentumController.savePrescreeningConfig(req, res),
@@ -219,6 +216,10 @@ export function createAdminVacanciesRoutes(
     promoteBlockedController.promote(req, res),
   );
 
+  // ── Sinal do recrutador no card (spec 123 T061, DF-14): resolver = mesma célula das escritas do Kanban ──
+  if (reguaSignalResolver) {
+    registerReguaSignalRoutes(router, { auth: authMiddleware, perm, resolve: reguaSignalResolver });
+  }
   // ── Encuadre Funnel Table — audit table (WJAFunnelTableController) ───────────
   if (funnelTableController) {
     router.get('/vacancies/:id/funnel-table', authMiddleware.requireStaff(), perm.require('funnel', 'read'), (req: Request, res: Response) =>
@@ -227,8 +228,8 @@ export function createAdminVacanciesRoutes(
   }
 
   // ── Notas por pergunta do pré-screening (spec 116 T307, D-23) — a MESMA célula da lista do Kanban ──
-  router.get('/vacancies/:vacancyId/workers/:workerId/prescreening-grades', authMiddleware.requireStaff(), perm.require('funnel', 'read'), (req: Request, res: Response) =>
-    prescreeningGradesController.get(req, res),
+  router.get('/vacancies/:vacancyId/workers/:workerId/prescreening-answers', authMiddleware.requireStaff(), perm.require('prescreening_answers', 'read'), logResourceAccess('worker', 'read_prescreening_answers', (req) => req.params.workerId), (req: Request, res: Response) =>
+    prescreeningAnswersController.get(req, res),
   );
 
   // ── Coordinator Dashboard (EncuadreDashboardController) ──────────────────────

@@ -1,7 +1,10 @@
 import { Pool } from 'pg';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger } from '@shared/logging';
+import { withActorContext } from '@shared/database/actorContext';
+import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
 import { expandDocumentToken as expandDocumentTokenPure } from '@modules/worker/domain/documentTokenExpansion';
+import { APPLICATION_BLOCKED_EVENT, type ApplicationBlockedPayload } from '@modules/regua/domain/types';
 import { fetchWorkerDocumentRow } from '@modules/worker/infrastructure/WorkerCompletenessRepository';
 
 export interface BlockedApplicationUpsertParams {
@@ -115,8 +118,7 @@ export class BlockedApplicationRepository {
     // tentativa, para histórico. Quem quer o estado de HOJE não lê estas colunas:
     // usa `blockedAttemptLiveState`. Os nomes `*_at_attempt` existem justamente
     // para que a diferença não dependa de alguém lembrar (migration 332 + CONTRACT).
-    await this.pool.query(
-      `INSERT INTO worker_blocked_applications
+    const upsertSql = `INSERT INTO worker_blocked_applications
          (worker_id, job_posting_id, blocked_reason_at_attempt, missing_fields_at_attempt,
           acquisition_channel,
           attempt_count, first_attempted_at, last_attempted_at, created_at, updated_at)
@@ -130,15 +132,29 @@ export class BlockedApplicationRepository {
                                   worker_blocked_applications.acquisition_channel,
                                   EXCLUDED.acquisition_channel
                                 ),
-         updated_at           = NOW()`,
-      [
-        params.workerId,
-        params.jobPostingId,
-        params.reason,
-        JSON.stringify(missingFields),
-        params.acquisitionChannel,
-      ],
-    );
+         updated_at           = NOW()`;
+    const values: unknown[] = [
+      params.workerId,
+      params.jobPostingId,
+      params.reason,
+      JSON.stringify(missingFields),
+      params.acquisitionChannel,
+    ];
+
+    if (params.reason === 'registration_incomplete') {
+      // Cadastro incompleto não gera candidatura (e portanto nenhum `application.created`): o único gatilho da R02 é este
+      // evento, gravado NA MESMA transação do upsert (atômico: sem tentativa registrada, sem evento). `xmax = 0` = linha
+      // nova: só a 1ª tentativa do par (worker, vaga) emite, para a R02 que já terminou não reabrir (e reenviar o T1) a
+      // cada nova tentativa. O handler da régua é idempotente de qualquer jeito.
+      const payload: ApplicationBlockedPayload = { workerId: params.workerId, vacancyId: params.jobPostingId, source: 'portal' };
+      // Evento pelo helper do dono (`enqueueDomainEvent`, módulo notification), na MESMA transação do upsert.
+      await withActorContext(this.pool, async (client) => {
+        const { rows } = await client.query<{ inserted: boolean }>(`${upsertSql} RETURNING (xmax = 0) AS inserted`, values);
+        if (rows?.[0]?.inserted) await enqueueDomainEvent(client, { event: APPLICATION_BLOCKED_EVENT, payload });
+      });
+    } else {
+      await this.pool.query(upsertSql, values);
+    }
 
     log.info({
       msg: 'BlockedApplicationRepository.upsert: blocked attempt recorded',

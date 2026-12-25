@@ -2,10 +2,10 @@
  * CoordinationAlertUseCase — o alerta à coordenação de presença (emenda 077 §5, D806.5 + D812). Cloud Scheduler a cada 15 min.
  *
  * Duas regras, uma idempotência no banco (`coordination_alert`, UNIQUE (kind, occurrence_id)):
- *   · `PRESENCE_OPEN_4H`: presença `OPEN` e `now ≥ fim previsto + PRESENCE_OPEN_ALERT_AFTER_MIN` (240). O fim vem de `occurrenceWindowOf`,
- *     a MESMA função do itinerário.
+ *   · `PRESENCE_OPEN_4H`: presença `OPEN` ou `OPEN_WITHOUT_CHECK_IN` (só saída, sem entrada) e `now ≥ fim previsto + PRESENCE_OPEN_ALERT_AFTER_MIN` (120).
+ *     O fim vem de `occurrenceWindowOf`, a MESMA função do itinerário.
  *   · `CHECK_IN_REFUSED_NO_ENTRY`: tentativa de check-in recusada, nenhum check-in aceito e `now ≥ 1ª recusa + REFUSED_CHECKIN_ALERT_AFTER_MIN` (60).
- *     Ocorrência que também está `OPEN` (check-in aceito depois da recusa) NÃO alerta. Ocorrência fora do itinerário não alerta (vai para a fila).
+ *     Ocorrência que também está `OPEN` com entrada (check-in aceito depois da recusa) NÃO alerta. Ocorrência fora do itinerário não alerta (vai para a fila).
  *   Ambas descartam `is_test` (worker ou paciente, D664).
  *
  * Entrega: in-app NA transação que grava o alerta (se ela cai, o alerta não existe e a próxima execução refaz); e-mail DEPOIS do commit, com
@@ -82,7 +82,8 @@ export class CoordinationAlertUseCase {
     });
 
     const due: Candidate[] = [];
-    const acceptedEntry = new Set(open.map((o) => o.occurrenceId));
+    // `OPEN_WITHOUT_CHECK_IN` NÃO é entrada aceita: a recusa de check-in seguida de saída sem entrada continua alertando.
+    const acceptedEntry = new Set(open.filter((o) => o.status === 'OPEN').map((o) => o.occurrenceId));
     const consider = (kind: CoordinationAlertKind, occurrenceId: string, isDue: (s: ShiftFacts) => boolean): void => {
       const shift = shifts.get(occurrenceId);
       if (!shift) { result.unresolved++; return; }

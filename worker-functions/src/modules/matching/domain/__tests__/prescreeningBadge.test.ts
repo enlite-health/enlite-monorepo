@@ -32,6 +32,24 @@ describe('prescreeningBadge (DF-9) — mesmo texto do CASE WHEN que vivia no SQL
     expect(prescreeningBadge({ source: 'talentum', stage: 'QUALIFIED', latestTalentumStatus: 'PENDING', latestTalentumUpdatedAt: T1, serviceReceiptAt: T0 })).toBe('PENDING');
   });
 
+  // Spec 120 (paridade): no fluxo do serviço, entre o COMPLETED e o veredito, o card mostrava "Completado"; com a Talentum era
+  // "Analizando..." (PENDING). A sessão mais recente do serviço concluída e sem veredito = PENDING, como a Talentum.
+  describe('sessão do serviço concluída', () => {
+    const base = { source: 'talentum', stage: 'COMPLETED', latestTalentumStatus: 'COMPLETED', latestTalentumUpdatedAt: T0, serviceReceiptAt: T1 };
+    it('sem veredito ainda → PENDING', () => {
+      expect(prescreeningBadge({ ...base, serviceSessionCompleted: true, serviceSessionVerdict: null })).toBe('PENDING');
+    });
+    it.each(['QUALIFIED', 'IN_DOUBT', 'NOT_QUALIFIED'])('com veredito %s → a etapa', (verdict) => {
+      expect(prescreeningBadge({ ...base, serviceSessionCompleted: true, serviceSessionVerdict: verdict })).toBe('COMPLETED');
+    });
+    it('sessão não concluída → a etapa (IN_PROGRESS não vira PENDING)', () => {
+      expect(prescreeningBadge({ ...base, stage: 'IN_PROGRESS', serviceSessionCompleted: false, serviceSessionVerdict: null })).toBe('IN_PROGRESS');
+    });
+    it('origem não talentum continua sem selo', () => {
+      expect(prescreeningBadge({ ...base, source: 'manual', serviceSessionCompleted: true, serviceSessionVerdict: null })).toBeNull();
+    });
+  });
+
   it('aceita Date vindo do driver pg', () => {
     expect(prescreeningBadge({ source: 'talentum', stage: 'IN_DOUBT', latestTalentumStatus: 'PENDING', latestTalentumUpdatedAt: new Date(T0), serviceReceiptAt: new Date(T1) })).toBe('IN_DOUBT');
   });

@@ -30,6 +30,12 @@ const PERMITIDOS: Record<string, string> = {
   'src/modules/reconciliation/domain/enums.ts': 'homônimo — estado do vínculo de identidade',
   'src/modules/reconciliation/infrastructure/IdentityLinkRepository.ts': 'homônimo — estado do vínculo de identidade',
   'tests/e2e/patient-reconciliation-repos.e2e.test.ts': 'homônimo — teste do vínculo de identidade',
+  // Homônimo: fase de horário confirmado da máquina R04 da régua de comunicação (horário do encuadre confirmado), nada a ver com o funil de candidatura (spec 123).
+  'src/modules/regua/application/reguaMachines.ts': 'homônimo — fase da máquina R04 da régua',
+  'src/modules/regua/domain/__tests__/regua04Encuadre.test.ts': 'homônimo — fase da máquina R04 da régua',
+  'src/modules/regua/domain/regua04Encuadre.ts': 'homônimo — fase da máquina R04 da régua',
+  'src/shared/events/handlers/ReguaPresenceHandler.ts': 'homônimo — fase da máquina R04 da régua',
+  'tests/e2e/regua-presenca.e2e.test.ts': 'homônimo — fase da máquina R04 da régua',
   // Semeia o valor DE PROPÓSITO (o CHECK do banco só fecha na migration 521): é o teste da migration 520.
   'tests/e2e/confirmed-052-migration.e2e.test.ts': 'teste da migration 520 (semeia o valor retirado)',
 };

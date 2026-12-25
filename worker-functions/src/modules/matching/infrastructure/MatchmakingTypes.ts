@@ -12,7 +12,6 @@ import { DataRealm } from '@shared/domain/DataRealm';
 export interface JobPosting {
   id: string;
   workerProfileSought: string | null;
-  scheduleDaysHours: string | null;
   diagnosis: string | null;
   patientZone: string | null;
   serviceLat: number | null;
@@ -25,7 +24,6 @@ export interface JobPosting {
 
 export interface ActiveCase {
   case_number: number | null;
-  schedule_text: string | null;
 }
 
 export interface WorkerCandidate {

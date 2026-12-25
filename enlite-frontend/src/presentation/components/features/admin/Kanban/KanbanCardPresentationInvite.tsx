@@ -18,9 +18,11 @@ export interface KanbanCardPresentationInviteProps {
   state?: PresentationInviteState;
   lastInvitedAt?: string | null;
   compact?: boolean;
+  /** Spec 131 BO-12: card em Bloqueados — botão desabilitado, com este motivo. */
+  disabledReason?: string;
 }
 
-export function KanbanCardPresentationInvite({ onInvite, state = { status: 'idle' }, lastInvitedAt, compact = false }: KanbanCardPresentationInviteProps) {
+export function KanbanCardPresentationInvite({ onInvite, state = { status: 'idle' }, lastInvitedAt, compact = false, disabledReason }: KanbanCardPresentationInviteProps) {
   const { t } = useTranslation();
   const sending = state.status === 'sending';
   return (
@@ -28,7 +30,8 @@ export function KanbanCardPresentationInvite({ onInvite, state = { status: 'idle
       <button
         data-testid="presentation-invite-button"
         type="button"
-        disabled={sending}
+        disabled={sending || !!disabledReason}
+        title={disabledReason}
         onClick={(e) => { e.stopPropagation(); onInvite(); }}
         className="w-full flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium text-indigo-700 hover:bg-indigo-50 transition-colors border border-transparent hover:border-indigo-200 disabled:opacity-60 disabled:cursor-not-allowed"
       >
@@ -38,6 +41,9 @@ export function KanbanCardPresentationInvite({ onInvite, state = { status: 'idle
       <span data-testid="presentation-invite-last" className="px-2 text-[10px] text-slate-500">
         {lastInvitedAt ? t('admin.presentationInvite.lastAt', { date: formatLastSent(lastInvitedAt) }) : t('admin.presentationInvite.never')}
       </span>
+      {disabledReason && (
+        <span data-testid="presentation-invite-disabled-reason" className="px-2 text-[10px] text-amber-700">{disabledReason}</span>
+      )}
       {state.status === 'queued' && (
         <span data-testid="presentation-invite-feedback" className="px-2 text-[10px] text-emerald-700">{t('admin.presentationInvite.queued')}</span>
       )}

@@ -26,13 +26,13 @@ export interface VacancyFunnelColumn {
  * o card sai de lá quando o prestador fica apto, não por arrasto.
  */
 export const VACANCY_FUNNEL_COLUMNS: readonly VacancyFunnelColumn[] = [
-  { id: 'COMPATIBLE', sources: ['COMPATIBLE'], color: 'bg-slate-400', droppable: false },
+  { id: 'COMPATIBLE', sources: ['COMPATIBLE'], color: 'bg-slate-400', droppable: false, cancelDrop: true },
   { id: 'INVITED', sources: ['INVITED'], color: 'bg-blue-400', droppable: true },
-  { id: 'INICIADO', sources: ['INICIADO'], color: 'bg-indigo-400', droppable: false },
-  { id: 'PRE_SCREENING', sources: ['PRE_SCREENING', 'IN_PROGRESS'], color: 'bg-violet-400', droppable: false },
+  { id: 'INICIADO', sources: ['INICIADO'], color: 'bg-indigo-400', droppable: false, cancelDrop: true },
+  { id: 'PRE_SCREENING', sources: ['PRE_SCREENING', 'IN_PROGRESS'], color: 'bg-violet-400', droppable: false, cancelDrop: true },
   { id: 'BLOQUEADO', sources: ['BLOQUEADO'], color: 'bg-amber-500', droppable: false, cancelDrop: true },
   // Só a volta de Rechazados (corrigir rechazo); a API ainda exige motivo e que a pessoa já tenha estado em Completado.
-  { id: 'COMPLETED', sources: ['COMPLETED'], color: 'bg-violet-600', droppable: false, droppableFrom: ['REJECTED'] },
+  { id: 'COMPLETED', sources: ['COMPLETED'], color: 'bg-violet-600', droppable: false, droppableFrom: ['REJECTED'], cancelDrop: true },
   { id: 'SELECTED', sources: ['SELECTED'], color: 'bg-green-500', droppable: true },
   { id: 'QUICK_RESPONSE_TEAM', sources: ['QUICK_RESPONSE_TEAM'], color: 'bg-teal-500', droppable: true },
   { id: 'REJECTED', sources: ['REJECTED'], color: 'bg-red-400', droppable: true },

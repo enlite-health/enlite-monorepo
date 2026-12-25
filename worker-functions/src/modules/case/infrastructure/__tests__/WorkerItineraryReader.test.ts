@@ -39,7 +39,7 @@ function fakeClient(f: Fixture = {}) {
     if (q.includes('LEFT JOIN LATERAL'))
       return {
         rows: [
-          { id: PAT, first_name: 'Paciente', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null, ...f.patient },
+          { service_id: 'svc-1', first_name: 'Paciente', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null, ...f.patient },
         ],
       };
     if (q.includes("a.status = 'ENDED'")) return { rows: f.ended ?? [] };
@@ -85,9 +85,10 @@ describe('readWorkerWindow', () => {
     }
     expect(calls[0][1]).toEqual([W1, '2026-10-01', '2026-11-16']);
     const patientSql = calls[3][0];
-    expect(patientSql).toMatch(/a\.is_default AND a\.archived_at IS NULL/);
-    expect(patientSql).not.toMatch(/address_raw|locality|access_notes|logistics_corridor|address_type|address_summary/);
-    expect(patientSql).toContain('COALESCE(pa.neighborhood, p.zone_neighborhood) AS neighborhood');
+    expect(patientSql).toMatch(/\(a\.id = pcs\.address_id OR a\.is_default\) AND a\.archived_at IS NULL/);
+    // `address_type` é lido desde a D1040 (vira categoria no leitor); o texto livre do "Otro" segue proibido.
+    expect(patientSql).not.toMatch(/address_raw|locality|access_notes|logistics_corridor|address_type_other|address_summary/);
+    expect(patientSql).toContain('COALESCE(pa.neighborhood, CASE WHEN pa.is_default IS NOT FALSE THEN p.zone_neighborhood END) AS neighborhood');
   });
 
   it('ausência do worker sem substituto → a ocorrência SOME (sem tombstone)', async () => {
@@ -209,7 +210,7 @@ describe('readWorkerWindow', () => {
         return { rows: pats.map((x) => ({ patient_id: x.p, assignment_id: x.a, slot_id: x.s, worker_id: W1, valid_from: '2026-01-01', valid_to: null, status: 'ACTIVE' })) };
       if (q.includes('ab.substitute_worker_id, ab.request_id')) return { rows: [] };
       if (q.includes('LEFT JOIN LATERAL'))
-        return { rows: pats.map((x) => ({ id: x.p, first_name: 'Ana', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null })) };
+        return { rows: pats.map((x, i) => ({ service_id: `svc-${i}`, first_name: 'Ana', country: 'AR', lat: null, lng: null, geocode_quality: null, geocode_partial_match: null, neighborhood: null })) };
       if (q.includes("a.status = 'ENDED'")) return { rows: [] };
       throw new Error(`consulta inesperada: ${q.slice(0, 60)}`);
     });
@@ -303,7 +304,7 @@ describe('readWorkerWindow', () => {
 
   // FR-44 (D634): endereço em texto só em [hoje, hoje+7], só com alocação ACTIVE. Endereço sintético.
   const ENDERECO = { address_formatted: 'Calle Falsa 123, C1000 CABA, Argentina', complement: ' 3B ', city: 'CABA', neighborhood: 'Almagro' };
-  const COMPLETO = { street: 'Calle Falsa', number: '123', floor_unit: '3B', neighborhood: 'Almagro', city: 'CABA' };
+  const COMPLETO = { street: 'Calle Falsa', number: '123', floor_unit: '3B', neighborhood: 'Almagro', city: 'CABA', kind: null };
   const porData = (e: Awaited<ReturnType<typeof run>>) => Object.fromEntries(e.items.map((i) => [i.on_date, i.address]));
 
   it('T-F4-01 hoje e hoje+7 levam o endereço completo; o passado e hoje+14 levam null', async () => {
@@ -330,8 +331,8 @@ describe('readWorkerWindow', () => {
 
   it('T-F4-01 rua e número do 1º trecho; sem número no fim, number null; sem address_formatted, address null', async () => {
     const hoje = async (patient: Record<string, unknown>) => (await run({ patient })).items.find((i) => i.on_date === TODAY)?.address;
-    expect(await hoje({ address_formatted: 'Av. Rivadavia 5000', complement: null, city: null, neighborhood: null })).toEqual({ street: 'Av. Rivadavia', number: '5000', floor_unit: null, neighborhood: null, city: null });
-    expect(await hoje({ address_formatted: 'Pasaje Sin Numero, CABA', complement: '', city: 'CABA', neighborhood: 'Boedo' })).toEqual({ street: 'Pasaje Sin Numero', number: null, floor_unit: null, neighborhood: 'Boedo', city: 'CABA' });
+    expect(await hoje({ address_formatted: 'Av. Rivadavia 5000', complement: null, city: null, neighborhood: null })).toEqual({ street: 'Av. Rivadavia', number: '5000', floor_unit: null, neighborhood: null, city: null, kind: null });
+    expect(await hoje({ address_formatted: 'Pasaje Sin Numero, CABA', complement: '', city: 'CABA', neighborhood: 'Boedo' })).toEqual({ street: 'Pasaje Sin Numero', number: null, floor_unit: null, neighborhood: 'Boedo', city: 'CABA', kind: null });
     expect(await hoje({ address_formatted: null, complement: '3B', city: 'CABA', neighborhood: 'Almagro' })).toBeNull();
   });
 
@@ -349,7 +350,26 @@ describe('readWorkerWindow', () => {
       expect(json).not.toContain(proibido);
     }
     const patientSql = (client.query.mock.calls as unknown as Array<[string, unknown[]]>)[3][0];
-    expect(patientSql).toContain('a.address_formatted, a.complement, a.city');
+    expect(patientSql).toContain('a.address_formatted, a.complement, a.city, a.address_type');
     expect(patientSql).not.toMatch(/address_raw|access_notes|logistics_corridor/);
+  });
+
+  it.each([
+    ['domicilio_propio', 'HOME'], ['casa_madre', 'HOME'], ['casa_padre', 'HOME'], ['casa_abuela', 'HOME'], ['casa_abuelo', 'HOME'],
+    ['escuela', 'SCHOOL'], ['trabajo', 'WORK'], ['otro', 'OTHER'], [null, null], ['primary', null],
+  ])('B1-T9 tipo %p sai como kind %p, e o valor do banco não aparece na resposta (D1040)', async (raw, kind) => {
+    const env = await run({ patient: { ...ENDERECO, address_type: raw } });
+    expect(porData(env)[TODAY]).toEqual({ ...COMPLETO, kind });
+    const json = JSON.stringify(env);
+    for (const proibido of ['casa_', 'madre', 'padre', 'abuel', 'domicilio', 'escuela', 'trabajo', 'primary', 'address_type']) {
+      expect(json).not.toContain(proibido);
+    }
+  });
+
+  it('B1-T9 turno fora da janela [hoje, hoje+7] leva address null, sem kind em lugar nenhum do item', async () => {
+    const env = await run({ patient: { ...ENDERECO, address_type: 'escuela' } });
+    const fora = env.items.find((i) => i.on_date === '2026-11-16');
+    expect(fora?.address).toBeNull();
+    expect(JSON.stringify(fora)).not.toContain('SCHOOL');
   });
 });

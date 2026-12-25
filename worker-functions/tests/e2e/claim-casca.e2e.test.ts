@@ -101,6 +101,22 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(consent).toEqual({ lgpd_consent_at: null, terms_accepted_at: null, privacy_accepted_at: null });
   });
 
+  it('the logged account keeps its device although the imported record holds a newer one', async () => {
+    const x = await propria('dev');
+    const imp = await importada('dev', phone(77));
+    const device = async (workerId: string, daysAgo: number) => (await pool.query(
+      `INSERT INTO worker_devices (worker_id, installation_id, public_key, registered_at)
+       VALUES ($1, gen_random_uuid(), 'synthetic-key', NOW() - make_interval(days => $2)) RETURNING id`,
+      [workerId, daysAgo],
+    )).rows[0].id as string;
+    const mine = await device(x, 10);
+    await device(imp, 1);
+
+    expect((await confirm('dev', imp, phone(77))).status).toBe(200);
+    const active = await pool.query(`SELECT id, worker_id FROM worker_devices WHERE worker_id = ANY($1::uuid[]) AND status = 'ativo'`, [[x, imp]]);
+    expect(active.rows).toEqual([{ id: mine, worker_id: x }]);
+  });
+
   it('T-D764 (a) com lgpdOptIn:true (a web marcou a caixa) o aceite é gravado em X, na transação da absorção', async () => {
     const x = await propria('aopt');
     const imp = await importada('aopt', phone(9));
@@ -123,10 +139,21 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(await audits(x, imp)).toEqual([]);
   });
 
-  it('T-D764 (b) ficha própria com documento: 409 CLAIM_CONFLICT e nada mudou', async () => {
+  it('ficha própria com documento: 200, une e X mantém o documento dela', async () => {
+    const x = await propria('adoc');
+    const doc = (await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1) RETURNING id', [x])).rows[0].id;
+    const imp = await importada('adoc', phone(7));
+    const r = await confirm('adoc', imp, phone(7));
+    expect(r.status).toBe(200);
+    expect(await row(imp)).toMatchObject({ merged_into_id: x });
+    expect(await row(x)).toMatchObject({ auth_uid: uid('adoc'), phone: phone(7), merged_into_id: null });
+    expect((await pool.query('SELECT id FROM worker_documents WHERE worker_id = $1', [x])).rows).toEqual([{ id: doc }]);
+  });
+
+  it('T-D764 (b) as DUAS fichas com documento: 409 CLAIM_CONFLICT e nada mudou', async () => {
     const x = await propria('bdoc');
-    await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1)', [x]);
     const imp = await importada('bdoc', phone(4));
+    await pool.query('INSERT INTO worker_documents (worker_id) VALUES ($1), ($2)', [x, imp]);
     const r = await confirm('bdoc', imp, phone(4));
     expect(r.status).toBe(409);
     expect(await row(imp)).toMatchObject({ merged_into_id: null });

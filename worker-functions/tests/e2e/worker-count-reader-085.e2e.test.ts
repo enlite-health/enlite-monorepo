@@ -67,7 +67,7 @@ describe('WorkerCountReader × donos (banco real)', () => {
   }
   const area = (workerId: string, state: string, city: string) =>
     pool.query(
-      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, state, city) VALUES ($1, 'Av. Fake 1', 5, $2, $3)`,
+      `INSERT INTO worker_service_areas (worker_id, address_line, radius_km, state, city, latitude, longitude) VALUES ($1, 'Av. Fake 1', 5, $2, $3, -34.6037, -58.3816)`,
       [workerId, state, city],
     );
 

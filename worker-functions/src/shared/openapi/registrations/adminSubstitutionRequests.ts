@@ -69,7 +69,7 @@ const writeErrors = {
   409: {
     description:
       '`ITINERARY_OVERLAP`: a data do substituto colide com outra alocação/ausência dele (gatilho do banco; o pedido INTEIRO falha, ' +
-      'cabeçalho incluso). `ABSENCE_ALREADY_EXISTS`: já há falta aberta num dos turnos. `WORKER_HAS_PENDING_ENTRY` (P5): a pessoa tem ' +
+      'cabeçalho incluso). `ABSENCE_ALREADY_EXISTS`: já há falta aberta num dos turnos. `CHECK_IN_ALREADY_REGISTERED`: o turno de hoje já tem entrada registrada. `WORKER_HAS_PENDING_ENTRY` (P5): a pessoa tem ' +
       'entrada futura no serviço — desfaça o pedido que a trouxe. `REQUEST_ALREADY_UNDONE` / `REQUEST_NOT_UNDOABLE` (nada futuro a ' +
       'desfazer) / `NOTHING_TO_COVER` / `ALLOCATION_RESTORE_CONFLICT` (o titular já tem alocação aberta na faixa — defeito 17).',
     content: { 'application/json': { schema: ErrorResponseSchema } },

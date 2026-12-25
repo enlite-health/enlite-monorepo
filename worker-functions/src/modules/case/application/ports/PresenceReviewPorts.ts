@@ -3,7 +3,7 @@
  * a fila e a decisão passam por ele, e o WF só ENRIQUECE a leitura (nome do prestador, nº do caso) — para quem tem a célula
  * `presence_exception:review`. Nenhum tipo desta porta carrega endereço, coordenada, texto clínico nem texto livre.
  */
-export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'EXIT_DECLARED', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
+export const REVIEW_KINDS = ['EXCEPTION_PENDING', 'CLOCK_UNVERIFIED', 'ENTRY_REFUSED_NO_ENTRY'] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 export const DECISIONS = ['APPROVED', 'REFUSED'] as const;
@@ -16,7 +16,7 @@ export type ResolutionCode = (typeof RESOLUTION_CODES)[number];
 /** Um item da fila como o attendance o entrega: só ids, motivo, instantes e distância/precisão em metros inteiros. */
 export interface ReviewQueueEntry {
   kind: ReviewKind;
-  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED), `declaration_id` (EXIT_DECLARED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
+  /** `event_id` (EXCEPTION_PENDING, CLOCK_UNVERIFIED) ou `occurrence_id` (ENTRY_REFUSED_NO_ENTRY). */
   id: string;
   occurrenceId: string;
   workerId: string;
@@ -24,7 +24,7 @@ export interface ReviewQueueEntry {
   onDate: string | null;
   occurredAt: string;
   reason: string | null;
-  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | null;
+  exceptionKind: 'GEO_DECLARED' | 'GEO_SERVER_DISAGREES' | 'PLACE_UNPROVEN' | null;
   distanceM: number | null;
   accuracyM: number | null;
 }
@@ -76,6 +76,25 @@ export const reviewItemKey = (e: Pick<ReviewQueueEntry, 'kind' | 'id'>): string 
 
 export interface ReviewItemEnricher {
   enrich(items: ReadonlyArray<ReviewQueueEntry>): Promise<Map<string, ReviewItemFacts>>;
+}
+
+/** O mínimo para resolver turno, prestador e caso de qualquer item ligado a uma ocorrência (fila de revisão, ajuste pendente); `key` é a chave do chamador. */
+export interface EnrichTarget {
+  key: string;
+  occurrenceId: string;
+  workerId: string;
+  onDate: string | null;
+  occurredAt: string;
+}
+
+/** A MESMA resolução do `ReviewItemEnricher`, com a chave dada pelo chamador (spec 126 F10: ajustes pendentes). */
+export interface ItemFactsEnricher {
+  enrichKeyed(targets: ReadonlyArray<EnrichTarget>): Promise<Map<string, ReviewItemFacts>>;
+}
+
+/** Nome de exibição de pessoas do staff por uid (`users.display_name`). uid sem nome fica fora do mapa: a tela diz "otra persona". */
+export interface StaffNameDirectory {
+  staffNames(uids: string[]): Promise<Map<string, string>>;
 }
 
 /** O ator não tem país concedido, ou pediu um país fora do escopo dele. */

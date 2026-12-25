@@ -1,7 +1,9 @@
 import type { Application } from 'express';
 import type { Pool as PgPool } from 'pg';
 import { PubSubClient } from '@shared/events/PubSubClient';
-import { poolMax } from '@shared/database/DatabaseConnection';
+import { DatabaseConnection, poolMax } from '@shared/database/DatabaseConnection';
+import { createPermissionsModule } from '@modules/identity/permissions';
+import { PermissionDbQueryAccessGuard } from '../infrastructure/PermissionDbQueryAccessGuard';
 import { ServicePrincipalSecretManagerRepo } from '../infrastructure/ServicePrincipalSecretManagerRepo';
 import { McpAuditLogger } from '../infrastructure/McpAuditLogger';
 import { CapabilityRegistry } from '../application/CapabilityRegistry';
@@ -245,6 +247,11 @@ export function mountMcpRoutes(app: Application, dbPool: PgPool, opts: { twilio?
   // Porta do agente (spec 078, M2): header `x-enlite-agent-identity` presente => SÓ este caminho, em contexto de ATOR (não de sistema).
   const agentEntry = createAgentEntry(dbPool, opts.agent);
   const legacyContext = systemContextMiddleware('mcp:enlite-worker-mcp');
+  // SQL ad-hoc do conector claude.ai só para staff com a célula `mcp_db_query:read` (spec 124).
+  const dbQueryGuard = new PermissionDbQueryAccessGuard(
+    new AdminRepository(),
+    createPermissionsModule({ pool: dbPool, systemPool: DatabaseConnection.getInstance().getSystemPool() }).client,
+  );
 
   app.use(
     '/mcp',
@@ -258,6 +265,7 @@ export function mountMcpRoutes(app: Application, dbPool: PgPool, opts: { twilio?
       registry,
       serverName: 'enlite-worker-mcp',
       serverVersion: '1.0.0',
+      dbQueryGuard,
       ...(oauth !== undefined
         ? { oauthVerifier: oauth.verifier, resourceMetadataUrl: oauth.resourceMetadataUrl }
         : {}),

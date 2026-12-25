@@ -13,6 +13,10 @@ export interface PendingRow {
   tab?: TabId;
   /** Presente só quando `kind === 'document'` (token `doc_*` específico). */
   token?: string;
+  /** Tokens pendentes desta linha, na ordem do servidor, sem repetição (aba: os campos dela; documento: ele mesmo). */
+  tokens: string[];
+  /** Primeiro token da linha: o botão da linha leva a ele (`buildProfileUrl(destinationFor(firstToken))`). */
+  firstToken: string;
 }
 
 /**
@@ -42,19 +46,20 @@ export function buildPendingRows(missingFields: string[], profession?: string | 
   const documentsTokens = missingFields.filter((token) => destinationFor(token).tab === 'documents');
 
   const pendingTabsSet = new Set<TabId>(registrationTokens.map((token) => destinationFor(token).tab));
-  const registrationRows: PendingRow[] = REGISTRATION_TAB_ORDER.filter((tab) => pendingTabsSet.has(tab)).map(
-    (tab) => ({ key: tab, kind: 'registration', tab }),
-  );
+  const registrationRows: PendingRow[] = REGISTRATION_TAB_ORDER.filter((tab) => pendingTabsSet.has(tab)).map((tab) => {
+    const tokens = [...new Set(registrationTokens.filter((token) => destinationFor(token).tab === tab))];
+    return { key: tab, kind: 'registration', tab, tokens, firstToken: tokens[0] };
+  });
 
   const requiredDocTokens = requiredDocTypesFor(profession).map((docType) => `doc_${docType}`);
   const hasGenericDocToken = documentsTokens.some((token) => !token.startsWith('doc_'));
 
   const documentRows: PendingRow[] = hasGenericDocToken
-    ? [{ key: 'documents-generic', kind: 'document-generic' }]
+    ? [{ key: 'documents-generic', kind: 'document-generic', tokens: documentsTokens, firstToken: documentsTokens[0] }]
     : [
         ...requiredDocTokens.filter((token) => documentsTokens.includes(token)),
         ...documentsTokens.filter((token) => !requiredDocTokens.includes(token)),
-      ].map((token) => ({ key: token, kind: 'document', token }));
+      ].map((token) => ({ key: token, kind: 'document', token, tokens: [token], firstToken: token }));
 
   return [...registrationRows, ...documentRows];
 }
