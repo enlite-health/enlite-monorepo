@@ -4694,6 +4694,13 @@
   },
   {
    "entry": "index",
+   "method": "POST",
+   "path": "/v1/persons/:personId/chat-push",
+   "declaracao": "worker-functions/src/modules/identity/interfaces/chatPushRoute.ts:17",
+   "owner": "auth"
+  },
+  {
+   "entry": "index",
    "method": "GET",
    "path": "/v1/workers/:workerId/device",
    "declaracao": "worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:22",

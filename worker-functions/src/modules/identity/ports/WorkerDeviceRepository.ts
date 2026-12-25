@@ -40,6 +40,13 @@ export interface WorkerDeviceRepository {
   findAuthUid(workerId: string): Promise<string | null>;
 }
 
+/** Who gets a chat push (spec 134). Kept apart from the repository port: only the push request reads it. */
+export interface ChatPushRecipients {
+  /** Worker files of the person (merged people included) that have an active device with a token. */
+  findWorkersWithPushOf(personId: string): Promise<string[]>;
+  personExists(personId: string): Promise<boolean>;
+}
+
 /** Revogação de sessão do Firebase (molde: `areasClaim.ts`). */
 export interface SessionRevoker {
   revokeRefreshTokens(uid: string): Promise<void>;
