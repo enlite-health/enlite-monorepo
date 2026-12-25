@@ -1,0 +1,56 @@
+#!/bin/bash
+# Spec 134 phase 0: runs on every boot of the chat-engine VM (Container-Optimized OS). Never print a secret.
+set -euo pipefail
+umask 077
+
+retry() {
+  for _ in $(seq 30); do "$@" && return 0; sleep 20; done
+  return 1
+}
+
+metadata() { curl -sf -H 'Metadata-Flavor: Google' "http://metadata.google.internal/computeMetadata/v1/instance/$1"; }
+
+# /run is tmpfs: secret files do not survive a reboot.
+RUN=/run/chat
+mkdir -p $RUN/cloudsql /var/lib/chat
+chmod 700 $RUN
+chown 65532:65532 $RUN/cloudsql # uid of the cloud-sql-proxy image
+
+TOKEN=$(metadata service-accounts/default/token | sed -n 's/.*"access_token": *"\([^"]*\)".*/\1/p')
+
+# secret <name> <file>: latest version of a Secret Manager secret. Retries while IAM propagates.
+secret() {
+  curl -sf --retry 20 --retry-delay 15 --retry-all-errors -o $RUN/response -H "Authorization: Bearer $TOKEN" \
+    "https://secretmanager.googleapis.com/v1/projects/${project_id}/secrets/$1/versions/latest:access"
+  sed -n 's/.*"data": *"\([^"]*\)".*/\1/p' $RUN/response | base64 -d >"$2"
+  rm $RUN/response
+  [ -s "$2" ] || { echo "secret $1 came back empty"; exit 1; }
+}
+
+secret chat-tinode-conf $RUN/tinode.conf
+
+# The root filesystem of COS is read-only: docker credentials go under /var.
+export HOME=/var/lib/chat
+docker-credential-gcr configure-docker --registries=${registry_host}
+retry docker pull -q ${images.proxy}
+retry docker pull -q ${images.tinode}
+
+# The COS host firewall drops inbound by default; who may reach these ports is decided by the VPC firewall.
+iptables -w -C INPUT -p tcp -m multiport --dports 6060,16060 -j ACCEPT 2>/dev/null ||
+  iptables -w -A INPUT -p tcp -m multiport --dports 6060,16060 -j ACCEPT
+
+# chat-auth-stub: phase 0 container still on the disk of the existing machine.
+docker rm -f chat-engine chat-auth-stub chat-sql-proxy >/dev/null 2>&1 || true
+
+# --mount and not -v: the socket directory carries the connection name, which has ':'.
+docker run -d --name chat-sql-proxy --restart=always --network host \
+  --mount type=bind,source=$RUN/cloudsql,target=/cloudsql \
+  ${images.proxy} --unix-socket /cloudsql ${sql_connection_name}
+
+# The engine exits with code 1 if chat-service does not answer at start; --restart=always tries again.
+# Not the image entrypoint: it logs to a file, and here the log must reach stderr.
+docker run -d --name chat-engine --restart=always --network host \
+  --mount type=bind,source=$RUN/cloudsql,target=/cloudsql \
+  --mount type=bind,source=$RUN/tinode.conf,target=/cfg/tinode.conf,readonly \
+  --entrypoint /bin/sh ${images.tinode} -c \
+  'cd /opt/tinode && ./init-db --config=/cfg/tinode.conf --data= && exec ./tinode --config=/cfg/tinode.conf --static_data=./static --cluster_self= --pprof_url='

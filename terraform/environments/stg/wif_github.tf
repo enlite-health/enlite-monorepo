@@ -12,9 +12,11 @@ locals {
     { repo = "enlite-health/triage-service", ref = "refs/heads/staging" },
     # patient-service: o deploy-stg.yml do repo roda em push na `main` (mesmo ref do deploy de prd; não há branch `staging` no repo).
     { repo = "enlite-health/patient-service", ref = "refs/heads/main" },
+    # chat-service (spec 134): its deploy.yml runs on push to `main`. Kept last: the live condition is this join order.
+    { repo = "enlite-health/chat-service", ref = "refs/heads/main" },
   ]
   # Repos que nasceram no HCL (sem binding à mão para importar): `import` de objeto inexistente derruba o plan.
-  github_wif_repos_novos = ["enlite-health/patient-service"]
+  github_wif_repos_novos = ["enlite-health/patient-service", "enlite-health/chat-service"]
 }
 
 resource "google_iam_workload_identity_pool" "github" {

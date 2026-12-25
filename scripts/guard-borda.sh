@@ -4,7 +4,7 @@
 #   - google_compute_target_https_proxy / target_ssl_proxy sem `ssl_policy`;
 #   - google_compute_backend_service sem `security_policy`;
 #   - google_compute_ssl_policy fora de profile MODERN|RESTRICTED ou com min_tls_version diferente de TLS_1_2|TLS_1_3;
-#   - `timeout_sec` em google_compute_backend_service (serverless NEG: fixo e não configurável, doc D-5).
+#   - `timeout_sec` em google_compute_backend_service sem instance group (serverless NEG: fixo e não configurável, doc D-5).
 # Uso: guard-borda.sh <terraform/>   ->  exit 0 ok · 1 violação · 2 entrada inválida (inclui "nenhum proxy": zero é falha)
 # Limite: casa atributo de 1º nível (2 espaços, formato do `terraform fmt`); `terraform fmt -check` no CI garante o formato.
 set -u
@@ -38,7 +38,8 @@ while IFS= read -r b; do
   [ -n "$b" ] || continue
   nb=$((nb + 1))
   tem_attr "$b" $'\001  security_policy *= *[^ ]' || falha "${b%%$'\001'*} sem security_policy (Cloud Armor)"
-  tem_attr "$b" $'\001  timeout_sec *=' && falha "${b%%$'\001'*} define timeout_sec (não configurável em serverless NEG)"
+  tem_attr "$b" $'\001  timeout_sec *=' && ! tem_attr "$b" $'\001 +group *= *google_compute_instance_group\\.' &&
+    falha "${b%%$'\001'*} define timeout_sec (não configurável em serverless NEG)"
 done < <(blocos google_compute_backend_service)
 [ "$nb" -gt 0 ] || { echo "ERRO: nenhum google_compute_backend_service em $TF (zero é falha)"; exit 2; }
 

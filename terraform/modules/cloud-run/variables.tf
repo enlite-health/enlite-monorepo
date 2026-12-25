@@ -68,3 +68,9 @@ variable "execution_environment" {
   default     = null
   description = "EXECUTION_ENVIRONMENT_GEN1|GEN2. null = não declara (stg). Em prd o vivo é GEN2 em 5 serviços; sem declarar, o plan pede para zerar."
 }
+
+variable "vpc_access" {
+  type        = object({ network = string, subnetwork = string })
+  default     = null
+  description = "Direct VPC egress (private ranges only). null = not declared."
+}

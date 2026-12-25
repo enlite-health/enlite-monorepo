@@ -7,6 +7,7 @@ import { ConfirmWipe as ConfirmWipeUseCase } from '../../application/ConfirmWipe
 import { GetDevice as GetDeviceUseCase } from '../../application/GetDevice';
 import { GetDeviceStatus as GetDeviceStatusUseCase } from '../../application/GetDeviceStatus';
 import { RegisterDevice as RegisterDeviceUseCase } from '../../application/RegisterDevice';
+import { GetReplacedDevice as GetReplacedDeviceUseCase } from '../../application/GetReplacedDevice';
 import { RevokeDevice as RevokeDeviceUseCase } from '../../application/RevokeDevice';
 import { PgWorkerDeviceRepository } from '../../infrastructure/PgWorkerDeviceRepository';
 import { FirebaseSessionRevoker } from '../../infrastructure/FirebaseSessionRevoker';
@@ -33,6 +34,7 @@ const STATUS: Record<string, number> = {
 export interface WorkerDeviceHandlers {
   register: RegisterDeviceUseCase;
   get: GetDeviceUseCase;
+  replaced: GetReplacedDeviceUseCase;
   status: GetDeviceStatusUseCase;
   revoke: RevokeDeviceUseCase;
   confirmWipe: ConfirmWipeUseCase;
@@ -55,6 +57,7 @@ export class WorkerDeviceController {
     return new WorkerDeviceController({
       register: new RegisterDeviceUseCase(devices, cipher),
       get: new GetDeviceUseCase(devices),
+      replaced: new GetReplacedDeviceUseCase(devices),
       status: new GetDeviceStatusUseCase(devices),
       revoke: new RevokeDeviceUseCase(devices, new FirebaseSessionRevoker(), push, cipher),
       confirmWipe: new ConfirmWipeUseCase(devices),
@@ -102,6 +105,15 @@ export class WorkerDeviceController {
     if (!body.success) return this.fail(res, 'INVALID_INSTALLATION_ID', 'wiped');
     const result = await this.uc.confirmWipe.execute({ workerId: String(req.params.workerId ?? ''), installationId: body.data.installationId });
     if (result.isFailure) return this.fail(res, result.error as string, 'wiped');
+    res.json({ success: true, data: result.getValue() });
+  }
+
+  /** POST, not GET: the installation id stays out of URLs and access logs. */
+  async replaced(req: Request, res: Response): Promise<void> {
+    const body = wipedBody.safeParse(req.body);
+    if (!body.success) return this.fail(res, 'INVALID_INSTALLATION_ID', 'replaced');
+    const result = await this.uc.replaced.execute({ workerId: String(req.params.workerId ?? ''), installationId: body.data.installationId });
+    if (result.isFailure) return this.fail(res, result.error as string, 'replaced');
     res.json({ success: true, data: result.getValue() });
   }
 }
