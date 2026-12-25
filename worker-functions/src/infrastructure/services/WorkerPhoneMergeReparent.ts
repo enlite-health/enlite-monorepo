@@ -49,6 +49,25 @@ function applicationsFirst(a: string, b: string): number {
   return Number(b === 'worker_job_applications') - Number(a === 'worker_job_applications');
 }
 
+/**
+ * `worker_devices` allows one active row per worker (partial unique index, invisible to the constraint discovery).
+ * Before moving the rows, keep only the device in use: the survivor's when the survivor is the account making the
+ * request (the app signs every call with that account's active device), otherwise the most recently registered one.
+ */
+function keepOneActiveDevice(survivorId: string, absorbedId: string, executedBy: string | null): ReparentQuery {
+  return {
+    sql: `UPDATE worker_devices
+             SET status = 'revogado', revoked_at = NOW(), revoked_reason = 'substituido'
+           WHERE id IN (
+             SELECT d.id FROM worker_devices d JOIN workers w ON w.id = d.worker_id
+              WHERE d.worker_id IN ($1, $2) AND d.status = 'ativo'
+              ORDER BY (w.id = $1 AND w.auth_uid IS NOT DISTINCT FROM $3) DESC, d.registered_at DESC, d.id
+             OFFSET 1)`,
+    params:      [survivorId, absorbedId, executedBy],
+    description: 'revoke:worker_devices:extra_active',
+  };
+}
+
 function reparentSetClause(table: string, col: string): string {
   const extra = REPARENT_EXTRA_SET[table];
   return extra ? `${col} = $1, ${extra}` : `${col} = $1`;
@@ -74,8 +93,12 @@ export function buildReparentQueries(
   survivorId: string,
   absorbedId: string,
   discoveredFks: FkTableInfo[],
+  executedBy: string | null = null,
 ): ReparentQuery[] {
   const queries: ReparentQuery[] = [];
+  if (discoveredFks.some((f) => f.table === 'worker_devices')) {
+    queries.push(keepOneActiveDevice(survivorId, absorbedId, executedBy));
+  }
 
   for (const cfg of [...discoveredFks].sort((a, b) => applicationsFirst(a.table, b.table))) {
     const col = cfg.fk_column;

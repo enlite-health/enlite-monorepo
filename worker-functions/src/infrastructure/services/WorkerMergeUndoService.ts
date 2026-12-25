@@ -42,6 +42,16 @@ export async function undoMergeTx(
 
     // Carimba QUEM desfez — só quando houve reversão real (não em no-op idempotente).
     if (!result.alreadyUndone) {
+      // Gives the survivor back the device this merge revoked (same transaction, so revoked_at = audit created_at).
+      // A device that already confirmed the wipe, or a survivor with a newer active device, stays as it is.
+      await client.query(
+        `UPDATE worker_devices
+            SET status = 'ativo', revoked_at = NULL, revoked_reason = NULL
+          WHERE worker_id = $1 AND revoked_reason = 'substituido' AND wiped_at IS NULL
+            AND revoked_at = (SELECT created_at FROM worker_merge_audit WHERE id = $2)
+            AND NOT EXISTS (SELECT 1 FROM worker_devices WHERE worker_id = $1 AND status = 'ativo')`,
+        [survivorId, mergeAuditId],
+      );
       await recordUndoAudit(client, mergeAuditId, undoAudit ?? {});
       // Desfaz a união das PESSOAS (iam) feita por este merge — só com reversão real,
       // na mesma transação, antes do COMMIT.

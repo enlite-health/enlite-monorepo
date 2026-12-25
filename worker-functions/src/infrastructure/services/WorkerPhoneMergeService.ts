@@ -316,7 +316,7 @@ export class WorkerPhoneMergeService {
       //    "recuperamos N postulações" do vínculo self-service).
       const MOVE_KINDS = ['reparent:update:', 'reparent:1to1_move_if_empty:', 'reparent:Nto1_update:'];
       const rowsReparented: Record<string, number> = {};
-      const reparentQueries = buildReparentQueries(survivorId, absorbedId, fks);
+      const reparentQueries = buildReparentQueries(survivorId, absorbedId, fks, audit.executedBy);
       await client.query(DEFER_REQUEST_KEY);
       for (const q of reparentQueries) {
         const r = await client.query(q.sql, q.params);
