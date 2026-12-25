@@ -12,6 +12,7 @@ import { WorkerPhoneMergeService } from '../../src/infrastructure/services/Worke
 import { ExecuteAdminMergeUseCase } from '../../src/application/dedup/ExecuteAdminMergeUseCase';
 import { AccountLinkController } from '../../src/modules/account-link/AccountLinkController';
 import { createAccountLinkRoutes } from '../../src/modules/account-link/accountLinkRoutes';
+import { PgWorkerDeviceRepository } from '../../src/modules/identity/infrastructure/PgWorkerDeviceRepository';
 import { mockAuthMiddleware } from '../../src/modules/identity/infrastructure/MockAuthMiddleware';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -92,22 +93,22 @@ async function adminMerge(survivor: Account, absorbed: Account): Promise<number>
 
 const undo = (auditId: number) => new WorkerPhoneMergeService().undoMerge(auditId);
 
-describe('account link route (HTTP): the account making the request keeps its device', () => {
-  async function linkOverHttp(me: Account, other: Account) {
-    const app = express();
-    app.use(express.json());
-    app.use('/api', createAccountLinkRoutes(new AccountLinkController(pool), {
-      requireAuth: () => mockAuthMiddleware,
-      requirePermission: () => (_q: express.Request, _s: express.Response, next: express.NextFunction) => next(),
-    } as never));
-    const http = request(app);
-    const token = 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: me.uid, email: `${me.uid}@example.com`, country: 'AR' })).toString('base64');
-    const start = await http.post('/api/workers/me/account-link/start').set('Authorization', token).send({ phone: other.phone });
-    expect(start.status).toBe(200);
-    return http.post('/api/workers/me/account-link/confirm').set('Authorization', token)
-      .send({ phone: other.phone, verificationSid: start.body.data.verificationSid, otp: '123456' });
-  }
+async function linkOverHttp(me: Account, other: Account) {
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createAccountLinkRoutes(new AccountLinkController(pool), {
+    requireAuth: () => mockAuthMiddleware,
+    requirePermission: () => (_q: express.Request, _s: express.Response, next: express.NextFunction) => next(),
+  } as never));
+  const http = request(app);
+  const token = 'Bearer mock_' + Buffer.from(JSON.stringify({ uid: me.uid, email: `${me.uid}@example.com`, country: 'AR' })).toString('base64');
+  const start = await http.post('/api/workers/me/account-link/start').set('Authorization', token).send({ phone: other.phone });
+  expect(start.status).toBe(200);
+  return http.post('/api/workers/me/account-link/confirm').set('Authorization', token)
+    .send({ phone: other.phone, verificationSid: start.body.data.verificationSid, otp: '123456' });
+}
 
+describe('account link route (HTTP): the account making the request keeps its device', () => {
   it('both active: joins, keeps my device although the other was registered later, and undo restores both', async () => {
     const me = await account();
     const other = await account(syntheticPhone());
@@ -122,6 +123,20 @@ describe('account link route (HTTP): the account making the request keeps its de
     const { rows } = await pool.query<{ id: string }>(`SELECT id FROM worker_merge_audit WHERE survivor_id = $1`, [me.id]);
     await undo(Number(rows[0].id));
     expect(await devices(me, other)).toEqual({ [mine]: active(me), [theirs]: active(other) });
+  });
+
+  it('login already merged into the account: the account device stays (auth_uid differs from the request)', async () => {
+    const me = await account();
+    const oldLogin = await account();
+    await pool.query(`UPDATE workers SET merged_into_id = $1 WHERE id = $2`, [me.id, oldLogin.id]);
+    const other = await account(syntheticPhone());
+    const mine = await device(me, 10); // devices of a merged login are registered under the canonical worker
+    const theirs = await device(other, 1);
+
+    const res = await linkOverHttp(oldLogin, other);
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('merged');
+    expect(await devices(me, other)).toEqual({ [mine]: active(me), [theirs]: replaced(me) });
   });
 });
 
@@ -159,6 +174,37 @@ describe('admin merge (no device session): the most recently registered active d
     await pool.query(`UPDATE worker_devices SET wiped_at = NOW() WHERE id = $1`, [old]);
     await undo(auditId);
     expect((await devices(kept))[old]).toEqual(replaced(kept));
+  });
+
+  it.each([
+    ['wiped', (_owner: Account, id: string) => pool.query(`UPDATE worker_devices SET wiped_at = NOW() WHERE id = $1`, [id])],
+    ['revoked by an operator', (owner: Account) => new PgWorkerDeviceRepository(pool).revokeActive(owner.id, 'qa-operator')],
+  ])('undo gives the absorbed device back without reactivating it when it was %s after the merge', async (kind, happens) => {
+    const kept = await account();
+    const absorbed = await account();
+    await device(kept, 10);
+    const inUse = await device(absorbed, 1);
+
+    const auditId = await adminMerge(kept, absorbed);
+    await happens(kept, inUse);
+    const after = (await devices(kept))[inUse];
+    await undo(auditId);
+
+    expect((await devices(absorbed))[inUse]).toEqual({ ...after, owner: absorbed.id });
+    const { rows } = await pool.query(`SELECT wiped_at, revoked_reason FROM worker_devices WHERE id = $1`, [inUse]);
+    expect(kind === 'wiped' ? rows[0].wiped_at : rows[0].revoked_reason).toBeTruthy();
+  });
+
+  it('undo does not reactivate the absorbed device the merge revoked and that then wiped', async () => {
+    const kept = await account();
+    const absorbed = await account();
+    await device(kept, 1);
+    const old = await device(absorbed, 10);
+
+    const auditId = await adminMerge(kept, absorbed);
+    await pool.query(`UPDATE worker_devices SET wiped_at = NOW() WHERE id = $1`, [old]);
+    await undo(auditId);
+    expect((await devices(absorbed))[old]).toEqual(replaced(absorbed));
   });
 
   it.each(['kept', 'absorbed'])('one active device (%s account): it stays active', async (side) => {

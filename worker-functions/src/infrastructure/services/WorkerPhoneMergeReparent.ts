@@ -18,6 +18,8 @@
  *   queries independentemente. Isso garante que não sobre FK órfã em nenhuma coluna.
  */
 
+import type { Pool, PoolClient } from 'pg';
+import { PgWorkerDeviceRepository } from '../../modules/identity';
 import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
 
 export interface ReparentQuery {
@@ -49,25 +51,6 @@ function applicationsFirst(a: string, b: string): number {
   return Number(b === 'worker_job_applications') - Number(a === 'worker_job_applications');
 }
 
-/**
- * `worker_devices` allows one active row per worker (partial unique index, invisible to the constraint discovery).
- * Before moving the rows, keep only the device in use: the survivor's when the survivor is the account making the
- * request (the app signs every call with that account's active device), otherwise the most recently registered one.
- */
-function keepOneActiveDevice(survivorId: string, absorbedId: string, executedBy: string | null): ReparentQuery {
-  return {
-    sql: `UPDATE worker_devices
-             SET status = 'revogado', revoked_at = NOW(), revoked_reason = 'substituido'
-           WHERE id IN (
-             SELECT d.id FROM worker_devices d JOIN workers w ON w.id = d.worker_id
-              WHERE d.worker_id IN ($1, $2) AND d.status = 'ativo'
-              ORDER BY (w.id = $1 AND w.auth_uid IS NOT DISTINCT FROM $3) DESC, d.registered_at DESC, d.id
-             OFFSET 1)`,
-    params:      [survivorId, absorbedId, executedBy],
-    description: 'revoke:worker_devices:extra_active',
-  };
-}
-
 function reparentSetClause(table: string, col: string): string {
   const extra = REPARENT_EXTRA_SET[table];
   return extra ? `${col} = $1, ${extra}` : `${col} = $1`;
@@ -93,12 +76,8 @@ export function buildReparentQueries(
   survivorId: string,
   absorbedId: string,
   discoveredFks: FkTableInfo[],
-  executedBy: string | null = null,
 ): ReparentQuery[] {
   const queries: ReparentQuery[] = [];
-  if (discoveredFks.some((f) => f.table === 'worker_devices')) {
-    queries.push(keepOneActiveDevice(survivorId, absorbedId, executedBy));
-  }
 
   for (const cfg of [...discoveredFks].sort((a, b) => applicationsFirst(a.table, b.table))) {
     const col = cfg.fk_column;
@@ -159,4 +138,30 @@ export function buildReparentQueries(
   }
 
   return queries;
+}
+
+/** Statements that carry rows TO the survivor; they feed the "recovered" summary of the self-service link. */
+const MOVE_KINDS = ['reparent:update:', 'reparent:1to1_move_if_empty:', 'reparent:Nto1_update:'];
+
+/** Moves every FK row to the survivor inside the merge transaction. */
+export async function reparentRows(
+  pool: Pool,
+  client: PoolClient,
+  join: { survivorId: string; absorbedId: string; survivorIsRequester: boolean; fks: FkTableInfo[] },
+): Promise<{ rowsReparented: Record<string, number>; devicesRevoked: number }> {
+  // Before moving: one active device per worker is a partial unique index, invisible to the constraint discovery.
+  const devicesRevoked = await new PgWorkerDeviceRepository(pool).revokeExtraOnJoin(client, join);
+  const rowsReparented: Record<string, number> = {};
+  await client.query(DEFER_REQUEST_KEY);
+  for (const q of buildReparentQueries(join.survivorId, join.absorbedId, join.fks)) {
+    const r = await client.query(q.sql, q.params);
+    if (MOVE_KINDS.some(k => q.description.startsWith(k))) {
+      const table = q.description.split(':')[2];
+      if (table && (r.rowCount ?? 0) > 0) {
+        rowsReparented[table] = (rowsReparented[table] ?? 0) + (r.rowCount ?? 0);
+      }
+    }
+  }
+  await client.query(CHECK_REQUEST_KEY);
+  return { rowsReparented, devicesRevoked };
 }
