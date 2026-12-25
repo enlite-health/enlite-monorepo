@@ -90,6 +90,7 @@ export class ClaimShellAbsorber implements IClaimShellAbsorber {
           phoneNormalized: imported.phone_normalized ?? '',
           category: 'ghost',
           legalFieldExceptions: [],
+          survivorIsRequester: true,
           audit: { source: 'claim_shell', executedBy: args.authUid, confirmedSamePerson: true },
           client,
           flow: 'CLAIM_SHELL_ABSORB',
