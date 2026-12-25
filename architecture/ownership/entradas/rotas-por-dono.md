@@ -515,7 +515,7 @@
 | 501 | GET | `/v1/workers/:workerId/device` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:22` | auth | devices (identity); montagem index.ts:666 |
 | 502 | POST | `/v1/workers/:workerId/device` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:21` | auth | devices (identity); montagem index.ts:666 |
 | 503 | POST | `/v1/workers/:workerId/device/wiped` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:23` | auth | devices (identity); montagem index.ts:666 |
-| 515 | POST | `/v1/workers/:workerId/device/replaced` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:24` | auth | devices (identity); montagem index.ts:781 |
+| 516 | POST | `/v1/workers/:workerId/device/replaced` | `worker-functions/src/modules/identity/interfaces/workerDeviceRoutes.ts:24` | auth | devices (identity); montagem index.ts:781 |
 | 504 | GET | `/api/worker-applications/prescreening-eligibility` | `worker-functions/src/modules/matching/interfaces/routes/workerApplicationsRoutes.ts:21` | scheduler | vaga/candidatura/enquadre/entrevista (spec 114); montagem index.ts:566 |
 | 505 | POST | `/api/internal/prescreening/events` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningEventsInternalRoutes.ts:37` | scheduler | eventos do prescreening-service mudam o card (spec 114); montagem index.ts:1034 |
 | 506 | POST | `/api/internal/prescreening/job-postings/:jobPostingId/load` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningQuestionnaireInternalRoutes.ts:26` | scheduler | carga do questionario da vaga (spec 114); montagem index.ts:1041 |
