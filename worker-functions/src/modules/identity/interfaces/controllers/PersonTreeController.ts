@@ -32,4 +32,33 @@ export class PersonTreeController {
       res.status(500).json({ success: false, error: 'Falha ao resolver a árvore' });
     }
   }
+
+  /** `GET /v1/persons/root?login=<uid>|personId=<uuid>` (spec 134). Read only: never `iam.ensure_person`. */
+  async root(req: Request, res: Response): Promise<void> {
+    const { login, personId } = req.query;
+    const byLogin = typeof login === 'string' && login !== '' && personId === undefined;
+    const byPersonId = typeof personId === 'string' && UUID_RE.test(personId) && login === undefined;
+    if (!byLogin && !byPersonId) {
+      res.status(400).json({ success: false, error: 'Provide exactly one of login or personId (uuid)' });
+      return;
+    }
+    try {
+      const result = await this.pool.query<{ pid: string | null }>(
+        byLogin
+          ? `SELECT iam.person_root(iam.resolve_person('firebase', $1)) AS pid`
+          : `SELECT iam.person_root($1::uuid) AS pid`,
+        [byLogin ? login : personId],
+      );
+      const root = result.rows[0]?.pid;
+      if (!root) {
+        res.status(404).json({ success: false, error: 'Unknown person' });
+        return;
+      }
+      res.json({ personId: root });
+    } catch (error) {
+      // name only: the message may echo the login or the id
+      logger.error({ error: error instanceof Error ? error.name : 'error' }, '[persons/root] failed to resolve root');
+      res.status(500).json({ success: false, error: 'Failed to resolve person root' });
+    }
+  }
 }
