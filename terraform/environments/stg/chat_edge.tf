@@ -1,5 +1,5 @@
 # Spec 134 phase 0: public edge of the chat engine. Own load balancer because module `edge-lb` cannot block a path.
-# NOT APPLIED: apply is a human act (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md, apply-2).
+# Applied to stage on 24-25/12/2026 with targeted plans; any new apply is a human act (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md, apply-2).
 
 resource "google_compute_global_address" "chat" {
   project = var.project_id

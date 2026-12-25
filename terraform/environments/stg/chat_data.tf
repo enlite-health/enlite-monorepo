@@ -1,5 +1,5 @@
 # Spec 134 phase 0: database, identity and image registry of the chat engine (Tinode). The engine runs on a fixed Compute Engine VM.
-# NOT APPLIED: apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md).
+# Applied to stage on 24-25/12/2026 with targeted plans; any new apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md).
 
 # Dedicated instance. No authorized_networks (module default): access only through the Cloud SQL connector.
 # `tinode` is not declared on purpose: the engine's init-db creates it and fails if it already exists empty.
@@ -53,14 +53,22 @@ module "ar_chat" {
   location      = "southamerica-west1"
 }
 
+# Condition shared by every Cloud SQL grant on this instance. Descriptions stay per grant: changing one replaces the binding.
+locals {
+  chat_db_only = {
+    title      = "only-enlite-chat-db"
+    expression = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_chat_db.name}\""
+  }
+}
+
 # Cloud SQL only on enlite-chat-db (same condition pattern as `patient_sql_ar_db`).
 resource "google_project_iam_member" "chat_engine_sql" {
   project = var.project_id
   role    = "roles/cloudsql.client"
   member  = module.sa_chat_engine.member
   condition {
-    title       = "only-enlite-chat-db"
+    title       = local.chat_db_only.title
     description = "spec 134: chat engine reaches only enlite-chat-db"
-    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_chat_db.name}\""
+    expression  = local.chat_db_only.expression
   }
 }

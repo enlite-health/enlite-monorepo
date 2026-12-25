@@ -1,2 +1,4 @@
 project_id = "enlite-stg"
 region     = "southamerica-west1"
+# Person allowed to impersonate chat-stage-tester (stage proofs of spec 134).
+chat_stage_tester_member = "user:someone@example.com"

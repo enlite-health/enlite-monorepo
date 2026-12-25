@@ -1,6 +1,6 @@
 # Spec 134 phase 1: chat-service (the NestJS service the chat engine calls to authenticate logins). Own identity, image
 # registry, database and secrets on the chat instance of phase 0 (chat_data.tf).
-# NOT APPLIED: apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-1-apply.md).
+# Applied to stage on 24-25/12/2026 with targeted plans; any new apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-1-apply.md).
 # Same mold as patient_service.tf. Env vars and secret mounts are written by the service's deploy (module ignore_changes).
 
 module "sa_chat_service" {
@@ -102,9 +102,9 @@ resource "google_project_iam_member" "chat_service_sql" {
   role     = each.value
   member   = module.sa_chat_service.member
   condition {
-    title       = "only-enlite-chat-db"
+    title       = local.chat_db_only.title
     description = "spec 134: chat-service reaches only enlite-chat-db"
-    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_chat_db.name}\""
+    expression  = local.chat_db_only.expression
   }
 }
 
@@ -113,9 +113,9 @@ resource "google_project_iam_member" "github_deploy_chat_sql" {
   role    = "roles/cloudsql.client"
   member  = module.sa_github_deploy.member
   condition {
-    title       = "only-enlite-chat-db"
+    title       = local.chat_db_only.title
     description = "spec 134: chat-service migrations reach only enlite-chat-db"
-    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_chat_db.name}\""
+    expression  = local.chat_db_only.expression
   }
 }
 

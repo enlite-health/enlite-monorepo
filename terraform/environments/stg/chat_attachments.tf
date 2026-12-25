@@ -1,4 +1,5 @@
-# Spec 134 phase 7: chat attachments, uploaded and downloaded by signed URL. NOT APPLIED.
+# Spec 134 phase 7: chat attachments, uploaded and downloaded by signed URL.
+# Applied to stage on 24-25/12/2026 with targeted plans.
 module "chat_attachments_bucket" {
   source                      = "../../modules/storage"
   name                        = "enlite-stg-chat-attachments"

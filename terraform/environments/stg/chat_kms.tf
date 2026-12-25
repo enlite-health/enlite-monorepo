@@ -1,5 +1,5 @@
 # Spec 134 phase 3: key that wraps the conversation keys. Chat only, apart from the provider data keys.
-# NOT APPLIED. Old versions keep opening what they wrapped, so rotation does not touch the database.
+# Applied to stage on 24-25/12/2026 with targeted plans. Old versions keep opening what they wrapped, so rotation does not touch the database.
 resource "google_kms_key_ring" "chat" {
   project  = var.project_id
   name     = "enlite-chat"

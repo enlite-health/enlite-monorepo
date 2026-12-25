@@ -1,5 +1,5 @@
 # Spec 134 phases 2 and 6: events topic, job schedules and the stage proof identity of chat-service.
-# NOT APPLIED: apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-1-apply.md).
+# Applied to stage on 24-25/12/2026 with targeted plans; any new apply is a human act, with -target per resource (ebrain specs/134-servico-de-chat/evidencias/fase-1-apply.md).
 resource "google_project_service" "chat_scheduler" {
   project            = var.project_id
   service            = "cloudscheduler.googleapis.com"
@@ -36,16 +36,25 @@ module "sa_chat_scheduler" {
 }
 
 # Cloud Scheduler has no southamerica-west1 location, hence southamerica-east1.
-resource "google_cloud_scheduler_job" "chat_publish_pending_events" {
+locals {
+  chat_scheduler_jobs = {
+    "publish-pending-events" = "* * * * *"
+    "reconcile-membership"   = "*/5 * * * *"
+    "request-pending-pushes" = "* * * * *"
+  }
+}
+
+resource "google_cloud_scheduler_job" "chat_jobs" {
+  for_each  = local.chat_scheduler_jobs
   project   = var.project_id
   region    = "southamerica-east1"
-  name      = "chat-publish-pending-events"
-  schedule  = "* * * * *"
+  name      = "chat-${each.key}"
+  schedule  = each.value
   time_zone = "Etc/UTC"
 
   http_target {
     http_method = "POST"
-    uri         = "${module.cloud_run_chat_service.uri}/internal/jobs/publish-pending-events"
+    uri         = "${module.cloud_run_chat_service.uri}/internal/jobs/${each.key}"
 
     oidc_token {
       service_account_email = module.sa_chat_scheduler.email
@@ -56,44 +65,19 @@ resource "google_cloud_scheduler_job" "chat_publish_pending_events" {
   depends_on = [google_project_service.chat_scheduler]
 }
 
-resource "google_cloud_scheduler_job" "chat_reconcile_membership" {
-  project   = var.project_id
-  region    = "southamerica-east1"
-  name      = "chat-reconcile-membership"
-  schedule  = "*/5 * * * *"
-  time_zone = "Etc/UTC"
-
-  http_target {
-    http_method = "POST"
-    uri         = "${module.cloud_run_chat_service.uri}/internal/jobs/reconcile-membership"
-
-    oidc_token {
-      service_account_email = module.sa_chat_scheduler.email
-      audience              = module.cloud_run_chat_service.uri
-    }
-  }
-
-  depends_on = [google_project_service.chat_scheduler]
+moved {
+  from = google_cloud_scheduler_job.chat_publish_pending_events
+  to   = google_cloud_scheduler_job.chat_jobs["publish-pending-events"]
 }
 
-resource "google_cloud_scheduler_job" "chat_request_pending_pushes" {
-  project   = var.project_id
-  region    = "southamerica-east1"
-  name      = "chat-request-pending-pushes"
-  schedule  = "* * * * *"
-  time_zone = "Etc/UTC"
+moved {
+  from = google_cloud_scheduler_job.chat_reconcile_membership
+  to   = google_cloud_scheduler_job.chat_jobs["reconcile-membership"]
+}
 
-  http_target {
-    http_method = "POST"
-    uri         = "${module.cloud_run_chat_service.uri}/internal/jobs/request-pending-pushes"
-
-    oidc_token {
-      service_account_email = module.sa_chat_scheduler.email
-      audience              = module.cloud_run_chat_service.uri
-    }
-  }
-
-  depends_on = [google_project_service.chat_scheduler]
+moved {
+  from = google_cloud_scheduler_job.chat_request_pending_pushes
+  to   = google_cloud_scheduler_job.chat_jobs["request-pending-pushes"]
 }
 
 # Stage proofs only: a person impersonates this account to call the service. No project role.

@@ -1,6 +1,6 @@
 # Spec 134 phase 0: fixed Compute Engine VM that runs the chat engine (REST 6060 behind the load balancer, gRPC 16060 private).
 # Cloud Run is out: it delivers traffic to one port per service and chat-service needs gRPC too.
-# NOT APPLIED: apply is a human act (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md, apply-2).
+# Applied to stage on 24-25/12/2026 with targeted plans; any new apply is a human act (ebrain specs/134-servico-de-chat/evidencias/fase-0-apply.md, apply-2).
 
 locals {
   chat_registry_host = "southamerica-west1-docker.pkg.dev"
