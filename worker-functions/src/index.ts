@@ -81,7 +81,7 @@ import { createAdminNotificationRoutes } from '@modules/inapp-notification/inter
 import { AdminPatientDiagnosesController } from '@modules/diagnosis/interfaces/controllers/AdminPatientDiagnosesController';
 import { AdminTerminologySearchController } from '@modules/terminology/interfaces/controllers/AdminTerminologySearchController';
 import { UserController, resolveCountryScope, sealUnclassifiedRoutes, createAdminRecordCountryScopeRoutes } from '@modules/identity';
-import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, FcmReminderPushSender, KmsTokenCipher, requireWorkerDeviceService, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
+import { AdminController, GoogleIdentityService, createAuthTelemetryRoutes, createAdminUsersRoutes, createAdminStaffDirectoryRoutes, createAdminAreaMembershipRoutes, AreaMembershipController, createAdminWorkerDeviceRoutes, createWorkerDeviceServiceRoutes, WorkerDeviceController, FcmPushSender, FcmReminderPushSender, KmsTokenCipher, requireWorkerDeviceService, createChatPushRoutes, requireChatPushService, ChatPushController, createPermissionPanelRoutes, createPermissionPanelWriteRoutes, principalUid } from '@modules/identity';
 import { createAdminPresenceRoutes } from '@modules/presence';
 import { routeClass, markRouteClass, createMeAuthzRouter, createMeSimulationRouter, ENLITE_TENANT_ID } from '@modules/identity/permissions';
 import {
@@ -779,6 +779,10 @@ app.use('/v1', createMeAreasRouter(authMiddleware.requireAuth(), DatabaseConnect
 app.use('/v1', createPersonTreeRouter(requirePersonTreeService, DatabaseConnection.getInstance().getPool()));
 // Aparelho da cuidadora (spec 077, D795): BFF registra/lê/confirma apagamento. Fail-closed sem `WORKER_DEVICE_ALLOWED_SAS`.
 app.use('/v1', createWorkerDeviceServiceRoutes(requireWorkerDeviceService, workerDeviceController));
+// Spec 134: chat-service asks for the fixed "new message" push (OIDC + its own SA allowlist).
+const chatPushPool = DatabaseConnection.getInstance().getPool();
+const chatPushSender = new FcmReminderPushSender(chatPushPool, new KmsTokenCipher(), undefined, 'chat-push');
+app.use('/v1', createChatPushRoutes(requireChatPushService, ChatPushController.fromPool(chatPushPool, chatPushSender)));
 // NOTE: requireAuth (not requireAdmin) — auto-provisioning on first Google login.
 app.get('/api/admin/auth/profile', routeClass('client-policy'), authMiddleware.requireAuth(), (req: Request, res: Response) => {
   adminController.getProfile(req, res);

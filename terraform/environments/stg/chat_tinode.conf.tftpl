@@ -1,0 +1,56 @@
+// Spec 134 phase 0: hardened Tinode 0.25.5 configuration, rendered by templatefile(). Variables: api_key_salt,
+// auth_token_key, uid_key, db_password, sql_connection_name,
+// engine_auth_url (chat-service login route, carries the Basic credential). The rendered file holds secrets: never in VM metadata.
+// The DSN goes through the cloud-sql-proxy unix socket on the machine; TLS to the database is done by the proxy.
+{
+	"listen": ":6060",
+	"api_path": "/",
+	"cache_control": 39600,
+	"static_mount": "/",
+	"grpc_listen": ":16060",
+	"grpc_keepalive_enabled": true,
+	"api_key_salt": "${api_key_salt}",
+	"max_message_size": 131072,
+	"max_subscriber_count": 128,
+	"max_tag_count": 16,
+	"expvar": "-",
+	"server_status": "",
+	// The Google load balancer appends to X-Forwarded-For instead of overwriting it, so the header is not trusted.
+	"use_x_forwarded_for": false,
+	"allowed_origins": ["https://qas.enlite.health"],
+
+	"media": { "use_handler": "" },
+	"tls": { "enabled": false },
+
+	"auth_config": {
+		"logical_names": ["basic:rest", "rest:", "anonymous:"],
+		"rest": { "server_url": "${engine_auth_url}", "allow_new_accounts": true, "use_separate_endpoints": false },
+		"basic": { "add_to_tags": false, "min_login_length": 3, "min_password_length": 6 },
+		"token": { "expire_in": 3600, "serial_num": 1, "key": "${auth_token_key}" },
+		"code": { "expire_in": 900, "max_retries": 3, "code_length": 6 }
+	},
+
+	"store_config": {
+		"uid_key": "${uid_key}",
+		"max_results": 1024,
+		"use_adapter": "postgres",
+		"adapters": {
+			"postgres": {
+				"database": "tinode",
+				"dsn": "postgresql://chat_engine:${db_password}@/tinode?host=/cloudsql/${sql_connection_name}&sslmode=disable"
+			}
+		}
+	},
+
+	"acc_validation": {},
+	"acc_gc_config": { "enabled": false },
+
+	"push": [
+		{ "name": "tnpg", "config": { "enabled": false } },
+		{ "name": "fcm", "config": { "enabled": false } }
+	],
+
+	"webrtc": { "enabled": false },
+	"cluster_config": { "self": "" },
+	"plugins": []
+}

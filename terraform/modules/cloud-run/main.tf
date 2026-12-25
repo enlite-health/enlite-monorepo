@@ -17,6 +17,18 @@ resource "google_cloud_run_v2_service" "this" {
       "run.googleapis.com/startup-cpu-boost" = tostring(var.startup_cpu_boost)
     }
 
+    # Only for a caller that sets var.vpc_access; the others render no block.
+    dynamic "vpc_access" {
+      for_each = var.vpc_access == null ? [] : [var.vpc_access]
+      content {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = vpc_access.value.network
+          subnetwork = vpc_access.value.subnetwork
+        }
+      }
+    }
+
     containers {
       image = var.image
 
