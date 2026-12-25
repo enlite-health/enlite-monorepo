@@ -12,6 +12,8 @@ import { cellsOfRequest } from '@modules/identity/permissions';
 import { WORKER_PII_WRITE_CELL, canWriteWorkerPii } from '../../application/workerContainerAccess';
 import { isValidIsoBirthDate } from '@shared/utils/isValidIsoBirthDate';
 import type { EntityFieldDiff } from '@shared/audit/types';
+import { DatabaseConnection } from '@shared/database/DatabaseConnection';
+import { validateExperienceSelection } from '../../domain/experienceTypes';
 
 const AUDIT_REDACTED = '[redacted]';
 
@@ -121,6 +123,21 @@ export class AdminWorkerProfileController {
     const patch: WorkerProfilePatch = { workerId: id, ...parsed.data };
 
     try {
+      // Spec 131 (BO-05): the catalog check needs the stored value (legacy values must survive a re-save).
+      // A missing worker skips it so the use case answers 404.
+      if (parsed.data.experienceTypes !== undefined) {
+        const { rows } = await DatabaseConnection.getInstance()
+          .getPool()
+          .query<{ experience_types: string[] | null }>('SELECT experience_types FROM workers WHERE id = $1', [id]);
+        if (rows.length > 0) {
+          const check = validateExperienceSelection(parsed.data.experienceTypes, rows[0].experience_types ?? []);
+          if (!check.ok) {
+            res.status(400).json({ success: false, error: 'Invalid experience types', details: { reason: check.reason } });
+            return;
+          }
+        }
+      }
+
       const result = await this.useCase.execute(patch, {
         source: 'admin_panel',
         actorUid: uid,

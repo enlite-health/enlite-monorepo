@@ -8,8 +8,6 @@
  *   R02-2  "Ligação feita" → F adiantado para +24 h da ligação; F sai nos 2 meios e a R02 encerra          [E048, E050, E051]
  *   R02-3  cadastro completo (worker.registration_completed) fecha a R02 e abre a R03 [E049]
  *   R03-1  P-L3 +24 h variante A (só falta o questionário): WhatsApp e e-mail                               [E059, E062]
- *   R03-2  P-L3 variante B (falta documento) com a R02 FECHADA sai no WhatsApp                              [E060]
- *   R03-3  P-L3 variante B com a R02 ABERTA NÃO sai (o e-mail e o resto da R03 saem)                         [E061]
  *   R03-4  P-L4 +72 h nos 2 meios · R03-5 P-E +4 dias nos 2 meios e a R03 encerra                           [E063–E066]
  *   R03-6  +24 h → sinal "Contato do recrutador" · R03-7 +48 h → sinal "Bloqueados"                         [E067, E068]
  * O TEMPO: o relógio da API é o real e o Cloud Tasks é só log na stack; "o tempo chegou" = puxar o `due_at` GRAVADO para o passado e chamar a
@@ -58,7 +56,7 @@ function zoneInsideWindow(): string {
 
 type StepRow = { id: string; step_code: string; medium: string; variant: string; due_at: Date; status: string; skip_reason: string | null; outbox_id: string | null; email_message_id: string | null };
 type Inst = { id: string; started_at: Date; ended_at: Date | null; end_reason: string | null; job_posting_id: string | null };
-type Kind = 'incomplete' | 'complete' | 'completeWithEmptyUrl';
+type Kind = 'incomplete' | 'complete';
 type Case = { workerId: string; jobId: string };
 
 describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec 123 T071) @integration', () => {
@@ -90,7 +88,6 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
     if (!s) throw new Error(`passo ${code}/${medium} não existe na instância`);
     return s;
   };
-  const media = async (instanceId: string, code: string) => (await stepRows(instanceId, code)).map((s) => s.medium);
   const signals = async (instanceId: string) =>
     (await pool.query<{ id: string; kind: string; resolution: string | null; resolved_at: Date | null }>(
       `SELECT id, kind, resolution, resolved_at FROM regua_recruiter_signals WHERE instance_id = $1 ORDER BY opened_at, id`, [instanceId],
@@ -130,8 +127,7 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
     }
   }
 
-  /** AT + vaga viva + candidatura. `incomplete` = sem documento (o dono da completude diz que falta); `complete` = tudo; `completeWithEmptyUrl` = o dono
-   * da completude testa só `IS NOT NULL` e a régua testa "preenchido": URL '' do antecedente deixa o cadastro completo E o item pendente (R03 variante B). */
+  /** AT + vaga viva + candidatura. `incomplete` = sem documento (o dono da completude diz que falta); `complete` = tudo. */
   async function newCase(kind: Kind): Promise<Case> {
     seq += 1;
     const workerId = randomUUID();
@@ -151,17 +147,16 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
     await pool.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'INVITED', 'manual')`, [workerId, jobId]);
     const c: Case = { workerId, jobId };
     cases.push(c);
-    if (kind !== 'incomplete') await completeProfile(c, kind);
+    if (kind !== 'incomplete') await completeProfile(c);
     return c;
   }
-  async function completeProfile(c: Case, kind: 'complete' | 'completeWithEmptyUrl'): Promise<void> {
+  async function completeProfile(c: Case): Promise<void> {
     await completeWorkerProfile(pool, c.workerId, 'validated');
-    if (kind === 'completeWithEmptyUrl') await pool.query(`UPDATE worker_documents SET criminal_record_url = '' WHERE worker_id = $1`, [c.workerId]);
     const { rows: [m] } = await pool.query<{ missing: string[] }>(`SELECT fn_worker_missing_fields($1) AS missing`, [c.workerId]);
     expect(m.missing).toEqual([]); // o dono da completude diz "completo" — senão a postulação iria para a R02, não para a R03
   }
   /** Abre a R03 pela postulação de um AT completo; devolve a instância. */
-  const openR03 = async (kind: 'complete' | 'completeWithEmptyUrl'): Promise<{ c: Case; r03: Inst }> => {
+  const openR03 = async (kind: Kind): Promise<{ c: Case; r03: Inst }> => {
     const c = await newCase(kind);
     await applicationCreated(c);
     return { c, r03: await only(c, 'R03_PRESCREENING') };
@@ -276,7 +271,7 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
   // SUP-37 (T067b): DF-17 / E049 — o evento fecha a R02 e abre a R03 em todas as vagas.
   it('E049 cadastro completo (worker.registration_completed) encerra a R02 por STOPPED_BY_EVENT e abre a R03 da vaga', async () => {
     const { c, r02 } = await openR02();
-    await completeProfile(c, 'complete');
+    await completeProfile(c);
     await processEvent('worker.registration_completed', { workerId: c.workerId });
     expect((await only(c, 'R02_PENDING_PROFILE')).end_reason).toBe('STOPPED_BY_EVENT');
     expect((await stepRows(r02.id)).filter((s) => s.status === 'SCHEDULED')).toEqual([]);
@@ -293,36 +288,7 @@ describe('régua 02 + 03 · ramos do cadastro pendente e do pré-screening (spec
     await fire(r03.id, 'P_L3', /^regua_p_l3_a_es_ar$/);
   });
 
-  it('E060 P-L3 variante B (falta documento) com a Régua 02 FECHADA: sai no WhatsApp com o item pendente', async () => {
-    const c = await newCase('incomplete');
-    await applicationCreated(c);
-    const r02 = await only(c, 'R02_PENDING_PROFILE');
-    await pool.query(`UPDATE regua_instances SET ended_at = now(), end_reason = 'SEQUENCE_FINISHED' WHERE id = $1`, [r02.id]); // a R02 já fechou (F enviado)
-    await completeProfile(c, 'completeWithEmptyUrl');
-    await applicationCreated(c); // a MESMA postulação reentregue: agora completa → R03
-
-    const r03 = await only(c, 'R03_PRESCREENING');
-    const wa = await step(r03.id, 'P_L3', 'WHATSAPP');
-    expect(wa.variant).toBe('B');
-    near(wa.due_at, +r03.started_at + 24 * HOUR);
-    await fire(r03.id, 'P_L3', /^regua_p_l3_b_es_ar$/, ['WHATSAPP']);
-    const out = (await outboxOf(c)).filter((o) => /^regua_p_l3_/.test(o.template_slug));
-    expect(out.map((o) => o.template_slug)).toEqual(['regua_p_l3_b_es_ar']);
-  });
-
-  it('E061 P-L3 variante B NÃO sai com a Régua 02 ABERTA: nenhum P-L3 de WhatsApp na R03; e-mail, P0, P-L4 e P-E seguem', async () => {
-    const c = await newCase('incomplete');
-    await applicationCreated(c);
-    await completeProfile(c, 'completeWithEmptyUrl'); // completa, mas o evento de cadastro completo não chegou (E049): a R02 segue aberta
-    await applicationCreated(c);
-
-    expect((await only(c, 'R02_PENDING_PROFILE')).ended_at).toBeNull();
-    const r03 = await only(c, 'R03_PRESCREENING');
-    expect(await media(r03.id, 'P_L3')).toEqual(['EMAIL']); // nada de WhatsApp (nem A, nem B)
-    for (const code of ['P0', 'P_L1', 'P_L2', 'P_L4', 'P_E']) expect(await media(r03.id, code)).toEqual(['EMAIL', 'WHATSAPP']);
-    await fire(r03.id, 'P_L3', null, ['EMAIL']);
-    expect((await outboxOf(c)).filter((o) => /^regua_p_l3_/.test(o.template_slug))).toEqual([]);
-  });
+  // E060/E061 (P-L3 variante B, R02 fechada/aberta) viraram teste de unidade (regua03Prescreening.test.ts): depois da migration 626 (URL '' conta como faltante) o banco não constrói mais o caso B na abertura (R12).
 
   it('E063 E064 P-L4 +72 h: WhatsApp e e-mail', async () => {
     const { r03 } = await openR03('complete');

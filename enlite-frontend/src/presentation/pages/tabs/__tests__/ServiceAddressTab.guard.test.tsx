@@ -117,9 +117,31 @@ describe('ServiceAddressTab — gate do Siguiente (registerBeforeNextGuard)', ()
     });
   });
 
-  it('libera o avanço (true) quando o endereço está preenchido', async () => {
+  it('bloqueia o avanço (false) com texto preenchido mas SEM escolha na lista (sem ponto)', async () => {
     storeAddress = 'Av. Corrientes 1234, CABA';
     const { getGuard } = renderWithGuard();
+    await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+
+    const allowed = await getGuard()();
+
+    expect(allowed).toBe(false);
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+  });
+
+  it('bloqueia o avanço (false) com endereço antigo gravado em (0,0)', async () => {
+    storeAddress = 'Calle digitada 123';
+    mockGetProgress.mockResolvedValueOnce({ serviceAddress: storeAddress, serviceLat: 0, serviceLng: 0 });
+    const { getGuard } = renderWithGuard();
+    await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
+
+    expect(await getGuard()()).toBe(false);
+  });
+
+  it('libera o avanço (true) quando o endereço gravado tem ponto (veio de uma escolha)', async () => {
+    storeAddress = 'Av. Corrientes 1234, CABA';
+    mockGetProgress.mockResolvedValueOnce({ serviceAddress: storeAddress, serviceLat: -34.6037, serviceLng: -58.3816 });
+    const { getGuard } = renderWithGuard();
+    await waitFor(() => expect(mockGetProgress).toHaveBeenCalled());
 
     const allowed = await getGuard()();
 

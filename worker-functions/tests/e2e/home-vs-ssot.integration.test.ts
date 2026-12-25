@@ -109,8 +109,8 @@ describe('SSOT vazia ⇔ home sem missing (spec 130, banco real)', () => {
     { name: 'cadastro completo', gap: 'none', token: null, expected: [] },
     { name: 'sem sexo', gap: 'sex', token: 'sex', expected: ['sex'] },
     { name: 'sem disponibilidade', gap: 'availability', token: 'worker_availability', expected: ['availability'] },
-    { name: 'área de atendimento sem ponto', gap: 'area-no-point', token: 'worker_service_areas', expected: ['address'] },
-    { name: 'área de atendimento no ponto (0,0)', gap: 'area-zero', token: 'worker_service_areas', expected: ['address'] },
+    { name: 'área de atendimento sem ponto', gap: 'area-no-point', token: 'worker_service_area_unlocated', expected: ['address'] },
+    { name: 'área de atendimento no ponto (0,0)', gap: 'area-zero', token: 'worker_service_area_unlocated', expected: ['address'] },
     { name: 'sem nome', gap: 'first-name', token: 'first_name', expected: ['registration'] },
     { name: 'documento faltando', gap: 'documents', token: 'worker_documents', expected: ['registration'] },
   ];

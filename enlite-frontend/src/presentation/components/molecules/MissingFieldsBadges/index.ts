@@ -1,0 +1,1 @@
+export { MissingFieldsBadges } from './MissingFieldsBadges';

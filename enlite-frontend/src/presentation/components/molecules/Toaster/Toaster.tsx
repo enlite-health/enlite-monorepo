@@ -1,22 +1,29 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import { Text } from '@presentation/components/atoms/Text';
 import { useToastStore, type Toast } from '@presentation/stores/toastStore';
 
 const AUTO_DISMISS_MS = 3000;
+// F01: a failed save must stay readable long enough to act on it.
+const ERROR_DISMISS_MS = 8000;
 
 function ToastItem({ toast }: { toast: Toast }): JSX.Element {
   const { t } = useTranslation();
   const dismissToast = useToastStore((state) => state.dismissToast);
 
-  useEffect(() => {
-    const timer = setTimeout(() => dismissToast(toast.id), AUTO_DISMISS_MS);
-    return () => clearTimeout(timer);
-  }, [toast.id, dismissToast]);
-
   const isError = toast.type === 'error';
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => dismissToast(toast.id),
+      isError ? ERROR_DISMISS_MS : AUTO_DISMISS_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [toast.id, isError, dismissToast]);
+
   const isWarning = toast.type === 'warning';
   const Icon = isError || isWarning ? AlertCircle : CheckCircle2;
 
@@ -48,22 +55,45 @@ function ToastItem({ toast }: { toast: Toast }): JSX.Element {
   );
 }
 
+/** Drops success toasts when the route changes (F20); renders nothing. */
+function ClearSuccessOnRouteChange(): null {
+  const { pathname } = useLocation();
+  const lastPathname = useRef(pathname);
+
+  useEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    useToastStore.setState((state) => ({
+      toasts: state.toasts.filter((toast) => toast.type !== 'success'),
+    }));
+  }, [pathname]);
+
+  return null;
+}
+
 /**
  * Container global de toasts (notificações flutuantes). Renderizado uma vez em
  * App via portal no `document.body`. Os toasts vêm do `toastStore`; cada um se
- * auto-descarta após {@link AUTO_DISMISS_MS}.
+ * auto-descarta após {@link AUTO_DISMISS_MS} ({@link ERROR_DISMISS_MS} no erro).
+ * Toasts de sucesso não atravessam a navegação (F20): um "guardado" velho não aparece na home.
  */
 export function Toaster(): JSX.Element | null {
   const toasts = useToastStore((state) => state.toasts);
+  const inRouter = useInRouterContext();
 
   if (typeof document === 'undefined') return null;
 
-  return createPortal(
-    <div className="fixed top-4 right-4 z-[100] flex w-full max-w-sm flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
-      {toasts.map((toast) => (
-        <ToastItem key={toast.id} toast={toast} />
-      ))}
-    </div>,
-    document.body,
+  return (
+    <>
+      {inRouter && <ClearSuccessOnRouteChange />}
+      {createPortal(
+        <div className="fixed top-4 right-4 z-[100] flex w-full max-w-sm flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto">
+          {toasts.map((toast) => (
+            <ToastItem key={toast.id} toast={toast} />
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

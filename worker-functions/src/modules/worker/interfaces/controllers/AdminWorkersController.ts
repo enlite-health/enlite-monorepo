@@ -28,6 +28,7 @@ import {
   appendLanguageFilter,
 } from './AdminWorkersListHelpers';
 import { logger, reportError } from '@shared/logging';
+import { readWorkerMissingFieldsRaw } from '../../infrastructure/WorkerCompletenessRepository';
 import { operationDateOf } from '@shared/locale/civilClock';
 
 // ── Shared docs_validated enum ────────────────────────────────────────────────
@@ -134,12 +135,20 @@ export class AdminWorkersController {
         email: row.email as string | null,
         casesCount: parseInt((row.cases_count as string) ?? '0', 10),
         documentsStatus: row.documents_status as string,
-        documentsComplete: row.status === 'REGISTERED',
+        // O status do documento é o do documento; o do cadastro (`status`) vai em `missingFields`.
+        documentsComplete: row.documents_status === 'approved',
         status: row.status as string,
         platform: mapPlatformLabel((row.data_sources as string[]) ?? []),
         createdAt: row.created_at as string,
       },
     };
+  }
+
+  /** `missingFields` só para as linhas da página que não são DISABLED (K5: nunca no filtro nem no export). */
+  private async withMissingFields(page: WorkerListItem[]): Promise<WorkerListItem[]> {
+    const live = page.filter((w) => w.status !== 'DISABLED');
+    const missing = await readWorkerMissingFieldsRaw(this.db, live.map((w) => w.id));
+    return page.map((w) => (w.status === 'DISABLED' ? w : { ...w, missingFields: missing.get(w.id) ?? null }));
   }
 
   /** Appends the docs_validated WHERE fragment for 'all_validated' | 'pending_validation'. */
@@ -252,7 +261,9 @@ export class AdminWorkersController {
 
         const paginatedOffset = parseInt(offset, 10);
         const paginatedLimit = parseInt(limit, 10);
-        const data = filtered.slice(paginatedOffset, paginatedOffset + paginatedLimit).map(({ worker }) => worker);
+        const data = await this.withMissingFields(
+          filtered.slice(paginatedOffset, paginatedOffset + paginatedLimit).map(({ worker }) => worker),
+        );
         res.status(200).json({ success: true, data, total: filtered.length, limit: paginatedLimit, offset: paginatedOffset });
       } else {
         const countResult = await this.db.query(`SELECT COUNT(*) AS total FROM (${baseQuery}) AS sub`, params);
@@ -262,7 +273,9 @@ export class AdminWorkersController {
         params.push(parseInt(limit, 10), parseInt(offset, 10));
         const result = await this.db.query(dataQuery, params);
 
-        const data = (await Promise.all(result.rows.map((row) => this.decryptWorkerListRow(row)))).map(({ worker }) => worker);
+        const data = await this.withMissingFields(
+          (await Promise.all(result.rows.map((row) => this.decryptWorkerListRow(row)))).map(({ worker }) => worker),
+        );
         res.status(200).json({ success: true, data, total, limit: parseInt(limit, 10), offset: parseInt(offset, 10) });
       }
     } catch (error: unknown) {

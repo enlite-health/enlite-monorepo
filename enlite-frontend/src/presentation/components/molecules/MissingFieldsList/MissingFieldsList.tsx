@@ -44,13 +44,13 @@ export function MissingFieldsList({ tokens, onSelect }: MissingFieldsListProps) 
                     data-testid={`missing-field-${token}`}
                     onClick={() => onSelect(token)}
                     aria-label={t('publicVacancy.incompleteModal.goToField', { field: label })}
-                    className="flex items-center gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 group"
+                    className="flex items-center gap-2 min-h-[44px] rounded px-1 py-0.5 text-left transition-colors hover:bg-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-400 group"
                   >
-                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                    <Text as="span" size="sm" weight="medium" color="inherit" className="text-red-600 group-hover:underline flex-1">
+                    <AlertCircle className="w-4 h-4 text-neutral-600 shrink-0" />
+                    <Text as="span" size="sm" weight="medium" color="inherit" className="text-neutral-800 group-hover:underline flex-1">
                       {label}
                     </Text>
-                    <ChevronRight className="w-3.5 h-3.5 text-red-400 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <ChevronRight className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
                   </button>
                 );
               })}

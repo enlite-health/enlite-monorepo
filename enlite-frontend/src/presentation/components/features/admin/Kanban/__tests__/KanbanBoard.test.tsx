@@ -1151,3 +1151,41 @@ describe('KanbanBoard — convite de presentación por tipo de card (043 A3)', (
     expect(screen.getByTestId('presentation-invite-button')).toBeInTheDocument();
   });
 });
+
+// ── spec 131 BO-12 — coluna Bloqueados: Invitar e Reenviar desabilitados, com motivo ──
+// Os dois botões mandam WhatsApp real; o card da coluna Bloqueados não tem `isBlocked` (vem de
+// stages.BLOQUEADO), então hoje o tabuleiro os deixa ativos. "Mover a…" e "Rechazar" ficam.
+
+describe('KanbanBoard — Bloqueados sem Invitar/Reenviar (spec 131)', () => {
+  const onResendInvite = vi.fn(async () => null);
+  const onPresentationInvite = vi.fn(async (_workerId: string) => ({ status: 'queued' as const, outboxId: 'o1' }));
+  const reasonOf = (el: HTMLElement) => `${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`;
+
+  function board(column: 'BLOQUEADO' | 'COMPLETED') {
+    const stages = emptyStages();
+    stages[column] = [makeEncuadre({ id: 'w131', workerId: 'w-131', encuadreId: 'enc-131' })];
+    return render(
+      <KanbanBoard stages={stages} vacancyId="v" onMove={noop} onResendInvite={onResendInvite} onPresentationInvite={onPresentationInvite} />,
+    );
+  }
+
+  it('(5) card em Bloqueados: Invitar e Reenviar desabilitados com o motivo "Registro incompleto"', () => {
+    board('BLOQUEADO');
+    const invite = screen.getByTestId('presentation-invite-button');
+    const resend = screen.getByTestId('resend-button');
+    expect(invite).toBeDisabled();
+    expect(resend).toBeDisabled();
+    expect(reasonOf(invite)).toContain('admin.kanban.blockedActionReason');
+    expect(reasonOf(resend)).toContain('admin.kanban.blockedActionReason');
+    fireEvent.click(invite);
+    fireEvent.click(resend);
+    expect(onPresentationInvite).not.toHaveBeenCalled();
+    expect(onResendInvite).not.toHaveBeenCalled();
+  });
+
+  it('controle verde: o mesmo card fora de Bloqueados mantém os dois botões ativos', () => {
+    board('COMPLETED');
+    expect(screen.getByTestId('presentation-invite-button')).toBeEnabled();
+    expect(screen.getByTestId('resend-button')).toBeEnabled();
+  });
+});

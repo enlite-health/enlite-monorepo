@@ -80,6 +80,8 @@ const PANEL_CLASSES =
 const SCROLL_CLASSES = 'overflow-y-auto max-h-60';
 /** Altura que o painel pode ocupar (busca + lista de 15rem + respiro): abaixo disso no rodapé da tela, ele abre para CIMA. */
 const PANEL_ROOM_PX = 320;
+/** Height of the fixed bottom nav on phones (MobileBottomNav, `h-16`). */
+const BOTTOM_BAR_PX = 64;
 
 export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Combobox(props, ref) {
   const {
@@ -153,7 +155,9 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const { top, bottom } = triggerRef.current.getBoundingClientRect();
-    const below = window.innerHeight - bottom;
+    // The fixed mobile bottom nav (h-16, hidden from md up) covers the foot of the window: it is not room for the panel.
+    const bottomBar = window.matchMedia?.('(max-width: 767px)').matches ? BOTTOM_BAR_PX : 0;
+    const below = window.innerHeight - bottom - bottomBar;
     setDropUp(below < PANEL_ROOM_PX && top > below);
   }, [open]);
 
@@ -301,12 +305,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
   const knownLabels = (props.multiple ? props.value : props.value === '' ? [] : [props.value])
     .map(labelOf)
     .filter((l): l is string => l !== undefined);
-  const buttonLabel =
-    knownLabels.length === 0
-      ? placeholder
-      : knownLabels.length === 1
-        ? knownLabels[0]
-        : t('common.multiSelect.selectedCount', { count: knownLabels.length });
+  const buttonLabel = knownLabels.length === 0 ? placeholder : knownLabels.join(', ');
 
   const triggerTint = knownLabels.length > 0 ? valueClassName : placeholderClassName;
 
@@ -400,6 +399,7 @@ export const Combobox = forwardRef<HTMLButtonElement, ComboboxProps>(function Co
           weight="medium"
           color={triggerTint === undefined ? (knownLabels.length > 0 ? 'secondary' : 'muted') : 'inherit'}
           className={['truncate', triggerTint].filter(Boolean).join(' ')}
+          title={knownLabels.length > 1 ? buttonLabel : undefined}
         >
           {buttonLabel ?? ''}
         </Text>

@@ -2,9 +2,18 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { WorkerProfessionalCard } from '../WorkerProfessionalCard';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+// Spec 131 (T014): `realI18n` switches the key echo to the real ES resources for the BO-11 case.
+const realI18n = vi.hoisted(() => ({ on: false }));
+
+vi.mock('react-i18next', async () => {
+  const { default: es } = await import('@infrastructure/i18n/locales/es.json');
+  const real = (key: string, opts?: { defaultValue?: string }): string => {
+    let current: unknown = es;
+    for (const part of key.split('.')) current = (current as Record<string, unknown> | undefined)?.[part];
+    return typeof current === 'string' ? current : (opts?.defaultValue ?? key);
+  };
+  return { useTranslation: () => ({ t: (key: string, opts?: { defaultValue?: string }) => (realI18n.on ? real(key, opts) : key) }) };
+});
 
 const baseProps = {
   profession: 'Psicóloga',
@@ -140,5 +149,19 @@ describe('WorkerProfessionalCard', () => {
     );
     const dashes = screen.getAllByText('—');
     expect(dashes.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('WorkerProfessionalCard — profissão traduzida (spec 131 BO-11)', () => {
+  it('(6) profession=CAREGIVER mostra "Cuidador/a" (rótulo admin), nunca o enum cru', () => {
+    realI18n.on = true;
+    try {
+      render(<WorkerProfessionalCard {...baseProps} profession="CAREGIVER" />);
+      const card = screen.getByTestId('worker-professional-card');
+      expect(card.textContent).not.toContain('CAREGIVER');
+      expect(screen.getByText('Cuidador/a')).toBeInTheDocument();
+    } finally {
+      realI18n.on = false;
+    }
   });
 });

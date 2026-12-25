@@ -73,6 +73,9 @@ describe('cobertura de passos R03-R04', () => {
     expect((t('A', 'WHATSAPP') as WhatsAppTemplate).slug).toBe('regua_p_l3_a_pt_br');
     expect((t('B', 'WHATSAPP') as WhatsAppTemplate).slug).toBe('regua_p_l3_b_pt_br');
     expect(t('A', 'EMAIL')).toBe(t('B', 'EMAIL'));
+    // E060: o slug que o outbox recebe para a variante B em es-AR (a variante nasce no domínio, na abertura da R03)
+    const b = findTemplate({ stepCode: 'P_L3', medium: 'WHATSAPP', language: 'es-AR', variant: 'B' }) as WhatsAppTemplate;
+    expect(b.slug).toBe('regua_p_l3_b_es_ar');
   });
 });
 

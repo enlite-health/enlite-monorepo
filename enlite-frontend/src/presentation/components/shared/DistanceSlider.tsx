@@ -3,42 +3,31 @@ import { useState, useRef } from 'react';
 interface DistanceSliderProps {
   value: number;
   onChange: (value: number) => void;
-  min?: number;
-  max?: number;
   options?: number[];
 }
 
 export const DistanceSlider = ({
   value,
   onChange,
-  min = 1,
-  max = 50,
   options = [5, 10, 20, 50],
 }: DistanceSliderProps) => {
   const [isDragging, setIsDragging] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
 
-  const getSliderPosition = (val: number): number => {
-    // Ensure value is within bounds
-    const boundedVal = Math.max(min, Math.min(val, max));
-    return ((boundedVal - min) / (max - min)) * 100;
-  };
+  // Position by option index (evenly spaced stops), not by km: 5 and 10 km on a 1..50 scale were 35 px apart.
+  const nearestIndex = (val: number): number =>
+    options.reduce((best, curr, i) => (Math.abs(curr - val) < Math.abs(options[best] - val) ? i : best), 0);
+  const getSliderPosition = (val: number): number =>
+    options.length < 2 ? 0 : (nearestIndex(val) / (options.length - 1)) * 100;
 
   const calculateValueFromPosition = (clientX: number) => {
     if (!trackRef.current) return;
     const rect = trackRef.current.getBoundingClientRect();
     const x = Math.max(0, Math.min(clientX - rect.left, rect.width));
     const percentage = x / rect.width;
-    
-    // Calculate continuous value
-    const continuousValue = min + percentage * (max - min);
-    
-    // Snap to nearest option
-    const nearestOption = options.reduce((prev, curr) => 
-      Math.abs(curr - continuousValue) < Math.abs(prev - continuousValue) ? curr : prev
-    );
-    
-    onChange(nearestOption);
+
+    // Snap to the nearest stop
+    onChange(options[Math.round(percentage * (options.length - 1))]);
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -91,7 +80,7 @@ export const DistanceSlider = ({
         </div>
 
         {/* KM Labels - Clickable Shortcuts */}
-        <div className="relative w-full mt-2">
+        <div className="relative w-full mt-2 h-[44px]">
           {options.map((km) => {
             const position = getSliderPosition(km);
             
@@ -100,7 +89,7 @@ export const DistanceSlider = ({
                 key={km}
                 type="button"
                 onClick={() => onChange(km)}
-                className={`absolute font-lexend font-semibold text-[18px] sm:text-[24px] leading-[130%] transition-colors
+                className={`absolute min-h-[44px] min-w-[44px] px-1 font-lexend font-semibold text-[14px] sm:text-[24px] leading-[130%] transition-colors
                   ${value === km ? 'text-[#180149]' : 'text-[#6B7280] hover:text-[#374151]'}`}
                 style={{
                   left: `${position}%`,

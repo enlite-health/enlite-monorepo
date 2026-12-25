@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@presentation/hooks/useAuth';
 import { useState, useEffect, useMemo } from 'react';
 import { useWorkerApi } from '@presentation/hooks/useWorkerApi';
@@ -12,6 +13,7 @@ import { useWorkerJobsByRadius } from '@presentation/hooks/useWorkerJobsByRadius
 import type { JobRadiusKm } from '@domain/entities/WorkerJobByRadius';
 import { useWorkerNavItems } from '@presentation/config/workerNavigation';
 import { TopNavbar } from '@presentation/components/templates/DashboardLayout/TopNavbar';
+import { Text } from '@presentation/components/atoms';
 import { PendingTasksCard } from '@presentation/components/organisms/PendingTasksCard';
 import { useWorkerRegistrationStore } from '@presentation/stores/workerRegistrationStore';
 import { registrationVerdict } from '@presentation/utils/workerProgressValidation';
@@ -29,6 +31,18 @@ export const WorkerHome = (): JSX.Element => {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const navItems = useWorkerNavItems();
   const profilePhoto = useWorkerRegistrationStore((state) => state.data.generalInfo.profilePhoto);
+
+  // 131 F20: "registro completo" aparece 1× ao voltar do resumo (`state.fromSummary`); o state é limpo para um
+  // recarregar/voltar não repetir a confirmação.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const fromSummary = Boolean((location.state as { fromSummary?: boolean } | null)?.fromSummary);
+  const [showAllDone, setShowAllDone] = useState(false);
+  useEffect(() => {
+    if (!fromSummary) return;
+    setShowAllDone(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [fromSummary, navigate, location.pathname]);
 
   // Completude SÓ do servidor (Fase 1/DD1) — `missingFields` é a MESMA
   // função que decide a postulação (fn_worker_missing_fields), nunca
@@ -97,6 +111,12 @@ export const WorkerHome = (): JSX.Element => {
           country={workerData?.country}
           className="mb-8"
         />
+      )}
+
+      {showAllDone && isFullyRegistered && (
+        <div role="status" data-testid="registration-complete-confirmation" className="mb-6 rounded-[20px] bg-white p-4">
+          <Text weight="semibold" color="secondary">{t('profile.summary.allDone')}</Text>
+        </div>
       )}
 
       {isLoading && <div data-testid="radius-loading" className="mb-6 h-24 animate-pulse rounded-[20px] bg-gray-100" />}

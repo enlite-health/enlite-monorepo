@@ -35,6 +35,8 @@ interface WorkerDetailContentProps {
    * omits this). Still double-gated pela célula `worker:write` em runtime.
    */
   allowEdit?: boolean;
+  /** Called after the edit drawer saves, so the host (page title) refetches its own copy of the worker. */
+  onWorkerSaved?: () => void;
 }
 
 /**
@@ -43,7 +45,7 @@ interface WorkerDetailContentProps {
  * fetching, tab state and card layout — read-only except for document review
  * (page) and the test-account toggle.
  */
-export function WorkerDetailContent({ workerId, header, renderError, allowEdit = false }: WorkerDetailContentProps): JSX.Element {
+export function WorkerDetailContent({ workerId, header, renderError, allowEdit = false, onWorkerSaved }: WorkerDetailContentProps): JSX.Element {
   const { t } = useTranslation();
   // Editar o perfil chama PATCH /workers/:id/profile → worker:write. Sem papel:
   // a célula é o freio, e com o engine desligado o gate deixa passar (D268).
@@ -111,6 +113,7 @@ export function WorkerDetailContent({ workerId, header, renderError, allowEdit =
           dataSources={worker.dataSources}
           createdAt={worker.createdAt}
           updatedAt={worker.updatedAt}
+          missingFields={worker.missingFields}
         />
         </ContainerGate>
         <WorkerPersonalInfoCard
@@ -134,7 +137,7 @@ export function WorkerDetailContent({ workerId, header, renderError, allowEdit =
         <WorkerEditModal
           worker={worker}
           onClose={() => setIsEditOpen(false)}
-          onSaved={refetch}
+          onSaved={() => { refetch(); onWorkerSaved?.(); }}
         />
       )}
 

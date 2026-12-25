@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { ActiveWorkerDevice, WorkerDeviceStatusView } from '../domain/WorkerDevice';
 
 export interface RegisterDeviceRecord {
@@ -38,6 +39,32 @@ export interface WorkerDeviceRepository {
   findStatus(workerId: string): Promise<WorkerDeviceStatusView>;
   /** `workers.auth_uid` (uid do Firebase) da cuidadora; `null` = ficha inexistente. */
   findAuthUid(workerId: string): Promise<string | null>;
+}
+
+/** What the account join does to devices, always inside the caller's transaction. */
+export interface WorkerDeviceJoin {
+  /** Account join, in the caller's transaction: leaves one active device across both workers. Returns how many it revoked. */
+  revokeExtraOnJoin(tx: PoolClient, join: DeviceJoin): Promise<number>;
+  /** Join undo, in the caller's transaction: reactivates only what that join revoked and nothing touched since. */
+  restoreAfterJoinUndo(tx: PoolClient, undo: DeviceJoinUndo): Promise<{ reactivated: number; keptRevoked: number }>;
+}
+
+/** A phone that may still hand over what it has pending before wiping itself. */
+export interface ReplacedDeviceDirectory {
+  findReplaced(workerId: string, installationId: string): Promise<{ publicKey: string; revokedAt: Date } | null>;
+}
+
+export interface DeviceJoin {
+  survivorId: string;
+  absorbedId: string;
+  /** The survivor's session is making the request: its device is the one in use. */
+  survivorIsRequester: boolean;
+}
+
+export interface DeviceJoinUndo {
+  survivorId: string;
+  absorbedId: string;
+  mergeAuditId: number | bigint;
 }
 
 /** Revogação de sessão do Firebase (molde: `areasClaim.ts`). */

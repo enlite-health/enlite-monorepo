@@ -52,12 +52,19 @@ describe('regua03Prescreening — start', () => {
     const s = find(start(ctx({ pendingItem: true, r02Open: false })), 'P_L3', 'WHATSAPP');
     expect(minutesAfter(s)).toBe(1440);
     expect(s?.variant).toBe('B');
+    // e o único P-L3 de WhatsApp do plano (sem A ao lado); o e-mail segue
+    expect(start(ctx({ pendingItem: true, r02Open: false })).schedule.filter((x) => x.stepCode === 'P_L3' && x.medium === 'WHATSAPP')).toHaveLength(1);
   });
 
   it('E061 P-L3 variante B NÃO sai com a Régua 02 aberta (nem vira A: o documento falta)', () => {
     const plan = start(ctx({ pendingItem: true, r02Open: true }));
     expect(find(plan, 'P_L3', 'WHATSAPP')).toBeUndefined();
     expect(find(plan, 'P_L3', 'EMAIL')).toBeDefined(); // o reforço por e-mail segue
+    // nada de P-L3 WhatsApp (nem A, nem B) e o resto da R03 segue nos 2 meios
+    expect(plan.schedule.filter((s) => s.stepCode === 'P_L3').map((s) => s.medium)).toEqual(['EMAIL']);
+    for (const code of ['P0', 'P_L1', 'P_L2', 'P_L4', 'P_E'] as const) {
+      expect(plan.schedule.filter((s) => s.stepCode === code).map((s) => s.medium).sort()).toEqual(['EMAIL', 'WHATSAPP']);
+    }
   });
 
   it('E061 variante A não é suprimida pela Régua 02 aberta', () => {
