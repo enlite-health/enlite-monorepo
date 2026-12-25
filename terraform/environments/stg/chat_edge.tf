@@ -94,10 +94,54 @@ resource "google_compute_backend_service" "chat" {
   }
 }
 
+resource "google_compute_region_network_endpoint_group" "chat_service" {
+  project               = var.project_id
+  name                  = "chat-service"
+  region                = "southamerica-west1"
+  network_endpoint_type = "SERVERLESS"
+
+  cloud_run {
+    service = module.cloud_run_chat_service.name
+  }
+}
+
+# Serverless backend: no health check, port name or timeout.
+resource "google_compute_backend_service" "chat_service" {
+  project               = var.project_id
+  name                  = "chat-service"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = google_compute_security_policy.chat.id
+
+  backend {
+    group = google_compute_region_network_endpoint_group.chat_service.id
+  }
+
+  log_config {
+    enable      = true
+    sample_rate = 1.0
+  }
+}
+
+# Only the client routes reach chat-service; everything else, including its job and engine routes, stays on the engine.
 resource "google_compute_url_map" "chat" {
   project         = var.project_id
   name            = "chat-edge"
   default_service = google_compute_backend_service.chat.id
+
+  host_rule {
+    hosts        = ["*"]
+    path_matcher = "chat"
+  }
+
+  path_matcher {
+    name            = "chat"
+    default_service = google_compute_backend_service.chat.id
+
+    path_rule {
+      paths   = ["/v1/me/*"]
+      service = google_compute_backend_service.chat_service.id
+    }
+  }
 }
 
 resource "google_compute_ssl_policy" "chat" {

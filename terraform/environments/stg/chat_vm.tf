@@ -160,3 +160,8 @@ resource "google_compute_firewall" "chat_engine_grpc" {
     ports    = ["16060"]
   }
 }
+
+# Ephemeral internal address: it can change if the VM is replaced, so read it again after any replacement.
+output "chat_engine_internal_ip" {
+  value = google_compute_instance.chat_engine.network_interface[0].network_ip
+}
