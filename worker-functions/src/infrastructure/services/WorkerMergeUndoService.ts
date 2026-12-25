@@ -12,6 +12,7 @@ import type { Pool } from 'pg';
 import { withActorContext } from '@shared/database/actorContext';
 import { logger } from '@shared/logging';
 import type { UndoAuditContext } from '../../application/dedup/DedupTypes';
+import { PgWorkerDeviceRepository } from '../../modules/identity';
 import { restoreSnapshot } from './WorkerMergeSnapshotService';
 import { recordUndoAudit } from './WorkerMergeAuditWriter';
 
@@ -31,6 +32,8 @@ export async function undoMergeTx(
   }
   const { survivor_id: survivorId, absorbed_id: absorbedId } = auditRes.rows[0];
 
+  let devices = { reactivated: 0, keptRevoked: 0 };
+
   // The identity of the request goes into the transaction: the itinerary tables refuse a session without a country.
   const { alreadyUndone } = await withActorContext(pool, async (client) => {
     // Undo reinsere WJAs no absorvido (BEFORE INSERT em trg_enforce_worker_registered).
@@ -42,6 +45,7 @@ export async function undoMergeTx(
 
     // Carimba QUEM desfez — só quando houve reversão real (não em no-op idempotente).
     if (!result.alreadyUndone) {
+      devices = await new PgWorkerDeviceRepository(pool).restoreAfterJoinUndo(client, { survivorId, absorbedId, mergeAuditId });
       await recordUndoAudit(client, mergeAuditId, undoAudit ?? {});
       // Desfaz a união das PESSOAS (iam) feita por este merge — só com reversão real,
       // na mesma transação, antes do COMMIT.
@@ -57,6 +61,8 @@ export async function undoMergeTx(
     survivorId,
     absorbedId,
     alreadyUndone,
+    devices_reactivated: devices.reactivated,
+    devices_kept_revoked: devices.keptRevoked,
     undone_by: undoAudit?.undoneBy ?? 'system',
     undone_by_email: undoAudit?.undoneByEmail ?? null,
     undo_ip_address: undoAudit?.ipAddress ?? null,
