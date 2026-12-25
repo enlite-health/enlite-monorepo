@@ -111,6 +111,8 @@ export { FcmPushSender } from './infrastructure/FcmPushSender';
 export { FcmReminderPushSender } from './infrastructure/FcmReminderPushSender';
 export { KmsTokenCipher } from './infrastructure/KmsTokenCipher';
 export { requireWorkerDeviceService } from './interfaces/middleware/requireWorkerDeviceService';
+export { createChatPushRoutes, requireChatPushService } from './interfaces/chatPushRoute';
+export { ChatPushController } from './interfaces/controllers/ChatPushController';
 export { createAdminStaffDirectoryRoutes } from './interfaces/routes/adminStaffDirectoryRoutes';
 export { AdminStaffDirectoryController } from './interfaces/controllers/AdminStaffDirectoryController';
 // Heartbeat de presença mudou para módulo PRÓPRIO em 22/09/2026 (change

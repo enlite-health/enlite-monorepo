@@ -41,6 +41,13 @@ export interface WorkerDeviceRepository {
   findAuthUid(workerId: string): Promise<string | null>;
 }
 
+/** Who gets a chat push (spec 134). Kept apart from the repository port: only the push request reads it. */
+export interface ChatPushRecipients {
+  /** Worker files of the person (merged people included) that have an active device with a token. */
+  findWorkersWithPushOf(personId: string): Promise<string[]>;
+  personExists(personId: string): Promise<boolean>;
+}
+
 /** What the account join does to devices, always inside the caller's transaction. */
 export interface WorkerDeviceJoin {
   /** Account join, in the caller's transaction: leaves one active device across both workers. Returns how many it revoked. */

@@ -528,3 +528,4 @@
 | 513 | POST | `/api/internal/prescreening/reminders` | `worker-functions/src/modules/matching/interfaces/routes/prescreeningReminderInternalRoutes.ts:20` | scheduler | lembrete do pre-screening do chat novo, OIDC da SA na allowlist, so Twilio/template oficial (spec 120 T608); montagem index.ts:1066 |
 | 514 | GET | `/api/workers/me/prescreening/open` | `worker-functions/src/index.ts:579` | scheduler | questionario de pre-selecao aberto da propria prestadora, so ids (spec 120); montagem direta |
 | 515 | GET | `/v1/persons/root` | `worker-functions/src/modules/identity/interfaces/personTreeRoute.ts:19` | auth | root person of a login or person id, service to service (spec 134); montagem index.ts:779 |
+| 517 | POST | `/v1/persons/:personId/chat-push` | `worker-functions/src/modules/identity/interfaces/chatPushRoute.ts:17` | auth | fixed new-message push, requested by chat-service, service to service (spec 134); montagem index.ts:785 |

@@ -1,6 +1,8 @@
 import type { Pool, PoolClient } from 'pg';
+import { excludeDisabledWorkersSql } from '@shared/database/activeWorkerFilter';
 import type { ActiveWorkerDevice, WorkerDeviceStatusView } from '../domain/WorkerDevice';
 import type {
+  ChatPushRecipients,
   RegisteredDevice,
   RegisterDeviceRecord,
   RevokedDeviceView,
@@ -16,7 +18,7 @@ import type {
  * este arquivo não importa o logger de propósito. A unicidade do ativo é do índice `uq_worker_devices_ativo_por_worker`.
  * A tabela não tem RLS (como `otp_challenges`): `pool.connect()` cru, sem contexto de ator, é o molde do WF para ela.
  */
-export class PgWorkerDeviceRepository implements WorkerDeviceRepository, WorkerDeviceJoin, ReplacedDeviceDirectory {
+export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPushRecipients, WorkerDeviceJoin, ReplacedDeviceDirectory {
   constructor(private readonly pool: Pick<Pool, 'connect' | 'query'>) {}
 
   async registerReplacingActive(record: RegisterDeviceRecord): Promise<RegisteredDevice> {
@@ -181,5 +183,22 @@ export class PgWorkerDeviceRepository implements WorkerDeviceRepository, WorkerD
   async findAuthUid(workerId: string): Promise<string | null> {
     const { rows } = await this.pool.query<{ auth_uid: string }>(`SELECT auth_uid FROM workers WHERE id = $1`, [workerId]);
     return rows[0]?.auth_uid ?? null;
+  }
+
+  async findWorkersWithPushOf(personId: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ worker_id: string }>(
+      `SELECT d.worker_id
+         FROM worker_devices d JOIN workers w ON w.id = d.worker_id
+        WHERE w.auth_uid IN (SELECT iam.person_login_uids($1::uuid))
+          AND d.status = 'ativo' AND d.fcm_token_enc IS NOT NULL
+          AND ${excludeDisabledWorkersSql('w')}`,
+      [personId],
+    );
+    return rows.map((r) => r.worker_id);
+  }
+
+  async personExists(personId: string): Promise<boolean> {
+    const { rows } = await this.pool.query<{ found: boolean }>(`SELECT iam.person_root($1::uuid) IS NOT NULL AS found`, [personId]);
+    return rows[0]?.found === true;
   }
 }
