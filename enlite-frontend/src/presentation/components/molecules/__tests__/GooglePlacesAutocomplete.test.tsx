@@ -720,7 +720,7 @@ describe('GooglePlacesAutocomplete — escolha obrigatória (regra de 24/12)', (
   });
 
   it('com guessFirstPredictionOnEnter=false, escolher de verdade (place completo) continua aplicando', async () => {
-    placeDevolvido = { formatted_address: ENDERECO, geometry: { location: { lat: () => -34.6, lng: () => -58.38 } } };
+    placeDevolvido = { formatted_address: ENDERECO, geometry: { location: { lat: () => -34.6, lng: () => -58.38 } as unknown as google.maps.LatLng } };
     stubGoogle({ predicoes: { valor: [], status: 'OK' }, detalhes: { valor: {}, status: 'OK' } });
     const onPlaceSelected = vi.fn();
 
