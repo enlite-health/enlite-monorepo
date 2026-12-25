@@ -7,6 +7,7 @@ import type {
   RevokedDeviceView,
   WorkerDeviceRepository,
   WorkerDeviceJoin,
+  ReplacedDeviceDirectory,
   DeviceJoin,
   DeviceJoinUndo,
 } from '../ports/WorkerDeviceRepository';
@@ -16,7 +17,7 @@ import type {
  * este arquivo não importa o logger de propósito. A unicidade do ativo é do índice `uq_worker_devices_ativo_por_worker`.
  * A tabela não tem RLS (como `otp_challenges`): `pool.connect()` cru, sem contexto de ator, é o molde do WF para ela.
  */
-export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPushRecipients, WorkerDeviceJoin {
+export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPushRecipients, WorkerDeviceJoin, ReplacedDeviceDirectory {
   constructor(private readonly pool: Pick<Pool, 'connect' | 'query'>) {}
 
   async registerReplacingActive(record: RegisterDeviceRecord): Promise<RegisteredDevice> {
@@ -153,6 +154,29 @@ export class PgWorkerDeviceRepository implements WorkerDeviceRepository, ChatPus
       params,
     );
     return { reactivated: reactivated.rowCount ?? 0, keptRevoked: kept.rows[0].total };
+  }
+
+  async findReplaced(workerId: string, installationId: string): Promise<{ publicKey: string; revokedAt: Date } | null> {
+    // Only a login replacement, judged on the phone's latest row. Anything that looks lost, erased or coming from an
+    // account join is out: after a join the pending ids belong to the absorbed worker and would be refused.
+    // shortcut: scans the merge snapshots (one row per merge), index the payload if that table grows large.
+    const { rows } = await this.pool.query<{ public_key: string; revoked_at: Date }>(
+      `SELECT r.public_key, r.revoked_at
+         FROM (SELECT * FROM worker_devices WHERE worker_id = $1 AND installation_id = $2
+                ORDER BY registered_at DESC, id LIMIT 1) r
+        WHERE r.revoked_reason = 'substituido' -- implies revoked; an active phone has no reason
+          AND NOT EXISTS (SELECT 1 FROM worker_devices b
+                           WHERE (b.worker_id = $1 OR b.installation_id = $2)
+                             AND ((b.revoked_reason = 'operador' AND b.revoked_at >= r.revoked_at)
+                                  OR (b.installation_id = $2 AND b.wiped_at >= r.revoked_at)))
+          AND NOT EXISTS (SELECT 1 FROM worker_merge_audit m
+                           WHERE m.survivor_id = $1 AND m.undone_at IS NULL AND m.created_at = r.revoked_at)
+          AND NOT EXISTS (SELECT 1 FROM worker_merge_snapshots s
+                           WHERE s.undone_at IS NULL
+                             AND s.payload->'fk_rows'->'worker_devices:worker_id' @> jsonb_build_array(jsonb_build_object('id', r.id)))`,
+      [workerId, installationId],
+    );
+    return rows[0] ? { publicKey: rows[0].public_key, revokedAt: rows[0].revoked_at } : null;
   }
 
   async findAuthUid(workerId: string): Promise<string | null> {

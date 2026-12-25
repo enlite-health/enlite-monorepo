@@ -56,6 +56,11 @@ export interface WorkerDeviceJoin {
   restoreAfterJoinUndo(tx: PoolClient, undo: DeviceJoinUndo): Promise<{ reactivated: number; keptRevoked: number }>;
 }
 
+/** A phone that may still hand over what it has pending before wiping itself. */
+export interface ReplacedDeviceDirectory {
+  findReplaced(workerId: string, installationId: string): Promise<{ publicKey: string; revokedAt: Date } | null>;
+}
+
 export interface DeviceJoin {
   survivorId: string;
   absorbedId: string;
