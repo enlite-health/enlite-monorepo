@@ -17,6 +17,8 @@
  *   - camelCase fields  → TS DTOs / computeStatus
  */
 
+import type { DocumentsStatus } from '../domain/WorkerDocuments';
+
 export type ProfessionClass = 'AT' | 'CUIDADOR' | 'UNKNOWN';
 
 /**
@@ -94,10 +96,27 @@ export function getRequiredSlugs(profession: string | null): string[] {
 
 /**
  * Returns the list of required camelCase field names for the given profession.
- * Used by WorkerDocumentsRepository.computeStatus.
+ * Used by WorkerDocumentsRepository to feed computeDocumentsStatus.
  */
 export function getRequiredCamelFields(profession: string | null): string[] {
   const cls = classifyProfession(profession);
   if (cls === 'AT') return [...BASE_CAMEL, ...AT_EXTRA_CAMEL];
   return [...BASE_CAMEL];
+}
+
+/**
+ * Compute documents_status from the values of the required documents (getRequiredColumns / getRequiredCamelFields).
+ * Owner of the rule: used by WorkerDocumentsRepository and by the merge (WorkerMergeDocumentFill).
+ *
+ * Status semantics:
+ *   pending    → 0 required fields filled
+ *   incomplete → at least 1 but not all required fields filled
+ *   submitted  → all required fields present
+ */
+export function computeDocumentsStatus(requiredValues: readonly unknown[]): DocumentsStatus {
+  const filled = requiredValues.filter((value) => !!value).length;
+
+  if (filled === 0) return 'pending';
+  if (filled < requiredValues.length) return 'incomplete';
+  return 'submitted';
 }

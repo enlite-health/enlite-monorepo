@@ -8,7 +8,7 @@ import {
   DocumentValidations,
 } from '../domain/WorkerDocuments';
 import type { WorkerDocExpiryDates } from '../domain/WorkerDocExpiry';
-import { getRequiredCamelFields } from '../application/workerDocumentPolicy';
+import { computeDocumentsStatus, getRequiredCamelFields } from '../application/workerDocumentPolicy';
 import { logger } from '@shared/logging';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 
@@ -339,26 +339,8 @@ export class WorkerDocumentsRepository implements IWorkerDocumentsRepository {
     return result.rows[0]?.profession ?? null;
   }
 
-  /**
-   * Compute documents_status based on which required fields are filled.
-   *
-   * Uses workerDocumentPolicy.getRequiredCamelFields as single source of truth.
-   *
-   * Status semantics:
-   *   pending    → 0 required fields filled
-   *   incomplete → at least 1 but not all required fields filled
-   *   submitted  → all required fields present
-   */
-  private computeStatus(
-    docs: Record<string, unknown>,
-    profession: string | null,
-  ): DocumentsStatus {
-    const required = getRequiredCamelFields(profession);
-    const filled = required.filter((field) => !!docs[field]).length;
-
-    if (filled === 0) return 'pending';
-    if (filled < required.length) return 'incomplete';
-    return 'submitted';
+  private computeStatus(docs: Record<string, unknown>, profession: string | null): DocumentsStatus {
+    return computeDocumentsStatus(getRequiredCamelFields(profession).map((field) => docs[field]));
   }
 
   /** Merge DTO over existing entity to produce a unified record for status computation. */

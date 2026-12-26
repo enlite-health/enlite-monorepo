@@ -26,6 +26,7 @@ import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
 import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
 import { handBackItineraryApplications } from '../../modules/matching/infrastructure/handBackItineraryApplications';
 import { clearNoticesOfUndoneMerge } from '../../modules/worker/infrastructure/clearNoticesOfUndoneMerge';
+import { takeBackInheritedDocuments } from '../../modules/worker/infrastructure/WorkerMergeDocumentFill';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -201,20 +202,18 @@ export async function restoreSnapshot(
     const [tableName, fkColumn] = tableKey.split(':');
     if (!tableName || !fkColumn) continue;
 
-    await restoreFkRows(client, {
-      tableName,
-      fkColumn,
-      survivorId,
-      absorbedId,
-      rows,
-    });
+    await restoreFkRows(client, { tableName, fkColumn, survivorId, absorbedId, rows });
   }
+  const tookDocuments = await takeBackInheritedDocuments(client, {
+    mergeAuditId, survivorId, absorbedRow: payload.fk_rows['worker_documents:worker_id']?.[0],
+  });
 
   await client.query(CHECK_REQUEST_KEY);
   await clearNoticesOfUndoneMerge(client, mergeAuditId);
 
   // 5b. Status pelo escritor único (DF-9), DEPOIS das FKs: o recálculo lê documentos/áreas já restaurados.
   await restoreStatusAfterUndo(client, absorbedId, payload.worker_row.status);
+  if (tookDocuments) await recalculateInTransaction(client, survivorId, { flow: 'MERGE_UNDO' });
 
   log.info({
     msg: 'snapshot_restored',
