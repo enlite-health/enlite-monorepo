@@ -1,15 +1,19 @@
-export type DocumentType =
-  | 'resume_cv'
-  | 'identity_document'
-  | 'identity_document_back'
-  | 'criminal_record'
-  | 'professional_registration'
-  | 'liability_insurance'
-  | 'monotributo_certificate'
-  | 'at_certificate'
-  | 'apto_psicofisico'
-  | 'analitico_universitario'
-  | 'carta_recomendacion';
+/** Every document type a worker can have. The file is in the column `<type>_url` of worker_documents and the validation under this key. */
+export const DOCUMENT_TYPES = [
+  'resume_cv',
+  'identity_document',
+  'identity_document_back',
+  'criminal_record',
+  'professional_registration',
+  'liability_insurance',
+  'monotributo_certificate',
+  'at_certificate',
+  'apto_psicofisico',
+  'analitico_universitario',
+  'carta_recomendacion',
+] as const;
+
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
 export interface DocumentValidationEntry {
   validatedBy: string;

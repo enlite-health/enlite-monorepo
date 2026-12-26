@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { selfUid } from '@shared/http/selfUid';
 import { GCSStorageService, DocumentType } from '../../infrastructure/GCSStorageService';
+import { DOCUMENT_TYPES } from '../../domain/WorkerDocuments';
 import { WorkerDocumentsRepository } from '../../infrastructure/WorkerDocumentsRepository';
 import { WorkerAdditionalDocumentsRepository } from '../../infrastructure/WorkerAdditionalDocumentsRepository';
 import { WorkerRepository } from '../../infrastructure/WorkerRepository';
@@ -12,13 +13,6 @@ import { assertDocumentPathBelongsToWorker, matchesOwnedDocumentPrefix, matchesO
 import { documentExpiryOf } from '../../domain/WorkerDocExpiry';
 import { operationDateOf } from '@shared/locale/operationDate';
 import { DocumentPathOwnershipError } from '../../infrastructure/GCSStorageService';
-
-const VALID_DOC_TYPES: DocumentType[] = [
-  'resume_cv', 'identity_document', 'identity_document_back', 'criminal_record',
-  'professional_registration', 'liability_insurance',
-  'monotributo_certificate', 'at_certificate',
-  'apto_psicofisico', 'analitico_universitario', 'carta_recomendacion',
-];
 
 const DOC_JS_FIELD: Record<DocumentType, string> = {
   resume_cv: 'resumeCvUrl',
@@ -104,9 +98,9 @@ export class WorkerDocumentsMeController {
       if (!authUid) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
       const { docType, contentType } = req.body as { docType: unknown; contentType?: unknown };
       console.log('[WorkerDocsMeCtrl.getUploadSignedUrl] docType:', docType, '| contentType:', contentType);
-      if (!docType || !VALID_DOC_TYPES.includes(docType as DocumentType)) {
+      if (!docType || !DOCUMENT_TYPES.includes(docType as DocumentType)) {
         console.warn('[WorkerDocsMeCtrl.getUploadSignedUrl] invalid docType:', docType);
-        res.status(400).json({ success: false, error: `docType must be one of: ${VALID_DOC_TYPES.join(', ')}` }); return;
+        res.status(400).json({ success: false, error: `docType must be one of: ${DOCUMENT_TYPES.join(', ')}` }); return;
       }
       const VALID_CONTENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
       const resolvedContentType = typeof contentType === 'string' && VALID_CONTENT_TYPES.includes(contentType)
@@ -131,7 +125,7 @@ export class WorkerDocumentsMeController {
       if (!authUid) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
       const { docType, filePath } = req.body as { docType: unknown; filePath: unknown };
       console.log('[WorkerDocsMeCtrl.saveDocumentPath] docType:', docType);
-      if (!docType || !VALID_DOC_TYPES.includes(docType as DocumentType) || !filePath) {
+      if (!docType || !DOCUMENT_TYPES.includes(docType as DocumentType) || !filePath) {
         console.warn('[WorkerDocsMeCtrl.saveDocumentPath] validation failed | docType:', docType, '| filePath present:', !!filePath);
         res.status(400).json({ success: false, error: 'docType and filePath are required' }); return;
       }
@@ -215,7 +209,7 @@ export class WorkerDocumentsMeController {
       const { type: docType } = req.params;
       console.log('[WorkerDocsMeCtrl.deleteDocument] authUid:', authUid, '| docType:', docType);
       if (!authUid) { res.status(401).json({ success: false, error: 'Unauthorized' }); return; }
-      if (!VALID_DOC_TYPES.includes(docType as DocumentType)) {
+      if (!DOCUMENT_TYPES.includes(docType as DocumentType)) {
         console.warn('[WorkerDocsMeCtrl.deleteDocument] invalid docType:', docType);
         res.status(400).json({ success: false, error: 'Invalid document type' }); return;
       }

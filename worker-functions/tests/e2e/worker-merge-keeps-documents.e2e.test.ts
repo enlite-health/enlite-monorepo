@@ -1,8 +1,9 @@
 /**
  * worker-merge-keeps-documents.e2e.test.ts @integration
  *
- * Joining two accounts keeps the documents of both, and the undo gives them back. Real routes over HTTP, real Postgres owned by
- * `enlite_app`, a login that is NOT a superuser, as in production. The superuser only seeds and reads back. Synthetic data only.
+ * Joining two accounts keeps the documents of both, and the undo gives them back. Real routes over HTTP, real Postgres. Every case
+ * runs in both roles that join in a deployed environment: the owner of the tables, NOT a superuser (production, `enlite_app`), and a
+ * member of `app_runtime` (stage, `enlite_runtime`). The superuser only seeds and reads back. Synthetic data only.
  */
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { completeWorkerProfile } from './helpers/aptoWorkerFixture';
@@ -11,10 +12,6 @@ import { createPlainOwnerDb, type PlainOwnerDb } from './helpers/plainOwnerDb';
 
 jest.setTimeout(300_000);
 const TAG = `wmkd${Date.now()}`;
-const SLUGS = [
-  'resume_cv', 'identity_document', 'identity_document_back', 'criminal_record', 'professional_registration', 'liability_insurance',
-  'monotributo_certificate', 'at_certificate', 'apto_psicofisico', 'analitico_universitario', 'carta_recomendacion',
-];
 const REVIEWER = '00000000-0000-4000-8000-00000000000a';
 const OTHER_REVIEWER = '00000000-0000-4000-8000-00000000000b';
 
@@ -24,16 +21,20 @@ const validation = (who: string): Row => ({ validated_by: `${who}@example.test`,
 
 let db: PlainOwnerDb;
 let app: AppDeFamilia;
+type Role = 'owner' | 'runtime';
+let role: Role = 'owner';
+/** From the database, so a new document column that the join forgets fails here. */
+let SLUGS: string[];
 let seq = 0;
 
-function useOwnerPool(): void {
+function usePoolOfRole(): void {
   const connection = DatabaseConnection.getInstance();
-  jest.spyOn(connection, 'getPool').mockReturnValue(db.owner as never);
-  jest.spyOn(connection, 'getSystemPool').mockReturnValue(db.owner as never);
+  jest.spyOn(connection, 'getPool').mockReturnValue(db[role] as never);
+  jest.spyOn(connection, 'getSystemPool').mockReturnValue(db[role] as never);
 }
 
 async function post(path: string, body: unknown): Promise<{ status: number; body: any }> {
-  useOwnerPool();
+  usePoolOfRole();
   const res = await fetch(`${app.url}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: tokenMock(`${TAG}-staff`, 'admin', 'AR') },
@@ -78,7 +79,13 @@ const mockAuthBefore = process.env.USE_MOCK_AUTH;
 beforeAll(async () => {
   process.env.USE_MOCK_AUTH = 'true'; // the app runs in this process, and CI only sets it in the API container
   db = await createPlainOwnerDb(`e2e_merge_docs_${Date.now()}`);
-  useOwnerPool();
+  SLUGS = (await db.admin.query<{ slug: string }>(
+    `SELECT left(column_name, -4) AS slug FROM information_schema.columns
+      WHERE table_name = 'worker_documents' AND column_name LIKE '%\\_url'`)).rows.map((r) => r.slug);
+  // Known gap, not covered here: other tables a join touches (daily_reports, patient_itinerary_*...) refuse app_runtime, so in the
+  // stage no join finishes. They are opened only in this database, to reach the documents, whose tables app_runtime already writes.
+  await db.admin.query('GRANT ALL ON ALL TABLES IN SCHEMA public TO app_runtime');
+  usePoolOfRole();
   const { AdminDedupController } = await import('../../src/interfaces/controllers/dedup/AdminDedupController');
   const { createDedupRoutes } = await import('../../src/interfaces/routes/dedupRoutes');
   const { AdminWorkerDocumentsController } = await import('../../src/modules/worker/interfaces/controllers/AdminWorkerDocumentsController');
@@ -99,7 +106,10 @@ afterAll(async () => {
   else process.env.USE_MOCK_AUTH = mockAuthBefore;
 });
 
-describe('joining accounts keeps the documents', () => {
+const ROLES: Role[] = ['owner', 'runtime'];
+describe.each(ROLES)('as %s: joining accounts keeps the documents', (asRole) => {
+  beforeAll(() => { role = asRole; });
+
   it('a complete account joined into one with an empty documents row leaves it REGISTERED, with nothing missing', async () => {
     const absorbed = await account();
     await completeWorkerProfile(db.admin, absorbed);
@@ -120,7 +130,7 @@ describe('joining accounts keeps the documents', () => {
   });
 
   it.each([['NULL', null], ['empty string', '']] as Array<[string, string | null]>)(
-    'fills all eleven documents (%s) with expiry, validation, certificates, review and upload', async (_name, empty) => {
+    'fills every document (%s) with expiry, validation, certificates, review and upload', async (_name, empty) => {
       const absorbed = await account();
       const survivor = await account();
       await documents(absorbed, {
@@ -174,6 +184,32 @@ describe('joining accounts keeps the documents', () => {
     expect(after.document_validations).toEqual({ criminal_record: validation('theirs') });
   });
 
+  it('a file without a date never keeps the date the survivor had without a file, and the undo puts it back', async () => {
+    const absorbed = await account();
+    const survivor = await account();
+    await documents(absorbed, { criminal_record_url: url(absorbed, 'criminal_record') });
+    await documents(survivor, { criminal_record_expiry: '2025-01-31' });
+    const { updated_at: _a, ...before } = (await read(survivor))!;
+
+    const { auditId } = await join(survivor, absorbed);
+    expect(await read(survivor)).toMatchObject({ criminal_record_url: url(absorbed, 'criminal_record'), criminal_record_expiry: null });
+
+    await undo(auditId);
+    expect(await read(survivor)).toMatchObject(before);
+  });
+
+  it('an approval is not inherited when documents the survivor needs are missing', async () => {
+    const absorbed = await account('CAREGIVER');
+    const survivor = await account('AT');
+    await documents(absorbed, {
+      identity_document_url: url(absorbed, 'identity_document'), criminal_record_url: url(absorbed, 'criminal_record'),
+      documents_status: 'approved', reviewed_by: REVIEWER, reviewed_at: '2026-10-01T10:00:00Z',
+    });
+    await documents(survivor);
+    await join(survivor, absorbed);
+    expect(await read(survivor)).toMatchObject({ documents_status: 'incomplete', resume_cv_url: null, at_certificate_url: null });
+  });
+
   it('a join that brings no document leaves the row of the survivor exactly as it was', async () => {
     const absorbed = await account();
     const survivor = await account();
@@ -210,7 +246,9 @@ describe('joining accounts keeps the documents', () => {
   });
 });
 
-describe('undoing the join gives the documents back', () => {
+describe.each(ROLES)('as %s: undoing the join gives the documents back', (asRole) => {
+  beforeAll(() => { role = asRole; });
+
   it('both rows are again what they were, and the survivor is no longer REGISTERED', async () => {
     const absorbed = await account();
     await completeWorkerProfile(db.admin, absorbed);
@@ -236,6 +274,49 @@ describe('undoing the join gives the documents back', () => {
       id: theirs.id, identity_document_url: theirs.identity_document_url, criminal_record_url: theirs.criminal_record_url,
       criminal_record_expiry: '2027-01-31', document_validations: theirs.document_validations, documents_status: 'approved',
     });
+  });
+
+  const VERDICTS: Array<[string, Row]> = [
+    ['approved', { documents_status: 'approved', reviewed_by: REVIEWER, reviewed_at: '2026-05-01T10:00:00.123456Z', review_notes: 'ok' }],
+    ['rejected', { documents_status: 'rejected', reviewed_by: REVIEWER, reviewed_at: '2026-05-01T10:00:00.123456Z', review_notes: 'blurred' }],
+  ];
+  async function reviewedSurvivor(verdict: Row): Promise<{ survivor: string; absorbed: string }> {
+    const absorbed = await account();
+    const survivor = await account();
+    await documents(absorbed, { liability_insurance_url: url(absorbed, 'liability_insurance'), insurance_expiry: '2027-02-28' });
+    await documents(survivor, {
+      identity_document_url: url(survivor, 'identity_document'), criminal_record_url: url(survivor, 'criminal_record'), ...verdict,
+    });
+    return { survivor, absorbed };
+  }
+
+  it.each(VERDICTS)('the survivor was %s and nothing was reviewed since: its verdict comes back', async (_name, verdict) => {
+    const { survivor, absorbed } = await reviewedSurvivor(verdict);
+    const { updated_at: _a, ...before } = (await read(survivor))!;
+    const { auditId } = await join(survivor, absorbed);
+    expect((await read(survivor))!.documents_status).toBe('submitted');
+    await undo(auditId);
+    expect(await read(survivor)).toMatchObject(before);
+  });
+
+  it('a review made after the join stays', async () => {
+    const { survivor, absorbed } = await reviewedSurvivor(VERDICTS[0][1]);
+    const { auditId } = await join(survivor, absorbed);
+    const later = { documents_status: 'rejected', review_notes: 'expired', reviewed_by: OTHER_REVIEWER };
+    await db.admin.query(
+      `UPDATE worker_documents SET documents_status = $2, review_notes = $3, reviewed_by = $4, reviewed_at = NOW() WHERE worker_id = $1`,
+      [survivor, ...Object.values(later)]);
+    const { reviewed_at } = (await read(survivor))!;
+    await undo(auditId);
+    expect(await read(survivor)).toMatchObject({ ...later, reviewed_at, liability_insurance_url: null, insurance_expiry: null });
+  });
+
+  it('a file uploaded after the join was not reviewed: the old approval does not come back', async () => {
+    const { survivor, absorbed } = await reviewedSurvivor(VERDICTS[0][1]);
+    const { auditId } = await join(survivor, absorbed);
+    await db.admin.query('UPDATE worker_documents SET criminal_record_url = $2 WHERE worker_id = $1', [survivor, 'new.pdf']);
+    await undo(auditId);
+    expect(await read(survivor)).toMatchObject({ documents_status: 'submitted', criminal_record_url: 'new.pdf', liability_insurance_url: null });
   });
 
   it('keeps a document the survivor uploaded after the join', async () => {

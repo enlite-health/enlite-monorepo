@@ -8,14 +8,9 @@
 
 import type { PoolClient } from 'pg';
 import { computeDocumentsStatus, getRequiredColumns } from '../application/workerDocumentPolicy';
+import { DOCUMENT_TYPES, type DocumentType } from '../domain/WorkerDocuments';
 
-/** Key in document_validations; the column of the file is `<slug>_url`. */
-const SLUGS = [
-  'resume_cv', 'identity_document', 'identity_document_back', 'criminal_record', 'professional_registration', 'liability_insurance',
-  'monotributo_certificate', 'at_certificate', 'apto_psicofisico', 'analitico_universitario', 'carta_recomendacion',
-] as const;
-type Slug = (typeof SLUGS)[number];
-const EXPIRY: Partial<Record<Slug, string>> = {
+const EXPIRY: Partial<Record<DocumentType, string>> = {
   criminal_record: 'criminal_record_expiry',
   liability_insurance: 'insurance_expiry',
   professional_registration: 'professional_reg_expiry',
@@ -30,7 +25,7 @@ const REVIEW_VERDICTS = ['under_review', 'approved', 'rejected'];
 const AUDIT_PREFIX = 'worker_documents.';
 
 type Row = Record<string, unknown>;
-const urlOf = (slug: Slug): string => `${slug}_url`;
+const urlOf = (slug: DocumentType): string => `${slug}_url`;
 const listOf = (row: Row): unknown[] => (row[LIST] as unknown[] | null) ?? [];
 const statusOf = (row: Row): string =>
   computeDocumentsStatus(getRequiredColumns(row.worker_profession as string | null).map((column) => row[column]));
@@ -55,12 +50,14 @@ export async function fillEmptyWorkerDocuments(client: PoolClient, survivorId: s
   const absorbed = rows.get(absorbedId);
   if (!survivor || !absorbed) return []; // with no row on the survivor, the reparent moves the whole row
 
-  const inherited = SLUGS.filter((slug) => !survivor[urlOf(slug)] && absorbed[urlOf(slug)]);
+  const inherited = DOCUMENT_TYPES.filter((slug) => !survivor[urlOf(slug)] && absorbed[urlOf(slug)]);
   const inheritsList = listOf(survivor).length === 0 && listOf(absorbed).length > 0;
-  // An imported account may have the date without the file. A date never goes to a file it does not belong to.
-  const expiries = SLUGS.filter((slug) => {
+  // An imported account may have the date without the file. A date never goes to a file it does not belong to: with the file comes
+  // its own date, even when it is empty.
+  const expiries = DOCUMENT_TYPES.filter((slug) => {
     const expiry = EXPIRY[slug];
-    return expiry && !survivor[urlOf(slug)] && absorbed[expiry] && (inherited.includes(slug) || !survivor[expiry]);
+    if (!expiry || survivor[urlOf(slug)]) return false;
+    return inherited.includes(slug) ? absorbed[expiry] || survivor[expiry] : absorbed[expiry] && !survivor[expiry];
   }).map((slug) => EXPIRY[slug] as string);
 
   const columns = [...inherited.map(urlOf), ...(inheritsList ? [LIST] : []), ...expiries];
@@ -71,10 +68,12 @@ export async function fillEmptyWorkerDocuments(client: PoolClient, survivorId: s
     const after = { ...survivor, ...Object.fromEntries(inherited.map((slug) => [urlOf(slug), absorbed[urlOf(slug)]])) };
     status = statusOf(after);
     // The review is of the whole set. It holds only when the survivor contributes no file and no review of its own.
-    const wholeSet = !SLUGS.some((slug) => survivor[urlOf(slug)]) && listOf(survivor).length === 0 && !survivor.reviewed_at;
+    const wholeSet = !DOCUMENT_TYPES.some((slug) => survivor[urlOf(slug)]) && listOf(survivor).length === 0 && !survivor.reviewed_at;
     if (wholeSet) {
       columns.push(...REVIEW);
-      if (REVIEW_VERDICTS.includes(absorbed.documents_status as string)) status = absorbed.documents_status as string;
+      const verdict = absorbed.documents_status as string;
+      // The two accounts may have different professions: nobody approved the survivor without a document it needs.
+      if (REVIEW_VERDICTS.includes(verdict) && (verdict !== 'approved' || status === 'submitted')) status = verdict;
     }
     if (!survivor.last_uploaded_at) columns.push(...UPLOAD);
   }
@@ -93,19 +92,27 @@ export async function fillEmptyWorkerDocuments(client: PoolClient, survivorId: s
   return columns.map((column) => AUDIT_PREFIX + column);
 }
 
-/** Two values of a snapshot are the same when their JSON is: that is how the snapshot stored them. */
+/** The snapshot stores the rows of the absorbed worker as JSON, with timestamps in milliseconds: values are compared in that form. */
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const sameInstant = (a: unknown, b: unknown): boolean =>
+  (a ? new Date(a as string).getTime() : null) === (b ? new Date(b as string).getTime() : null);
+
+/** The documents row of the survivor before the merge, for the snapshot. As JSON text of the database, so every value is exact. */
+export async function documentsRowForSnapshot(client: PoolClient, survivorId: string): Promise<Row | null> {
+  const { rows } = await client.query<{ row: Row }>(`SELECT to_jsonb(d) AS row FROM worker_documents d WHERE worker_id = $1`, [survivorId]);
+  return rows[0]?.row ?? null;
+}
 
 /**
- * Undo: takes from the survivor the documents this merge gave it, unless the column changed since. Returns whether it took any, so
- * that the caller recalculates the status of the survivor. `absorbedRow` is the row of the absorbed worker in the snapshot.
+ * Undo: gives the survivor back what this merge changed in its documents row (`before`), except what changed since. A review made after
+ * the merge is never overwritten. Returns whether anything changed, so that the caller recalculates the status of the survivor.
  */
 export async function takeBackInheritedDocuments(
   client: PoolClient,
-  params: { mergeAuditId: bigint | number; survivorId: string; absorbedRow: Row | undefined },
+  params: { mergeAuditId: bigint | number; survivorId: string; absorbedRow: Row | undefined; before: Row | null | undefined },
 ): Promise<boolean> {
-  const { mergeAuditId, survivorId, absorbedRow } = params;
-  if (!absorbedRow) return false;
+  const { mergeAuditId, survivorId, absorbedRow, before } = params;
+  if (!absorbedRow || !before) return false; // without a row of the survivor before the merge, nothing was filled
   const audit = await client.query<{ fields_filled: string[] | null }>(
     `SELECT fields_filled FROM worker_merge_audit WHERE id = $1`, [mergeAuditId]);
   const filled = (audit.rows[0]?.fields_filled ?? [])
@@ -115,27 +122,34 @@ export async function takeBackInheritedDocuments(
   if (!survivor) return false;
 
   const unchanged = (column: string): boolean => filled.includes(column) && same(survivor[column], absorbedRow[column]);
-  const slugs = SLUGS.filter((slug) => unchanged(urlOf(slug)));
+  const slugs = DOCUMENT_TYPES.filter((slug) => unchanged(urlOf(slug)));
   // A date recorded with a file that was replaced since belongs to the new file.
-  const expiries = SLUGS.filter((slug) => {
+  const expiries = DOCUMENT_TYPES.filter((slug) => {
     const expiry = EXPIRY[slug];
     return expiry && unchanged(expiry) && (slugs.includes(slug) || !filled.includes(urlOf(slug)));
   }).map((slug) => EXPIRY[slug] as string);
-  const cleared = [
-    ...slugs.map(urlOf), ...expiries,
-    ...(unchanged('reviewed_at') ? REVIEW : []), ...(unchanged('last_uploaded_at') ? UPLOAD : []),
+  const reviewLeft = filled.includes('reviewed_at') ? absorbedRow.reviewed_at : before.reviewed_at;
+  const reviewedSince = !sameInstant(survivor.reviewed_at, reviewLeft);
+  const restored = [
+    ...slugs.map(urlOf), ...expiries, ...(unchanged(LIST) ? [LIST] : []),
+    ...(reviewedSince ? [] : REVIEW.filter(unchanged)), ...(unchanged('last_uploaded_at') ? UPLOAD : []),
   ];
-  const clearsList = unchanged(LIST);
-  if (cleared.length === 0 && !clearsList) return false;
 
-  const after = { ...survivor, ...Object.fromEntries(cleared.map((column) => [column, null])) };
+  const after = { ...survivor, ...Object.fromEntries(restored.map((column) => [column, before[column]])) };
+  const sameFiles = DOCUMENT_TYPES.every((slug) => same(after[urlOf(slug)], before[urlOf(slug)])) && same(after[LIST], before[LIST]);
+  let status = survivor.documents_status as string;
+  // The old verdict is about the old files: with a file uploaded since, the status is computed as in any upload.
+  if (!reviewedSince) status = sameFiles ? (before.documents_status as string) : statusOf(after);
+
   await client.query(
-    `UPDATE worker_documents
-        SET ${[...cleared.map((column) => `${column} = NULL`), ...(clearsList ? [`${LIST} = '{}'`] : [])].join(', ')},
-            documents_status = $2,
-            document_validations = document_validations - $3::text[]
-      WHERE worker_id = $1`,
-    [survivorId, slugs.length > 0 ? statusOf(after) : survivor.documents_status, slugs],
+    `UPDATE worker_documents d
+        SET ${[...restored.map((column) => `${column} = b.${column}`), 'documents_status = $3'].join(', ')},
+            document_validations = (COALESCE(d.document_validations, '{}') - $4::text[]) || (
+              SELECT COALESCE(jsonb_object_agg(v.key, v.value), '{}')
+                FROM jsonb_each(b.document_validations) v WHERE v.key = ANY($4::text[]))
+       FROM jsonb_populate_record(NULL::worker_documents, $2::jsonb) b
+      WHERE d.worker_id = $1`,
+    [survivorId, JSON.stringify(before), status, slugs],
   );
   return true;
 }

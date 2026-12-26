@@ -748,6 +748,7 @@ describe('WorkerPhoneMergeService.executeSingleMerge', () => {
       .mockResolvedValueOnce({ rows: [{ id: '99' }] })                      // INSERT audit RETURNING id
       .mockResolvedValueOnce({ rows: [{ id: 'a1', status: 'INCOMPLETE' }] }) // worker_row snapshot
       .mockResolvedValueOnce({ rows: [] })                                   // fk_rows (worker_availability)
+      .mockResolvedValueOnce({ rows: [] })                                   // documents row of the survivor (snapshot)
       .mockResolvedValueOnce({ rows: [{ id: 'snap-99' }] })                 // INSERT snapshot RETURNING
       .mockResolvedValueOnce({ rows: [] })                                   // COALESCE UPDATE
       .mockResolvedValueOnce({ rows: [{ fields_filled: [] }] })             // fields query

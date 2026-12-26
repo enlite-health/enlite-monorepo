@@ -286,11 +286,7 @@ export class WorkerPhoneMergeService {
         audit,
       });
 
-      await captureSnapshot(client, {
-        mergeAuditId: auditId,
-        absorbedId,
-        discoveredFks: fks,
-      });
+      await captureSnapshot(client, { mergeAuditId: auditId, survivorId, absorbedId, discoveredFks: fks });
 
       // 4. Preenche o que o sobrevivente tem vazio (NULL, '' ou lista vazia) com o valor do absorvido
       const { fieldsFilled } = await fillEmptyWorkerFields(client, survivorId, absorbedId);

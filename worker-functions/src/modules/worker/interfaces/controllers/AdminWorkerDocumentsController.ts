@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { GCSStorageService, DocumentType } from '../../infrastructure/GCSStorageService';
+import { DOCUMENT_TYPES } from '../../domain/WorkerDocuments';
 import { WorkerDocumentsRepository } from '../../infrastructure/WorkerDocumentsRepository';
 import { WorkerAdditionalDocumentsRepository } from '../../infrastructure/WorkerAdditionalDocumentsRepository';
 import { WorkerRepository } from '../../infrastructure/WorkerRepository';
@@ -10,13 +11,6 @@ import { IWorkerRepository } from '../../ports/IWorkerRepository';
 import { maskEmailForLog } from '@shared/utils/emailMask';
 import { assertDocumentPathBelongsToWorker, matchesOwnedDocumentPrefix, matchesOwnedDocumentPrefixAny } from '../../domain/documentPathGuard';
 import { DocumentPathOwnershipError } from '../../infrastructure/GCSStorageService';
-
-const VALID_DOC_TYPES: DocumentType[] = [
-  'resume_cv', 'identity_document', 'identity_document_back', 'criminal_record',
-  'professional_registration', 'liability_insurance',
-  'monotributo_certificate', 'at_certificate',
-  'apto_psicofisico', 'analitico_universitario', 'carta_recomendacion',
-];
 
 const DOC_JS_FIELD: Record<DocumentType, string> = {
   resume_cv: 'resumeCvUrl',
@@ -86,8 +80,8 @@ export class AdminWorkerDocumentsController {
       console.log('[AdminWorkerDocs.getUploadSignedUrl] ADMIN_ACTION | adminUid:', admin.uid,
         '| workerId:', workerId, '| docType:', docType);
 
-      if (!docType || !VALID_DOC_TYPES.includes(docType as DocumentType)) {
-        res.status(400).json({ success: false, error: `docType must be one of: ${VALID_DOC_TYPES.join(', ')}` }); return;
+      if (!docType || !DOCUMENT_TYPES.includes(docType as DocumentType)) {
+        res.status(400).json({ success: false, error: `docType must be one of: ${DOCUMENT_TYPES.join(', ')}` }); return;
       }
       const VALID_CONTENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
       const resolvedContentType = typeof contentType === 'string' && VALID_CONTENT_TYPES.includes(contentType)
@@ -112,7 +106,7 @@ export class AdminWorkerDocumentsController {
       console.log('[AdminWorkerDocs.saveDocumentPath] ADMIN_UPLOAD | adminUid:', admin.uid,
         '| workerId:', workerId, '| docType:', docType);
 
-      if (!docType || !VALID_DOC_TYPES.includes(docType as DocumentType) || !filePath) {
+      if (!docType || !DOCUMENT_TYPES.includes(docType as DocumentType) || !filePath) {
         res.status(400).json({ success: false, error: 'docType and filePath are required' }); return;
       }
 
@@ -200,7 +194,7 @@ export class AdminWorkerDocumentsController {
       console.log('[AdminWorkerDocs.deleteDocument] ADMIN_DELETE | adminUid:', admin.uid,
         '| workerId:', workerId, '| docType:', docType);
 
-      if (!VALID_DOC_TYPES.includes(docType as DocumentType)) {
+      if (!DOCUMENT_TYPES.includes(docType as DocumentType)) {
         res.status(400).json({ success: false, error: 'Invalid document type' }); return;
       }
 
@@ -281,7 +275,7 @@ export class AdminWorkerDocumentsController {
       console.log('[AdminWorkerDocs.invalidateDocument] ADMIN_ACTION | adminUid:', admin.uid,
         '| workerId:', workerId, '| docType:', docType);
 
-      if (!VALID_DOC_TYPES.includes(docType as DocumentType)) {
+      if (!DOCUMENT_TYPES.includes(docType as DocumentType)) {
         res.status(400).json({ success: false, error: `Invalid document type: ${docType}` }); return;
       }
 

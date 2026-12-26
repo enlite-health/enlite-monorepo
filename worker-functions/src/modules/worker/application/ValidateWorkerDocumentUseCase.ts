@@ -1,15 +1,8 @@
 import { IWorkerDocumentsRepository } from '../infrastructure/WorkerDocumentsRepository';
-import { ValidateDocumentDTO, WorkerDocuments } from '../domain/WorkerDocuments';
+import { DOCUMENT_TYPES, ValidateDocumentDTO, WorkerDocuments } from '../domain/WorkerDocuments';
 import { DocumentType } from '../infrastructure/GCSStorageService';
 import { logger } from '@shared/logging';
 import { maskEmailForLog } from '@shared/utils/emailMask';
-
-const VALID_DOC_TYPES: DocumentType[] = [
-  'resume_cv', 'identity_document', 'identity_document_back', 'criminal_record',
-  'professional_registration', 'liability_insurance',
-  'monotributo_certificate', 'at_certificate',
-  'apto_psicofisico', 'analitico_universitario', 'carta_recomendacion',
-];
 
 const DOC_JS_FIELD: Record<DocumentType, keyof WorkerDocuments> = {
   resume_cv: 'resumeCvUrl',
@@ -40,9 +33,9 @@ export class ValidateWorkerDocumentUseCase {
     const log = logger.child({ workerId: dto.workerId });
     log.info({ msg: '[ValidateWorkerDocumentUseCase] START', docType: dto.docType, adminEmail: maskEmailForLog(dto.adminEmail) });
 
-    if (!VALID_DOC_TYPES.includes(dto.docType as DocumentType)) {
+    if (!DOCUMENT_TYPES.includes(dto.docType as DocumentType)) {
       throw new Error(
-        `Invalid document type "${dto.docType}". Must be one of: ${VALID_DOC_TYPES.join(', ')}`,
+        `Invalid document type "${dto.docType}". Must be one of: ${DOCUMENT_TYPES.join(', ')}`,
       );
     }
 

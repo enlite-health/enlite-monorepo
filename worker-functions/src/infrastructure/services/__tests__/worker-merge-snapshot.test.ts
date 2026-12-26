@@ -64,11 +64,13 @@ describe('captureSnapshot', () => {
       { rows: [workerRow] },       // SELECT * FROM workers
       { rows: wjaRows },            // SELECT * FROM worker_job_applications
       { rows: docsRows },           // SELECT * FROM worker_documents
+      { rows: [] },              // documents row of the survivor
       { rows: [{ id: 'snap-uuid-1' }] }, // INSERT INTO worker_merge_snapshots
     ]);
 
     const snapshotId = await captureSnapshot(client, {
       mergeAuditId: 10n,
+      survivorId: 'survivor-id',
       absorbedId: 'absorbed-id',
       discoveredFks: SAMPLE_FK_INFO,
     });
@@ -94,11 +96,13 @@ describe('captureSnapshot', () => {
       { rows: [workerRow] },
       { rows: wjaRows },
       // worker_documents vai falhar (drift)
+      { rows: [] },              // documents row of the survivor
       { rows: [{ id: 'snap-uuid-2' }] },
-    ], 'worker_documents');
+    ], 'FROM worker_documents WHERE');
 
     const snapshotId = await captureSnapshot(client, {
       mergeAuditId: 11,
+      survivorId: 'survivor-id',
       absorbedId: 'abs',
       discoveredFks: SAMPLE_FK_INFO,
     });
@@ -112,11 +116,13 @@ describe('captureSnapshot', () => {
       { rows: [] },              // SELECT * FROM workers → 0 rows
       { rows: [] },              // worker_job_applications: 0 linhas
       { rows: [] },              // worker_documents: 0 linhas
+      { rows: [] },              // documents row of the survivor
       { rows: [{ id: 'snap-0-rows' }] },
     ]);
 
     const snapshotId = await captureSnapshot(client, {
       mergeAuditId: 20,
+      survivorId: 'survivor-id',
       absorbedId: 'abs-not-found',
       discoveredFks: SAMPLE_FK_INFO,
     });
@@ -150,6 +156,7 @@ describe('captureSnapshot', () => {
 
     const snapshotId = await captureSnapshot(clientNonError, {
       mergeAuditId: 21,
+      survivorId: 'survivor-id',
       absorbedId: 'abs-wrap',
       discoveredFks: SAMPLE_FK_INFO,
     });
@@ -165,11 +172,13 @@ describe('captureSnapshot', () => {
       { rows: [workerRow] },
       { rows: [] },              // worker_job_applications: 0 linhas
       { rows: [] },              // worker_documents: 0 linhas
+      { rows: [] },              // documents row of the survivor
       { rows: [{ id: 'snap-uuid-3' }] },
     ]);
 
     await captureSnapshot(client, {
       mergeAuditId: 12,
+      survivorId: 'survivor-id',
       absorbedId: 'abs-2',
       discoveredFks: SAMPLE_FK_INFO,
     });

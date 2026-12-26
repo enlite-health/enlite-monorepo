@@ -26,7 +26,7 @@ import type { FkTableInfo } from './WorkerPhoneMergeFkDiscovery';
 import { CHECK_REQUEST_KEY, DEFER_REQUEST_KEY } from './WorkerPhoneMergeReparent';
 import { handBackItineraryApplications } from '../../modules/matching/infrastructure/handBackItineraryApplications';
 import { clearNoticesOfUndoneMerge } from '../../modules/worker/infrastructure/clearNoticesOfUndoneMerge';
-import { takeBackInheritedDocuments } from '../../modules/worker/infrastructure/WorkerMergeDocumentFill';
+import { documentsRowForSnapshot, takeBackInheritedDocuments } from '../../modules/worker/infrastructure/WorkerMergeDocumentFill';
 import { disable, recalculateInTransaction } from '../../modules/worker/infrastructure/WorkerStatusTransitions';
 
 const log = logger.child({ source: 'WorkerMergeSnapshotService' });
@@ -36,6 +36,8 @@ const log = logger.child({ source: 'WorkerMergeSnapshotService' });
 export interface MergeSnapshotPayload {
   worker_row: Record<string, unknown>;
   fk_rows: Record<string, Record<string, unknown>[]>;
+  /** The survivor's own documents row, which the merge fills. Absent in snapshots older than that. */
+  survivor_documents_row?: Record<string, unknown> | null;
 }
 
 // ── Captura ────────────────────────────────────────────────────────────────
@@ -48,13 +50,9 @@ export interface MergeSnapshotPayload {
  */
 export async function captureSnapshot(
   client: PoolClient,
-  params: {
-    mergeAuditId: bigint | number;
-    absorbedId: string;
-    discoveredFks: FkTableInfo[];
-  },
+  params: { mergeAuditId: bigint | number; survivorId: string; absorbedId: string; discoveredFks: FkTableInfo[] },
 ): Promise<string> {
-  const { mergeAuditId, absorbedId, discoveredFks } = params;
+  const { mergeAuditId, survivorId, absorbedId, discoveredFks } = params;
 
   // 1. Captura a linha completa do worker absorvido
   const workerRes = await client.query<Record<string, unknown>>(
@@ -87,7 +85,8 @@ export async function captureSnapshot(
     }
   }
 
-  const payload: MergeSnapshotPayload = { worker_row: workerRow, fk_rows: fkRows };
+  const survivorDocuments = await documentsRowForSnapshot(client, survivorId);
+  const payload: MergeSnapshotPayload = { worker_row: workerRow, fk_rows: fkRows, survivor_documents_row: survivorDocuments };
 
   // 3. Persiste o snapshot
   const snapshotRes = await client.query<{ id: string }>(
@@ -205,7 +204,7 @@ export async function restoreSnapshot(
     await restoreFkRows(client, { tableName, fkColumn, survivorId, absorbedId, rows });
   }
   const tookDocuments = await takeBackInheritedDocuments(client, {
-    mergeAuditId, survivorId, absorbedRow: payload.fk_rows['worker_documents:worker_id']?.[0],
+    mergeAuditId, survivorId, absorbedRow: payload.fk_rows['worker_documents:worker_id']?.[0], before: payload.survivor_documents_row,
   });
 
   await client.query(CHECK_REQUEST_KEY);
