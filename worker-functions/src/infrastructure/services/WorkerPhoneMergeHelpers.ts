@@ -11,9 +11,9 @@
  *   - detectLegalFieldExceptions → campos legais divergentes
  *   - buildGroupPlans            → plano de merge por grupo de colisão
  *   - resolveGhosts              → ghost reconciliation
- *   - coalesceWorkerFields       → COALESCE de campos no banco
  *
  * Reparent de FK: ver WorkerPhoneMergeReparent.ts
+ * Campos herdados pelo sobrevivente: ver WorkerMergeFieldFill.ts
  */
 
 import { Pool, PoolClient } from 'pg';
@@ -310,78 +310,6 @@ export async function resolveGhosts(
   return { ghostMatches, ghostOrphans };
 }
 
-// ─── COALESCE de campos do worker ─────────────────────────────────────────
-
-/**
- * Preenche campos nulos do sobrevivente com valores do absorvido.
- * Retorna lista de campos que foram efetivamente preenchidos.
- * NUNCA sobrescreve campos não-nulos do sobrevivente.
- */
-export async function coalesceWorkerFields(
-  client: PoolClient,
-  survivorId: string,
-  absorbedId: string,
-): Promise<{ fieldsFilled: string[] }> {
-  await client.query(
-    `UPDATE workers survivor
-     SET
-       first_name_encrypted      = COALESCE(survivor.first_name_encrypted,  absorbed.first_name_encrypted),
-       last_name_encrypted       = COALESCE(survivor.last_name_encrypted,   absorbed.last_name_encrypted),
-       sex_encrypted             = COALESCE(survivor.sex_encrypted,         absorbed.sex_encrypted),
-       gender_encrypted          = COALESCE(survivor.gender_encrypted,      absorbed.gender_encrypted),
-       birth_date_encrypted      = COALESCE(survivor.birth_date_encrypted,  absorbed.birth_date_encrypted),
-       document_number_encrypted = COALESCE(survivor.document_number_encrypted, absorbed.document_number_encrypted),
-       -- document_type DEVE acompanhar document_number_encrypted: a constraint
-       -- check_document_type_required (mig 026) exige type quando há número. Sem
-       -- esta linha, herdar o número do absorvido sem o type viola a constraint (23514).
-       document_type             = COALESCE(survivor.document_type,         absorbed.document_type),
-       languages_encrypted       = COALESCE(survivor.languages_encrypted,   absorbed.languages_encrypted),
-       profession                = COALESCE(survivor.profession,            absorbed.profession),
-       knowledge_level           = COALESCE(survivor.knowledge_level,       absorbed.knowledge_level),
-       years_experience          = COALESCE(survivor.years_experience,      absorbed.years_experience),
-       experience_types          = COALESCE(survivor.experience_types,      absorbed.experience_types),
-       preferred_types           = COALESCE(survivor.preferred_types,       absorbed.preferred_types),
-       preferred_age_range       = COALESCE(survivor.preferred_age_range,   absorbed.preferred_age_range),
-       name_trgm_bidx            = COALESCE(survivor.name_trgm_bidx,        absorbed.name_trgm_bidx),
-       sex_bidx                  = COALESCE(survivor.sex_bidx,              absorbed.sex_bidx),
-       languages_bidx            = COALESCE(survivor.languages_bidx,        absorbed.languages_bidx),
-       -- Consentimento viaja em trio (mesmo contrato de updateAuthUid): herdar só
-       -- lgpd_consent_at deixaria terms/privacy órfãos no casco (caso Edith, 04/08).
-       lgpd_consent_at           = COALESCE(survivor.lgpd_consent_at,       absorbed.lgpd_consent_at),
-       terms_accepted_at         = COALESCE(survivor.terms_accepted_at,     absorbed.terms_accepted_at),
-       privacy_accepted_at       = COALESCE(survivor.privacy_accepted_at,   absorbed.privacy_accepted_at),
-       data_sources = ARRAY(
-         SELECT DISTINCT unnest(
-           array_cat(
-             COALESCE(survivor.data_sources, '{}'),
-             COALESCE(absorbed.data_sources, '{}')
-           )
-         )
-       ),
-       updated_at = NOW()
-     FROM workers absorbed
-     WHERE survivor.id = $1
-       AND absorbed.id = $2`,
-    [survivorId, absorbedId],
-  );
-
-  const result = await client.query<{ fields_filled: string[] }>(
-    `SELECT ARRAY_REMOVE(ARRAY[
-       CASE WHEN s.first_name_encrypted      IS NULL AND a.first_name_encrypted      IS NOT NULL THEN 'first_name_encrypted'      END,
-       CASE WHEN s.last_name_encrypted       IS NULL AND a.last_name_encrypted       IS NOT NULL THEN 'last_name_encrypted'       END,
-       CASE WHEN s.document_number_encrypted IS NULL AND a.document_number_encrypted IS NOT NULL THEN 'document_number_encrypted' END,
-       CASE WHEN s.profession                IS NULL AND a.profession                IS NOT NULL THEN 'profession'                END,
-       CASE WHEN s.knowledge_level           IS NULL AND a.knowledge_level           IS NOT NULL THEN 'knowledge_level'           END,
-       CASE WHEN s.languages_encrypted       IS NULL AND a.languages_encrypted       IS NOT NULL THEN 'languages_encrypted'       END
-     ], NULL) AS fields_filled
-     FROM workers s, workers a
-     WHERE s.id = $1 AND a.id = $2`,
-    [survivorId, absorbedId],
-  );
-
-  return { fieldsFilled: result.rows[0]?.fields_filled ?? [] };
-}
-
 // ─── MOVE de campos de identidade únicos ──────────────────────────────────
 
 interface IdentityFieldsRow {
@@ -418,18 +346,21 @@ export async function moveUniqueIdentityFields(
   const absorbed = res.rows.find(r => r.id === absorbedId);
   if (!survivor || !absorbed) return { fieldsMoved: [] };
 
+  // '' é vazio como NULL (mesma régua de fn_worker_missing_fields_of)
+  const has = (value: string | null): boolean => value != null && value !== '';
+
   // phone e phone_encrypted viajam como unidade (gate no phone público)
   const moves: Array<{ col: keyof IdentityFieldsRow }> = [];
   // Só o que a sobrevivente NÃO tem é movido. Quando ela JÁ tem phone, o do casco é DESCARTADO (D85: a sobrevivente
   // mantém o dela) e o casco é liberado abaixo: o casco não é dono de telefone, só rastro (o valor vive no snapshot).
-  const releaseAbsorbedPhone = absorbed.phone != null && survivor.phone != null;
-  if (absorbed.phone != null && survivor.phone == null) {
+  const releaseAbsorbedPhone = has(absorbed.phone) && has(survivor.phone);
+  if (has(absorbed.phone) && !has(survivor.phone)) {
     moves.push({ col: 'phone' }, { col: 'phone_encrypted' });
   }
-  if (absorbed.whatsapp_phone_encrypted != null && survivor.whatsapp_phone_encrypted == null) {
+  if (has(absorbed.whatsapp_phone_encrypted) && !has(survivor.whatsapp_phone_encrypted)) {
     moves.push({ col: 'whatsapp_phone_encrypted' });
   }
-  if (absorbed.ana_care_id != null && survivor.ana_care_id == null) {
+  if (has(absorbed.ana_care_id) && !has(survivor.ana_care_id)) {
     moves.push({ col: 'ana_care_id' });
   }
   if (releaseAbsorbedPhone) {
