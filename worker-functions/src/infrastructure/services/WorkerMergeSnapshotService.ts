@@ -376,12 +376,12 @@ async function restoreFkRows(
 
   if (rows.length === 0) return;
 
-  // Descobre colunas disponíveis na tabela para INSERT seguro
+  // Descobre colunas disponíveis na tabela para INSERT seguro. Coluna gerada fica fora: o banco recusa valor nela e a recalcula.
   let availableCols: string[];
   try {
     const colRes = await client.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns
-       WHERE table_name = $1 AND table_schema = 'public'
+       WHERE table_name = $1 AND table_schema = 'public' AND is_generated = 'NEVER'
        ORDER BY ordinal_position`,
       [tableName],
     );

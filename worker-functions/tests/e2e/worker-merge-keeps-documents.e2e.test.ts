@@ -6,6 +6,7 @@
  * member of `app_runtime` (stage, `enlite_runtime`). The superuser only seeds and reads back. Synthetic data only.
  */
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
+import { recalculateWorkerStatus } from '../../src/modules/worker/infrastructure/WorkerStatusRepository';
 import { completeWorkerProfile } from './helpers/aptoWorkerFixture';
 import { montarAppDeFamilia, tokenMock, type AppDeFamilia } from './helpers/permissionFamilyHarness';
 import { createPlainOwnerDb, type PlainOwnerDb } from './helpers/plainOwnerDb';
@@ -258,8 +259,6 @@ describe.each(ROLES)('as %s: undoing the join gives the documents back', (asRole
               additional_certificates_urls = ARRAY['x.pdf'] WHERE worker_id = $1`, [absorbed, REVIEWER]);
     const survivor = await account(null);
     await documents(survivor);
-    // The undo cannot restore a service area (it inserts the generated column `location`), so the area is the survivor's own.
-    await db.admin.query('UPDATE worker_service_areas SET worker_id = $2 WHERE worker_id = $1', [absorbed, survivor]);
     const { updated_at: _a, ...mine } = (await read(survivor))!;
     const theirs = (await read(absorbed))!;
     const { auditId } = await join(survivor, absorbed);
@@ -333,5 +332,82 @@ describe.each(ROLES)('as %s: undoing the join gives the documents back', (asRole
     await undo(auditId);
 
     expect(await read(survivor)).toMatchObject({ criminal_record_url: uploaded, identity_document_url: null, documents_status: 'incomplete' });
+  });
+});
+
+describe.each(ROLES)('as %s: undoing the join of a whole account', (asRole) => {
+  beforeAll(() => { role = asRole; });
+
+  /** Every table with a foreign key to workers, except the trails that only grow (audit, history) and the devices of the login. */
+  const TRAILS = /audit|history|snapshot|change_log|_log$|worker_devices/;
+  /** Rows as text, timestamps in milliseconds (what the snapshot keeps). updated_at follows each write. */
+  async function everything(workerId: string): Promise<Record<string, Row[]>> {
+    const { rows: tables } = await db.admin.query<{ name: string; col: string }>(
+      `SELECT c.conrelid::regclass::text AS name, a.attname AS col FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'f' AND c.confrelid = 'workers'::regclass AND c.conrelid <> 'workers'::regclass`);
+    const all: Record<string, Row[]> = {};
+    for (const { name, col } of [...tables, { name: 'workers', col: 'id' }].filter((t) => !TRAILS.test(t.name))) {
+      const { rows } = await db.admin.query(`SELECT to_jsonb(t) - 'updated_at' AS row FROM ${name} t WHERE ${col} = $1 ORDER BY to_jsonb(t)::text`, [workerId]);
+      if (rows.length > 0) all[`${name}.${col}`] = JSON.parse(JSON.stringify(rows.map((r) => r.row)),
+        (_key, value) => (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) ? new Date(value).toISOString() : value));
+    }
+    return all;
+  }
+  async function wholeAccount(docs: 'validated' | 'none' = 'validated'): Promise<string> {
+    const id = await account();
+    await completeWorkerProfile(db.admin, id, docs);
+    // A point is generated from the coordinates; a row without coordinates has none.
+    await db.admin.query(`INSERT INTO worker_locations (worker_id, country, address, lat, lng) VALUES ($1, 'AR', 'Calle Test 1', -34.61, -58.38)`, [id]);
+    await recalculateWorkerStatus(db.admin, id, { flow: 'PHONE_MERGE' });
+    return id;
+  }
+  async function apply(workerId: string): Promise<void> {
+    const { rows } = await db.admin.query<{ id: string }>(`INSERT INTO job_postings (title, country) VALUES ($1, 'AR') RETURNING id`, [`${TAG}-job-${(seq += 1)}`]);
+    const client = await db.admin.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SET LOCAL app.bypass_registered_guard = 'on'`);
+      await client.query(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source) VALUES ($1, $2, 'INVITED', 'manual')`, [workerId, rows[0].id]);
+      await client.query('COMMIT');
+    } finally { client.release(); }
+  }
+
+  it('both accounts are equal to before, points included, and they can be joined again', async () => {
+    const absorbed = await wholeAccount();
+    const survivor = await wholeAccount('none');
+    await documents(survivor);
+    await apply(absorbed);
+    await apply(survivor);
+    const before = { absorbed: await everything(absorbed), survivor: await everything(survivor) };
+    expect(before.absorbed['workers.id'][0].status).toBe('REGISTERED');
+    expect(before.absorbed['worker_service_areas.worker_id'][0].location).not.toBeNull();
+    expect(before.absorbed['worker_locations.worker_id'][0].location).not.toBeNull();
+    expect(before.absorbed['worker_availability.worker_id']).toHaveLength(1);
+    expect(before.absorbed['worker_job_applications.worker_id']).toHaveLength(1);
+
+    const { auditId } = await join(survivor, absorbed);
+    await undo(auditId);
+
+    expect(await everything(absorbed)).toEqual(before.absorbed);
+    expect(await everything(survivor)).toEqual(before.survivor);
+    expect(await post('/api/admin/dedup/merge', { survivorId: survivor, absorbedIds: [absorbed] })).toMatchObject({ status: 200, body: { success: true } });
+    expect(await read(survivor)).toMatchObject({ identity_document_url: before.absorbed['worker_documents.worker_id'][0].identity_document_url });
+  });
+
+  it('a snapshot written before this change can be undone', async () => {
+    const absorbed = await wholeAccount();
+    const survivor = await wholeAccount();
+    const before = { absorbed: await everything(absorbed), survivor: await everything(survivor) };
+    const { auditId } = await join(survivor, absorbed);
+    const old = await db.admin.query(
+      `UPDATE worker_merge_snapshots SET payload = payload - 'survivor_documents_row' WHERE merge_audit_id = $1
+       RETURNING payload #> '{fk_rows,worker_service_areas:worker_id,0,location}' AS location`, [auditId]);
+    expect(old.rows[0].location).not.toBeNull(); // the old snapshot carries the generated value
+
+    await undo(auditId);
+
+    expect(await everything(absorbed)).toEqual(before.absorbed);
+    expect(await everything(survivor)).toEqual(before.survivor);
   });
 });
