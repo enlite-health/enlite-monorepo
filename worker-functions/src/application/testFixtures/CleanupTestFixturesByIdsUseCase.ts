@@ -42,7 +42,7 @@ import {
   buildChildDeletes,
   type CleanupTestFixturesDeletedCounts,
 } from './CleanupTestFixturesUseCase';
-import { deleteTestMergeTrail, withoutMergeHold } from './testWorkerMergeTrail';
+import { deleteTestMergeTrail, withoutMergeHold } from '../../modules/worker/infrastructure/testWorkerMergeTrail';
 
 const log = logger.child({ source: 'CleanupTestFixturesByIdsUseCase' });
 

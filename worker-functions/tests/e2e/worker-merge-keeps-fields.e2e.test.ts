@@ -6,7 +6,8 @@
  * of `app_runtime`, as in the stage. The superuser only seeds and reads back. Synthetic data only.
  */
 import { randomUUID } from 'crypto';
-import { deleteTestMergeTrail } from '../../src/application/testFixtures/testWorkerMergeTrail';
+import { deleteTestMergeTrail } from '../../src/modules/worker/infrastructure/testWorkerMergeTrail';
+import { CleanupTestFixturesByIdsUseCase } from '../../src/application/testFixtures/CleanupTestFixturesByIdsUseCase';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { completeWorkerProfile } from './helpers/aptoWorkerFixture';
 import { montarAppDeFamilia, tokenMock, type AppDeFamilia } from './helpers/permissionFamilyHarness';
@@ -92,7 +93,9 @@ async function join(survivorId: string, absorbedId: string): Promise<string[]> {
   return rows[0].fields_filled;
 }
 
+const mockAuthBefore = process.env.USE_MOCK_AUTH;
 beforeAll(async () => {
+  process.env.USE_MOCK_AUTH = 'true'; // the app runs in this process, and CI only sets it in the API container
   db = await createPlainOwnerDb(`e2e_merge_keeps_${Date.now()}`);
   apps.owner = await appAs('owner');
   apps.runtime = await appAs('runtime');
@@ -102,6 +105,8 @@ afterAll(async () => {
   await apps.runtime?.fechar();
   jest.restoreAllMocks();
   await db?.drop();
+  if (mockAuthBefore === undefined) delete process.env.USE_MOCK_AUTH;
+  else process.env.USE_MOCK_AUTH = mockAuthBefore;
 });
 
 describe('joining accounts keeps the data', () => {
@@ -223,6 +228,34 @@ describe.each(['owner', 'runtime'] as const)('cleanup by ids after a join, conne
     }
     expect(await state(survivor, absorbed)).toEqual(before);
   });
+
+  it.each([['real absorbed', true], ['real survivor', false]] as Array<[string, boolean]>)(
+    'a merge committed between the check and the transaction never costs the real account anything (%s)', async (_name, testSurvives) => {
+      const [test, real] = [await account(), await account({}, false)];
+      let before: Awaited<ReturnType<typeof state>> | undefined;
+      const racing = {
+        connect: async () => {
+          const client = await db[role].connect();
+          return {
+            release: () => client.release(),
+            query: async (sql: string, params?: unknown[]) => {
+              if (sql === 'BEGIN') {
+                await (testSurvives ? join(test, real) : join(real, test));
+                before = await state(real);
+              }
+              return client.query(sql, params);
+            },
+          };
+        },
+      };
+      const run = new CleanupTestFixturesByIdsUseCase(racing as never, { deleteAllObjects: async () => 0 }, { unpublish: async () => undefined })
+        .execute({ workers: [test, real] });
+
+      if (testSurvives) await expect(run).rejects.toMatchObject({ code: '23503' });
+      else expect((await run).remaining.workers).toEqual([real]);
+      expect(before).toMatchObject({ audits: [{}], workers: [{}] });
+      expect(await state(real)).toEqual(before);
+    });
 
   it('a chain that reaches a real account is refused whole', async () => {
     const [last, middle, real] = [await account(), await account(), await account({}, false)];

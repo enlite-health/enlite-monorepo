@@ -13,7 +13,7 @@
  *   - resolveGhosts              → ghost reconciliation
  *
  * Reparent de FK: ver WorkerPhoneMergeReparent.ts
- * Campos herdados pelo sobrevivente: ver WorkerMergeFieldFill.ts
+ * Campos herdados pelo sobrevivente: ver modules/worker/infrastructure/WorkerMergeFieldFill.ts
  */
 
 import { Pool, PoolClient } from 'pg';

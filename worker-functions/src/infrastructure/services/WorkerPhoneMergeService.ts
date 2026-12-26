@@ -50,7 +50,7 @@ import {
   discoverWorkerFkTables,
   type FkTableInfo,
 } from './WorkerPhoneMergeHelpers';
-import { fillEmptyWorkerFields } from './WorkerMergeFieldFill';
+import { fillEmptyWorkerFields } from '../../modules/worker/infrastructure/WorkerMergeFieldFill';
 import { reparentRows } from './WorkerPhoneMergeReparent';
 import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';

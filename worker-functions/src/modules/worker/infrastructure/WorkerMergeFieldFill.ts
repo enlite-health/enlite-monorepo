@@ -15,7 +15,7 @@ const TEXT_COLUMNS = [
   'profession', 'occupation', 'knowledge_level', 'title_certificate', 'years_experience',
 ] as const;
 const LIST_COLUMNS = ['experience_types', 'preferred_types', 'preferred_age_range', 'hobbies', 'diagnostic_preferences'] as const;
-/** The consent travels as a trio: lgpd_consent_at alone would leave terms and privacy behind. */
+/** All three are carried, each on its own like any other column: copying only lgpd_consent_at would leave terms and privacy behind. */
 const CONSENT_COLUMNS = ['lgpd_consent_at', 'terms_accepted_at', 'privacy_accepted_at'] as const;
 
 /** SQL of the value of `column` in alias `s` (survivor) or `a` (absorbed), with every form of empty turned into NULL. */
