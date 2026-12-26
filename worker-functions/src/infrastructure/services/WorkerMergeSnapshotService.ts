@@ -161,7 +161,9 @@ export async function restoreSnapshot(
     return { alreadyUndone: true };
   }
 
-  const payload = snap.payload as MergeSnapshotPayload;
+  // A bytea (the blind indexes) went into the snapshot as the JSON of a Buffer: it goes back as bytes.
+  const payload = JSON.parse(JSON.stringify(snap.payload), (_key, value) =>
+    (value?.type === 'Buffer' && Array.isArray(value.data) ? Buffer.from(value.data) : value)) as MergeSnapshotPayload;
 
   // 2. Reativa o absorvido: limpa merged_into_id
   await client.query(

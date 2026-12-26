@@ -359,6 +359,7 @@ describe.each(ROLES)('as %s: undoing the join of a whole account', (asRole) => {
     await completeWorkerProfile(db.admin, id, docs);
     // A point is generated from the coordinates; a row without coordinates has none.
     await db.admin.query(`INSERT INTO worker_locations (worker_id, country, address, lat, lng) VALUES ($1, 'AR', 'Calle Test 1', -34.61, -58.38)`, [id]);
+    await db.admin.query(`UPDATE workers SET sex_bidx = '\\xb1', name_trgm_bidx = ARRAY['\\xa1'::bytea] WHERE id = $1`, [id]);
     await recalculateWorkerStatus(db.admin, id, { flow: 'PHONE_MERGE' });
     return id;
   }
