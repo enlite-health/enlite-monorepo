@@ -16,7 +16,7 @@
  *
  * Campos legais (document_number_encrypted, worker_documents, worker_payment_info):
  *   - NUNCA auto-sobrescritos quando divergentes → registrar em exceptions.
- *   - COALESCE seguro: só preenche se o sobrevivente estava NULL.
+ *   - Só preenche o que o sobrevivente tem vazio (WorkerMergeFieldFill.ts).
  *
  * FK reparent — DESCOBERTA DINÂMICA (resiliente a drift de schema): consulta o
  *   information_schema pra achar toda FK → workers(id) (inclusive múltiplas colunas
@@ -46,11 +46,11 @@ import {
 import {
   buildGroupPlans,
   resolveGhosts,
-  coalesceWorkerFields,
   moveUniqueIdentityFields,
   discoverWorkerFkTables,
   type FkTableInfo,
 } from './WorkerPhoneMergeHelpers';
+import { fillEmptyWorkerFields } from '../../modules/worker/infrastructure/WorkerMergeFieldFill';
 import { reparentRows } from './WorkerPhoneMergeReparent';
 import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';
@@ -291,8 +291,8 @@ export class WorkerPhoneMergeService {
         discoveredFks: fks,
       });
 
-      // 4. COALESCE: preenche campos nulos do sobrevivente com valores do absorvido
-      const { fieldsFilled } = await coalesceWorkerFields(client, survivorId, absorbedId);
+      // 4. Preenche o que o sobrevivente tem vazio (NULL, '' ou lista vazia) com o valor do absorvido
+      const { fieldsFilled } = await fillEmptyWorkerFields(client, survivorId, absorbedId);
 
       // 4b. MOVE de campos de identidade únicos (phone/whatsapp/ana_care_id):
       //     os índices únicos não filtram merged_into_id, então o casco é limpo
