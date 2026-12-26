@@ -51,6 +51,7 @@ import {
   type FkTableInfo,
 } from './WorkerPhoneMergeHelpers';
 import { fillEmptyWorkerFields } from '../../modules/worker/infrastructure/WorkerMergeFieldFill';
+import { fillEmptyWorkerDocuments } from '../../modules/worker/infrastructure/WorkerMergeDocumentFill';
 import { reparentRows } from './WorkerPhoneMergeReparent';
 import type { WorkerStatusFlow } from '../../modules/worker/domain/WorkerStatusFlow';
 import { recalculateWorkerStatus } from '../../modules/worker/infrastructure/WorkerStatusRepository';
@@ -293,6 +294,7 @@ export class WorkerPhoneMergeService {
 
       // 4. Preenche o que o sobrevivente tem vazio (NULL, '' ou lista vazia) com o valor do absorvido
       const { fieldsFilled } = await fillEmptyWorkerFields(client, survivorId, absorbedId);
+      fieldsFilled.push(...await fillEmptyWorkerDocuments(client, survivorId, absorbedId));
 
       // 4b. MOVE de campos de identidade únicos (phone/whatsapp/ana_care_id):
       //     os índices únicos não filtram merged_into_id, então o casco é limpo
@@ -305,9 +307,7 @@ export class WorkerPhoneMergeService {
 
       // Atualiza fields_filled/fields_moved no audit agora que temos os valores reais
       await client.query(
-        `UPDATE worker_merge_audit
-         SET fields_filled = $1::jsonb, fields_moved = $2::jsonb
-         WHERE id = $3`,
+        `UPDATE worker_merge_audit SET fields_filled = $1::jsonb, fields_moved = $2::jsonb WHERE id = $3`,
         [JSON.stringify(fieldsFilled), JSON.stringify(fieldsMoved), auditId],
       );
 
