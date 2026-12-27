@@ -3,12 +3,13 @@ import type { ChatPushRecipients } from '../ports/WorkerDeviceRepository';
 
 /** Fixed notice (spec 134): no message text, name or phone ever reaches the push. */
 export const CHAT_PUSH_TITLE = 'Enlite';
-export const CHAT_PUSH_BODY = 'Tenés un mensaje nuevo.';
+/** String resource of the Android app. No literal body goes with it: the FCM SDK shows a literal body over the key. */
+export const CHAT_PUSH_BODY_LOC_KEY = 'chat_push_body';
 
 export interface ChatPushSender {
   sendToActiveDevice(
     workerId: string,
-    message: { title: string; body: string; data: Record<string, string>; tag: string },
+    message: { title: string; bodyLocKey: string; data: Record<string, string>; tag: string },
   ): Promise<ReminderPushOutcome>;
 }
 
@@ -29,7 +30,7 @@ export class RequestChatPush {
     // Never an `order` key in `data`: the app reads it as "wipe this device".
     const message = {
       title: CHAT_PUSH_TITLE,
-      body: CHAT_PUSH_BODY,
+      bodyLocKey: CHAT_PUSH_BODY_LOC_KEY,
       data: { type: 'chat_message', conversationId },
       tag: conversationId,
     };

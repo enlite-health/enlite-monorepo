@@ -1,4 +1,4 @@
-import { CHAT_PUSH_BODY, CHAT_PUSH_TITLE, RequestChatPush } from '../RequestChatPush';
+import { CHAT_PUSH_BODY_LOC_KEY, CHAT_PUSH_TITLE, RequestChatPush } from '../RequestChatPush';
 import type { ReminderPushOutcome } from '@modules/notification';
 
 const PERSON = '11111111-1111-4111-8111-111111111111';
@@ -26,12 +26,12 @@ describe('RequestChatPush', () => {
     await expect(run()).resolves.toBe('sent');
     const message = {
       title: CHAT_PUSH_TITLE,
-      body: CHAT_PUSH_BODY,
+      bodyLocKey: CHAT_PUSH_BODY_LOC_KEY,
       data: { type: 'chat_message', conversationId: CONVERSATION },
       tag: CONVERSATION,
     };
     expect(sent).toEqual([['w1', message], ['w2', message]]);
-    expect([CHAT_PUSH_TITLE, CHAT_PUSH_BODY]).toEqual(['Enlite', 'Tenés un mensaje nuevo.']);
+    expect([CHAT_PUSH_TITLE, CHAT_PUSH_BODY_LOC_KEY]).toEqual(['Enlite', 'chat_push_body']);
   });
 
   it.each([

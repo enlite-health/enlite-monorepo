@@ -27,10 +27,13 @@ export class FcmReminderPushSender {
     private readonly logLabel: string = 'prescreening-reminder',
   ) {}
 
-  /** `data` replaces the default `{ url }`; `tag` makes a new Android notification replace the previous one with the same tag. */
+  /**
+   * `data` replaces the default `{ url }`; `tag` makes a new Android notification replace the previous one with the same tag;
+   * `bodyLocKey` names an app string resource Android shows as the body, in the device language.
+   */
   async sendToActiveDevice(
     workerId: string,
-    message: { title: string; body: string; url?: string; data?: Record<string, string>; tag?: string },
+    message: { title: string; body?: string; bodyLocKey?: string; url?: string; data?: Record<string, string>; tag?: string },
   ): Promise<ReminderPushOutcome> {
     const { rows } = await this.pool.query<{ fcm_token_enc: string | null }>(
       `SELECT fcm_token_enc FROM worker_devices WHERE worker_id = $1 AND status = 'ativo' AND fcm_token_enc IS NOT NULL`,
@@ -45,12 +48,16 @@ export class FcmReminderPushSender {
       logger.warn({ errorName: error instanceof Error ? error.name : 'error', workerId }, `[${this.logLabel}] decrypt do token falhou`);
       return 'transient';
     }
+    const androidNotification = {
+      ...(message.tag ? { tag: message.tag } : {}),
+      ...(message.bodyLocKey ? { bodyLocKey: message.bodyLocKey } : {}),
+    };
     try {
       await this.messaging().send({
         token,
-        notification: { title: message.title, body: message.body },
+        notification: { title: message.title, ...(message.body ? { body: message.body } : {}) },
         data: message.data ?? { url: message.url },
-        android: { priority: 'high', ...(message.tag ? { notification: { tag: message.tag } } : {}) },
+        android: { priority: 'high', ...(Object.keys(androidNotification).length ? { notification: androidNotification } : {}) },
       });
       return 'sent';
     } catch (error) {

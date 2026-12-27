@@ -251,9 +251,9 @@ describe('POST /v1/persons/:personId/chat-push — real HTTP, real database (spe
     expect(pushes).toEqual([
       {
         token: 'tok-synthetic-body',
-        notification: { title: 'Enlite', body: 'Tenés un mensaje nuevo.' },
+        notification: { title: 'Enlite' },
         data: { type: 'chat_message', conversationId },
-        android: { priority: 'high', notification: { tag: conversationId } },
+        android: { priority: 'high', notification: { tag: conversationId, bodyLocKey: 'chat_push_body' } },
       },
     ]);
   });
