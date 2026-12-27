@@ -15,10 +15,12 @@ variable "chat_prd_tester_member" {
 
 variable "chat_probe_conversation_id" {
   type        = string
-  description = "Conversation the chat probe writes to (printed by the probe account setup script). No default."
+  description = "Conversation the chat probe writes to (printed by the probe account setup script). Empty means the probe has no conversation yet."
+  default     = ""
 }
 
 variable "chat_probe_firebase_web_api_key" {
   type        = string
-  description = "Public Firebase web API key of the project, used by the chat probe to sign in. No default."
+  description = "Public Firebase web API key of the project, used by the chat probe to sign in. Empty means the probe has no conversation yet."
+  default     = ""
 }
