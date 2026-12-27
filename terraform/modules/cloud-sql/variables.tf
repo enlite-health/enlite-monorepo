@@ -111,3 +111,9 @@ variable "database_flags" {
   default     = []
   description = "Flags do banco (settings.database_flags). Default vazio = nenhuma flag; cada ambiente passa as suas."
 }
+
+variable "point_in_time_recovery_enabled" {
+  type        = bool
+  default     = null
+  description = "Point-in-time recovery (backup_configuration). null = not declared, the instance keeps what it has."
+}
