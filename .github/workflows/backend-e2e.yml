@@ -45,7 +45,8 @@ jobs:
     # 30 → 40 (acesso-do-cliente, PALIATIVO declarado): no run 42726917702 a mediana por suíte foi 3,1 s contra 1,5 s do
     # controle (+1,6 s em 383 de 401 suítes comuns; 1662 s para 419 suítes contra 1067 s para 446), e o job bateu os 30 min.
     # Local (macOS) a suíte inteira leva 990 s. Causa do custo por suíte não medida — ver a LISTA da change.
-    timeout-minutes: 40
+    # 40 → 60: no PR #1148 a suíte (507+ suítes) passou em 39m51s, a 9 s do teto, e antes disso foi cancelada nele sem teste vermelho.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: worker-functions
