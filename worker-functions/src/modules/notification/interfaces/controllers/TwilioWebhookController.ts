@@ -10,6 +10,9 @@ import { AdmissionEventRepository } from '@modules/matching/infrastructure/Admis
 type AdmissionDeliveryStatus = 'sent' | 'delivered' | 'read' | 'failed' | 'undelivered';
 const ADMISSION_DELIVERY_STATUSES: ReadonlySet<string> = new Set(['sent', 'delivered', 'read', 'failed', 'undelivered']);
 
+/** Meta refused one more marketing message to this person (per-person limit). The number works, so it is not a delivery failure. */
+const META_PERSON_LIMIT_CODE = '63049';
+
 /**
  * Controller que recebe status callbacks do Twilio.
  *
@@ -154,12 +157,13 @@ export class TwilioWebhookController {
         `SELECT l.worker_id, w.phone,
                 (SELECT COUNT(*) FROM whatsapp_bulk_dispatch_logs l2
                   WHERE l2.worker_id = l.worker_id
-                    AND l2.delivery_status IN ('undelivered','failed')) AS fails
+                    AND l2.delivery_status IN ('undelivered','failed')
+                    AND COALESCE(l2.error_message, '') NOT LIKE $2) AS fails
          FROM whatsapp_bulk_dispatch_logs l
          LEFT JOIN workers w ON w.id = l.worker_id
          WHERE l.twilio_sid = $1
          LIMIT 1`,
-        [messageSid],
+        [messageSid, `%${META_PERSON_LIMIT_CODE}%`],
       );
       const row = res.rows[0];
       if (!row || !row.worker_id || !row.phone) return;
