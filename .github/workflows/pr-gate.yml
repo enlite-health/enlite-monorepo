@@ -64,9 +64,9 @@ jobs:
           echo "Arquivos alterados:"; echo "$ALTERADOS"
 
           eco() { grep -qE "$1" <<< "$ALTERADOS" && echo "true" || echo "false"; }
-          # `worker_relink_alerts.tf`: um teste do backend confere que o filtro do alerta lê a mesma linha que o código escreve.
+          # `worker_relink_alerts.tf` e `otp_country_ceiling.tf`: testes do backend conferem que o filtro do alerta lê a mesma linha que o código escreve.
           # Sem isto, um PR só do `.tf` renomearia o filtro e desligaria o alerta com o CI verde.
-          BACKEND=$(eco '^(worker-functions/|terraform/environments/prd/worker_relink_alerts\.tf$)')
+          BACKEND=$(eco '^(worker-functions/|terraform/environments/prd/(worker_relink_alerts|otp_country_ceiling)\.tf$)')
           FRONTEND=$(eco '^enlite-frontend/')
 
           # Mexer nos próprios workflows exige rodar tudo: é a mudança que pode
