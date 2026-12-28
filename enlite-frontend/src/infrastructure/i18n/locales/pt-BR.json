@@ -371,6 +371,13 @@
       "verifying": "Verificando link...",
       "linkInvalid": "Este link é inválido ou expirou",
       "linkInvalidDesc": "Peça ao administrador que gere um novo.",
+      "verifyEmailTitle": "Confirme seu e-mail",
+      "verifyEmailDesc": "Toque no botão para verificar seu e-mail. Se você não criou uma conta na Enlite, feche esta página.",
+      "verifyEmailButton": "Verificar meu e-mail",
+      "emailVerified": "E-mail verificado",
+      "emailVerifiedDesc": "Você já pode entrar para continuar.",
+      "emailVerifiedContinue": "Continuar",
+      "verifyLinkInvalidDesc": "Se você já verificou, entre na sua conta. Se não, entre e toque em \"Reenviar link\".",
       "unsupportedMode": "Ação não suportada",
       "backToLogin": "Voltar ao login",
       "genericError": "Algo deu errado. Tente novamente."
