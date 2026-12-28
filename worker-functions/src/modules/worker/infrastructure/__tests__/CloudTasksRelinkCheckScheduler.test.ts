@@ -24,4 +24,11 @@ describe('CloudTasksRelinkCheckScheduler', () => {
     await expect(failing(6).schedule(BLOCK)).resolves.toBeUndefined();
     await expect(failing(5).schedule(BLOCK)).rejects.toThrow('x');
   });
+
+  it('a slow queue does not hold the login: gives up after 2 s', async () => {
+    const booking = new CloudTasksRelinkCheckScheduler({ schedule: jest.fn(() => new Promise<string>(() => undefined)) }).schedule(BLOCK);
+    const refused = expect(booking).rejects.toThrow('relink check booking');
+    await jest.advanceTimersByTimeAsync(2_000);
+    await refused;
+  });
 });
