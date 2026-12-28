@@ -92,10 +92,16 @@ export type ReguaRecipient = {
 /** Fatos da vaga/worker que as máquinas pedem no contexto: fuso (DF-10), prioridade (DF-16), agenda (SUP-20), pendência (R03). */
 export type ReguaContextFacts = { tz: string; priority: string | null; hasRecruiterCalendar: boolean; pendingItem: boolean };
 
+/** Last 24 h of the person, over every vacancy: marketing notices that reached them, and whether Meta refused one for excess (63049). */
+export type MarketingUsage = { last24h: number; metaLimited: boolean };
+
 export interface ReguaFactsReader {
   /** null se o worker não existe. */
   recipient(workerId: string): Promise<ReguaRecipient | null>;
   contextFacts(workerId: string, jobPostingId: string | null): Promise<ReguaContextFacts>;
+  /** Category Meta gave the template; null = unknown. */
+  templateCategory(templateSlug: string): Promise<string | null>;
+  marketingUsage(workerId: string, now: Date): Promise<MarketingUsage>;
 }
 
 /** Mensagem pronta do catálogo. WhatsApp: slug + variáveis (nome sai como token, nunca em claro). E-mail: assunto + HTML com links assinados. */

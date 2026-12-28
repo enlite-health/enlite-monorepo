@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 import { missingRequiredColumns } from './PgReguaPendingDocuments';
 import { optedOutExistsSql } from '../../../shared/database/messagingOptOutFilter';
-import type { ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
+import { LIMIT_EXEMPT_REGUA, LIMIT_EXEMPT_STEPS, MARKETING_WINDOW_MS } from '../domain/personLimit';
+import type { MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
 
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 
@@ -40,6 +41,32 @@ export class PgReguaFactsReader implements ReguaFactsReader {
       [jobPostingId],
     );
     return { tz: jp?.timezone || DEFAULT_TZ, priority: jp?.priority ?? null, hasRecruiterCalendar: jp?.has_calendar ?? false, pendingItem };
+  }
+
+  async templateCategory(templateSlug: string): Promise<string | null> {
+    const { rows: [t] } = await this.pool.query<{ category: string | null }>(`SELECT category FROM message_templates WHERE slug = $1`, [templateSlug]);
+    return t?.category ?? null;
+  }
+
+  async marketingUsage(workerId: string, now: Date): Promise<MarketingUsage> {
+    // The error code in the log decides, not only `delivery_status`: a late 'sent' callback overwrites 'undelivered' (222 of 326 refusals, prd 28/12/2026).
+    const { rows: [u] } = await this.pool.query<{ last24h: number; meta_limited: boolean }>(
+      `SELECT COUNT(*) FILTER (
+                WHERE UPPER(t.category) = 'MARKETING'
+                  AND mo.status NOT IN ('failed', 'suppressed')
+                  AND COALESCE(mo.delivery_status, '') NOT IN ('failed', 'undelivered')
+                  AND l.error_message IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM regua_steps s JOIN regua_instances i ON i.id = s.instance_id
+                                   WHERE s.outbox_id = mo.id AND (i.regua = $3 OR s.step_code = ANY($4::text[])))
+              )::int AS last24h,
+              COALESCE(BOOL_OR(l.error_message LIKE '%63049%'), false) AS meta_limited
+         FROM messaging_outbox mo
+         LEFT JOIN message_templates t ON t.slug = mo.template_slug
+         LEFT JOIN whatsapp_bulk_dispatch_logs l ON l.twilio_sid = mo.twilio_sid AND l.worker_id = mo.worker_id
+        WHERE mo.worker_id = $1 AND mo.created_at > $2`,
+      [workerId, new Date(now.getTime() - MARKETING_WINDOW_MS), LIMIT_EXEMPT_REGUA, LIMIT_EXEMPT_STEPS],
+    );
+    return { last24h: u.last24h, metaLimited: u.meta_limited };
   }
 
   /** R03: falta documento obrigatório (mesma política do convite: `getRequiredColumns` da profissão). */

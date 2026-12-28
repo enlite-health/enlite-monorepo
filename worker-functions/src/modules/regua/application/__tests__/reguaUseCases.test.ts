@@ -399,3 +399,59 @@ describe('FireStepUseCase', () => {
     expect(e.repo.step('C_L1', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_TEMPLATE' });
   });
 });
+
+describe('FireStepUseCase: marketing limit per person (spec 136)', () => {
+  const fireStep = async (e: Env, regua: ReguaKind, code: Parameters<Env['repo']['step']>[0], medium: 'WHATSAPP' | 'EMAIL') => {
+    await open(e, regua);
+    const [step] = await e.repo.scheduleSteps(e.repo.instances[0].id, [{ stepCode: code, medium, variant: 'NONE', dueAt: T0 }]);
+    step.dueAt = T0;
+    return { step, result: await e.fire.execute(step.id) };
+  };
+
+  it('at the limit the WhatsApp is SKIPPED/PERSON_LIMIT with nothing in the outbox, and the e-mail of the same step goes out', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 3, metaLimited: false };
+    const wa = await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP');
+    expect(wa.result).toEqual({ outcome: 'SKIPPED', skipReason: 'PERSON_LIMIT' });
+    expect(wa.step.skipReason).toBe('PERSON_LIMIT');
+    expect(e.outbox.rows).toHaveLength(0);
+    const mail = await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'EMAIL');
+    expect(mail.result.outcome).toBe('SENT');
+    expect(e.email.sent).toHaveLength(1);
+  });
+
+  it('below the limit it is sent', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 2, metaLimited: false };
+    expect((await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP')).result.outcome).toBe('SENT');
+    expect(e.outbox.rows).toHaveLength(1);
+  });
+
+  it('after a refusal by Meta the WhatsApp is SKIPPED/META_LIMIT', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 0, metaLimited: true };
+    expect((await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP')).result).toEqual({ outcome: 'SKIPPED', skipReason: 'META_LIMIT' });
+  });
+
+  it('a skipped last step still ends the sequence', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 3, metaLimited: false };
+    await open(e, 'R01_INVITE');
+    e.clock.current = e.repo.step('C_E', 'EMAIL').dueAt;
+    await fireAll(e, 'C_E');
+    expect(e.repo.step('C_E', 'WHATSAPP').skipReason).toBe('PERSON_LIMIT');
+    expect(e.repo.instances[0].endReason).toBe('SEQUENCE_FINISHED');
+  });
+
+  it.each([['R03_PRESCREENING', 'P0', 'UTILITY'], ['R04_ENCUADRE', 'S4_24H', 'MARKETING'], ['R01_INVITE', 'C_L2_YES', 'MARKETING']] as const)(
+    '%s %s (%s) goes out with the person at the limit', async (regua, code, category) => {
+      const e = setup();
+      e.facts.category = category;
+      e.facts.usage = { last24h: 9, metaLimited: true };
+      expect((await fireStep(e, regua, code, 'WHATSAPP')).result.outcome).toBe('SENT');
+    });
+});
