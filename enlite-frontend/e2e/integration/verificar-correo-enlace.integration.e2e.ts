@@ -7,33 +7,18 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { runSQL } from '../helpers/patient-detail-c-helper';
+import { createEmulatorAccount, emulatorCodes, postToEmulator, routeToEmulator } from '../helpers/firebase-emulator-helper';
+import { digitar } from '../helpers/pti-lista-sinais';
 import { tokenFor, type MockUser } from '../helpers/abac-stack-helper';
 
-const EMULATOR = process.env.E2E_FIREBASE_EMULATOR ?? 'http://127.0.0.1:9099';
-const PROJECT = process.env.E2E_FIREBASE_EMULATOR_PROJECT ?? 'demo-no-project';
 const STAMP = Date.now();
 const DOMAIN = `verificar-${STAMP}.e2e.local`;
 const PASSWORD = 'SenhaTeste123!';
 
-async function toolkit<T>(method: string, body: object): Promise<T> {
-  const res = await fetch(`${EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:${method}?key=any`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  expect(res.ok, `emulator refused ${method}`).toBe(true);
-  return (await res.json()) as T;
-}
-
-const createAccount = (email: string) =>
-  toolkit<{ idToken: string; localId: string }>('signUp', { email, password: PASSWORD, returnSecureToken: true });
-
-const isVerified = async (idToken: string): Promise<boolean> =>
-  (await toolkit<{ users: { emailVerified?: boolean }[] }>('lookup', { idToken })).users[0].emailVerified === true;
-
-async function verificationCodes(email: string): Promise<string[]> {
-  const res = await fetch(`${EMULATOR}/emulator/v1/projects/${PROJECT}/oobCodes`);
-  const { oobCodes } = (await res.json()) as { oobCodes: { email: string; requestType: string; oobCode: string }[] };
-  return oobCodes.filter((c) => c.email === email && c.requestType === 'VERIFY_EMAIL').map((c) => c.oobCode);
-}
+const isVerified = async (idToken: string): Promise<boolean> => {
+  const { users } = (await (await postToEmulator('lookup', { idToken })).json()) as { users: { emailVerified?: boolean }[] };
+  return users[0].emailVerified === true;
+};
 
 /** The record as the import left it: synthetic login, no phone, so only the verified email can recover it. */
 const importedRecord = (email: string): string =>
@@ -41,12 +26,7 @@ const importedRecord = (email: string): string =>
 const loginOf = (id: string): string => runSQL(`SELECT auth_uid FROM workers WHERE id = '${id}'`).trim();
 
 async function useEmulator(page: Page): Promise<void> {
-  for (const host of ['identitytoolkit', 'securetoken']) {
-    await page.route(`**/${host}.googleapis.com/**`, async (route) => {
-      const url = new URL(route.request().url());
-      await route.fulfill({ response: await route.fetch({ url: `${EMULATOR}/${url.hostname}${url.pathname}${url.search}` }) });
-    });
-  }
+  await routeToEmulator(page);
   await page.route(/localhost:\d+\/(api|v1)\//, async (route) => {
     const headers = route.request().headers();
     const jwt = headers.authorization?.replace('Bearer ', '');
@@ -56,14 +36,6 @@ async function useEmulator(page: Page): Promise<void> {
     return route.continue({ headers: { ...headers, authorization: `Bearer ${tokenFor(user)}` } });
   });
   await page.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
-}
-
-async function typeInto(page: Page, selector: string, text: string): Promise<void> {
-  const field = page.locator(selector);
-  await field.click();
-  await expect(field).toBeFocused();
-  await page.keyboard.type(text);
-  await expect(field).toHaveValue(text);
 }
 
 const openLink = (page: Page, code: string) => page.goto(`/auth/action?mode=verifyEmail&oobCode=${encodeURIComponent(code)}`);
@@ -78,19 +50,19 @@ test.describe('@integration enlace de verificación de correo', () => {
   test('blocked at "Revisá tu correo" → resend → link of the email → the record belongs to the login', async ({ page }) => {
     const email = `ficha@${DOMAIN}`;
     const recordId = importedRecord(email);
-    const { localId } = await createAccount(email);
+    const { localId } = await createEmulatorAccount(email, PASSWORD);
     await useEmulator(page);
 
     await page.goto('/login');
-    await typeInto(page, 'input[type="email"]', email);
-    await typeInto(page, 'input[type="password"]', PASSWORD);
+    expect(await digitar(page, page.locator('input[type="email"]'), email)).toBe(email);
+    expect(await digitar(page, page.locator('input[type="password"]'), PASSWORD)).toBe(PASSWORD);
     await page.getByRole('button', { name: /Iniciar sesi/i }).click();
     await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible({ timeout: 30_000 });
     expect(loginOf(recordId)).not.toBe(localId);
 
     await page.getByRole('button', { name: 'Reenviar enlace' }).click();
-    await expect.poll(async () => (await verificationCodes(email)).length, { timeout: 15_000 }).toBe(1);
-    const [code] = await verificationCodes(email);
+    await expect.poll(async () => (await emulatorCodes(email, 'VERIFY_EMAIL')).length, { timeout: 15_000 }).toBe(1);
+    const [code] = await emulatorCodes(email, 'VERIFY_EMAIL');
 
     await openLink(page, code);
     await page.getByRole('button', { name: 'Verificar mi correo' }).click();
@@ -103,9 +75,9 @@ test.describe('@integration enlace de verificación de correo', () => {
 
   test('link opened without a session: opening redeems nothing, the click verifies', async ({ page }) => {
     const email = `otro-equipo@${DOMAIN}`;
-    const { idToken } = await createAccount(email);
-    await toolkit('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken });
-    const [code] = await verificationCodes(email);
+    const { idToken } = await createEmulatorAccount(email, PASSWORD);
+    expect((await postToEmulator('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken })).ok).toBe(true);
+    const [code] = await emulatorCodes(email, 'VERIFY_EMAIL');
     await useEmulator(page);
 
     await openLink(page, code);
