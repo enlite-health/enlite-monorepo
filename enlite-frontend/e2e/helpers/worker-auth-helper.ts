@@ -236,9 +236,12 @@ export async function installWorkerInterceptors(
 }
 
 /**
- * Logs in as a worker via /login using fake Firebase auth.
+ * Enters as a worker through /login with the mock session already stored.
  * After this, the page context is authenticated and any /api/** call
  * will carry the mock_* token that the real backend resolves.
+ *
+ * It does not fill the form: /login redirects as soon as it sees the stored session, so typing raced with the redirect and
+ * `fill` hung until the test timeout when the form was gone.
  */
 export async function loginAsWorker(
   page: Page,
@@ -248,9 +251,6 @@ export async function loginAsWorker(
 ): Promise<void> {
   await installWorkerInterceptors(page, authUid, email, options);
   await page.goto('/login');
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill('TestWorker123!');
-  await page.locator('button[type="submit"]').click();
   const { expect } = await import('@playwright/test');
   await expect(page).not.toHaveURL(/.*\/login/, { timeout: 20_000 });
 }
