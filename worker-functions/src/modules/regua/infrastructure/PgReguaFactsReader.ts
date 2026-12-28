@@ -1,9 +1,11 @@
 import type { Pool } from 'pg';
 import { missingRequiredColumns } from './PgReguaPendingDocuments';
 import { optedOutExistsSql } from '../../../shared/database/messagingOptOutFilter';
+import { VACANCY_CLOSING_STATUSES } from '../../matching/domain/vacancyLifecycle';
 import { LIMIT_EXEMPT_REGUA, LIMIT_EXEMPT_STEPS, MARKETING_WINDOW_MS } from '../domain/personLimit';
 import type { MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
 
+const STAGES_BEFORE_DECISION = ['INVITED', 'PRE_SCREENING', 'IN_PROGRESS'];
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 
 /** Fatos do worker e da vaga lidos do Postgres (spec 123 DF-3, DF-10, DF-13, DF-16, SUP-20). Nada é logado. */
@@ -41,6 +43,28 @@ export class PgReguaFactsReader implements ReguaFactsReader {
       [jobPostingId],
     );
     return { tz: jp?.timezone || DEFAULT_TZ, priority: jp?.priority ?? null, hasRecruiterCalendar: jp?.has_calendar ?? false, pendingItem };
+  }
+
+  async owesPrescreening(workerId: string, jobPostingId: string): Promise<boolean> {
+    // Receipts keep the worker id of the event, which may have been merged into this one. A new session after WITHDRAWN makes it pending again.
+    // An expired session also moves the card to REJECTED, but nobody decided and the worker can start again: the reminders go on.
+    const { rows } = await this.pool.query(
+      `WITH receipts AS (
+         SELECT e.event_type, e.occurred_at, e.received_at FROM prescreening_event_receipt e
+          WHERE e.job_posting_id = $2 AND e.worker_id IN (SELECT id FROM workers WHERE id = $1 OR merged_into_id = $1)
+       ), latest AS (
+         SELECT COALESCE((SELECT event_type FROM receipts WHERE event_type <> 'ANALYZED' ORDER BY occurred_at DESC, received_at DESC LIMIT 1), '') AS event_type
+       )
+       SELECT 1 FROM job_postings jp, latest
+        WHERE jp.id = $2 AND jp.deleted_at IS NULL AND jp.status <> ALL($3::text[])
+          AND latest.event_type <> 'WITHDRAWN'
+          AND NOT EXISTS (SELECT 1 FROM receipts WHERE event_type = 'COMPLETED')
+          AND NOT EXISTS (SELECT 1 FROM worker_job_applications a
+                           WHERE a.worker_id = $1 AND a.job_posting_id = $2 AND a.application_funnel_stage <> ALL($4::text[])
+                             AND NOT (a.application_funnel_stage = 'REJECTED' AND latest.event_type = 'EXPIRED'))`,
+      [workerId, jobPostingId, VACANCY_CLOSING_STATUSES, STAGES_BEFORE_DECISION],
+    );
+    return rows.length > 0;
   }
 
   async templateCategory(templateSlug: string): Promise<string | null> {

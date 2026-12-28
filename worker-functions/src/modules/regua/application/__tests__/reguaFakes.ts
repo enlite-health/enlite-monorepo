@@ -128,6 +128,8 @@ export class FakeFacts implements ReguaFactsReader {
   async contextFacts() { return this.facts; }
   category: string | null = null;
   usage: MarketingUsage = { last24h: 0, metaLimited: false };
+  owes = true;
+  async owesPrescreening() { return this.owes; }
   async templateCategory() { return this.category; }
   async marketingUsage() { return this.usage; }
 }
