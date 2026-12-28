@@ -90,12 +90,40 @@ describe('R03 only for who still owes the questionnaire', () => {
     expect(await owes(p)).toBe(true);
   });
 
-  it('expired (the system moves the card to REJECTED): still owes; expired and then qualified by hand: does not', async () => {
-    const [expired, qualified] = [await pair('REJECTED'), await pair('QUALIFIED')];
-    await receipt(expired, 'EXPIRED', 20);
-    await receipt(qualified, 'EXPIRED', 20);
-    expect(await owes(expired)).toBe(true);
-    expect(await owes(qualified)).toBe(false);
+  /** The same stamp as production: `app.move_reason` is local to the transaction and the trail trigger reads it. */
+  async function reject(p: Pair, reason: string): Promise<void> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.move_reason', $1, true)`, [reason]);
+      await client.query(`UPDATE worker_job_applications SET application_funnel_stage = 'REJECTED' WHERE worker_id = $1 AND job_posting_id = $2`, [p.workerId, p.jobPostingId]);
+      await client.query('COMMIT');
+    } finally { client.release(); }
+  }
+
+  it('expired (the system moves the card to REJECTED): owes, also after starting again', async () => {
+    const p = await pair();
+    await receipt(p, 'EXPIRED', 20);
+    await reject(p, 'TALENTUM_EXPIRED');
+    expect(await owes(p)).toBe(true);
+    await receipt(p, 'INITIATED', 10);
+    expect(await owes(p)).toBe(true);
+  });
+
+  it('withdrew with the card in REJECTED: owes only after starting again', async () => {
+    const p = await pair();
+    await receipt(p, 'WITHDRAWN', 20);
+    await reject(p, 'WORKER_WITHDREW');
+    expect(await owes(p)).toBe(false);
+    await receipt(p, 'IN_PROGRESS', 10);
+    expect(await owes(p)).toBe(true);
+  });
+
+  it('rejected by the team after the session had expired: does not owe', async () => {
+    const p = await pair();
+    await receipt(p, 'EXPIRED', 20);
+    await reject(p, 'DISTANCE');
+    expect(await owes(p)).toBe(false);
   });
 
   it('completed with an account later merged into this one: does not owe', async () => {

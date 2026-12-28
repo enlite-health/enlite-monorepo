@@ -2,10 +2,14 @@ import type { Pool } from 'pg';
 import { missingRequiredColumns } from './PgReguaPendingDocuments';
 import { optedOutExistsSql } from '../../../shared/database/messagingOptOutFilter';
 import { VACANCY_CLOSING_STATUSES } from '../../matching/domain/vacancyLifecycle';
+import { PRESCREENING_EXPIRED_REASON } from '../../matching/application/prescreening/prescreeningFunnel';
+import { PRESCREENING_WITHDRAWN_REASON } from '../../matching/application/prescreening/prescreeningWithdrawal';
 import { LIMIT_EXEMPT_REGUA, LIMIT_EXEMPT_STEPS, MARKETING_WINDOW_MS } from '../domain/personLimit';
 import type { MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
 
 const STAGES_BEFORE_DECISION = ['INVITED', 'PRE_SCREENING', 'IN_PROGRESS'];
+// Reasons with which the system itself moves the card to REJECTED: nobody decided, and the worker can start again.
+const SYSTEM_REJECTIONS = [PRESCREENING_EXPIRED_REASON, PRESCREENING_WITHDRAWN_REASON];
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 
 /** Fatos do worker e da vaga lidos do Postgres (spec 123 DF-3, DF-10, DF-13, DF-16, SUP-20). Nada é logado. */
@@ -47,7 +51,7 @@ export class PgReguaFactsReader implements ReguaFactsReader {
 
   async owesPrescreening(workerId: string, jobPostingId: string): Promise<boolean> {
     // Receipts keep the worker id of the event, which may have been merged into this one. A new session after WITHDRAWN makes it pending again.
-    // An expired session also moves the card to REJECTED, but nobody decided and the worker can start again: the reminders go on.
+    // The card never leaves REJECTED when the worker starts again, so the reason of the last move tells a system rejection from a decision.
     const { rows } = await this.pool.query(
       `WITH receipts AS (
          SELECT e.event_type, e.occurred_at, e.received_at FROM prescreening_event_receipt e
@@ -61,8 +65,11 @@ export class PgReguaFactsReader implements ReguaFactsReader {
           AND NOT EXISTS (SELECT 1 FROM receipts WHERE event_type = 'COMPLETED')
           AND NOT EXISTS (SELECT 1 FROM worker_job_applications a
                            WHERE a.worker_id = $1 AND a.job_posting_id = $2 AND a.application_funnel_stage <> ALL($4::text[])
-                             AND NOT (a.application_funnel_stage = 'REJECTED' AND latest.event_type = 'EXPIRED'))`,
-      [workerId, jobPostingId, VACANCY_CLOSING_STATUSES, STAGES_BEFORE_DECISION],
+                             AND NOT (a.application_funnel_stage = 'REJECTED' AND COALESCE((
+                               SELECT h.reason_category FROM worker_job_application_stage_history h
+                                WHERE h.application_id = a.id AND h.field_name = 'application_funnel_stage'
+                                ORDER BY h.created_at DESC LIMIT 1), '') = ANY($5::text[])))`,
+      [workerId, jobPostingId, VACANCY_CLOSING_STATUSES, STAGES_BEFORE_DECISION, SYSTEM_REJECTIONS],
     );
     return rows.length > 0;
   }

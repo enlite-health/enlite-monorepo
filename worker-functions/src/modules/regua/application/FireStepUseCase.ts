@@ -57,7 +57,10 @@ export class FireStepUseCase {
     }
     // The OK answers who has just finished, so it does not depend on the questionnaire being pending.
     if (step.stepCode !== 'OK' && !(await stillApplies(this.d, instance))) {
-      const plan = await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
+      const okPending = (await this.d.repo.listSteps(instance.id)).some((s) => s.stepCode === 'OK' && s.status === 'SCHEDULED');
+      const plan = okPending // finished with this step still pending: only this step goes, the OK ends the sequence
+        ? { schedule: [], cancel: [step.stepCode] }
+        : await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
       if (plan) await applyPlan(this.d, instance, plan);
       return { outcome: 'CANCELLED' };
     }

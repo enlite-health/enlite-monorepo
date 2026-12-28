@@ -485,6 +485,19 @@ describe('R03 re-reads whether the person still owes the questionnaire', () => {
     expect((await e.fire.execute(dueId(e, 'OK', 'WHATSAPP'))).outcome).toBe('SENT');
   });
 
+  it('completed before the P0 fired (at night both wait for 8 h): the P0 is cancelled and the OK still goes out in both media', async () => {
+    const e = setup();
+    await open(e, 'R03_PRESCREENING');
+    await e.handle.execute({ regua: 'R03_PRESCREENING', workerId: W, jobPostingId: JOB, event: { type: 'COMPLETED' } });
+    e.facts.owes = false;
+    expect(await e.fire.execute(dueId(e, 'P0', 'WHATSAPP'))).toEqual({ outcome: 'CANCELLED' });
+    expect(e.repo.step('P0', 'EMAIL').status).toBe('CANCELLED');
+    expect((await e.fire.execute(dueId(e, 'OK', 'WHATSAPP'))).outcome).toBe('SENT');
+    expect((await e.fire.execute(dueId(e, 'OK', 'EMAIL'))).outcome).toBe('SENT');
+    expect([e.outbox.rows.length, e.email.sent.length]).toEqual([1, 1]);
+    expect(e.repo.instances[0].endReason).toBe('SEQUENCE_FINISHED');
+  });
+
   it('the other sequences do not depend on it', async () => {
     const e = setup();
     e.facts.owes = false;
