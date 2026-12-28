@@ -4176,6 +4176,13 @@
   {
    "entry": "index",
    "method": "POST",
+   "path": "/api/internal/workers/relink-check",
+   "declaracao": "worker-functions/src/modules/worker/interfaces/routes/relinkCheckInternalRoutes.ts:13",
+   "owner": "provider"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
    "path": "/api/internal/workers/webhook",
    "declaracao": "worker-functions/src/index.ts:561",
    "owner": "provider"
