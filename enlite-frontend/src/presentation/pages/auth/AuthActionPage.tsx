@@ -11,6 +11,7 @@ import { AuthNavbar } from '@presentation/components/organisms/AuthNavbar';
 import { ADMIN_HOME_PATH } from '@presentation/config/adminHome';
 import { getAuthErrorTranslationKey } from '@presentation/utils/authErrorMapper';
 import { ActionErrorCard } from './ActionErrorCard';
+import { EmailVerificationResult } from './EmailVerificationResult';
 import { PasswordResetForm } from './PasswordResetForm';
 
 type PageState =
@@ -85,6 +86,8 @@ export function AuthActionPage(): JSX.Element {
   };
 
   const renderContent = () => {
+    if (mode === 'verifyEmail') return <EmailVerificationResult oobCode={oobCode} />;
+
     if (pageState === 'verifying') {
       return (
         <div className="flex flex-col items-center gap-4">

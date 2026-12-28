@@ -34,3 +34,11 @@ test('[@route:/auth/action @depth:error] reset sem oobCode mostra enlace inváli
     page.getByRole('heading', { name: 'Este enlace es inválido o expiró' }),
   ).toBeVisible();
 });
+
+test('[@route:/auth/action @depth:smoke] link de verificação de e-mail tem página, não "Acción no soportada"', async ({ page }) => {
+  // Todo e-mail de conta do Firebase cai nesta rota. Sem clicar, nada é enviado ao Firebase.
+  await page.goto('/auth/action?mode=verifyEmail&oobCode=monitor');
+  await expect(
+    page.getByRole('button', { name: 'Verificar mi correo' }),
+  ).toBeVisible();
+});

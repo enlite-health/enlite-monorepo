@@ -8,6 +8,7 @@ import {
   User as FirebaseUser,
   getIdToken,
   sendEmailVerification,
+  applyActionCode,
   sendPasswordResetEmail,
 } from 'firebase/auth';
 import { getFirebaseAuth } from '../config/firebase';
@@ -320,6 +321,19 @@ export class FirebaseAuthService {
    */
   async sendPasswordResetEmail(email: string): Promise<void> {
     await sendPasswordResetEmail(getFirebaseAuth(), email, passwordResetSettings());
+  }
+
+  /**
+   * Consumes the code from the verification email, then refreshes the session so its token carries
+   * `email_verified=true`. The link may be opened on a device with no session: that is still a success.
+   * A code already used is also a success when the session's email is verified (second click).
+   */
+  async confirmEmailVerification(oobCode: string): Promise<void> {
+    const auth = getFirebaseAuth();
+    const applied = await applyActionCode(auth, oobCode).then(() => null, (err: unknown) => ({ err }));
+    await auth.authStateReady();
+    const sessionVerified = await this.reloadAndRefreshToken().catch(() => false);
+    if (applied && !sessionVerified) throw applied.err;
   }
 
   /**
