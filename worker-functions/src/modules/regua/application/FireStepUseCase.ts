@@ -1,4 +1,5 @@
 import { canReceive } from '../domain/canReceive';
+import { personLimitDenial } from '../domain/personLimit';
 import { nextSendableAt } from '../domain/ReguaClock';
 import type { ReguaInstanceRow, ReguaStepRow, ReportError } from './ports';
 import type { EmailSender, ReguaLinkSigner, ReguaMessageComposer, ReguaOutbox } from './ports';
@@ -86,6 +87,14 @@ export class FireStepUseCase {
   private async sendWhatsApp(instance: ReguaInstanceRow, step: ReguaStepRow, country: string | null): Promise<FireResult> {
     const msg = await this.d.composer.compose({ step, instance, country, linkToken: null });
     if (msg?.medium !== 'WHATSAPP') return this.skip(instance, step, 'NO_TEMPLATE');
+    const { facts, clock } = this.d;
+    const usage = await facts.marketingUsage(instance.workerId, clock.now());
+    // Skipped, never postponed: the e-mail of the same step still goes out (spec 136).
+    const denial = personLimitDenial({
+      regua: instance.regua, stepCode: step.stepCode, category: await facts.templateCategory(msg.templateSlug),
+      marketingLast24h: usage.last24h, metaLimitedLast24h: usage.metaLimited, channel: 'WHATSAPP',
+    });
+    if (denial) return this.skip(instance, step, denial);
     // SUP-15: o outbox da régua sai sempre pela Twilio (roteamento no OutboxProcessor, pelo prefixo do slug).
     const { outboxId } = await this.d.outbox.enqueue({
       workerId: instance.workerId, jobPostingId: instance.jobPostingId, templateSlug: msg.templateSlug, variables: msg.variables,

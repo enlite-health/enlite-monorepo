@@ -1,7 +1,7 @@
 // Doubles em memória das portas da régua (spec 123 §9.1). Não é teste (fora do testMatch): só apoio ao reguaUseCases.test.ts.
 // Dados inventados; nenhuma rede, nenhum canal real.
 import type {
-  Clock, EmailSender, ReguaContextFacts, ReguaFactsReader, ReguaInstanceRow, ReguaLinkSigner, ReguaMessage,
+  Clock, EmailSender, MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaInstanceRow, ReguaLinkSigner, ReguaMessage,
   ReguaMessageComposer, ReguaOutbox, ReguaRecipient, ReguaRepository, ReguaScheduler, ReguaStepRow, WorkerVacancyRow,
 } from '../ports';
 import type { DeclineReason } from '../../domain/regua01Invite';
@@ -126,6 +126,10 @@ export class FakeFacts implements ReguaFactsReader {
   facts: ReguaContextFacts = { tz: 'America/Argentina/Buenos_Aires', priority: null, hasRecruiterCalendar: true, pendingItem: false };
   async recipient() { return this.recipientRow; }
   async contextFacts() { return this.facts; }
+  category: string | null = null;
+  usage: MarketingUsage = { last24h: 0, metaLimited: false };
+  async templateCategory() { return this.category; }
+  async marketingUsage() { return this.usage; }
 }
 
 export class FakeComposer implements ReguaMessageComposer {
