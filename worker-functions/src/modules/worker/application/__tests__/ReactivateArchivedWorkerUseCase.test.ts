@@ -77,7 +77,12 @@ beforeEach(() => {
 
 describe('reactivateIfArchivedByUs', () => {
   describe('reativa apenas os jobs da allow-list', () => {
-    it.each(['system:bulk-archive-stale-2026-01-30', 'system:redisable-30d-cut-2026-08-11'])(
+    it.each([
+      'system:bulk-archive-stale-2026-01-30',
+      'system:redisable-30d-cut-2026-08-11',
+      // 28/11 batch (no Twilio delivery): ours, never the person's wish. Left out, 41 registered accounts stayed locked.
+      'script:twilio-sem-entrega-2026-11-28',
+    ])(
       '%s → reativa',
       async (job) => {
         const { pool, client } = makeDeps(archivedByUs(job));

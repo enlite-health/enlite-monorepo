@@ -54,6 +54,8 @@ const RESTORABLE_STATUSES: readonly WorkerStatus[] = ['INCOMPLETE_REGISTER', 'RE
 const REVERSIBLE_ARCHIVAL_JOBS = [
   'system:bulk-archive-stale-2026-01-30',
   'system:redisable-30d-cut-2026-08-11',
+  // 28/11 batch: archived because no WhatsApp message was delivered. Using the site is the sign of life.
+  'script:twilio-sem-entrega-2026-11-28',
 ] as const;
 
 /**
