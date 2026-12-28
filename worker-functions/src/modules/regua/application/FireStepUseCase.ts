@@ -3,7 +3,7 @@ import { personLimitDenial } from '../domain/personLimit';
 import { nextSendableAt } from '../domain/ReguaClock';
 import type { ReguaInstanceRow, ReguaStepRow, ReportError } from './ports';
 import type { EmailSender, ReguaLinkSigner, ReguaMessageComposer, ReguaOutbox } from './ports';
-import { applyPlan, eventPlan, stepFiredEvent } from './reguaMachines';
+import { applyPlan, eventPlan, stepFiredEvent, stillApplies } from './reguaMachines';
 import type { ReguaDeps } from './reguaMachines';
 import type { StepCode } from '../domain/types';
 
@@ -53,6 +53,15 @@ export class FireStepUseCase {
     const instance = await this.d.repo.getInstance(step.instanceId);
     if (!instance || instance.endedAt) {
       await this.d.repo.cancelSteps(step.instanceId, [step.stepCode]);
+      return { outcome: 'CANCELLED' };
+    }
+    // The OK answers who has just finished, so it does not depend on the questionnaire being pending.
+    if (step.stepCode !== 'OK' && !(await stillApplies(this.d, instance))) {
+      const okPending = (await this.d.repo.listSteps(instance.id)).some((s) => s.stepCode === 'OK' && s.status === 'SCHEDULED');
+      const plan = okPending // finished with this step still pending: only this step goes, the OK ends the sequence
+        ? { schedule: [], cancel: [step.stepCode] }
+        : await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
+      if (plan) await applyPlan(this.d, instance, plan);
       return { outcome: 'CANCELLED' };
     }
     if (step.medium === 'TIMER') { // SUP-22: não envia; a máquina decide sinal/fim

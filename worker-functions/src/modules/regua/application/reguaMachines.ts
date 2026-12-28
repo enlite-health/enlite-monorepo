@@ -18,6 +18,14 @@ export type ReguaEvent =
   | { regua: 'R03_PRESCREENING'; event: r03.R03Event }
   | { regua: 'R04_ENCUADRE'; event: r04.R04Event | SlotPicked };
 
+/**
+ * The sequence opens up to 15 min after the application (events sweep) and lasts 4 days, so the stop event may come before it opens
+ * or be lost: the current state is read again at opening and before each step (prd, 28/12/2026: about 60% of the reminders were wrong).
+ */
+export async function stillApplies(d: Pick<ReguaDeps, 'facts'>, key: ReguaKey): Promise<boolean> {
+  return key.regua !== 'R03_PRESCREENING' || !key.jobPostingId || d.facts.owesPrescreening(key.workerId, key.jobPostingId);
+}
+
 const OFFER_ORDER: StepCode[] = ['S2_RE', 'S4B', 'S2']; // desempate quando duas ofertas têm o mesmo due_at
 
 export async function startPlan(d: ReguaDeps, key: ReguaKey): Promise<Plan> {
