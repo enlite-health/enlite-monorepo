@@ -28,11 +28,15 @@ export type R02Event =
   | { type: 'F_SENT' } // o F saiu: fim da sequência
   | { type: 'REGISTRATION_COMPLETED' }; // worker.registration_completed
 
-/** Gateway do diagrama F3: cadastro completo vai direto à R03; incompleto abre a R02. */
+/**
+ * Gateway do diagrama F3: cadastro completo vai direto à R03; incompleto abre a R02. Candidatura que nasce de um card movido no
+ * Kanban não abre régua (`null`): quem agiu foi a operação, e o prestador não pode receber lembrete de um passo que não começou.
+ */
 export function routeOnApplication(input: {
   registrationComplete: boolean;
   source: ApplicationCreatedPayload['source'];
-}): 'R02_PENDING_PROFILE' | 'R03_PRESCREENING' {
+}): 'R02_PENDING_PROFILE' | 'R03_PRESCREENING' | null {
+  if (input.source === 'kanban') return null;
   return input.registrationComplete ? 'R03_PRESCREENING' : 'R02_PENDING_PROFILE';
 }
 

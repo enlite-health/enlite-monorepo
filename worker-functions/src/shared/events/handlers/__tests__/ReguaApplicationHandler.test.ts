@@ -23,9 +23,16 @@ describe('ReguaApplicationHandler (application.created → fecha R01, abre R02 o
 
   it('cadastro incompleto: abre a R02 do worker (sem vaga na chave), não a R03', async () => {
     const t = build(false);
-    await t.handler(payload({ source: 'kanban' }), META);
+    await t.handler(payload(), META);
     expect(t.open.execute).toHaveBeenCalledTimes(1);
     expect(t.open.execute).toHaveBeenCalledWith({ regua: 'R02_PENDING_PROFILE', workerId: 'w-1', jobPostingId: null });
+  });
+
+  it.each([true, false])('movida no Kanban (cadastro completo: %s): fecha o convite (R01) e não abre R02 nem R03', async (complete) => {
+    const t = build(complete);
+    await t.handler(payload({ source: 'kanban' }), META);
+    expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R01_INVITE', event: { type: 'APPLIED' }, workerId: 'w-1', jobPostingId: 'v-1' });
+    expect(t.open.execute).not.toHaveBeenCalled();
   });
 
   it('R02 já aberta (2ª vaga): o open devolve opened:false e o handler termina sem erro, sem passo novo', async () => {

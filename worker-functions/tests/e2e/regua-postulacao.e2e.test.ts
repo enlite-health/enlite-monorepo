@@ -4,13 +4,14 @@
  * A postulação pelo portal (rota `trackChannel`, em processo, mesma transação da candidatura) emite `application.created`;
  * o evento é entregue à API em `/api/internal/events/process` (Pub/Sub é log em teste) e o consumidor fecha a R01 e abre:
  *   cadastro incompleto → R02 do worker (+ T1); completo → R03 da vaga (+ P0); 2ª vaga com R02 aberta → mesma instância, sem passo novo.
+ * Card movido no Kanban sem candidatura prévia (rota real `PUT /encuadres/:id/move`): fecha a R01 da vaga e não abre R02 nem R03.
  *
  * Outbound: nenhum. Os passos ficam SCHEDULED (Cloud Tasks desligado em NODE_ENV=test; nada dispara). Massa SINTÉTICA, sem PII.
  */
 import { Pool } from 'pg';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
-import { createApiClient, waitForBackend } from './helpers';
+import { createApiClient, getMockToken, waitForBackend } from './helpers';
 import { completeWorkerProfile, cleanWorkerProfile } from './helpers/aptoWorkerFixture';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -186,5 +187,26 @@ describe('application.created abre a régua certa (DF-17)', () => {
     await entregar(ID.completo, ID.vagaA);
     expect(await instancias(ID.completo, 'R03_PRESCREENING')).toHaveLength(1);
     expect(await passos(r03.id)).toEqual(antes);
+  });
+
+  it('operação move no Kanban quem não tinha candidatura: fecha a R01 da vaga e não abre R02 nem R03', async () => {
+    await pool.query(`INSERT INTO regua_instances (regua, worker_id, job_posting_id) VALUES ('R01_INVITE', $1, $2)`, [ID.completo, ID.vagaB]);
+    const enc = await pool.query<{ id: string }>(
+      `INSERT INTO encuadres (worker_id, job_posting_id, resultado, dedup_hash) VALUES ($1, $2, 'PENDIENTE', $3) RETURNING id`,
+      [ID.completo, ID.vagaB, `dedup-123-${RUN}`],
+    );
+    const token = await getMockToken(api, { uid: `adm-123-${RUN}`, email: `adm-123-${RUN}@example.test`, role: 'admin' });
+    const res = await api.put(
+      `/api/admin/encuadres/${enc.rows[0].id}/move`,
+      { targetStage: 'SELECTED', role: 'TITULAR', reasonCategory: 'ENCUADRE_ANTECIPADO' },
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    expect(res.status).toBe(200);
+    await entregar(ID.completo, ID.vagaB);
+
+    const r01 = (await instancias(ID.completo, 'R01_INVITE')).find((i) => i.job_posting_id === ID.vagaB);
+    expect(r01?.end_reason).toBe('STOPPED_BY_EVENT');
+    expect((await instancias(ID.completo, 'R03_PRESCREENING')).filter((i) => i.job_posting_id === ID.vagaB)).toEqual([]);
+    expect(await instancias(ID.completo, 'R02_PENDING_PROFILE')).toEqual([]);
   });
 });
