@@ -240,7 +240,7 @@ import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreI
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
 import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes, createPrescreeningReminderInternalRoutes } from '@modules/matching';
-import { WorkerRepository } from '@modules/worker';
+import { WorkerRepository, CheckRelinkStillBlockedUseCase, PgRelinkBlockReader, mountRelinkCheckInternal } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
 import { registerFunnelStageHandlers } from './shared/events/registerFunnelStageHandlers';
@@ -1201,6 +1201,7 @@ app.use(
 
 // change reporte-diario-pendente-om-cifra (D840/DC-5): alerta do informe pendente à coordenação. Agendador PRÓPRIO (o `presence-alerts` NÃO liga junto); o job nasce pausado no terraform.
 mountDailyReportPendingAlertsInternal(app, new DailyReportPendingAlertsInternalController()); // `/api/internal/daily-report/pending-alerts`, com `systemContextMiddleware` e `internalAuthMiddleware`
+mountRelinkCheckInternal(app, new CheckRelinkStillBlockedUseCase(new PgRelinkBlockReader())); // `/api/internal/workers/relink-check` (Cloud Tasks)
 
 // spec 095 T-095-31: processador da inbox do Talentum (push do Pub/Sub, só com o inboxId) + redrive manual. Mesmo guard dos jobs internos.
 const talentumInboxProcessor = new ProcessTalentumInboxUseCase(

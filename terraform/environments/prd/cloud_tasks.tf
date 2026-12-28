@@ -34,6 +34,16 @@ locals {
       max_doublings             = 16
       adopt                     = false
     }
+    # One task per blocked login (worker-functions, CloudTasksRelinkCheckScheduler), 24 h later. NEW queue: `adopt = false`.
+    "worker-relink-checks" = {
+      max_dispatches_per_second = 1
+      max_concurrent_dispatches = 2
+      max_attempts              = 5
+      min_backoff               = "60s"
+      max_backoff               = "3600s"
+      max_doublings             = 16
+      adopt                     = false
+    }
     "whatsapp-paced" = {
       max_dispatches_per_second = 0.5
       max_concurrent_dispatches = 1

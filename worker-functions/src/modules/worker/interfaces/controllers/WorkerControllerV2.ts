@@ -17,6 +17,7 @@ import { GetWorkerProgressUseCase } from '../../application/GetWorkerProgressUse
 import { LookupWorkerByEmailUseCase } from '../../application/LookupWorkerByEmailUseCase';
 import { reactivateOnActivity } from '../../application/ReactivateArchivedWorkerUseCase';
 import { WorkerRepository } from '../../infrastructure/WorkerRepository';
+import { CloudTasksRelinkCheckScheduler } from '../../infrastructure/CloudTasksRelinkCheckScheduler';
 import { PgPhoneVerificationRepository } from '../../infrastructure/PgPhoneVerificationRepository';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { QuizResponseRepository } from '../../infrastructure/QuizResponseRepository';
@@ -51,7 +52,7 @@ export class WorkerControllerV2 {
     const serviceAreaRepository = new ServiceAreaRepository();
     const availabilityRepository = new AvailabilityRepository();
 
-    this.initWorkerUseCase = new InitWorkerUseCase(workerRepository, createOtpChallengePort());
+    this.initWorkerUseCase = new InitWorkerUseCase(workerRepository, createOtpChallengePort(), new CloudTasksRelinkCheckScheduler());
     this.provisionCountryClaim = new ProvisionCountryClaimUseCase(countryClaim);
     this.saveQuizUseCase = new SaveQuizResponsesUseCase(workerRepository, quizRepository);
     this.savePersonalInfoUseCase = new SavePersonalInfoUseCase(workerRepository, undefined, pubsub);
