@@ -205,6 +205,16 @@ describe('one questionnaire sequence per person (spec 137)', () => {
       expect(await facts.nextPrescreening(w, null)).toBe(pending);
     });
 
+    it.each([['ran to the end without an answer', 'SEQUENCE_FINISHED', false], ['was stopped', 'STOPPED_BY_EVENT', true], ['is still open', null, false]] as const)(
+      'a vacancy whose sequence %s (%s): chosen again = %s', async (_n, end, chosen) => {
+        const w = await newWorker();
+        const other = await apply(w, { hoursAgo: 90 });
+        const latest = await apply(w);
+        const s = (await repo.openInstance({ regua: 'R03_PRESCREENING', workerId: w, jobPostingId: latest, startedAt: new Date(Date.now() - 60_000) }))!;
+        if (end) await repo.endInstance(s.id, end, new Date());
+        expect(await facts.nextPrescreening(w, null)).toBe(chosen ? latest : other);
+      });
+
     it('closed vacancy and completed questionnaire are out', async () => {
       const w = await newWorker();
       const [completed, closed] = await applyMany(w, 2);

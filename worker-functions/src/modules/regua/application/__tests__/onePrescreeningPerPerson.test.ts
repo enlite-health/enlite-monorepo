@@ -141,4 +141,16 @@ describe('OpenNextPrescreeningUseCase', () => {
     await fireAll(e, 'P0');
     expect(openVacancies(e)).toEqual(['v-2']);
   });
+
+  it('a failure while passing the turn: the retry of the same step passes it', async () => {
+    const e = setup();
+    await e.open('v-1');
+    e.facts.pending = ['v-2'];
+    e.facts.done.add('v-1');
+    jest.spyOn(e.facts, 'nextPrescreening').mockRejectedValueOnce(new Error('database down'));
+    const step = e.repo.step('P0', 'WHATSAPP').id;
+    await expect(e.fire.execute(step)).rejects.toThrow('database down');
+    await e.fire.execute(step);
+    expect(openVacancies(e)).toEqual(['v-2']);
+  });
 });

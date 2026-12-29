@@ -80,11 +80,14 @@ export class PgReguaFactsReader implements ReguaFactsReader {
 
   async nextPrescreening(workerId: string, exceptJobPostingId: string | null): Promise<string | null> {
     // Applied = INVITED with source 'manual' (clicked on apply) or already in the questionnaire; a system invite is not an application.
+    // Out: the ones with a sequence still open, or that ran to the end without an answer (who ignored it does not get it all again).
     const { rows } = await this.pool.query<{ job_posting_id: string }>(
       `SELECT a.job_posting_id FROM worker_job_applications a
         WHERE a.worker_id = $1 AND a.job_posting_id IS DISTINCT FROM $2::uuid
           AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS') OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
           AND ${owesPrescreeningSql('a.job_posting_id')}
+          AND NOT EXISTS (SELECT 1 FROM regua_instances i WHERE i.regua = 'R03_PRESCREENING' AND i.worker_id = $1
+                             AND i.job_posting_id = a.job_posting_id AND i.end_reason IS DISTINCT FROM 'STOPPED_BY_EVENT')
         ORDER BY (a.application_funnel_stage <> 'INVITED') DESC, a.applied_at DESC, a.id LIMIT 1`,
       [workerId, exceptJobPostingId, ...OWES_PARAMS],
     );

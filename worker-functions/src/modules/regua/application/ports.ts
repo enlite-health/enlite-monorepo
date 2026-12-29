@@ -99,7 +99,7 @@ export interface ReguaFactsReader {
   contextFacts(workerId: string, jobPostingId: string | null): Promise<ReguaContextFacts>;
   /** R03: the questionnaire is still pending. False if completed, withdrawn, the application is already decided or the vacancy closed; an expired session still owes it. */
   owesPrescreening(workerId: string, jobPostingId: string): Promise<boolean>;
-  /** R03: vacancy whose reminders come next, among the ones the worker applied to and still owes: the questionnaire already started, else the latest application. */
+  /** R03: vacancy whose reminders come next, among the ones the worker applied to and still owes: the questionnaire already started, else the latest application. Never one whose sequence is open or was ignored to the end. */
   nextPrescreening(workerId: string, exceptJobPostingId: string | null): Promise<string | null>;
   /** Category Meta gave the template; null = unknown. */
   templateCategory(templateSlug: string): Promise<string | null>;

@@ -1141,7 +1141,7 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
 // Tentativa barrada por cadastro incompleto (403, sem candidatura): é o que abre a R02 para quem nunca chega ao application.created.
 domainEventProcessor.registerHandler('application.blocked', createReguaApplicationBlockedHandler(reguaApplicationDeps));
 // Rejeitada à mão (Kanban ou quadro do encuadre): para os lembretes do questionário (R03) daquela vaga.
-domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler({ ...reguaApplicationDeps, next: reguaNextPrescreening }));
+domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler({ ...reguaApplicationDeps, next: reguaNextPrescreening, repo: reguaRepo }));
 // spec 123 SUP-37: cadastro completo fecha a R02 e abre a próxima R03. O processador guarda UM handler por evento, então o
 // `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
 const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);

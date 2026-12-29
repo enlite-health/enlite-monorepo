@@ -66,8 +66,9 @@ export class FireStepUseCase {
       const plan = okPending // finished with this step still pending: only this step goes, the OK ends the sequence
         ? { schedule: [], cancel: [step.stepCode] }
         : await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
-      if (plan) await applyPlan(this.d, instance, plan);
+      // The next one opens BEFORE this one stops: a retry after a failure finds the step still SCHEDULED and passes the turn again.
       await this.next.execute(instance.workerId, instance.jobPostingId);
+      if (plan) await applyPlan(this.d, instance, plan);
       return { outcome: 'CANCELLED' };
     }
     if (step.medium === 'TIMER') { // SUP-22: não envia; a máquina decide sinal/fim
