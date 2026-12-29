@@ -1,0 +1,161 @@
+/** The operator and worker chains that more than one stage spec needs. Everything goes through the screen. */
+import { expect, type Browser, type Page } from '@playwright/test';
+import { escolherNoCombo, escolherPrimeiroNoCombo } from '../helpers/combobox';
+import { preencherRecrutamentoPelaTela } from '../helpers/recruitment-fields-e2e';
+import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
+import { openKanban } from '../helpers/talentumWebhookHelper';
+import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
+import { acceptNotice } from '../prescreening/chat-117-stack';
+import { futureWeekday, pickAddress, stamp, typeInto, workerPage } from './support';
+
+export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
+
+export interface StageCase {
+  patientId: string;
+  serviceId: string;
+}
+
+export async function createPatient(page: Page): Promise<string> {
+  await page.goto('/admin/patients');
+  await page.getByTestId('new-patient-btn').click();
+  await typeInto(page, page.getByTestId('pc-firstName'), 'Paciente');
+  await typeInto(page, page.getByTestId('pc-lastName'), `Stage${stamp()} QA`);
+  await escolherNoCombo(page, page.getByTestId('pc-country'), 'Argentina');
+  await page.getByTestId('pc-save').click();
+  await expect(page).toHaveURL(/\/admin\/patients\/[0-9a-f-]{36}/);
+  return new URL(page.url()).pathname.split('/').pop()!;
+}
+
+export async function openPatientTab(page: Page, patientId: string, tab: string): Promise<void> {
+  await page.goto(`/admin/patients/${patientId}`);
+  await page.getByTestId('patient-profile-tabs').getByRole('button', { name: tab }).click();
+}
+
+/** Diagnosis is a gate of "activate recruitment"; added from the completeness checklist. */
+export async function addDiagnosis(page: Page, patientId: string): Promise<void> {
+  await page.goto(`/admin/patients/${patientId}`);
+  await page.getByTestId('completeness-item').filter({ hasText: 'Diagnóstico' }).click();
+  const drawer = page.getByTestId('patient-clinical-edit-drawer');
+  await page.getByTestId('icd-search-input').click();
+  await page.keyboard.type('esquizofrenia');
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/diagnoses$/.test(r.url()));
+  await page.getByTestId('icd-search-option-0').click();
+  expect((await created).ok()).toBe(true);
+  await drawer.getByRole('button', { name: 'Cerrar' }).click();
+}
+
+export async function addAddressAndService(page: Page, patientId: string): Promise<string> {
+  await openPatientTab(page, patientId, 'Servicio Contratado');
+  await page.getByTestId('new-address-btn').click();
+  await pickAddress(page, page.getByTestId('pad-address'), ADDRESS_QUERY);
+  await page.getByTestId('pad-save').click();
+  await expect(page.getByTestId('patient-address-drawer')).toHaveCount(0);
+
+  await page.getByTestId('new-service-btn').click();
+  await escolherNoCombo(page, page.getByTestId('svc-code-1'), 'Acompañante Terapéutico');
+  expect(await escolherPrimeiroNoCombo(page, page.getByTestId('svc-addressId-1'))).toBe(true);
+  await page.getByTestId('svc-shift-add-1-1').click(); // first weekday of the editor: Monday
+  await preencherRecrutamentoPelaTela(page, 1);
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/contracted-services$/.test(r.url()));
+  await page.getByTestId('contracted-service-new-save').click();
+  const serviceId = ((await (await created).json()) as { data: { id: string } }).data.id;
+  await page.getByLabel('Cerrar').click();
+  return serviceId;
+}
+
+export async function createCase(page: Page): Promise<StageCase> {
+  const patientId = await createPatient(page);
+  await addDiagnosis(page, patientId);
+  const serviceId = await addAddressAndService(page, patientId);
+  return { patientId, serviceId };
+}
+
+/** Rocket -> draft -> step 1 -> prescreening questions -> Publicar. Returns the vacancy id. */
+export async function publishVacancy(page: Page, { patientId, serviceId }: StageCase): Promise<string> {
+  const creation = new CriaVagaPeloPasso1Page(page, patientId);
+  const vacancyId = await creation.clicarFoguete(serviceId);
+  await creation.completarPasso1(vacancyId, '5000');
+  const config = new OperadorTalentumConfigPage(page, vacancyId);
+  await config.descartarSugestoes();
+  // Page-object method (clicks and keyboard only), not Playwright's Locator fill.
+  await config.fill([{ text: '¿Tenés disponibilidad part-time?', expected: 'Sí, tengo disponibilidad part-time', weight: 5 }]);
+  await config.publicar();
+  return vacancyId;
+}
+
+/** CA-4: the public page offers the application (`can_apply`). */
+export async function expectCanApply(page: Page, vacancyId: string): Promise<void> {
+  await expect(async () => {
+    await page.goto(`/vacantes/${vacancyId}`);
+    await expect(page.getByRole('button', { name: 'Postularse' })).toBeEnabled({ timeout: 10_000 });
+  }).toPass({ timeout: 120_000 });
+}
+
+/** The env worker (already REGISTERED) applies and answers the prescreening chat. */
+export async function applyAndAnswer(browser: Browser, baseURL: string, vacancyId: string): Promise<void> {
+  const page = await workerPage(browser, baseURL);
+  await expectCanApply(page, vacancyId);
+  await page.getByRole('button', { name: 'Postularse' }).click();
+  await acceptNotice(page);
+  await page.getByTestId('chat-entry-start').click();
+  const chat = new ChatPrestadoraPage(page);
+  await expect(chat.progress()).toBeVisible();
+  await chat.responder('Sí, tengo disponibilidad completa para trabajar part-time.');
+  await expect(chat.fecho()).toBeVisible({ timeout: 120_000 });
+  await page.context().close();
+}
+
+/** The only card of a brand-new vacancy reaches "Completado" (prescreening event consumed). Returns its testid. */
+export async function waitForCompletedCard(page: Page, vacancyId: string): Promise<string> {
+  const kanban = new KanbanVagaPage(page, vacancyId);
+  const cards = kanban.coluna('COMPLETED').locator('[data-testid^="kanban-card-"]');
+  await expect(async () => {
+    await kanban.abrir();
+    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
+  }).toPass({ timeout: 180_000 });
+  return (await cards.first().getAttribute('data-testid'))!;
+}
+
+export async function createEnquadre(page: Page, vacancyId: string): Promise<void> {
+  await page.goto(`/admin/vacancies/${vacancyId}`);
+  await page.getByTestId('vacancy-tab-enquadre').click();
+  await page.getByTestId('enquadre-create-button').or(page.getByTestId('enquadre-empty-create-button')).first().click();
+  await page.locator('[data-testid^="enquadre-create-host-radio-"]:not([disabled])').first().click();
+  await digitarDataNoCampo(page, 'enquadre-create-date-input', futureWeekday(2));
+  const time = page.getByTestId('enquadre-create-time-input');
+  await time.focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('1100AM');
+  await expect(time).toHaveValue('11:00');
+  await page.locator('[data-testid^="enquadre-create-worker-checkbox-"]').first().click();
+  await page.getByTestId('enquadre-create-submit').click();
+  await expect(page.locator('[data-testid^="enquadre-event-row-"]').first()).toBeVisible();
+}
+
+/** "Move to" menu -> Seleccionados -> role (titular) -> reason, when the funnel jump asks for one. */
+export async function approve(page: Page, vacancyId: string, cardTestId: string): Promise<void> {
+  await openKanban(page, vacancyId);
+  await page.getByTestId(cardTestId).first().getByTestId('move-to-button').first().click();
+  await page.getByTestId('move-to-option-SELECTED').click();
+  await page.getByTestId('role-option-titular').getByRole('radio').click();
+  await page.getByTestId('role-confirm').click();
+  const reason = page.getByTestId('move-reason-modal');
+  const column = page.getByTestId('kanban-column-SELECTED').getByTestId(cardTestId).first();
+  await expect(reason.or(column).first()).toBeVisible();
+  if (await reason.isVisible()) {
+    await page.getByTestId('move-reason-option-indicacao-da-equipe').click();
+    await page.getByTestId('move-reason-confirm').click();
+  }
+  await expect(column).toBeVisible();
+}
+
+/** F4 + F6 as one chain: publish, apply, prescreen, enquadre, approve. */
+export async function approvedWorkerCase(page: Page, browser: Browser, baseURL: string): Promise<StageCase & { vacancyId: string }> {
+  const stageCase = await createCase(page);
+  const vacancyId = await publishVacancy(page, stageCase);
+  await applyAndAnswer(browser, baseURL, vacancyId);
+  const card = await waitForCompletedCard(page, vacancyId);
+  await createEnquadre(page, vacancyId);
+  await approve(page, vacancyId, card);
+  return { ...stageCase, vacancyId };
+}
