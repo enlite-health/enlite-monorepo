@@ -183,7 +183,7 @@ test.describe('AuthActionPage — testes visuais', () => {
   // ── Estado 3: Modo não suportado ───────────────────────────────────────────
 
   test('3. card de erro exibido quando mode nao é resetPassword', async ({ page }) => {
-    await page.goto('/auth/action?mode=verifyEmail&oobCode=someCode');
+    await page.goto('/auth/action?mode=xxx&oobCode=someCode');
 
     await expect(
       page.getByText('auth.action.unsupportedMode'),

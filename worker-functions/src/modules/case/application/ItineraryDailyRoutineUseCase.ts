@@ -5,6 +5,7 @@
  *   por país: grava `itinerary_daily_run` (idempotente) → reavalia TODO paciente sujeito à derivação e com itinerário montado
  *   (P12: por ESTADO, não por borda de data — um dia de job parado não perde transição; uma `withActorContext` por paciente, a MESMA
  *   `PatientStatusDerivation.run`, que move por `movePatientStatus(…, 'system')`; erro isolado e contado);
+ *   em seguida os grupos de chat dos pacientes do país (spec 134; falhas somam em `failures`);
  *   depois, UMA vez para todos os países: o alerta (`UncoveredShiftsAlertUseCase`) — só depois da derivação, para o estado e o aviso
  *   do dia verem o mesmo mundo; por fim carimba `finished_at`/`failures` de cada país. Falha do alerta entra no `failures` de todos os
  *   países (registro conservador: "algo falhou hoje"). A data de operação é a do PAÍS (`operationDateOf`, nunca `toISOString()`).
@@ -19,6 +20,7 @@ import { operationDateOf } from '@shared/locale/operationDate';
 import { PatientStatusDerivation, type PatientStatusDerivationPort } from './PatientStatusDerivation';
 import { ItineraryDailyRunRepository } from '../infrastructure/ItineraryDailyRunRepository';
 import { UncoveredShiftsAlertUseCase, type UncoveredAlertResult } from './UncoveredShiftsAlertUseCase';
+import { buildChatGroupSync } from '@modules/chat-group/infrastructure/buildChatGroupSync';
 
 export interface CountryRoutineResult {
   operationDate: string;
@@ -41,6 +43,8 @@ export class ItineraryDailyRoutineUseCase {
     private readonly runs: ItineraryDailyRunRepository = new ItineraryDailyRunRepository(),
     private readonly derivation: PatientStatusDerivationPort = new PatientStatusDerivation(),
     private readonly alert: Pick<UncoveredShiftsAlertUseCase, 'execute'> = new UncoveredShiftsAlertUseCase(),
+    /** spec 134: brings the country's chat groups in line; answers its failures and never throws. */
+    private readonly syncChatGroups: (country: string) => Promise<number> = (country) => buildChatGroupSync().syncCountry(country),
   ) {}
 
   private get pool(): Pool {
@@ -52,6 +56,7 @@ export class ItineraryDailyRoutineUseCase {
     const countries: Record<string, CountryRoutineResult> = {};
     for (const country of input.countries) {
       countries[country] = await this.deriveCountry(country, input.now);
+      countries[country].failures += await this.syncChatGroups(country); // after the derivation: the status is today's
     }
 
     const alert = await this.alert.execute({ now: input.now, countries: input.countries });

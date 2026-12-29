@@ -755,6 +755,7 @@ describe('IAM — use cases do painel de grupos (banco real, role app_runtime)',
         `SELECT count(*)::int n FROM iam.permissions p
           WHERE p.deprecated_at IS NULL
             AND NOT (p.resource = 'pedidos_ia' AND p.action = 'decidir') -- 557: decidir é do grupo decisor (Marcel), não do Master
+            AND NOT (p.resource = 'patient_chat' AND p.action = 'join') -- 631: join só quem a operação concede, nunca o Master
             AND NOT EXISTS (
               SELECT 1 FROM iam.group_permissions gp
                WHERE gp.group_id = $1 AND gp.permission_id = p.id

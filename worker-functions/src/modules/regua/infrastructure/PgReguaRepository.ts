@@ -50,7 +50,7 @@ export class PgReguaRepository implements ReguaRepository {
         WHERE worker_id = $1 AND ended_at IS NULL
           AND ($2::text IS NULL OR regua = $2)
           AND ($3::boolean IS FALSE OR job_posting_id IS NOT DISTINCT FROM $4::uuid)
-        ORDER BY started_at`,
+        ORDER BY started_at, id`,
       [filter.workerId, filter.regua ?? null, filter.jobPostingId !== undefined, filter.jobPostingId ?? null],
     );
     return rows.map(toInstance);
@@ -175,20 +175,6 @@ export class PgReguaRepository implements ReguaRepository {
       `SELECT a.job_posting_id, p.title FROM worker_job_applications a
          JOIN job_postings p ON p.id = a.job_posting_id
         WHERE a.worker_id = $1 ORDER BY a.applied_at, a.id`,
-      [workerId],
-    );
-    return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));
-  }
-
-  async listPendingPrescreeningVacancies(workerId: string): Promise<WorkerVacancyRow[]> {
-    // Postulou = INVITED com source 'manual' (clicou em Postularse antes do Talentum) ou já na pré-seleção.
-    // Convite do sistema (INVITED sem 'manual') não é postulação; QUALIFIED/REJECTED/SELECTED já passaram dela.
-    const { rows } = await this.pool.query<{ job_posting_id: string; title: string }>(
-      `SELECT a.job_posting_id, p.title FROM worker_job_applications a
-         JOIN job_postings p ON p.id = a.job_posting_id
-        WHERE a.worker_id = $1 AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS')
-               OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
-        ORDER BY a.applied_at, a.id`,
       [workerId],
     );
     return rows.map((r) => ({ jobPostingId: r.job_posting_id, title: r.title }));

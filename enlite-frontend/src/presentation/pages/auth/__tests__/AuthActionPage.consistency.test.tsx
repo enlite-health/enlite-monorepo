@@ -41,6 +41,8 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: (...args: unknown[]) => mockSignInWithEmailAndPassword(...args),
 }));
 
+vi.mock('../EmailVerificationResult', () => ({ EmailVerificationResult: () => null }));
+
 const mockGetFirebaseAuth = vi.fn(() => ({ name: 'mock-auth' }));
 vi.mock('@infrastructure/config/firebase', () => ({
   getFirebaseAuth: () => mockGetFirebaseAuth(),

@@ -117,10 +117,6 @@ export async function installWorkerInterceptors(
   const fakeIdToken = buildFakeIdToken(authUid, email);
   const mockToken = buildMockToken(authUid, email);
 
-  // Inject mock auth into localStorage on every page load so that
-  // FirebaseAuthService can always find it, even if the Firebase SDK clears its own keys.
-  await injectMockAuthIntoLocalStorage(page, authUid, email, fakeIdToken);
-
   await page.route('**/identitytoolkit.googleapis.com/**', async (route: Route) => {
     const url = route.request().url();
     if (url.includes('signInWithPassword') || url.includes('signUp')) {
@@ -250,6 +246,9 @@ export async function loginAsWorker(
   await page.goto('/login');
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill('TestWorker123!');
+  // Only now, never before /login opens: with the session already stored the page redirects by itself, and when that happened
+  // before `fill`, the form was gone and the test hung until its timeout.
+  await injectMockAuthIntoLocalStorage(page, authUid, email, buildFakeIdToken(authUid, email));
   await page.locator('button[type="submit"]').click();
   const { expect } = await import('@playwright/test');
   await expect(page).not.toHaveURL(/.*\/login/, { timeout: 20_000 });

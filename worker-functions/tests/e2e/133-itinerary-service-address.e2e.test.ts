@@ -25,11 +25,14 @@ describe('itinerário usa o endereço do serviço (133 C1) @integration', () => 
 
   const insert = async (sql: string, params: unknown[]): Promise<string> => (await pool.query<{ id: string }>(sql, params)).rows[0].id;
 
-  /** Faixa 10:00 no dia da semana de `today + days` + o prestador alocado nela desde hoje. */
+  /**
+   * Faixa 14:00 no dia da semana de `today + days` + o prestador alocado nela desde hoje. Fora das 08:00–12:00: a semente
+   * já ocupa a segunda nesse horário, e no domingo "amanhã" é segunda (`pis_sem_sobreposicao`).
+   */
   async function allocate(serviceId: string, vacancyId: string, days: number): Promise<string> {
     const slotId = await insert(
       `INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
-       VALUES ($1, extract(dow FROM $2::date)::int, '10:00', 60, '[2026-01-01,)', $3, $3) RETURNING id`,
+       VALUES ($1, extract(dow FROM $2::date)::int, '14:00', 60, '[2026-01-01,)', $3, $3) RETURNING id`,
       [serviceId, await addDays(pool, today, days), TAG],
     );
     await pool.query(

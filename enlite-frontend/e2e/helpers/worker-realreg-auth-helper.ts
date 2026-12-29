@@ -60,8 +60,6 @@ export async function installRealRegInterceptors(
   const fakeIdToken = buildFakeIdToken(authUid, email);
   const mockToken = buildMockToken(authUid, email);
 
-  await injectMockAuthIntoLocalStorage(page, authUid, email, fakeIdToken);
-
   await page.route('**/identitytoolkit.googleapis.com/**', async (route: Route) => {
     const url = route.request().url();
     if (url.includes('signInWithPassword') || url.includes('signUp')) {
@@ -138,16 +136,19 @@ export async function loginNewWorker(
   await page.goto('/login');
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill('TestWorker123!');
+  // Only now, never before /login opens: with the session already stored the page redirects by itself, and when that happened
+  // before `fill`, the form was gone and the test hung until its timeout.
+  await injectMockAuthIntoLocalStorage(page, authUid, email, buildFakeIdToken(authUid, email));
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/.*\/login/, { timeout: 20_000 });
 }
 
 /**
- * Abre o app com a sessão da prestadora já instalada, sem passar pelo formulário. `installRealRegInterceptors` grava a sessão
- * antes da 1ª navegação, então `/login` redireciona sozinho: quem digita no formulário (`loginNewWorker`) corre com o redirect.
+ * Abre o app com a sessão da prestadora já instalada, sem passar pelo formulário: a sessão é gravada antes da 1ª navegação.
  */
 export async function openWithWorkerSession(page: Page, authUid: string, email: string): Promise<void> {
   await installRealRegInterceptors(page, authUid, email);
+  await injectMockAuthIntoLocalStorage(page, authUid, email, buildFakeIdToken(authUid, email));
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Perfil' }), 'a prestadora está logada').toBeVisible({ timeout: 30_000 });
 }

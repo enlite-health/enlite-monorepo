@@ -153,9 +153,9 @@ describe('L3b · scheduler · vagas, match e bloqueados — 3 rotas (caracteriza
       // LISTA: o efeito no banco — o "ranking" convidou o candidato.
       expect(await candidaturas(vaga)).toEqual([{ worker_id: w, application_funnel_stage: 'INVITED', source: 'system' }]);
 
-      // O convite gravado NÃO enfileira mensagem: nenhum canal é acionado pelo match (outbox e eventos vazios).
-      const filas = await pool.query(`SELECT (SELECT count(*)::int FROM messaging_outbox) AS outbox, (SELECT count(*)::int FROM domain_events) AS eventos`);
-      expect(filas.rows[0]).toEqual({ outbox: 0, eventos: 0 });
+      // O convite gravado NÃO enfileira mensagem: nenhum canal é acionado pelo match. Os únicos eventos são os dos 2 pacientes semeados (gatilho 630).
+      const filas = await pool.query(`SELECT (SELECT count(*)::int FROM messaging_outbox) AS outbox, ARRAY(SELECT event FROM domain_events ORDER BY event) AS eventos`);
+      expect(filas.rows[0]).toEqual({ outbox: 0, eventos: ['patient_chat.sync_requested', 'patient_chat.sync_requested'] });
 
       const segunda = await post(`/api/admin/vacancies/${vaga}/match`, {}, admin.headers);
       expect(segunda.body.data.candidates[0]).toMatchObject({ workerId: w, alreadyApplied: true });

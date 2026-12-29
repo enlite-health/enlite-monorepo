@@ -396,7 +396,7 @@ describe('ausência, validação e trava por data — migration 484 @integration
     console.log('[13.8]', 'piab_fora_da_vigencia — fora da vigência');
     const titular = await mkWorkerWithWja(jobZ, 'w-7-titular');
     const assignment = (
-      await insertAssignment(slotZBase, titular.workerId, titular.wjaId, '2027-01-01' /* futuro */)
+      await insertAssignment(slotZBase, titular.workerId, titular.wjaId, '2099-01-01' /* futuro */)
     ).rows[0].id;
     const err = await expectPgError(insertAbsence(assignment, nextMonday));
     expect(err.code).toBe('23514');

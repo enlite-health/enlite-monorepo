@@ -107,6 +107,7 @@
     "patient_care_team:read",
     "patient_care_team:update",
     "patient_chat:create",
+    "patient_chat:join",
     "patient_chat:read",
     "patient_chat:update",
     "patient_clinical:create",

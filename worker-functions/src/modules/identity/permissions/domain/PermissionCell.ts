@@ -378,6 +378,7 @@ export const CELL_DESCRIPTION: Readonly<Record<string, string>> = {
   'patient_address:delete': 'Remover um endereço (Localización) do paciente, em definitivo. Só funciona quando nenhuma vaga nem serviço contratado aponta para ele.',
   'patient_chat:create': 'Vincular um novo grupo de WhatsApp do caso ao paciente.',
   'patient_chat:update': 'Trocar os IDs dos grupos de WhatsApp já vinculados ao caso.',
+  'patient_chat:join': 'Participar do grupo de chat de prestadores dos pacientes (lê e escreve no grupo).',
   'patient_conversation:read':
     'Ver o chat INTERNO da equipe SOBRE o paciente: histórico de mensagens, autores e timestamps. '
     + 'O paciente NÃO participa nem vê essa conversa. Dado de saúde — base legal própria (Ley 25.326 art. 2).',

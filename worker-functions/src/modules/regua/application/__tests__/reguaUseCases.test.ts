@@ -399,3 +399,109 @@ describe('FireStepUseCase', () => {
     expect(e.repo.step('C_L1', 'WHATSAPP')).toMatchObject({ status: 'SKIPPED', skipReason: 'NO_TEMPLATE' });
   });
 });
+
+describe('FireStepUseCase: marketing limit per person (spec 136)', () => {
+  const fireStep = async (e: Env, regua: ReguaKind, code: Parameters<Env['repo']['step']>[0], medium: 'WHATSAPP' | 'EMAIL') => {
+    await open(e, regua);
+    const [step] = await e.repo.scheduleSteps(e.repo.instances[0].id, [{ stepCode: code, medium, variant: 'NONE', dueAt: T0 }]);
+    step.dueAt = T0;
+    return { step, result: await e.fire.execute(step.id) };
+  };
+
+  it('at the limit the WhatsApp is SKIPPED/PERSON_LIMIT with nothing in the outbox, and the e-mail of the same step goes out', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 3, metaLimited: false };
+    const wa = await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP');
+    expect(wa.result).toEqual({ outcome: 'SKIPPED', skipReason: 'PERSON_LIMIT' });
+    expect(wa.step.skipReason).toBe('PERSON_LIMIT');
+    expect(e.outbox.rows).toHaveLength(0);
+    const mail = await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'EMAIL');
+    expect(mail.result.outcome).toBe('SENT');
+    expect(e.email.sent).toHaveLength(1);
+  });
+
+  it('below the limit it is sent', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 2, metaLimited: false };
+    expect((await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP')).result.outcome).toBe('SENT');
+    expect(e.outbox.rows).toHaveLength(1);
+  });
+
+  it('after a refusal by Meta the WhatsApp is SKIPPED/META_LIMIT', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 0, metaLimited: true };
+    expect((await fireStep(e, 'R03_PRESCREENING', 'P_L1', 'WHATSAPP')).result).toEqual({ outcome: 'SKIPPED', skipReason: 'META_LIMIT' });
+  });
+
+  it('a skipped last step still ends the sequence', async () => {
+    const e = setup();
+    e.facts.category = 'MARKETING';
+    e.facts.usage = { last24h: 3, metaLimited: false };
+    await open(e, 'R01_INVITE');
+    e.clock.current = e.repo.step('C_E', 'EMAIL').dueAt;
+    await fireAll(e, 'C_E');
+    expect(e.repo.step('C_E', 'WHATSAPP').skipReason).toBe('PERSON_LIMIT');
+    expect(e.repo.instances[0].endReason).toBe('SEQUENCE_FINISHED');
+  });
+
+  it.each([['R03_PRESCREENING', 'P0', 'UTILITY'], ['R04_ENCUADRE', 'S4_24H', 'MARKETING'], ['R01_INVITE', 'C_L2_YES', 'MARKETING']] as const)(
+    '%s %s (%s) goes out with the person at the limit', async (regua, code, category) => {
+      const e = setup();
+      e.facts.category = category;
+      e.facts.usage = { last24h: 9, metaLimited: true };
+      expect((await fireStep(e, regua, code, 'WHATSAPP')).result.outcome).toBe('SENT');
+    });
+});
+
+describe('R03 re-reads whether the person still owes the questionnaire', () => {
+  it('does not open for who no longer owes it: no instance, no step, no task', async () => {
+    const e = setup();
+    e.facts.owes = false;
+    expect(await open(e, 'R03_PRESCREENING')).toEqual({ opened: false });
+    expect(e.repo.instances).toHaveLength(0);
+    expect(e.scheduler.scheduled).toHaveLength(0);
+  });
+
+  it.each([['P0', 'WHATSAPP'], ['P_L1', 'EMAIL'], ['P_E', 'WHATSAPP'], ['P_SIG_24H', 'TIMER']] as const)(
+    '%s %s: sends nothing, cancels the rest and ends the sequence', async (code, medium) => {
+      const e = setup();
+      await open(e, 'R03_PRESCREENING');
+      e.facts.owes = false;
+      expect(await e.fire.execute(dueId(e, code, medium))).toEqual({ outcome: 'CANCELLED' });
+      expect([e.outbox.rows.length, e.email.sent.length, e.repo.signals.length]).toEqual([0, 0, 0]);
+      expect(e.repo.steps.every((s) => s.status === 'CANCELLED')).toBe(true);
+      expect(e.scheduler.cancelled).toHaveLength(e.repo.steps.length);
+      expect(e.repo.instances[0].endReason).toBe('STOPPED_BY_EVENT');
+    });
+
+  it('the OK still goes out: it is the answer to who has just finished', async () => {
+    const e = setup();
+    await open(e, 'R03_PRESCREENING');
+    await e.handle.execute({ regua: 'R03_PRESCREENING', workerId: W, jobPostingId: JOB, event: { type: 'COMPLETED' } });
+    e.facts.owes = false;
+    expect((await e.fire.execute(dueId(e, 'OK', 'WHATSAPP'))).outcome).toBe('SENT');
+  });
+
+  it('completed before the P0 fired (at night both wait for 8 h): the P0 is cancelled and the OK still goes out in both media', async () => {
+    const e = setup();
+    await open(e, 'R03_PRESCREENING');
+    await e.handle.execute({ regua: 'R03_PRESCREENING', workerId: W, jobPostingId: JOB, event: { type: 'COMPLETED' } });
+    e.facts.owes = false;
+    expect(await e.fire.execute(dueId(e, 'P0', 'WHATSAPP'))).toEqual({ outcome: 'CANCELLED' });
+    expect(e.repo.step('P0', 'EMAIL').status).toBe('CANCELLED');
+    expect((await e.fire.execute(dueId(e, 'OK', 'WHATSAPP'))).outcome).toBe('SENT');
+    expect((await e.fire.execute(dueId(e, 'OK', 'EMAIL'))).outcome).toBe('SENT');
+    expect([e.outbox.rows.length, e.email.sent.length]).toEqual([1, 1]);
+    expect(e.repo.instances[0].endReason).toBe('SEQUENCE_FINISHED');
+  });
+
+  it('the other sequences do not depend on it', async () => {
+    const e = setup();
+    e.facts.owes = false;
+    expect((await open(e, 'R04_ENCUADRE')).opened).toBe(true);
+    expect((await e.fire.execute(dueId(e, 'S0', 'WHATSAPP'))).outcome).toBe('SENT');
+  });
+});

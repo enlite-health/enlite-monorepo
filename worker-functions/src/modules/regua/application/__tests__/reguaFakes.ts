@@ -1,7 +1,7 @@
 // Doubles em memória das portas da régua (spec 123 §9.1). Não é teste (fora do testMatch): só apoio ao reguaUseCases.test.ts.
 // Dados inventados; nenhuma rede, nenhum canal real.
 import type {
-  Clock, EmailSender, ReguaContextFacts, ReguaFactsReader, ReguaInstanceRow, ReguaLinkSigner, ReguaMessage,
+  Clock, EmailSender, MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaInstanceRow, ReguaLinkSigner, ReguaMessage,
   ReguaMessageComposer, ReguaOutbox, ReguaRecipient, ReguaRepository, ReguaScheduler, ReguaStepRow, WorkerVacancyRow,
 } from '../ports';
 import type { DeclineReason } from '../../domain/regua01Invite';
@@ -75,7 +75,6 @@ export class InMemoryReguaRepository implements ReguaRepository {
     return this.steps.filter((s) => s.instanceId === instanceId && s.status === 'SCHEDULED').sort((a, b) => +a.dueAt - +b.dueAt)[0] ?? null;
   }
   async listWorkerVacancies() { return this.vacancies; }
-  async listPendingPrescreeningVacancies() { return this.vacancies; }
   async lastDeclinedAt() { return this.declinedAt; }
   async recordDeclineReason(workerId: string, jobPostingId: string, reason: DeclineReason) {
     this.declineReasons.push({ workerId, jobPostingId, reason });
@@ -126,6 +125,19 @@ export class FakeFacts implements ReguaFactsReader {
   facts: ReguaContextFacts = { tz: 'America/Argentina/Buenos_Aires', priority: null, hasRecruiterCalendar: true, pendingItem: false };
   async recipient() { return this.recipientRow; }
   async contextFacts() { return this.facts; }
+  category: string | null = null;
+  usage: MarketingUsage = { last24h: 0, metaLimited: false };
+  owes = true;
+  /** Vacancies whose questionnaire is no longer owed, one by one (`owes` turns all of them off). */
+  done = new Set<string>();
+  /** Pending questionnaires in the order of the turn. */
+  pending: string[] = [];
+  async owesPrescreening(_workerId: string, jobPostingId: string) { return this.owes && !this.done.has(jobPostingId); }
+  async nextPrescreening(_workerId: string, exceptJobPostingId: string | null) {
+    return this.pending.find((v) => v !== exceptJobPostingId && !this.done.has(v)) ?? null;
+  }
+  async templateCategory() { return this.category; }
+  async marketingUsage() { return this.usage; }
 }
 
 export class FakeComposer implements ReguaMessageComposer {

@@ -13,6 +13,7 @@ locals {
     "queue/admission-reminders"             = "worker-functions"
     "queue/interview-reminders"             = "worker-functions"
     "queue/regua-steps"                     = "worker-functions"
+    "queue/worker-relink-checks"            = "worker-functions"
     "topic/outbox-enqueued"                 = "worker-functions"
     "topic/talentum-prescreening-qualified" = "worker-functions"
     "topic/prescreening-events"             = "prescreening-service"
