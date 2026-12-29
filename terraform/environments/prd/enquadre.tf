@@ -160,3 +160,132 @@ resource "google_cloud_scheduler_job" "enquadre" {
     }
   }
 }
+
+# Spec 140 (DF-8 / RF-8): alarms for the hourly job enquadre-calendar-watch-renew (13 * * * *, job location southamerica-east1),
+# route POST /api/internal/enquadre/calendar-watch/renew on worker-functions. It answered 503 for 14+ days with no alarm.
+resource "google_logging_metric" "enquadre_calendar_watch_renew_5xx" {
+  project     = var.project_id
+  name        = "enquadre_calendar_watch_renew_5xx"
+  description = "5xx responses of POST /api/internal/enquadre/calendar-watch/renew (Cloud Run request log)."
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"worker-functions\" AND httpRequest.requestUrl:\"/api/internal/enquadre/calendar-watch/renew\" AND httpRequest.status>=500"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+}
+
+# Success signal: the job's final log with errors=0. The route answers 200 even when a calendar fails, so 5xx alone misses that.
+resource "google_logging_metric" "enquadre_calendar_watch_renew_ok" {
+  project     = var.project_id
+  name        = "enquadre_calendar_watch_renew_ok"
+  description = "Runs of enquadre.calendar_watch_job that finished with errors=0."
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"worker-functions\" AND jsonPayload.msg=\"enquadre.calendar_watch_job\" AND jsonPayload.errors=0"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+}
+
+# Threshold: 3 or more 5xx in a rolling 3 h window. A failed run is normally 3 requests (retry_count = 2), so the first fully
+# failed run already alarms. Without retries, 3 hourly runs (minute 13) span 2 h, so they still fit in the 3 h window with 1 h slack.
+resource "google_monitoring_alert_policy" "enquadre_calendar_watch_renew_5xx" {
+  project      = var.project_id
+  display_name = "[ATENÇÃO] Renovação do canal da agenda respondendo 5xx (job enquadre-calendar-watch-renew)"
+  combiner     = "OR"
+  enabled      = true
+  severity     = "WARNING"
+
+  notification_channels = [var.events_notification_channel]
+
+  documentation {
+    mime_type = "text/markdown"
+    subject   = "Renovação do canal da agenda falhando: respostas aos convites podem não estar chegando"
+    content   = <<-EOT
+      ## Impacto
+      `POST /api/internal/enquadre/calendar-watch/renew` respondeu 5xx 3 vezes ou mais em 3 h. O canal do Google Agenda não é
+      criado/renovado, e as respostas aos convites do enquadre podem parar de ser gravadas.
+
+      ## Primeiro passo
+      Logs do serviço `worker-functions` (southamerica-west1) filtrando `httpRequest.requestUrl:"calendar-watch/renew"` e
+      `jsonPayload.msg="enquadre.calendar_watch_job_failed"`. Conferir se a variável `ENQUADRE_CALENDAR_WEBHOOK_URL` existe
+      na revisão que está servindo e se o último deploy mexeu nela.
+    EOT
+  }
+
+  alert_strategy {
+    auto_close = "604800s"
+  }
+
+  conditions {
+    display_name = "3 ou mais respostas 5xx em 3 h"
+    condition_threshold {
+      filter          = "metric.type=\"logging.googleapis.com/user/enquadre_calendar_watch_renew_5xx\" AND resource.type=\"cloud_run_revision\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 2
+      duration        = "0s"
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period     = "10800s"
+        per_series_aligner   = "ALIGN_DELTA"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+
+  depends_on = [google_logging_metric.enquadre_calendar_watch_renew_5xx]
+}
+
+# Absence: alignment 1 h + duration 2 h = alarm about 3 h after the last good run. One missed run (2 h gap) does not fire.
+# condition_absent stays silent if the metric never had data; the 5xx policy above covers that start.
+resource "google_monitoring_alert_policy" "enquadre_calendar_watch_renew_missing" {
+  project      = var.project_id
+  display_name = "[ATENÇÃO] Renovação do canal da agenda sem execução limpa há 3 h (job enquadre-calendar-watch-renew)"
+  combiner     = "OR"
+  enabled      = true
+  severity     = "WARNING"
+
+  notification_channels = [var.events_notification_channel]
+
+  documentation {
+    mime_type = "text/markdown"
+    subject   = "Renovação do canal da agenda sem execução com errors=0 há 3 h"
+    content   = <<-EOT
+      ## Impacto
+      Nenhuma execução de `enquadre.calendar_watch_job` terminou com `errors=0` em cerca de 3 h. As respostas aos convites do
+      enquadre podem não estar sendo gravadas.
+
+      ## Primeiro passo
+      `gcloud scheduler jobs describe enquadre-calendar-watch-renew --location=southamerica-east1` (pausado? último status?).
+      Se o job roda, ler nos logs do `worker-functions` o `errors` de `jsonPayload.msg="enquadre.calendar_watch_job"` e o
+      `errorName` de `enquadre.calendar_watch_job_failed`.
+    EOT
+  }
+
+  alert_strategy {
+    auto_close = "604800s"
+  }
+
+  conditions {
+    display_name = "nenhuma execução com errors=0 em 3 h"
+    condition_absent {
+      filter   = "metric.type=\"logging.googleapis.com/user/enquadre_calendar_watch_renew_ok\" AND resource.type=\"cloud_run_revision\""
+      duration = "7200s"
+      trigger {
+        count = 1
+      }
+      aggregations {
+        alignment_period     = "3600s"
+        per_series_aligner   = "ALIGN_DELTA"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+
+  depends_on = [google_logging_metric.enquadre_calendar_watch_renew_ok]
+}
