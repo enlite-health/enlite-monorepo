@@ -224,7 +224,7 @@ describe('AdmissionCalendarService — evento do enquadre', () => {
       expect(failure).toBeUndefined();
       await jest.advanceTimersByTimeAsync(1);
       await done;
-      expect(failure?.message).toMatch(/token timed out/);
+      expect(failure?.message).toMatch(/DWD token passou de 10000 ms/);
       expect(calls).toHaveLength(0);
     });
 

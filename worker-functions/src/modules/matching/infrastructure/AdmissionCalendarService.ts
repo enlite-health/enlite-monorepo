@@ -5,6 +5,7 @@ import { AdmissionRealAdapterInTestError } from '../application/ports/AdmissionM
 import type { AdmissionCalendarPort } from '../application/ports/AdmissionCalendarPort';
 import { readCreatedEvent } from './googleCalendarCreateResponse';
 import { mergeAttendees, type CalendarGuest } from '../domain/mergeAttendees';
+import { withTimeout } from '@shared/utils/withTimeout';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -147,15 +148,6 @@ interface RawCalendarEvent {
 interface RawFreeBusyCalendar {
   busy?: { start?: string; end?: string }[];
   errors?: { domain?: string; reason?: string }[];
-}
-
-/** For calls that take no abort signal (the DWD token): rejects after `ms` and never leaves the timer armed. */
-function withTimeLimit<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`[AdmissionCalendarService] ${what} timed out after ${ms} ms`)), ms);
-  });
-  return Promise.race([call, limit]).finally(() => clearTimeout(timer));
 }
 
 // ─── Pure slot computation (testável, sem I/O) ─────────────────────────────────
@@ -594,7 +586,8 @@ export class AdmissionCalendarService {
    * again. `sendUpdates=all`: who enters gets the invite, who leaves gets the cancellation. Errors never carry Google's body.
    */
   async setEventAttendees(calendarId: string, eventId: string, impersonateEmail: string, attendeeEmails: string[]): Promise<void> {
-    const token = await withTimeLimit(this.token(impersonateEmail), GUEST_LIST_CALL_TIMEOUT_MS, 'DWD token');
+    // The DWD token call takes no abort signal.
+    const token = await withTimeout(this.token(impersonateEmail), GUEST_LIST_CALL_TIMEOUT_MS, '[AdmissionCalendarService] DWD token');
     if (!token) throw new Error('[AdmissionCalendarService] no DWD token to set event attendees');
 
     const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
