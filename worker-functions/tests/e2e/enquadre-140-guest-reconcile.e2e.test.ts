@@ -241,6 +241,14 @@ describe('hourly guest correction (spec 140, CA-13) @integration', () => {
     expect(writes).toBe(0);
   });
 
+  it('started between the two reads: not written', async () => {
+    const s = await seed([await person()], [{ email: HOST }]);
+    afterSnapshot = () =>
+      pool.query(`UPDATE enquadre_events SET starts_at = now() - interval '1 minute' WHERE id = $1`, [s.eventId]);
+    expect(await reconciler().execute(CAL)).toEqual({ ...nothing, skipped: 1 });
+    expect(writes).toBe(0);
+  });
+
   it.each([
     ['refused by the guest policy', `someone.${RUN}@outside.test`, ENV.ENQUADRE_GUEST_POLICY],
     ['invalid', `not-an-email-${RUN}`, 'all'], // production policy: the format check is the only barrier
