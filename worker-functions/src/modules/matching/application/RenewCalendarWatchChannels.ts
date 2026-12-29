@@ -5,6 +5,7 @@ import { logger } from '@shared/logging';
 import { CalendarWatchChannelRepository } from '../infrastructure/CalendarWatchChannelRepository';
 import type { WatchChannel } from '../infrastructure/GoogleCalendarWatchGateway';
 import type { ImportResult } from './ImportCalendarRsvps';
+import type { ReconcileResult } from './ReconcileEnquadreGuests';
 
 /** Renova o canal que vence em menos que isto (o Google dá ~7 dias; o job roda de hora em hora). */
 export const RENEW_MARGIN_MS = 48 * 3_600_000;
@@ -19,6 +20,9 @@ export interface RenewResult {
   renewed: number;
   stopped: number;
   imported: number;
+  /** Spec 140 DF-11: events whose guest list was rewritten / left alone. */
+  corrected: number;
+  skipped: number;
   errors: number;
 }
 
@@ -39,7 +43,7 @@ export async function calendarsWithOpenEvents(pool: Pool, now: Date, calendarIdB
  * RenewCalendarWatchChannels (spec 119 §9.6) — job de hora em hora. Só mexe nas agendas configuradas (`calendarIdByCountry`):
  * cria canal onde há evento `open` futuro e não há canal vivo; renova o que vence em < 48 h; para o de agenda sem evento `open`.
  * Spec 140 DF-7: onde há evento `open`, a leitura completa roda ANTES do canal (recupera push perdido) e a falha de um passo não
- * impede o outro. Ordem Google → banco: falha no Google deixa o estado anterior intacto e a próxima hora tenta de novo. Uma
+ * impede o outro. DF-11: depois da leitura, a correção dos convidados é um terceiro passo, independente dos outros dois. Ordem Google → banco: falha no Google deixa o estado anterior intacto e a próxima hora tenta de novo. Uma
  * agenda com erro não trava as outras. Configuração ausente (URL do webhook ou agenda) conta em `errors`. Nunca loga e-mail nem token.
  */
 export class RenewCalendarWatchChannels {
@@ -49,6 +53,7 @@ export class RenewCalendarWatchChannels {
     private readonly importer: { execute(calendarId: string): Promise<ImportResult> },
     private readonly deps: {
       calendarIdByCountry: Record<string, string>;
+      reconciler: { execute(calendarId: string): Promise<ReconcileResult> };
       /** Absent: the import still runs, no channel is created and the run counts one error. */
       webhookUrl: string | undefined;
       openCalendars?: (now: Date) => Promise<Set<string>>;
@@ -58,7 +63,7 @@ export class RenewCalendarWatchChannels {
   ) {}
 
   async execute(): Promise<RenewResult> {
-    const out: RenewResult = { created: 0, renewed: 0, stopped: 0, imported: 0, errors: 0 };
+    const out: RenewResult = { created: 0, renewed: 0, stopped: 0, imported: 0, corrected: 0, skipped: 0, errors: 0 };
     const now = (this.deps.now ?? (() => new Date()))();
     const calendarIds = new Set(Object.values(this.deps.calendarIdByCountry));
     if (!this.deps.webhookUrl || calendarIds.size === 0) {
@@ -73,6 +78,12 @@ export class RenewCalendarWatchChannels {
         await this.step(out, async () => {
           await this.importer.execute(calendarId);
           out.imported++;
+        });
+        await this.step(out, async () => {
+          const { corrected, skipped, failed } = await this.deps.reconciler.execute(calendarId);
+          out.corrected += corrected;
+          out.skipped += skipped;
+          out.errors += failed;
         });
       }
       await this.step(out, () => this.maintainChannel(calendarId, isOpen, now, out));

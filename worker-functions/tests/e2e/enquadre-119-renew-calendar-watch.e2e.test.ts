@@ -28,10 +28,14 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
   const stop = jest.fn();
   const importer = { execute: jest.fn().mockResolvedValue({ applied: 0, seenOnly: 0 }) };
 
+  const nothing = { corrected: 0, skipped: 0, failed: 0 };
+  const reconciler = { execute: jest.fn().mockResolvedValue(nothing) };
+
   const job = (open: boolean, deps: Partial<ConstructorParameters<typeof RenewCalendarWatchChannels>[3]> = {}, reader: ConstructorParameters<typeof RenewCalendarWatchChannels>[2] = importer) =>
     new RenewCalendarWatchChannels(pool, { watch, stop }, reader, {
       calendarIdByCountry: { AR: CAL },
       webhookUrl: URL_WH,
+      reconciler,
       openCalendars: async () => new Set(open ? [CAL] : []),
       now: () => NOW,
       ...deps,
@@ -53,6 +57,7 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
     }));
     stop.mockReset().mockResolvedValue(undefined);
     importer.execute.mockClear();
+    reconciler.execute.mockClear();
   });
   afterAll(async () => {
     await pool.query(`DELETE FROM calendar_watch_channels WHERE calendar_id = $1`, [CAL]);
@@ -60,7 +65,7 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
   });
 
   it('agenda com evento open e sem canal: lê e cria (guarda só o hash do token)', async () => {
-    expect(await job(true).execute()).toEqual({ created: 1, renewed: 0, stopped: 0, imported: 1, errors: 0 });
+    expect(await job(true).execute()).toEqual({ created: 1, renewed: 0, stopped: 0, imported: 1, corrected: 0, skipped: 0, errors: 0 });
     const sent = watch.mock.calls[0][0];
     expect(sent).toMatchObject({ calendarId: CAL, address: URL_WH });
     const row = await live();
@@ -72,7 +77,7 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
   it('vence em < 48 h: lê primeiro, depois renova e para o velho no Google; em > 48 h: não renova', async () => {
     await seed(47, 'tok-x');
     const old = await live();
-    expect(await job(true).execute()).toMatchObject({ created: 0, renewed: 1, imported: 1, errors: 0 });
+    expect(await job(true).execute()).toMatchObject({ created: 0, renewed: 1, imported: 1, corrected: 0, skipped: 0, errors: 0 });
     expect(importer.execute.mock.invocationCallOrder[0]).toBeLessThan(watch.mock.invocationCallOrder[0]);
     expect(stop).toHaveBeenCalledWith({ channelId: old.channel_id, resourceId: old.resource_id });
     const novo = await live();
@@ -92,18 +97,32 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
 
   it('the import fails: the channel is still taken care of and errors counts it', async () => {
     importer.execute.mockRejectedValueOnce(new Error('boom'));
-    expect(await job(true).execute()).toEqual({ created: 1, renewed: 0, stopped: 0, imported: 0, errors: 1 });
+    expect(await job(true).execute()).toEqual({ created: 1, renewed: 0, stopped: 0, imported: 0, corrected: 0, skipped: 0, errors: 1 });
     expect(await live()).toBeDefined();
   });
 
+  it('CA-13: the guest correction fails: the import and the channel still ran and errors counts it', async () => {
+    reconciler.execute.mockRejectedValueOnce(new Error('boom'));
+    expect(await job(true).execute()).toEqual({ created: 1, renewed: 0, stopped: 0, imported: 1, corrected: 0, skipped: 0, errors: 1 });
+    expect(importer.execute).toHaveBeenCalledWith(CAL);
+    expect(await live()).toBeDefined();
+  });
+
+  it('the guest correction runs after a failed import and without webhook URL; its counts and failed events are reported', async () => {
+    importer.execute.mockRejectedValueOnce(new Error('boom'));
+    reconciler.execute.mockResolvedValueOnce({ corrected: 2, skipped: 1, failed: 1 });
+    expect(await job(true, { webhookUrl: undefined }).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 0, corrected: 2, skipped: 1, errors: 3 });
+    expect(reconciler.execute).toHaveBeenCalledWith(CAL);
+  });
+
   it('without webhook URL: imports, creates no channel, errors 1', async () => {
-    expect(await job(true, { webhookUrl: undefined }).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 1, errors: 1 });
+    expect(await job(true, { webhookUrl: undefined }).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 1, corrected: 0, skipped: 0, errors: 1 });
     expect(watch).not.toHaveBeenCalled();
     expect(await live()).toBeUndefined();
   });
 
   it('no calendar id configured: errors 1 (a forgotten configuration does not look like success)', async () => {
-    expect(await job(true, { calendarIdByCountry: {} }).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 0, errors: 1 });
+    expect(await job(true, { calendarIdByCountry: {} }).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 0, corrected: 0, skipped: 0, errors: 1 });
   });
 
   it('channel created at Google but not stored: the next run creates another one', async () => {
@@ -136,7 +155,7 @@ describe('spec 119 T157 — RenewCalendarWatchChannels (CA-14) @integration', ()
         listEvents: async () => ({ events: [{ id: calId, status: 'confirmed', attendees: [{ email: worker.email, responseStatus: 'accepted' }] }] }),
       });
       watch.mockRejectedValueOnce(new Error('boom'));
-      expect(await job(true, {}, reader).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 1, errors: 1 });
+      expect(await job(true, {}, reader).execute()).toEqual({ created: 0, renewed: 0, stopped: 0, imported: 1, corrected: 0, skipped: 0, errors: 1 });
       const { rows } = await pool.query(`SELECT worker_response FROM enquadre_event_participants WHERE event_id = $1`, [eventId]);
       expect(rows).toEqual([{ worker_response: 'confirmed' }]);
     } finally {

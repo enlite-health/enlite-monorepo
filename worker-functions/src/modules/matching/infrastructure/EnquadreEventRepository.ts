@@ -63,6 +63,22 @@ export interface ActiveParticipantRow {
   encuadre_id: string | null;
 }
 
+/** An active participation as a calendar guest (spec 140). */
+export interface GuestRow {
+  participant_id: string;
+  worker_found: boolean;
+  email: string | null;
+}
+
+export interface UpcomingGuestRow extends Omit<GuestRow, 'participant_id'> {
+  event_id: string;
+  job_posting_id: string;
+  calendar_event_id: string;
+  host_email: string;
+  /** NULL: the event has no active participant. */
+  participant_id: string | null;
+}
+
 export interface AvailableWorkerRow {
   id: string;
   first_name_encrypted: string | null;
@@ -232,6 +248,37 @@ export class EnquadreEventRepository {
                 ON wja.worker_id = p.worker_id AND wja.job_posting_id = p.job_posting_id
         WHERE p.event_id = $1 AND p.released_at IS NULL
         ORDER BY p.created_at ASC, p.id ASC`,
+      [eventId],
+    );
+    return res.rows;
+  }
+
+  /**
+   * Spec 140 DF-11: every upcoming open event of these countries with its active participants. It starts from the event, so one
+   * with nobody is told apart (`participant_id` NULL); `worker_found` false = the worker row did not come back.
+   */
+  async listUpcomingGuests(client: PoolClient, now: Date, countries: readonly string[]): Promise<UpcomingGuestRow[]> {
+    const res = await client.query<UpcomingGuestRow>(
+      `SELECT ev.id AS event_id, ev.job_posting_id, ev.calendar_event_id, ev.host_email,
+              p.id AS participant_id, w.id IS NOT NULL AS worker_found, w.email
+         FROM enquadre_events ev
+         LEFT JOIN enquadre_event_participants p ON p.event_id = ev.id AND p.released_at IS NULL
+         LEFT JOIN workers w ON w.id = p.worker_id
+        WHERE ev.status = 'open' AND ev.starts_at > $1 AND ev.calendar_event_id IS NOT NULL AND ev.country = ANY($2::text[])
+        ORDER BY ev.starts_at, ev.id, p.created_at, p.id`,
+      [now, [...countries]],
+    );
+    return res.rows;
+  }
+
+  /** The active participants of one event, keeping those whose worker row does not come back (see `listUpcomingGuests`). */
+  async listActiveGuests(client: PoolClient, eventId: string): Promise<GuestRow[]> {
+    const res = await client.query<GuestRow>(
+      `SELECT p.id AS participant_id, w.id IS NOT NULL AS worker_found, w.email
+         FROM enquadre_event_participants p
+         LEFT JOIN workers w ON w.id = p.worker_id
+        WHERE p.event_id = $1 AND p.released_at IS NULL
+        ORDER BY p.created_at, p.id`,
       [eventId],
     );
     return res.rows;

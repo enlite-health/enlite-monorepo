@@ -51,19 +51,18 @@ export class ImportCalendarRsvps {
     });
 
     const counts = { applied: 0, seenOnly: 0 };
-    if (changes.length > 0) {
-      await withActorContext(this.pool, async (c) => {
-        for (const { row, status, cancelled } of changes) {
-          const current = await this.rsvps.moveSeen(c, row.participant_id, row.calendar_rsvp_seen, status);
-          if (!current) continue; // a newer reading got there first: this one says nothing
-          const target = GOOGLE_TO_RESPONSE[status];
-          const firstRead = row.calendar_rsvp_seen === null;
-          const wants = target && !cancelled && (!firstRead || current.worker_response === null);
-          const res = wants ? await this.respond.executeFromGoogle(c, row.worker_id, row.event_id, target) : null;
-          if (res?.ok) counts.applied++;
-          else counts.seenOnly++;
-        }
+    // One short transaction per participant: a batch would hold many row locks, in an order that can deadlock with a cancellation.
+    for (const { row, status, cancelled } of changes) {
+      const outcome = await withActorContext(this.pool, async (c) => {
+        const current = await this.rsvps.moveSeen(c, row.participant_id, row.calendar_rsvp_seen, status);
+        if (!current) return null; // a newer reading got there first: this one says nothing
+        const target = GOOGLE_TO_RESPONSE[status];
+        const firstRead = row.calendar_rsvp_seen === null;
+        const wants = target && !cancelled && (!firstRead || current.worker_response === null);
+        const res = wants ? await this.respond.executeFromGoogle(c, row.worker_id, row.event_id, target) : null;
+        return res?.ok ? 'applied' : 'seenOnly';
       });
+      if (outcome) counts[outcome]++;
     }
     logger.info({ msg: 'enquadre.calendar_rsvp_import', ...counts });
     return counts;
