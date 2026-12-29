@@ -5,7 +5,6 @@
 import { createServer, type Server } from 'http';
 import type { AddressInfo } from 'net';
 import { Pool } from 'pg';
-import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { withSystemDbContext } from '../../src/shared/database/requestDbSession';
 import { DomainEventProcessor } from '../../src/shared/events/DomainEventProcessor';
 import { operationDateOf } from '../../src/shared/locale/operationDate';
@@ -14,6 +13,7 @@ import { buildChatGroupSync } from '../../src/modules/chat-group/infrastructure/
 import { PgChatGroupReader } from '../../src/modules/chat-group/infrastructure/PgChatGroupReader';
 import { createPlainOwnerDb, type PlainOwnerDb } from './helpers/plainOwnerDb';
 import { dropLoginRoles, ensureLoginRole, urlFor } from './helpers/loginRoles';
+import { openServerPool, SERVER_POOLS } from './helpers/serverPool';
 
 const TENANT = '00000000-0000-0000-0000-000000000001';
 const MASTER = 'a0000000-0000-0000-0000-000000000001';
@@ -232,42 +232,21 @@ describe('chat group sync — real database', () => {
     expect(await reader.listSyncCandidates('BR')).toEqual([]);
   });
 
-  /**
-   * The server's own pool, as each environment configures it (backend-stg.yml, backend-prd.yml). The raw `system` pool above declares
-   * the context on the connection itself and cannot see a lost one.
-   */
-  describe.each([
-    { name: 'stage: country RLS on, one system connection', rls: 'true', login: RUNTIME_LOGIN, poolMax: '3', systemPoolMax: '1' },
-    { name: 'production: country RLS off, connects as the owner', rls: 'false', login: 'enlite_app', poolMax: '5', systemPoolMax: '2' },
-  ])('as the server processes the event — $name', ({ rls, login, poolMax, systemPoolMax }) => {
-    const saved = { ...process.env };
-    let server_db: DatabaseConnection;
+  /** The raw `system` pool above declares the context on the connection itself and cannot see a lost one; the pool of the server can. */
+  describe.each(SERVER_POOLS)('as the server processes the event — $name', (config) => {
+    let server_db: Awaited<ReturnType<typeof openServerPool>>;
 
     beforeAll(async () => {
-      if (login === RUNTIME_LOGIN) await ensureLoginRole(db.admin, RUNTIME_LOGIN, 'e2e-synthetic', 'app_runtime');
-      const url = new URL(saved.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e');
-      url.pathname = '/e2e_chat_group_sync';
-      Object.assign(process.env, {
-        DATABASE_URL: urlFor(url.toString(), login, 'e2e-synthetic'),
-        DATABASE_SYSTEM_URL: urlFor(url.toString(), SYSTEM_LOGIN, 'e2e-synthetic'),
-        COUNTRY_RLS_ENABLED: rls,
-        DB_POOL_MAX: poolMax,
-        DB_SYSTEM_POOL_MAX: systemPoolMax,
-      });
-      server_db = DatabaseConnection.getInstance();
+      server_db = await openServerPool(config, { admin: db.admin, database: 'e2e_chat_group_sync', runtimeLogin: RUNTIME_LOGIN, systemLogin: SYSTEM_LOGIN });
     });
 
-    afterAll(async () => {
-      await server_db?.close();
-      (DatabaseConnection as unknown as { instance?: DatabaseConnection }).instance = undefined; // the next environment builds its own
-      process.env = saved;
-    });
+    afterAll(() => server_db?.close());
 
     const deliver = (p: DomainEventProcessor, id: string) => withSystemDbContext('job:internal', () => p.processEvent(id));
 
-    if (rls === 'true') {
+    if (config.rls) {
       it('the runtime login is subject to row security: the same read without context is refused', async () => {
-        await expect(server_db.getPool().query('SELECT status FROM patients WHERE id = $1', [patientId])).rejects.toThrow(
+        await expect(server_db.pool.query('SELECT status FROM patients WHERE id = $1', [patientId])).rejects.toThrow(
           'rls_session_without_identity',
         );
       });
@@ -275,7 +254,7 @@ describe('chat group sync — real database', () => {
       // Not a claim on the row: the second delivery waits for the only system connection and then reads `processed`.
       it('two deliveries of one event at the same time run the handler once, in this process', async () => {
         const id = await one(`INSERT INTO domain_events (event) VALUES ('qa134.concurrent') RETURNING id`);
-        const p = new DomainEventProcessor(server_db.getPool());
+        const p = new DomainEventProcessor(server_db.pool);
         let runs = 0;
         p.registerHandler('qa134.concurrent', async () => {
           runs++;
@@ -292,10 +271,10 @@ describe('chat group sync — real database', () => {
     it('the event is processed from an internal route, through the processor', async () => {
       group.clear();
       const id = await newEvent();
-      const processorOfServer = new DomainEventProcessor(server_db.getPool());
+      const processorOfServer = new DomainEventProcessor(server_db.pool);
       processorOfServer.registerHandler(
         'patient_chat.sync_requested',
-        buildChatGroupSync(server_db.getPool(), { env: { CHAT_SERVICE_URL: chatUrl }, idToken: async () => ({}) }).handler,
+        buildChatGroupSync(server_db.pool, { env: { CHAT_SERVICE_URL: chatUrl }, idToken: async () => ({}) }).handler,
       );
 
       const result = await deliver(processorOfServer, id);

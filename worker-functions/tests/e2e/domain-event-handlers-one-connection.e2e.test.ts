@@ -4,7 +4,6 @@
  * Nothing leaves the process: Cloud Tasks and Pub/Sub are in-memory doubles, and the outbox row has no consumer here.
  */
 import type { Pool } from 'pg';
-import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { withSystemDbContext } from '../../src/shared/database/requestDbSession';
 import { DomainEventProcessor } from '../../src/shared/events/DomainEventProcessor';
 import type { PubSubClient } from '../../src/shared/events/PubSubClient';
@@ -16,7 +15,8 @@ import { OpenReguaUseCase } from '../../src/modules/regua/application/OpenReguaU
 import { PgReguaFactsReader } from '../../src/modules/regua/infrastructure/PgReguaFactsReader';
 import { PgReguaRepository } from '../../src/modules/regua/infrastructure/PgReguaRepository';
 import { createPlainOwnerDb, type PlainOwnerDb } from './helpers/plainOwnerDb';
-import { dropLoginRoles, ensureLoginRole, urlFor } from './helpers/loginRoles';
+import { dropLoginRoles } from './helpers/loginRoles';
+import { openServerPool, SERVER_POOLS } from './helpers/serverPool';
 
 const DB_NAME = 'e2e_event_one_connection';
 const SYSTEM_LOGIN = 'e2e_event_one_system';
@@ -24,15 +24,12 @@ const RUNTIME_LOGIN = 'e2e_event_one_runtime';
 const TEMPLATE = 'qa134_stage_notice';
 
 describe('event handlers under the pool of the server — real database', () => {
-  const saved = { ...process.env };
   let db: PlainOwnerDb;
 
   const one = async (sql: string, values: unknown[] = []): Promise<string> => (await db.admin.query<{ id: string }>(sql, values)).rows[0].id;
 
   beforeAll(async () => {
     db = await createPlainOwnerDb(DB_NAME);
-    await ensureLoginRole(db.admin, SYSTEM_LOGIN, 'e2e-synthetic', 'app_system');
-    await ensureLoginRole(db.admin, RUNTIME_LOGIN, 'e2e-synthetic', 'app_runtime');
     await db.admin.query(
       `INSERT INTO message_templates (slug, name, body, category, is_active)
        VALUES ($1, 'QA134', 'Hola {{worker_name}}, novedades del caso {{case_number}}.', 'UTILITY', true)`,
@@ -46,39 +43,23 @@ describe('event handlers under the pool of the server — real database', () => 
     await db?.drop();
   });
 
-  describe.each([
-    { name: 'stage: country RLS on, one system connection', tag: 'stage', rls: 'true', login: RUNTIME_LOGIN, poolMax: '3', systemPoolMax: '1' },
-    { name: 'production: country RLS off, connects as the owner', tag: 'prod', rls: 'false', login: 'enlite_app', poolMax: '5', systemPoolMax: '2' },
-  ])('$name', ({ tag, rls, login, poolMax, systemPoolMax }) => {
-    let connection: DatabaseConnection;
+  describe.each(SERVER_POOLS)('$name', (config) => {
+    let server: Awaited<ReturnType<typeof openServerPool>>;
     let pool: Pool;
     let workerId: string;
     let vacancyId: string;
 
     beforeAll(async () => {
-      const url = new URL(saved.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e');
-      url.pathname = `/${DB_NAME}`;
-      Object.assign(process.env, {
-        DATABASE_URL: urlFor(url.toString(), login, 'e2e-synthetic'),
-        DATABASE_SYSTEM_URL: urlFor(url.toString(), SYSTEM_LOGIN, 'e2e-synthetic'),
-        COUNTRY_RLS_ENABLED: rls,
-        DB_POOL_MAX: poolMax,
-        DB_SYSTEM_POOL_MAX: systemPoolMax,
-      });
-      connection = DatabaseConnection.getInstance();
-      pool = connection.getPool();
+      server = await openServerPool(config, { admin: db.admin, database: DB_NAME, runtimeLogin: RUNTIME_LOGIN, systemLogin: SYSTEM_LOGIN });
+      pool = server.pool;
       workerId = await one(
         `INSERT INTO workers (auth_uid, email, status, country) VALUES ($1::varchar, $1::varchar || '@e2e.local', 'REGISTERED', 'AR') RETURNING id`,
-        [`qa134-one-${tag}`],
+        [`qa134-one-${config.tag}`],
       );
       vacancyId = await one(`INSERT INTO job_postings (title, status, country) VALUES ('QA134', 'SEARCHING', 'AR') RETURNING id`);
     });
 
-    afterAll(async () => {
-      await connection?.close();
-      (DatabaseConnection as unknown as { instance?: DatabaseConnection }).instance = undefined; // the next environment builds its own
-      process.env = { ...saved };
-    });
+    afterAll(() => server?.close());
 
     /** As the internal route does: declared system context, then the processor. */
     const deliver = async (event: string, payload: object, handler: Parameters<DomainEventProcessor['registerHandler']>[1]) => {
