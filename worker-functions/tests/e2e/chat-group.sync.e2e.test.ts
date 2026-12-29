@@ -5,6 +5,8 @@
 import { createServer, type Server } from 'http';
 import type { AddressInfo } from 'net';
 import { Pool } from 'pg';
+import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
+import { withSystemDbContext } from '../../src/shared/database/requestDbSession';
 import { DomainEventProcessor } from '../../src/shared/events/DomainEventProcessor';
 import { operationDateOf } from '../../src/shared/locale/operationDate';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
@@ -16,6 +18,7 @@ import { dropLoginRoles, ensureLoginRole, urlFor } from './helpers/loginRoles';
 const TENANT = '00000000-0000-0000-0000-000000000001';
 const MASTER = 'a0000000-0000-0000-0000-000000000001';
 const SYSTEM_LOGIN = 'e2e_chat_sync_system';
+const RUNTIME_LOGIN = 'e2e_chat_sync_runtime';
 
 describe('chat group sync — real database', () => {
   let db: PlainOwnerDb;
@@ -139,7 +142,7 @@ describe('chat group sync — real database', () => {
     server?.closeAllConnections();
     server?.close();
     await system?.end();
-    if (db) await dropLoginRoles(db.admin, [SYSTEM_LOGIN]).catch(() => undefined);
+    if (db) await dropLoginRoles(db.admin, [SYSTEM_LOGIN, RUNTIME_LOGIN]).catch(() => undefined);
     await db?.drop();
   });
 
@@ -227,5 +230,55 @@ describe('chat group sync — real database', () => {
     expect(await dailyCloses()).toBe(1);
     expect(await reader.listSyncCandidates('AR')).toEqual(expect.arrayContaining([patientId, gone]));
     expect(await reader.listSyncCandidates('BR')).toEqual([]);
+  });
+
+  /**
+   * The server's own pool, as stage configures it (backend-stg.yml): country RLS on, a runtime and a system login, one system
+   * connection. The raw `system` pool above declares the context on the connection itself and cannot see a lost one.
+   */
+  describe('as the server processes the event, under country RLS', () => {
+    const saved = { ...process.env };
+    let server_db: DatabaseConnection;
+
+    beforeAll(async () => {
+      await ensureLoginRole(db.admin, RUNTIME_LOGIN, 'e2e-synthetic', 'app_runtime');
+      const url = new URL(saved.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e');
+      url.pathname = '/e2e_chat_group_sync';
+      Object.assign(process.env, {
+        DATABASE_URL: urlFor(url.toString(), RUNTIME_LOGIN, 'e2e-synthetic'),
+        DATABASE_SYSTEM_URL: urlFor(url.toString(), SYSTEM_LOGIN, 'e2e-synthetic'),
+        COUNTRY_RLS_ENABLED: 'true',
+        DB_POOL_MAX: '3',
+        DB_SYSTEM_POOL_MAX: '1',
+      });
+      server_db = DatabaseConnection.getInstance();
+    });
+
+    afterAll(async () => {
+      await server_db?.close();
+      process.env = saved;
+    });
+
+    it('the runtime login is subject to row security: the same read without context is refused', async () => {
+      await expect(server_db.getPool().query('SELECT status FROM patients WHERE id = $1', [patientId])).rejects.toThrow(
+        'rls_session_without_identity',
+      );
+    });
+
+    it('the event is processed from an internal route, through the processor', async () => {
+      group.clear();
+      const id = await newEvent();
+      const processorOfServer = new DomainEventProcessor(server_db.getPool());
+      processorOfServer.registerHandler(
+        'patient_chat.sync_requested',
+        buildChatGroupSync(server_db.getPool(), { env: { CHAT_SERVICE_URL: chatUrl }, idToken: async () => ({}) }).handler,
+      );
+
+      const result = await withSystemDbContext('job:internal', () => processorOfServer.processEvent(id));
+
+      const { rows } = await db.admin.query(`SELECT error FROM domain_events WHERE id = $1`, [id]);
+      expect({ status: result.status, error: rows[0].error }).toEqual({ status: 'processed', error: null });
+      expect(Object.fromEntries(group)).toEqual({ [persons['qa134-today']]: 'member', [persons['qa134-holder']]: 'staff' });
+    });
   });
 });
