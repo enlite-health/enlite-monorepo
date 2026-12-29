@@ -58,8 +58,6 @@ export interface ReguaRepository {
   currentStep(instanceId: string): Promise<ReguaStepRow | null>;
   /** Lista de vagas da R02 (derivada): as postulações do worker. */
   listWorkerVacancies(workerId: string): Promise<WorkerVacancyRow[]>;
-  /** Vagas em que o AT se postulou (inclui INVITED com source 'manual') e ainda deve a pré-seleção — onde a R03 faz sentido. */
-  listPendingPrescreeningVacancies(workerId: string): Promise<WorkerVacancyRow[]>;
   /** Último declínio (WORKER_DECLINED) do worker dentro da janela de 30 d até `now`; null se não houve (SUP-4). */
   lastDeclinedAt(workerId: string, now: Date): Promise<Date | null>;
   /** Grava o motivo no declínio mais recente do par worker×vaga; false se não há declínio ou o motivo já existe. */
@@ -101,6 +99,8 @@ export interface ReguaFactsReader {
   contextFacts(workerId: string, jobPostingId: string | null): Promise<ReguaContextFacts>;
   /** R03: the questionnaire is still pending. False if completed, withdrawn, the application is already decided or the vacancy closed; an expired session still owes it. */
   owesPrescreening(workerId: string, jobPostingId: string): Promise<boolean>;
+  /** R03: vacancy whose reminders come next, among the ones the worker applied to and still owes: the questionnaire already started, else the latest application. Never one whose sequence is open or was ignored to the end. */
+  nextPrescreening(workerId: string, exceptJobPostingId: string | null): Promise<string | null>;
   /** Category Meta gave the template; null = unknown. */
   templateCategory(templateSlug: string): Promise<string | null>;
   marketingUsage(workerId: string, now: Date): Promise<MarketingUsage>;

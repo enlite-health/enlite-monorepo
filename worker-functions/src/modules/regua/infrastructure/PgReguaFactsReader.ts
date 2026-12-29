@@ -12,6 +12,30 @@ const STAGES_BEFORE_DECISION = ['INVITED', 'PRE_SCREENING', 'IN_PROGRESS'];
 const SYSTEM_REJECTIONS = [PRESCREENING_EXPIRED_REASON, PRESCREENING_WITHDRAWN_REASON];
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 
+const OWES_PARAMS = [VACANCY_CLOSING_STATUSES, STAGES_BEFORE_DECISION, SYSTEM_REJECTIONS];
+/**
+ * The one rule of "still owes the questionnaire", for worker $1 and the vacancy in `posting`; $3-$5 are OWES_PARAMS.
+ * Receipts keep the worker id of the event, which may have been merged into this one. A new session after WITHDRAWN makes it pending again.
+ * The card never leaves REJECTED when the worker starts again, so the reason of the last move tells a system rejection from a decision.
+ */
+const owesPrescreeningSql = (posting: string): string => `EXISTS (
+  WITH receipts AS (
+    SELECT e.event_type, e.occurred_at, e.received_at FROM prescreening_event_receipt e
+     WHERE e.job_posting_id = ${posting} AND e.worker_id IN (SELECT id FROM workers WHERE id = $1 OR merged_into_id = $1)
+  ), latest AS (
+    SELECT COALESCE((SELECT event_type FROM receipts WHERE event_type <> 'ANALYZED' ORDER BY occurred_at DESC, received_at DESC LIMIT 1), '') AS event_type
+  )
+  SELECT 1 FROM job_postings jp, latest
+   WHERE jp.id = ${posting} AND jp.deleted_at IS NULL AND jp.status <> ALL($3::text[])
+     AND latest.event_type <> 'WITHDRAWN'
+     AND NOT EXISTS (SELECT 1 FROM receipts WHERE event_type = 'COMPLETED')
+     AND NOT EXISTS (SELECT 1 FROM worker_job_applications decided
+                      WHERE decided.worker_id = $1 AND decided.job_posting_id = ${posting} AND decided.application_funnel_stage <> ALL($4::text[])
+                        AND NOT (decided.application_funnel_stage = 'REJECTED' AND COALESCE((
+                          SELECT h.reason_category FROM worker_job_application_stage_history h
+                           WHERE h.application_id = decided.id AND h.field_name = 'application_funnel_stage'
+                           ORDER BY h.created_at DESC LIMIT 1), '') = ANY($5::text[]))))`;
+
 /** Fatos do worker e da vaga lidos do Postgres (spec 123 DF-3, DF-10, DF-13, DF-16, SUP-20). Nada é logado. */
 export class PgReguaFactsReader implements ReguaFactsReader {
   constructor(private readonly pool: Pool) {}
@@ -50,28 +74,24 @@ export class PgReguaFactsReader implements ReguaFactsReader {
   }
 
   async owesPrescreening(workerId: string, jobPostingId: string): Promise<boolean> {
-    // Receipts keep the worker id of the event, which may have been merged into this one. A new session after WITHDRAWN makes it pending again.
-    // The card never leaves REJECTED when the worker starts again, so the reason of the last move tells a system rejection from a decision.
-    const { rows } = await this.pool.query(
-      `WITH receipts AS (
-         SELECT e.event_type, e.occurred_at, e.received_at FROM prescreening_event_receipt e
-          WHERE e.job_posting_id = $2 AND e.worker_id IN (SELECT id FROM workers WHERE id = $1 OR merged_into_id = $1)
-       ), latest AS (
-         SELECT COALESCE((SELECT event_type FROM receipts WHERE event_type <> 'ANALYZED' ORDER BY occurred_at DESC, received_at DESC LIMIT 1), '') AS event_type
-       )
-       SELECT 1 FROM job_postings jp, latest
-        WHERE jp.id = $2 AND jp.deleted_at IS NULL AND jp.status <> ALL($3::text[])
-          AND latest.event_type <> 'WITHDRAWN'
-          AND NOT EXISTS (SELECT 1 FROM receipts WHERE event_type = 'COMPLETED')
-          AND NOT EXISTS (SELECT 1 FROM worker_job_applications a
-                           WHERE a.worker_id = $1 AND a.job_posting_id = $2 AND a.application_funnel_stage <> ALL($4::text[])
-                             AND NOT (a.application_funnel_stage = 'REJECTED' AND COALESCE((
-                               SELECT h.reason_category FROM worker_job_application_stage_history h
-                                WHERE h.application_id = a.id AND h.field_name = 'application_funnel_stage'
-                                ORDER BY h.created_at DESC LIMIT 1), '') = ANY($5::text[])))`,
-      [workerId, jobPostingId, VACANCY_CLOSING_STATUSES, STAGES_BEFORE_DECISION, SYSTEM_REJECTIONS],
-    );
+    const { rows } = await this.pool.query(`SELECT 1 WHERE ${owesPrescreeningSql('$2::uuid')}`, [workerId, jobPostingId, ...OWES_PARAMS]);
     return rows.length > 0;
+  }
+
+  async nextPrescreening(workerId: string, exceptJobPostingId: string | null): Promise<string | null> {
+    // Applied = INVITED with source 'manual' (clicked on apply) or already in the questionnaire; a system invite is not an application.
+    // Out: the ones with a sequence still open, or that ran to the end without an answer (who ignored it does not get it all again).
+    const { rows } = await this.pool.query<{ job_posting_id: string }>(
+      `SELECT a.job_posting_id FROM worker_job_applications a
+        WHERE a.worker_id = $1 AND a.job_posting_id IS DISTINCT FROM $2::uuid
+          AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS') OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
+          AND ${owesPrescreeningSql('a.job_posting_id')}
+          AND NOT EXISTS (SELECT 1 FROM regua_instances i WHERE i.regua = 'R03_PRESCREENING' AND i.worker_id = $1
+                             AND i.job_posting_id = a.job_posting_id AND i.end_reason IS DISTINCT FROM 'STOPPED_BY_EVENT')
+        ORDER BY (a.application_funnel_stage <> 'INVITED') DESC, a.applied_at DESC, a.id LIMIT 1`,
+      [workerId, exceptJobPostingId, ...OWES_PARAMS],
+    );
+    return rows[0]?.job_posting_id ?? null;
   }
 
   async templateCategory(templateSlug: string): Promise<string | null> {
