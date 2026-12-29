@@ -1,0 +1,102 @@
+# Spec 142: attendance-service on stg. Same shape as prd/attendance_services.tf and the key part of
+# prd/attendance_blockchain.tf, with these differences:
+#   - the Cloud Run service is declared here with a placeholder image (deploy swaps it; the module ignores it),
+#     so the invoker bindings apply before the first deploy;
+#   - database `enlite_ar` already exists and its migrations run as the existing owner `enlite_app` (they create roles
+#     and two schemas); the password goes to the GitHub environment secret by hand;
+#   - the deploy SA already reaches enlite-ar-db (prescreening_sql["deploy_client"]);
+#   - own seal key, nothing copied from prd. Jobs, schedulers, opener identity and alerts are not declared here.
+# NOT APPLIED: apply is a human gate.
+
+module "sa_attendance" {
+  source       = "../../modules/service-account"
+  project_id   = var.project_id
+  account_id   = "attendance-sa"
+  display_name = "Attendance Service"
+  project_roles = [
+    "roles/firebaseauth.viewer", # checkRevoked reads the user in Firebase Auth
+  ]
+}
+
+module "ar_attendance" {
+  source        = "../../modules/artifact-registry"
+  project_id    = var.project_id
+  repository_id = "attendance-service"
+  location      = "southamerica-west1"
+}
+
+# Runtime login: IAM, no password. GRANTs come from the service's `grant-runtime` step.
+resource "google_sql_user" "attendance_iam" {
+  project  = var.project_id
+  instance = module.sql_enlite_ar_db.name
+  name     = trimsuffix(module.sa_attendance.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+resource "google_project_iam_member" "attendance_sql_ar_db" {
+  for_each = toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
+  project  = var.project_id
+  role     = each.value
+  member   = module.sa_attendance.member
+
+  condition {
+    title       = "attendance-only-enlite-ar-db"
+    description = "spec 142: attendance-service reaches only enlite-ar-db"
+    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_ar_db.name}\""
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Seal key: the service seals with the PUBLIC key (deploy env RECORD_SEAL_PUBLIC_KEY), so attendance-sa gets no KMS role.
+# ---------------------------------------------------------------------------
+resource "google_kms_key_ring" "attendance_blockchain" {
+  project  = var.project_id
+  name     = "attendance-blockchain"
+  location = "southamerica-west1"
+}
+
+resource "google_kms_crypto_key" "attendance_blockchain" {
+  name     = "attendance-blockchain"
+  key_ring = google_kms_key_ring.attendance_blockchain.id
+  purpose  = "ASYMMETRIC_DECRYPT"
+
+  version_template {
+    algorithm        = "RSA_DECRYPT_OAEP_3072_SHA256"
+    protection_level = "SOFTWARE"
+  }
+
+  lifecycle {
+    prevent_destroy = true # destroying it makes every sealed record unreadable
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Cloud Run and who may call it (no allUsers)
+# ---------------------------------------------------------------------------
+module "cloud_run_attendance_service" {
+  source                = "../../modules/cloud-run"
+  project_id            = var.project_id
+  name                  = "attendance-service"
+  location              = "southamerica-west1"
+  image                 = local.placeholder_image
+  service_account_email = module.sa_attendance.email
+  cpu_limit             = "1"
+  memory_limit          = "512Mi"
+  min_scale             = 0
+  max_scale             = 4
+  execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+  cloud_sql_instances   = [module.sql_enlite_ar_db.connection_name]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "attendance_invokers" {
+  for_each = {
+    mobile_bff       = module.sa_mobile_bff.member
+    backoffice_bff   = module.sa_backoffice_bff.member
+    worker_functions = module.sa_enlite_functions.member # HttpPresenceReader
+  }
+  project  = var.project_id
+  location = "southamerica-west1"
+  name     = module.cloud_run_attendance_service.name
+  role     = "roles/run.invoker"
+  member   = each.value
+}

@@ -104,6 +104,14 @@ jobs:
           [ -n "$URL" ] || { echo "::error::prescreening-service URL not found"; exit 1; }
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
+      - name: 'Read attendance-service URL'
+        id: attendance
+        run: |
+          URL=$(gcloud run services describe attendance-service \
+            --region=${{ env.REGION }} --project=${{ secrets.GCP_PROJECT_ID }} --format='value(status.url)')
+          [ -n "$URL" ] || { echo "::error::attendance-service URL not found"; exit 1; }
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
       - name: 'Deploy to Cloud Run'
         uses: 'google-github-actions/deploy-cloudrun@v2'
         with:
@@ -198,6 +206,8 @@ jobs:
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
             PRESCREENING_SERVICE_URL=${{ steps.prescreening.outputs.url }}
             PRESCREENING_ALLOWED_SAS=prescreening-sa@enlite-stg.iam.gserviceaccount.com
+            ATTENDANCE_SERVICE_URL=${{ steps.attendance.outputs.url }}
+            WORKER_DEVICE_ALLOWED_SAS=mobile-bff-sa@enlite-stg.iam.gserviceaccount.com
           secrets: |
             DB_PASSWORD=enlite-runtime-db-password:latest
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
