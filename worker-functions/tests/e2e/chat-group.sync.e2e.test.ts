@@ -233,37 +233,61 @@ describe('chat group sync — real database', () => {
   });
 
   /**
-   * The server's own pool, as stage configures it (backend-stg.yml): country RLS on, a runtime and a system login, one system
-   * connection. The raw `system` pool above declares the context on the connection itself and cannot see a lost one.
+   * The server's own pool, as each environment configures it (backend-stg.yml, backend-prd.yml). The raw `system` pool above declares
+   * the context on the connection itself and cannot see a lost one.
    */
-  describe('as the server processes the event, under country RLS', () => {
+  describe.each([
+    { name: 'stage: country RLS on, one system connection', rls: 'true', login: RUNTIME_LOGIN, poolMax: '3', systemPoolMax: '1' },
+    { name: 'production: country RLS off, connects as the owner', rls: 'false', login: 'enlite_app', poolMax: '5', systemPoolMax: '2' },
+  ])('as the server processes the event — $name', ({ rls, login, poolMax, systemPoolMax }) => {
     const saved = { ...process.env };
     let server_db: DatabaseConnection;
 
     beforeAll(async () => {
-      await ensureLoginRole(db.admin, RUNTIME_LOGIN, 'e2e-synthetic', 'app_runtime');
+      if (login === RUNTIME_LOGIN) await ensureLoginRole(db.admin, RUNTIME_LOGIN, 'e2e-synthetic', 'app_runtime');
       const url = new URL(saved.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e');
       url.pathname = '/e2e_chat_group_sync';
       Object.assign(process.env, {
-        DATABASE_URL: urlFor(url.toString(), RUNTIME_LOGIN, 'e2e-synthetic'),
+        DATABASE_URL: urlFor(url.toString(), login, 'e2e-synthetic'),
         DATABASE_SYSTEM_URL: urlFor(url.toString(), SYSTEM_LOGIN, 'e2e-synthetic'),
-        COUNTRY_RLS_ENABLED: 'true',
-        DB_POOL_MAX: '3',
-        DB_SYSTEM_POOL_MAX: '1',
+        COUNTRY_RLS_ENABLED: rls,
+        DB_POOL_MAX: poolMax,
+        DB_SYSTEM_POOL_MAX: systemPoolMax,
       });
       server_db = DatabaseConnection.getInstance();
     });
 
     afterAll(async () => {
       await server_db?.close();
+      (DatabaseConnection as unknown as { instance?: DatabaseConnection }).instance = undefined; // the next environment builds its own
       process.env = saved;
     });
 
-    it('the runtime login is subject to row security: the same read without context is refused', async () => {
-      await expect(server_db.getPool().query('SELECT status FROM patients WHERE id = $1', [patientId])).rejects.toThrow(
-        'rls_session_without_identity',
-      );
-    });
+    const deliver = (p: DomainEventProcessor, id: string) => withSystemDbContext('job:internal', () => p.processEvent(id));
+
+    if (rls === 'true') {
+      it('the runtime login is subject to row security: the same read without context is refused', async () => {
+        await expect(server_db.getPool().query('SELECT status FROM patients WHERE id = $1', [patientId])).rejects.toThrow(
+          'rls_session_without_identity',
+        );
+      });
+
+      // Not a claim on the row: the second delivery waits for the only system connection and then reads `processed`.
+      it('two deliveries of one event at the same time run the handler once, in this process', async () => {
+        const id = await one(`INSERT INTO domain_events (event) VALUES ('qa134.concurrent') RETURNING id`);
+        const p = new DomainEventProcessor(server_db.getPool());
+        let runs = 0;
+        p.registerHandler('qa134.concurrent', async () => {
+          runs++;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+
+        const results = await Promise.all([deliver(p, id), deliver(p, id)]);
+
+        expect(results.map((r) => r.status).sort()).toEqual(['processed', 'skipped']);
+        expect(runs).toBe(1);
+      });
+    }
 
     it('the event is processed from an internal route, through the processor', async () => {
       group.clear();
@@ -274,7 +298,7 @@ describe('chat group sync — real database', () => {
         buildChatGroupSync(server_db.getPool(), { env: { CHAT_SERVICE_URL: chatUrl }, idToken: async () => ({}) }).handler,
       );
 
-      const result = await withSystemDbContext('job:internal', () => processorOfServer.processEvent(id));
+      const result = await deliver(processorOfServer, id);
 
       const { rows } = await db.admin.query(`SELECT error FROM domain_events WHERE id = $1`, [id]);
       expect({ status: result.status, error: rows[0].error }).toEqual({ status: 'processed', error: null });
