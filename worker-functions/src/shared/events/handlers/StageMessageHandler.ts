@@ -2,6 +2,7 @@ import { Pool } from 'pg';
 import { PubSubClient } from '../PubSubClient';
 import { TokenService } from '../../../modules/notification/infrastructure/TokenService';
 import { logger } from '../../logging';
+import { withActorContext } from '../../database/actorContext';
 import { optedOutExistsSql } from '../../database/messagingOptOutFilter';
 import {
   buildStageVariables,
@@ -158,11 +159,7 @@ export function createStageMessageHandler(
     const variables = buildStageVariables(eligibility.placeholders, { workerNameToken, caseNumber: vacancy.case_number });
 
     // C3: check + insert numa transação serializada por par (worker, vaga).
-    const client = await db.connect();
-    let outboxId: string | null = null;
-    let alreadySent = false;
-    try {
-      await client.query('BEGIN');
+    const outboxId = await withActorContext(db, async (client): Promise<string | null> => {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2))`, [workerId, jobPostingId]);
       const dup = await client.query<{ id: string }>(
         `SELECT id FROM funnel_stage_message_log
@@ -171,45 +168,37 @@ export function createStageMessageHandler(
          LIMIT 1`,
         [workerId, jobPostingId, stage],
       );
-      if (dup.rows.length > 0) {
-        alreadySent = true;
-      } else {
-        const outbox = await client.query<{ id: string }>(
-          `INSERT INTO messaging_outbox (worker_id, job_posting_id, template_slug, variables, status, attempts)
-           VALUES ($1, $2, $3, $4::jsonb, 'pending', 0)
-           RETURNING id`,
-          [workerId, jobPostingId, templateSlug, JSON.stringify(variables)],
-        );
-        outboxId = outbox.rows[0].id;
-        await client.query(
-          `INSERT INTO funnel_stage_message_log
-             (worker_id, job_posting_id, stage, template_slug, actor_uid, source, outbox_id, status, country)
-           VALUES ($1, $2, $3, $4, $5, 'kanban', $6, 'queued', $7)`,
-          [workerId, jobPostingId, stage, templateSlug, actorUid, outboxId, country],
-        );
-        // Auditoria de DECISÃO (worker_message_audit, migration 474) — DENTRO da mesma
-        // transação/client do outbox+log acima (C3, advisory lock já adquirido). Se isto
-        // usasse `db` em vez de `client`, confirmaria um outbox_id que a transação principal
-        // ainda pode reverter (ROLLBACK do catch abaixo) — ver design.md e tasks.md Fase 3.
-        await auditRepo.record(client, {
-          workerId,
-          jobPostingId,
-          templateSlug,
-          source,
-          actorUid,
-          workerStatusAtDispatch: isWorkerStatusAtDispatch(worker.status) ? worker.status : null,
-          outcome: 'queued',
-        });
-      }
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+      if (dup.rows.length > 0) return null;
+      const outbox = await client.query<{ id: string }>(
+        `INSERT INTO messaging_outbox (worker_id, job_posting_id, template_slug, variables, status, attempts)
+         VALUES ($1, $2, $3, $4::jsonb, 'pending', 0)
+         RETURNING id`,
+        [workerId, jobPostingId, templateSlug, JSON.stringify(variables)],
+      );
+      const queuedId = outbox.rows[0].id;
+      await client.query(
+        `INSERT INTO funnel_stage_message_log
+           (worker_id, job_posting_id, stage, template_slug, actor_uid, source, outbox_id, status, country)
+         VALUES ($1, $2, $3, $4, $5, 'kanban', $6, 'queued', $7)`,
+        [workerId, jobPostingId, stage, templateSlug, actorUid, queuedId, country],
+      );
+      // Auditoria de DECISÃO (worker_message_audit, migration 474) — DENTRO da mesma
+      // transação/client do outbox+log acima (C3, advisory lock já adquirido). Se isto
+      // usasse `db` em vez de `client`, confirmaria um outbox_id que a transação principal
+      // ainda pode reverter (ROLLBACK do `withActorContext`) — ver design.md e tasks.md Fase 3.
+      await auditRepo.record(client, {
+        workerId,
+        jobPostingId,
+        templateSlug,
+        source,
+        actorUid,
+        workerStatusAtDispatch: isWorkerStatusAtDispatch(worker.status) ? worker.status : null,
+        outcome: 'queued',
+      });
+      return queuedId;
+    });
 
-    if (alreadySent) { await skip('ALREADY_SENT'); return; }
+    if (outboxId === null) { await skip('ALREADY_SENT'); return; }
     await pubsub.publish('outbox-enqueued', { outboxId });
     logger.info({ msg: 'funnel_stage_message', stage, status: 'queued', workerId, jobPostingId, source, outboxId });
   };
