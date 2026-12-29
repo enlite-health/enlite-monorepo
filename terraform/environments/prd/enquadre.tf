@@ -176,7 +176,7 @@ resource "google_logging_metric" "enquadre_calendar_watch_renew_5xx" {
   }
 }
 
-# Success signal: the job's final log with errors=0. The route answers 200 even when a calendar fails, so 5xx alone misses that.
+# Success signal: the job's final log with errors=0. This metric covers what 5xx cannot: a job that stops running.
 resource "google_logging_metric" "enquadre_calendar_watch_renew_ok" {
   project     = var.project_id
   name        = "enquadre_calendar_watch_renew_ok"
