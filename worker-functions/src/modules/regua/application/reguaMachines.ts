@@ -22,8 +22,25 @@ export type ReguaEvent =
  * The sequence opens up to 15 min after the application (events sweep) and lasts 4 days, so the stop event may come before it opens
  * or be lost: the current state is read again at opening and before each step (prd, 28/12/2026: about 60% of the reminders were wrong).
  */
-export async function stillApplies(d: Pick<ReguaDeps, 'facts'>, key: ReguaKey): Promise<boolean> {
-  return key.regua !== 'R03_PRESCREENING' || !key.jobPostingId || d.facts.owesPrescreening(key.workerId, key.jobPostingId);
+export async function stillApplies(d: Pick<ReguaDeps, 'facts' | 'repo' | 'clock'>, key: ReguaKey): Promise<boolean> {
+  if (key.regua !== 'R03_PRESCREENING' || !key.jobPostingId) return true;
+  return (await d.facts.owesPrescreening(key.workerId, key.jobPostingId)) && hasTheTurn(d, key);
+}
+
+const STALE_STEP_MS = 60 * 60_000;
+
+/** Spec 137: one questionnaire sequence per person. The oldest open one that is still owed has the turn; the others wait. */
+async function hasTheTurn(d: Pick<ReguaDeps, 'facts' | 'repo' | 'clock'>, key: ReguaKey): Promise<boolean> {
+  for (const i of await d.repo.findOpenInstances({ workerId: key.workerId, regua: 'R03_PRESCREENING' })) {
+    if (i.jobPostingId === key.jobPostingId) return true;
+    const steps = await d.repo.listSteps(i.id);
+    // With an OK the questionnaire is finished, even while the completion is still inside the transaction of the event.
+    const finished = steps.some((s) => s.stepCode === 'OK');
+    // A sequence whose task was lost never ends by itself: with nothing left to send it must not hold the person forever.
+    const alive = steps.some((s) => s.status === 'SCHEDULED' && +s.dueAt > +d.clock.now() - STALE_STEP_MS);
+    if (!finished && alive && i.jobPostingId && (await d.facts.owesPrescreening(i.workerId, i.jobPostingId))) return false;
+  }
+  return true;
 }
 
 const OFFER_ORDER: StepCode[] = ['S2_RE', 'S4B', 'S2']; // desempate quando duas ofertas têm o mesmo due_at

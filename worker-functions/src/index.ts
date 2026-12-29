@@ -129,6 +129,7 @@ import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMes
 import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
 import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import { OpenNextPrescreeningUseCase } from '@modules/regua/application/OpenNextPrescreeningUseCase';
 import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { ResolveReguaSignalUseCase } from '@modules/regua/application/ResolveReguaSignalUseCase';
@@ -1126,6 +1127,7 @@ const reguaReply = new HandleReguaReplyUseCase({
   decliner: new PgInviteDecliner(dbPool, pubsubClient),
   slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents, reportError }),
 });
+const reguaNextPrescreening = new OpenNextPrescreeningUseCase(reguaEventDeps); // spec 137: um questionário por vez
 const reguaApplicationDeps = {
   open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
@@ -1139,14 +1141,13 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
 // Tentativa barrada por cadastro incompleto (403, sem candidatura): é o que abre a R02 para quem nunca chega ao application.created.
 domainEventProcessor.registerHandler('application.blocked', createReguaApplicationBlockedHandler(reguaApplicationDeps));
 // Rejeitada à mão (Kanban ou quadro do encuadre): para os lembretes do questionário (R03) daquela vaga.
-domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler(reguaApplicationDeps));
-// spec 123 SUP-37: cadastro completo fecha a R02 e abre a R03 por vaga. O processador guarda UM handler por evento, então o
+domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler({ ...reguaApplicationDeps, next: reguaNextPrescreening }));
+// spec 123 SUP-37: cadastro completo fecha a R02 e abre a próxima R03. O processador guarda UM handler por evento, então o
 // `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
 const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);
 const reguaOnRegistration = createReguaRegistrationCompletedHandler({
-  open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
-  vacancies: reguaRepo,
+  next: reguaNextPrescreening,
 });
 domainEventProcessor.registerHandler('worker.registration_completed', async (payload, meta) => {
   const failures: unknown[] = [];
@@ -1168,6 +1169,7 @@ domainEventProcessor.registerHandler('vacancy.created', createVacancyAutoInviteH
 domainEventProcessor.registerHandler('vacancy.closed', createReguaVacancyClosedHandler({
   repo: reguaRepo,
   handle: new HandleReguaEventUseCase(reguaEventDeps),
+  next: reguaNextPrescreening,
 }));
 app.use(
   '/api/internal',
@@ -1234,6 +1236,7 @@ app.use(
     createReguaPrescreeningHandler({
       open: new OpenReguaUseCase(reguaEventDeps),
       handle: new HandleReguaEventUseCase(reguaEventDeps),
+      next: reguaNextPrescreening,
       freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
     }),
   )),

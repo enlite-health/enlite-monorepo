@@ -7,8 +7,9 @@ function build(over: { open?: () => Promise<unknown>; handle?: () => Promise<unk
   const calls: string[] = [];
   const open = { execute: jest.fn(async () => { calls.push('open'); return over.open ? over.open() : { opened: true }; }) };
   const handle = { execute: jest.fn(async () => { calls.push('handle'); return over.handle ? over.handle() : { applied: true }; }) };
+  const next = { execute: jest.fn(async () => { calls.push('next'); }) };
   const freeSlots = jest.fn(over.slots ?? (async () => SLOTS));
-  return { calls, open, handle, freeSlots, run: createReguaPrescreeningHandler({ open: open as any, handle: handle as any, freeSlots }) };
+  return { calls, open, handle, next, freeSlots, run: createReguaPrescreeningHandler({ open: open as any, handle: handle as any, next, freeSlots }) };
 }
 
 describe('ReguaPrescreeningHandler (eventos do pré-screening → régua, spec 123 T049)', () => {
@@ -17,7 +18,8 @@ describe('ReguaPrescreeningHandler (eventos do pré-screening → régua, spec 1
     await t.run(ev('COMPLETED'));
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'COMPLETED' }, workerId: 'w-1', jobPostingId: 'v-1' });
     expect(t.open.execute).toHaveBeenCalledWith({ regua: 'R04_ENCUADRE', workerId: 'w-1', jobPostingId: 'v-1' });
-    expect(t.calls).toEqual(['handle', 'open']);
+    expect(t.calls).toEqual(['handle', 'open', 'next']);
+    expect(t.next.execute).toHaveBeenCalledWith('w-1', 'v-1'); // the pending list does not see this completion yet
     expect(t.freeSlots).not.toHaveBeenCalled();
   });
 
@@ -57,6 +59,7 @@ describe('ReguaPrescreeningHandler (eventos do pré-screening → régua, spec 1
     await t.run(ev('WITHDRAWN'));
     expect(t.handle.execute).toHaveBeenCalledTimes(1);
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId: 'w-1', jobPostingId: 'v-1' });
+    expect(t.next.execute).toHaveBeenCalledWith('w-1', 'v-1');
     expect(t.open.execute).not.toHaveBeenCalled();
     expect(t.freeSlots).not.toHaveBeenCalled();
   });

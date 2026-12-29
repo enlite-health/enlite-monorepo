@@ -1,5 +1,6 @@
 import type { DomainEventHandler } from '../DomainEventProcessor';
 import type { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import type { OpenNextPrescreeningUseCase } from '@modules/regua/application/OpenNextPrescreeningUseCase';
 import type { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { routeOnApplication } from '@modules/regua/domain/regua02PendingProfile';
 import {
@@ -19,7 +20,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 /**
  * Handler de `application.created` (spec 123 DF-17): a postulação fecha a Régua 01 daquela vaga e abre a Régua 02
- * (cadastro incompleto, uma por worker) ou a 03 (completo, uma por vaga). Idempotente: reentrega não repete nada
+ * (cadastro incompleto, uma por worker) ou a 03 (completo, uma por pessoa: spec 137). Idempotente: reentrega não repete nada
  * (R01 já fechada → no-op; instância aberta → `opened:false`). Só ids e `source` no log de erro; nada de PII.
  */
 export function createReguaApplicationHandler(deps: ReguaApplicationHandlerDeps): DomainEventHandler {
@@ -51,12 +52,16 @@ export function createReguaApplicationBlockedHandler(deps: ReguaApplicationHandl
 /**
  * Handler de `application.rejected`: a candidatura foi levada a REJECTED à mão (Kanban ou quadro do encuadre) → a R03 da
  * vaga para (cancela os lembretes do questionário). Idempotente: sem R03 aberta (ou já encerrada) é no-op. Só ids no erro.
+ * Parou uma sequência viva → a vez passa para o próximo questionário (spec 137); quem já tinha ignorado a sua não recebe outra.
  */
-export function createReguaApplicationRejectedHandler(deps: Pick<ReguaApplicationHandlerDeps, 'handle'>): DomainEventHandler {
+export function createReguaApplicationRejectedHandler(
+  deps: Pick<ReguaApplicationHandlerDeps, 'handle'> & { next: Pick<OpenNextPrescreeningUseCase, 'execute'> },
+): DomainEventHandler {
   return async (payload): Promise<void> => {
     const { workerId, vacancyId } = payload as Partial<ApplicationRejectedPayload>;
     if (!isId(workerId) || !isId(vacancyId)) throw new Error(`Invalid ${APPLICATION_REJECTED_EVENT} payload (workerId, vacancyId)`);
-    await deps.handle.execute({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId, jobPostingId: vacancyId });
+    const { applied } = await deps.handle.execute({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId, jobPostingId: vacancyId });
+    if (applied) await deps.next.execute(workerId, vacancyId);
   };
 }
 

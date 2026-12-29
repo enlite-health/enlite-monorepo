@@ -3,6 +3,7 @@ import { personLimitDenial } from '../domain/personLimit';
 import { nextSendableAt } from '../domain/ReguaClock';
 import type { ReguaInstanceRow, ReguaStepRow, ReportError } from './ports';
 import type { EmailSender, ReguaLinkSigner, ReguaMessageComposer, ReguaOutbox } from './ports';
+import { OpenNextPrescreeningUseCase } from './OpenNextPrescreeningUseCase';
 import { applyPlan, eventPlan, stepFiredEvent, stillApplies } from './reguaMachines';
 import type { ReguaDeps } from './reguaMachines';
 import type { StepCode } from '../domain/types';
@@ -44,7 +45,11 @@ const isPermanent = (err: unknown): boolean => {
  * Guarda de envio (DF-18) aplicada aqui nos dois meios; o outbox repete opt-out/is_test para o WhatsApp.
  */
 export class FireStepUseCase {
-  constructor(private readonly d: FireStepDeps) {}
+  private readonly next: OpenNextPrescreeningUseCase;
+
+  constructor(private readonly d: FireStepDeps) {
+    this.next = new OpenNextPrescreeningUseCase(d);
+  }
 
   async execute(stepId: string): Promise<FireResult> {
     const step = await this.d.repo.getStep(stepId);
@@ -62,6 +67,7 @@ export class FireStepUseCase {
         ? { schedule: [], cancel: [step.stepCode] }
         : await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
       if (plan) await applyPlan(this.d, instance, plan);
+      await this.next.execute(instance.workerId, instance.jobPostingId);
       return { outcome: 'CANCELLED' };
     }
     if (step.medium === 'TIMER') { // SUP-22: não envia; a máquina decide sinal/fim
