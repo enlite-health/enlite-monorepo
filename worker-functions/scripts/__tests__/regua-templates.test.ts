@@ -7,7 +7,7 @@ import { TEMPLATES } from '../../src/modules/regua/infrastructure/templates/regu
 
 const WA = TEMPLATES.filter((t) => t.medium === 'WHATSAPP');
 // SUP-40: o catálogo real passa na validação offline (saudação antes de {nome}, botão es-AR de 17 chars), então os fluxos
-// de criar/submeter rodam com os próprios 58 — sem o remendo de teste que existia antes.
+// de criar/submeter rodam com os próprios 62 — sem o remendo de teste que existia antes.
 const VALIDOS = WA;
 const LIGADO = { TWILIO_ACCOUNT_SID: 'ACfake', TWILIO_AUTH_TOKEN: 'tokenfake', TEMPLATE_SUBMISSION_ENABLED: 'true' };
 
@@ -55,17 +55,17 @@ describe('regua-templates --dry-run (padrão)', () => {
     expect(new Set(rows.map((x) => x.slug)).size).toBe(rows.length);
   });
 
-  it('rc 0 sse nenhum dos 58 traz violação (o dry-run aponta o que o catálogo real viola)', async () => {
+  it('rc 0 sse nenhum dos 62 traz violação (o dry-run aponta o que o catálogo real viola)', async () => {
     const r = await main([], {});
     const rows = r.lines.map((x) => JSON.parse(x));
     expect(r.rc).toBe(rows.some((x) => x.violacoes.length > 0) ? 1 : 0);
     expect(rows.map((x) => x.violacoes)).toEqual(WA.map((t) => validarContent(toContent(t))));
   });
 
-  it('SUP-40: o catálogo REAL passa — rc 0, 58 linhas, 0 violação', async () => {
+  it('SUP-40: o catálogo REAL passa — rc 0, 62 linhas, 0 violação', async () => {
     const r = await main([], {});
     expect(r.rc).toBe(0);
-    expect(r.lines).toHaveLength(58);
+    expect(r.lines).toHaveLength(62);
     expect(r.lines.map((x) => JSON.parse(x).violacoes).flat()).toEqual([]);
   });
 
@@ -110,11 +110,25 @@ describe('regua-templates --criar / --submeter', () => {
     criacoes().forEach((c) => expect(c.url).toContain('/v1/Content'));
   });
 
-  it('--criar --submeter --confirmado cria os 58 e depois submete os 58', async () => {
+  it('--criar --submeter --confirmado cria os 62 e depois submete os 62', async () => {
     const r = await main(['--criar', '--submeter', '--confirmado'], LIGADO, VALIDOS);
     expect(r.rc).toBe(0);
     expect(criacoes()).toHaveLength(WA.length);
     expect(submissoes()).toHaveLength(WA.length);
+  });
+
+  it('--slugs creates and submits only the ones named: the approved ones are not sent to Meta again', async () => {
+    const novos = ['regua_p0_multi_es_ar', 'regua_p_l1_multi_es_ar'];
+    const r = await main(['--criar', '--submeter', '--confirmado', `--slugs=${novos.join(',')}`], LIGADO);
+    expect(r.rc).toBe(0);
+    expect(criacoes().map((c) => c.body.friendly_name)).toEqual(novos);
+    expect(submissoes()).toHaveLength(2);
+  });
+
+  it('--slugs with a name that is not in the catalog: nothing goes out', async () => {
+    const r = await main(['--criar', '--submeter', '--confirmado', '--slugs=regua_p0_multi_es_ar,regua_typo'], LIGADO);
+    expect(r).toEqual({ rc: 2, lines: ['slug fora do catálogo: regua_typo'] });
+    expect(chamadas()).toHaveLength(0);
   });
 });
 
@@ -199,7 +213,7 @@ describe('validarContent: cada regra da Twilio/Meta', () => {
 });
 
 describe('duas fases em --criar --submeter --confirmado', () => {
-  it('fase 1 cria os 58 ANTES da 1ª submissão (nenhuma submissão intercalada)', async () => {
+  it('fase 1 cria os 62 ANTES da 1ª submissão (nenhuma submissão intercalada)', async () => {
     await main(['--criar', '--submeter', '--confirmado'], LIGADO, VALIDOS);
     const seq = chamadas().filter((c) => c.method === 'POST').map((c) => (c.url.includes('/ApprovalRequests/') ? 'S' : 'C')).join('');
     expect(seq).toBe('C'.repeat(WA.length) + 'S'.repeat(WA.length));
@@ -236,5 +250,5 @@ describe('toContent: variáveis do catálogo viram {{n}} (inclui as com dígito:
     expect(Math.max(0, ...ns)).toBe((t as Parameters<typeof toContent>[0]).vars.length);
   });
 
-  it('cobre os 58 slugs WhatsApp', () => { expect(WA).toHaveLength(58); });
+  it('cobre os 62 slugs WhatsApp', () => { expect(WA).toHaveLength(62); });
 });

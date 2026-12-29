@@ -15,7 +15,7 @@ const instance = { id: 'i1', regua: 'R01_INVITE', workerId: 'w1', jobPostingId: 
 const step = (stepCode: string, medium: 'WHATSAPP' | 'EMAIL'): ReguaStepRow =>
   ({ id: 's1', instanceId: 'i1', stepCode, medium, variant: 'NONE', dueAt: NOW, status: 'SCHEDULED', skipReason: null, offeredSlots: null }) as ReguaStepRow;
 const build = (secret = true) =>
-  new PgReguaMessageComposer(pool, names, secret ? new HmacActionTokens('s3cret') : null, { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => [] });
+  new PgReguaMessageComposer(pool, names, secret ? new HmacActionTokens('s3cret') : null, { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => [] }, { pendingPrescreenings: async () => 1 });
 
 describe('PgReguaMessageComposer', () => {
   it('WhatsApp: nome sai como token e o código da vaga é caso-vaga', async () => {
@@ -45,7 +45,7 @@ describe('PgReguaMessageComposer', () => {
   describe('R02 sem vaga na instância (SUP-35)', () => {
     const r02 = { ...instance, regua: 'R02_PENDING_PROFILE', jobPostingId: null } as ReguaInstanceRow;
     const withList = (list: { jobPostingId: string; title: string }[]) =>
-      new PgReguaMessageComposer(pool, names, new HmacActionTokens('s3cret'), { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => list });
+      new PgReguaMessageComposer(pool, names, new HmacActionTokens('s3cret'), { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => list }, { pendingPrescreenings: async () => 1 });
     const one = [{ jobPostingId: 'j1', title: '12-3' }];
 
     // T1B e T2 não usam {codigo_vaga} (T1B só item/seção; T2 usa lista_vagas): conferidos, já saem sem a vaga da instância.

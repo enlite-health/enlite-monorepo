@@ -93,6 +93,11 @@ export type ReguaContextFacts = { tz: string; priority: string | null; hasRecrui
 /** Last 24 h of the person, over every vacancy: marketing notices that reached them, and whether Meta refused one for excess (63049). */
 export type MarketingUsage = { last24h: number; metaLimited: boolean };
 
+export interface PendingPrescreeningsReader {
+  /** R03: how many questionnaires the worker is told are pending: the one of the current vacancy plus the ones still to have their turn. */
+  pendingPrescreenings(workerId: string, currentJobPostingId: string | null): Promise<number>;
+}
+
 export interface ReguaFactsReader {
   /** null se o worker não existe. */
   recipient(workerId: string): Promise<ReguaRecipient | null>;

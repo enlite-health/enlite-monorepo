@@ -48,6 +48,51 @@ export const R03_BLOCKS: RawBlock[] = [
       ],
     },
   },
+  // Spec 137 §9.3: two or more pending questionnaires. Approved text, not in the source document; no emoji.
+  {
+    stepCode: 'P0', medium: 'WHATSAPP', variant: 'MULTI',
+    'pt-BR': {
+      lines: [
+        'Recebemos sua inscrição, {nome}! Você tem {n_vagas} questionários pendentes.',
+        'Próximo passo: responder o da vaga {codigo_vaga}, de cerca de 10 minutos.',
+        'Comece aqui: {link_prescreening}',
+        'Quando você terminar, enviamos o próximo.',
+      ],
+    },
+    'es-AR': {
+      lines: [
+        '¡Recibimos tu inscripción, {nome}! Tenés {n_vagas} cuestionarios pendientes.',
+        'Próximo paso: responder el de la vacante {codigo_vaga}, de unos 10 minutos.',
+        'Empezá acá: {link_prescreening}',
+        'Cuando lo termines, te mandamos el siguiente.',
+      ],
+    },
+  },
+  {
+    stepCode: 'P0', medium: 'EMAIL', variant: 'MULTI',
+    'pt-BR': {
+      subject: 'Você tem {n_vagas} questionários pendentes',
+      lines: [
+        'Olá, {nome}!',
+        'Recebemos sua inscrição. Você tem {n_vagas} questionários pendentes. O próximo passo é responder o da vaga {codigo_vaga}, de cerca de 10 minutos.',
+        'Quando você terminar, enviamos o próximo.',
+        '[Botão: Começar o questionário] → {link_prescreening}',
+        'Um abraço,',
+        'Luz — EnLite Health',
+      ],
+    },
+    'es-AR': {
+      subject: 'Tenés {n_vagas} cuestionarios pendientes',
+      lines: [
+        '¡Hola, {nome}!',
+        'Recibimos tu inscripción. Tenés {n_vagas} cuestionarios pendientes. El próximo paso es responder el de la vacante {codigo_vaga}, de unos 10 minutos.',
+        'Cuando lo termines, te mandamos el siguiente.',
+        '[Botón: Empezar el cuestionario] → {link_prescreening}',
+        'Un abrazo,',
+        'Luz — EnLite Health',
+      ],
+    },
+  },
   {
     stepCode: 'P_L1', medium: 'WHATSAPP', variant: 'NONE',
     'pt-BR': {
@@ -80,6 +125,44 @@ export const R03_BLOCKS: RawBlock[] = [
       lines: [
         '¡Hola, {nome}!',
         'Tu cuestionario de la vacante {codigo_vaga} quedó por la mitad. Seguís exactamente desde donde lo dejaste.',
+        '[Botón: Seguir con el cuestionario] → {link_prescreening}',
+        'Un abrazo,',
+        'Luz — EnLite Health',
+      ],
+    },
+  },
+  {
+    stepCode: 'P_L1', medium: 'WHATSAPP', variant: 'MULTI',
+    'pt-BR': {
+      lines: [
+        'Oi, {nome}, falta pouco! Seu questionário da vaga {codigo_vaga} ficou pela metade. É o primeiro de {n_vagas} pendentes.',
+        'Você continua exatamente de onde parou: {link_prescreening}',
+      ],
+    },
+    'es-AR': {
+      lines: [
+        '¡{nome}, falta poco! Tu cuestionario de la vacante {codigo_vaga} quedó por la mitad. Es el primero de {n_vagas} pendientes.',
+        'Seguís exactamente desde donde lo dejaste: {link_prescreening}',
+      ],
+    },
+  },
+  {
+    stepCode: 'P_L1', medium: 'EMAIL', variant: 'MULTI',
+    'pt-BR': {
+      subject: 'Falta pouco! Seu questionário ficou pela metade',
+      lines: [
+        'Olá, {nome}!',
+        'Seu questionário da vaga {codigo_vaga} ficou pela metade. É o primeiro de {n_vagas} pendentes. Você continua exatamente de onde parou.',
+        '[Botão: Continuar o questionário] → {link_prescreening}',
+        'Um abraço,',
+        'Luz — EnLite Health',
+      ],
+    },
+    'es-AR': {
+      subject: '¡Falta poco! Tu cuestionario quedó por la mitad',
+      lines: [
+        '¡Hola, {nome}!',
+        'Tu cuestionario de la vacante {codigo_vaga} quedó por la mitad. Es el primero de {n_vagas} pendientes. Seguís exactamente desde donde lo dejaste.',
         '[Botón: Seguir con el cuestionario] → {link_prescreening}',
         'Un abrazo,',
         'Luz — EnLite Health',

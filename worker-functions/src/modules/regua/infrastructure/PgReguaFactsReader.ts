@@ -5,7 +5,7 @@ import { VACANCY_CLOSING_STATUSES } from '../../matching/domain/vacancyLifecycle
 import { PRESCREENING_EXPIRED_REASON } from '../../matching/application/prescreening/prescreeningFunnel';
 import { PRESCREENING_WITHDRAWN_REASON } from '../../matching/application/prescreening/prescreeningWithdrawal';
 import { LIMIT_EXEMPT_REGUA, LIMIT_EXEMPT_STEPS, MARKETING_WINDOW_MS } from '../domain/personLimit';
-import type { MarketingUsage, ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
+import type { MarketingUsage, PendingPrescreeningsReader, ReguaContextFacts, ReguaFactsReader, ReguaRecipient } from '../application/ports';
 
 const STAGES_BEFORE_DECISION = ['INVITED', 'PRE_SCREENING', 'IN_PROGRESS'];
 // Reasons with which the system itself moves the card to REJECTED: nobody decided, and the worker can start again.
@@ -36,8 +36,16 @@ const owesPrescreeningSql = (posting: string): string => `EXISTS (
                            WHERE h.application_id = decided.id AND h.field_name = 'application_funnel_stage'
                            ORDER BY h.created_at DESC LIMIT 1), '') = ANY($5::text[]))))`;
 
+/**
+ * Applications `a` of worker $1, except the one to $2, that still owe the questionnaire.
+ * Applied = INVITED with source 'manual' (clicked on apply) or already in the questionnaire; a system invite is not an application.
+ */
+const OTHER_PENDING_SQL = `a.worker_id = $1 AND a.job_posting_id IS DISTINCT FROM $2::uuid
+          AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS') OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
+          AND ${owesPrescreeningSql('a.job_posting_id')}`;
+
 /** Fatos do worker e da vaga lidos do Postgres (spec 123 DF-3, DF-10, DF-13, DF-16, SUP-20). Nada é logado. */
-export class PgReguaFactsReader implements ReguaFactsReader {
+export class PgReguaFactsReader implements ReguaFactsReader, PendingPrescreeningsReader {
   constructor(private readonly pool: Pool) {}
 
   async recipient(workerId: string): Promise<ReguaRecipient | null> {
@@ -79,19 +87,28 @@ export class PgReguaFactsReader implements ReguaFactsReader {
   }
 
   async nextPrescreening(workerId: string, exceptJobPostingId: string | null): Promise<string | null> {
-    // Applied = INVITED with source 'manual' (clicked on apply) or already in the questionnaire; a system invite is not an application.
     // Out: the ones with a sequence still open, or that ran to the end without an answer (who ignored it does not get it all again).
     const { rows } = await this.pool.query<{ job_posting_id: string }>(
       `SELECT a.job_posting_id FROM worker_job_applications a
-        WHERE a.worker_id = $1 AND a.job_posting_id IS DISTINCT FROM $2::uuid
-          AND (a.application_funnel_stage IN ('PRE_SCREENING', 'IN_PROGRESS') OR (a.application_funnel_stage = 'INVITED' AND a.source = 'manual'))
-          AND ${owesPrescreeningSql('a.job_posting_id')}
+        WHERE ${OTHER_PENDING_SQL}
           AND NOT EXISTS (SELECT 1 FROM regua_instances i WHERE i.regua = 'R03_PRESCREENING' AND i.worker_id = $1
                              AND i.job_posting_id = a.job_posting_id AND i.end_reason IS DISTINCT FROM 'STOPPED_BY_EVENT')
         ORDER BY (a.application_funnel_stage <> 'INVITED') DESC, a.applied_at DESC, a.id LIMIT 1`,
       [workerId, exceptJobPostingId, ...OWES_PARAMS],
     );
     return rows[0]?.job_posting_id ?? null;
+  }
+
+  async pendingPrescreenings(workerId: string, currentJobPostingId: string | null): Promise<number> {
+    // One whose sequence ran to the end without an answer will not be sent again, so the message does not promise it.
+    const { rows: [r] } = await this.pool.query<{ others: number }>(
+      `SELECT COUNT(*)::int AS others FROM worker_job_applications a
+        WHERE ${OTHER_PENDING_SQL}
+          AND NOT EXISTS (SELECT 1 FROM regua_instances i WHERE i.regua = 'R03_PRESCREENING' AND i.worker_id = $1
+                             AND i.job_posting_id = a.job_posting_id AND i.end_reason = 'SEQUENCE_FINISHED')`,
+      [workerId, currentJobPostingId, ...OWES_PARAMS],
+    );
+    return r.others + 1;
   }
 
   async templateCategory(templateSlug: string): Promise<string | null> {

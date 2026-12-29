@@ -4,12 +4,13 @@
  *   --dry-run (padrão)  valida e imprime 1 linha JSON por slug. SEM rede.
  *   --criar             cria o Content (reversível). Exige --confirmado e TEMPLATE_SUBMISSION_ENABLED=true.
  *   --submeter          cria e pede aprovação WhatsApp (IRREVERSÍVEL: nome queima na WABA). Mesmas exigências.
+ *   --slugs=a,b         só estes. Use ao incluir textos novos: sem ele, os já aprovados vão à Meta de novo.
  * --criar/--submeter são a P-1 (ato humano): o agente nunca roda com --confirmado.
  *
  * Ordem de segurança (cada degrau só vale se o anterior passou):
- *   0. validação offline dos 58 (qualquer violação = nada é enviado, nem a chamada de listar);
+ *   0. validação offline dos 62 (qualquer violação = nada é enviado, nem a chamada de listar);
  *   1. FASE 1: lista a conta (reusa `regua_*` que já existe) e cria os que faltam; falhou 1 = para e NÃO submete;
- *   2. FASE 2 (--submeter): só com os 58 Contents em mãos, submete um a um.
+ *   2. FASE 2 (--submeter): só com os 62 Contents em mãos, submete um a um.
  *
  * Uso: npx ts-node -r dotenv/config -r tsconfig-paths/register scripts/regua-templates.ts [--dry-run]
  */
@@ -36,7 +37,7 @@ export function toContent(t: WhatsAppTemplate) {
  * Limites, todos conferidos nas docs em 17/12/2026:
  * - corpo ≤ 1024: quick-reply https://www.twilio.com/docs/content/twilio-quick-reply (1.024) e corpo de template da Meta
  *   https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/components (1.024). O `twilio/text` aceita 1.600
- *   (https://www.twilio.com/docs/content/twilio-text), mas todos os 58 vão à aprovação WhatsApp, então vale o teto da Meta.
+ *   (https://www.twilio.com/docs/content/twilio-text), mas todos os 62 vão à aprovação WhatsApp, então vale o teto da Meta.
  * - botões ≤ 10 e título ≤ 20, id ≤ 200: https://www.twilio.com/docs/content/twilio-quick-reply (a página geral
  *   https://www.twilio.com/docs/content/content-types-overview diz 25 para WhatsApp; usamos o mais estrito).
  * - friendly_name só [a-z0-9_]: https://www.twilio.com/docs/content/content-api-resources ("only lowercase alphanumeric characters and
@@ -86,7 +87,11 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function main(argv: string[], env: Env, templates?: WhatsAppTemplate[]): Promise<{ rc: number; lines: string[] }> {
   const has = (f: string) => argv.includes(f);
-  const wa = templates ?? TEMPLATES.filter((t): t is WhatsAppTemplate => t.medium === 'WHATSAPP');
+  const all = templates ?? TEMPLATES.filter((t): t is WhatsAppTemplate => t.medium === 'WHATSAPP');
+  const only = argv.find((a) => a.startsWith('--slugs='))?.slice('--slugs='.length).split(',');
+  const unknown = only?.filter((s) => !all.some((t) => t.slug === s)) ?? [];
+  if (unknown.length) return { rc: 2, lines: [`slug fora do catálogo: ${unknown.join(', ')}`] };
+  const wa = only ? all.filter((t) => only.includes(t.slug)) : all;
   const conteudos = wa.map((t) => ({ slug: t.slug, c: toContent(t) }));
 
   // Degrau 0: validação offline de TODOS. Falhou um = nada sai (nem rede, nem a chamada de listar).

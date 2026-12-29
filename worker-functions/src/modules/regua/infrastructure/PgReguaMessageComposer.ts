@@ -1,8 +1,8 @@
 import type { Pool } from 'pg';
 import type { LinkAction } from '../domain/actionToken';
 import type { ActionTokens } from '../application/actionPorts';
-import type { Clock, ReguaInstanceRow, ReguaMessage, ReguaMessageComposer, ReguaRepository, ReguaStepRow } from '../application/ports';
-import { findTemplate, languageForCountry, resolveLocalidade, type Language, type WhatsAppTemplate } from './templates/reguaTemplateCatalog';
+import type { Clock, PendingPrescreeningsReader, ReguaInstanceRow, ReguaMessage, ReguaMessageComposer, ReguaRepository, ReguaStepRow } from '../application/ports';
+import { findTemplate, languageForCountry, resolveLocalidade, type Language, type ReguaTemplate, type WhatsAppTemplate } from './templates/reguaTemplateCatalog';
 import { vacancyPrescreeningUrl, vacancyPublicUrl } from '../../../shared/utils/vacancyUrls';
 import { vacancyEffectiveJoinSql, vacancyEffectiveScheduleSql } from '../../../shared/sql/vacancyEffectiveFieldsSql';
 import { missingRequiredColumns } from './PgReguaPendingDocuments';
@@ -18,6 +18,8 @@ export interface NameTokens {
 
 const LINK_VARS: Record<string, LinkAction> = { link_declinar: 'declinar', link_motivo: 'motivo', link_agendamento: 'agendar', link_baixa: 'baixa' };
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** R03 steps with a grouped text (MULTI), for who has two or more questionnaires pending (spec 137). */
+const GROUPED_STEPS: readonly string[] = ['P0', 'P_L1'];
 const VAR = /\{([a-z_0-9]+)\}/g;
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 const memo = <T>(load: () => Promise<T>): (() => Promise<T>) => {
@@ -51,12 +53,13 @@ export class PgReguaMessageComposer implements ReguaMessageComposer {
     private readonly clock: Clock,
     private readonly linkBase: string,
     private readonly vacancies: Pick<ReguaRepository, 'listWorkerVacancies'>,
+    private readonly questionnaires: PendingPrescreeningsReader,
   ) {}
 
   async compose(input: { step: ReguaStepRow; instance: ReguaInstanceRow; country: string | null; linkToken: string | null }): Promise<ReguaMessage | null> {
     const { step, instance } = input;
     if (step.medium === 'TIMER') return null;
-    const tpl = findTemplate({ stepCode: step.stepCode, medium: step.medium, language: languageForCountry(input.country), variant: step.variant });
+    const tpl = await this.template(step, instance, languageForCountry(input.country));
     if (!tpl) return null;
     const text = tpl.medium === 'WHATSAPP' ? tpl.body : `${tpl.subject}\n${tpl.html}`;
     const needed = [...new Set([...text.matchAll(VAR)].map((m) => m[1]))];
@@ -65,6 +68,26 @@ export class PgReguaMessageComposer implements ReguaMessageComposer {
     if (tpl.medium === 'WHATSAPP') return { medium: 'WHATSAPP', templateSlug: tpl.slug, variables: twilioVariables(tpl, values) };
     const fill = (s: string): string => s.replace(VAR, (_, v: string) => esc(values[v]));
     return { medium: 'EMAIL', subject: tpl.subject.replace(VAR, (_, v: string) => values[v]), html: fill(tpl.html) };
+  }
+
+  /** Counted when it is sent, not when it was scheduled: she may have answered or applied to another one in between. */
+  private async template(step: ReguaStepRow, instance: ReguaInstanceRow, language: Language): Promise<ReguaTemplate | undefined> {
+    const query = { stepCode: step.stepCode, medium: step.medium, language };
+    const usual = findTemplate({ ...query, variant: step.variant });
+    if (instance.regua !== 'R03_PRESCREENING' || !GROUPED_STEPS.includes(step.stepCode)) return usual;
+    if ((await this.pendingQuestionnaires(instance)) < 2) return usual;
+    const grouped = findTemplate({ ...query, variant: 'MULTI' });
+    // Until Meta approves it there is no row for the grouped slug and the outbox would refuse it: the usual text goes out.
+    return grouped?.medium === 'WHATSAPP' && !(await this.isRegistered(grouped.slug)) ? usual : grouped;
+  }
+
+  private pendingQuestionnaires(instance: ReguaInstanceRow): Promise<number> {
+    return this.questionnaires.pendingPrescreenings(instance.workerId, instance.jobPostingId);
+  }
+
+  private async isRegistered(slug: string): Promise<boolean> {
+    const { rows } = await this.pool.query(`SELECT 1 FROM message_templates WHERE slug = $1 AND is_active = true AND content_sid IS NOT NULL`, [slug]);
+    return rows.length > 0;
   }
 
   private async resolve(needed: string[], step: ReguaStepRow, instance: ReguaInstanceRow, language: Language, clearName: boolean): Promise<Record<string, string> | null> {
@@ -116,7 +139,7 @@ export class PgReguaMessageComposer implements ReguaMessageComposer {
       secao: async () => PROFILE_SECTION[language],
       lista_vagas: async () => (await list()).map((v) => v.title).join(', ') || null,
       n_vagas: async () => {
-        const n = (await list()).length;
+        const n = instance.regua === 'R03_PRESCREENING' ? await this.pendingQuestionnaires(instance) : (await list()).length;
         return n > 0 ? String(n) : null;
       },
       nome_recrutador: async () => (await recruiter())?.assignee?.trim() || RECRUITER_TEAM[language], // SUP-20
