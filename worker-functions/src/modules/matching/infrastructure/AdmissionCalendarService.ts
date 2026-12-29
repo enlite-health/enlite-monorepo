@@ -4,6 +4,7 @@ import { getAccessToken } from './GoogleCalendarEventFinder';
 import { AdmissionRealAdapterInTestError } from '../application/ports/AdmissionMessagingPorts';
 import type { AdmissionCalendarPort } from '../application/ports/AdmissionCalendarPort';
 import { readCreatedEvent } from './googleCalendarCreateResponse';
+import { mergeAttendees, type CalendarGuest } from '../domain/mergeAttendees';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -32,6 +33,10 @@ const DEFAULT_SLOT_MINUTES = 45;
 const DEFAULT_STEP_MINUTES = 60;
 const DEFAULT_MIN_LEAD_MINUTES = 120; // now + 2h
 const DEFAULT_HORIZON_BUSINESS_DAYS = 10;
+
+/** Guest list update (spec 140): limit of EVERY Google call, token included, and attempts when the list changes under us. */
+const GUEST_LIST_CALL_TIMEOUT_MS = 10_000;
+const GUEST_LIST_ATTEMPTS = 3;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -142,6 +147,15 @@ interface RawCalendarEvent {
 interface RawFreeBusyCalendar {
   busy?: { start?: string; end?: string }[];
   errors?: { domain?: string; reason?: string }[];
+}
+
+/** For calls that take no abort signal (the DWD token): rejects after `ms` and never leaves the timer armed. */
+function withTimeLimit<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`[AdmissionCalendarService] ${what} timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([call, limit]).finally(() => clearTimeout(timer));
 }
 
 // ─── Pure slot computation (testável, sem I/O) ─────────────────────────────────
@@ -574,26 +588,43 @@ export class AdmissionCalendarService {
   }
 
   /**
-   * Troca a lista de convidados de um evento JÁ criado, pelo id do evento na agenda dedicada (spec 052: acrescentar/tirar
-   * convocado). `attendeeEmails` é a lista COMPLETA desejada (o PATCH substitui `attendees`). `sendUpdates=all`: quem entra
-   * recebe o convite e quem sai, o aviso de cancelamento.
+   * Replaces the guest list of an EXISTING event of the dedicated calendar (spec 052: add/remove invitee). `attendeeEmails`
+   * is the COMPLETE desired list. Read, merge, write (spec 140): the PATCH replaces `attendees`, so whoever stays is sent
+   * back exactly as read, keeping the RSVP; `If-Match` refuses the write when the event changed meanwhile, and we read
+   * again. `sendUpdates=all`: who enters gets the invite, who leaves gets the cancellation. Errors never carry Google's body.
    */
   async setEventAttendees(calendarId: string, eventId: string, impersonateEmail: string, attendeeEmails: string[]): Promise<void> {
-    const token = await this.token(impersonateEmail);
-    if (!token) throw new Error(`[AdmissionCalendarService] no DWD token for ${impersonateEmail}`);
+    const token = await withTimeLimit(this.token(impersonateEmail), GUEST_LIST_CALL_TIMEOUT_MS, 'DWD token');
+    if (!token) throw new Error('[AdmissionCalendarService] no DWD token to set event attendees');
 
-    const res = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`,
-      {
+    const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+    const failure = (status: number): Error => {
+      const message = `[AdmissionCalendarService] setEventAttendees ${status} on ${calendarId}`;
+      return status === 404 ? new CalendarEventNotFoundError(message) : new Error(message);
+    };
+
+    for (let attempt = 1; attempt <= GUEST_LIST_ATTEMPTS; attempt += 1) {
+      const read = await fetch(`${url}?fields=etag,status,attendees,attendeesOmitted`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(GUEST_LIST_CALL_TIMEOUT_MS),
+      });
+      if (!read.ok) throw failure(read.status);
+      const event = (await read.json()) as { etag?: string; status?: string; attendees?: CalendarGuest[]; attendeesOmitted?: boolean };
+      if (event.status === 'cancelled') throw new CalendarEventNotFoundError(`[AdmissionCalendarService] event cancelled on ${calendarId}`);
+      // A partial list would remove people: write nothing.
+      if (!event.etag || event.attendeesOmitted) throw new Error(`[AdmissionCalendarService] incomplete event read on ${calendarId}`);
+
+      const { attendees, changed } = mergeAttendees(event.attendees ?? [], attendeeEmails);
+      if (!changed) return;
+
+      const write = await fetch(`${url}?sendUpdates=all`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attendees: attendeeEmails.map((email) => ({ email })) }),
-      },
-    );
-    if (!res.ok) {
-      const detail = await res.text().catch(() => '');
-      const message = `[AdmissionCalendarService] setEventAttendees ${res.status} on ${calendarId}: ${detail}`;
-      throw res.status === 404 ? new CalendarEventNotFoundError(message) : new Error(message);
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'If-Match': event.etag },
+        body: JSON.stringify({ attendees }),
+        signal: AbortSignal.timeout(GUEST_LIST_CALL_TIMEOUT_MS),
+      });
+      if (write.ok) return;
+      if (write.status !== 412 || attempt === GUEST_LIST_ATTEMPTS) throw failure(write.status);
     }
   }
 
