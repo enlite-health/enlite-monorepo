@@ -1,7 +1,6 @@
 # Spec 142: mobile-bff on stg. The SA is declared in prescreening_service.tf and its invoker bindings live with each
 # called service (attendance_service.tf, prescreening_service.tf). In prd the Cloud Run service is created by the deploy
 # workflow; here it is born with a placeholder image so the public binding applies before the first deploy.
-# No kill-switch twin (mobile-bff-ks).
 # NOT APPLIED: apply is a human gate.
 
 resource "google_project_iam_member" "mobile_bff_firebase_viewer" {
