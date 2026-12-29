@@ -1310,7 +1310,8 @@ app.post('/api/internal/reminders/admission-30min', routeClass('service'), inter
 );
 
 // spec 119 §9.6: Google Calendar -> nós (RSVP pelo Gmail). Webhook público (o token do canal é a prova de origem) e job
-// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job recusa (503) e nada é criado.
+// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job lê as respostas, não cria canal
+// e devolve 500 (spec 140 DF-7).
 const enquadreWatchGateway = new GoogleCalendarWatchGateway();
 const enquadreWatchChannels = new CalendarWatchChannelRepository();
 const enquadreRsvpImporter = new ImportCalendarRsvps(dbPool, enquadreWatchGateway);
@@ -1329,8 +1330,7 @@ app.post('/api/webhooks/google-calendar', systemContextMiddleware('webhook:googl
   googleCalendarWebhookController.handle(req, res),
 );
 app.post('/api/internal/enquadre/calendar-watch/renew', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:enquadre-calendar-watch'), async (_req: Request, res: Response) => {
-  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim();
-  if (!webhookUrl) { res.status(503).json({ success: false, error: 'ENQUADRE_CALENDAR_WEBHOOK_URL not configured' }); return; }
+  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim() || undefined;
   const calendarIdByCountry: Record<string, string> = {};
   for (const country of ['AR', 'BR'] as const) {
     const id = process.env[enquadreCalendarIdEnvName(country)]?.trim();
