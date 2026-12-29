@@ -98,6 +98,7 @@ jobs:
             --build-arg VITE_API_WORKER_FUNCTIONS_URL="${{ secrets.VITE_API_WORKER_FUNCTIONS_URL }}" \
             --build-arg VITE_API_WORKER_FUNCTIONS_DIRECT_URL="${{ secrets.VITE_API_WORKER_FUNCTIONS_DIRECT_URL }}" \
             --build-arg VITE_GOOGLE_MAPS_API_KEY="$VITE_GOOGLE_MAPS_API_KEY" \
+            --build-arg VITE_PRESCREENING_BFF_URL="https://bff-qas.enlite.health" \
             --build-arg VITE_PATIENT_PHOTO_ENABLED="true" \
             --build-arg VITE_USE_PUBLIC_JOBS_API="false" \
             -t $IMAGE_TAG .

@@ -12,11 +12,19 @@ locals {
     { repo = "enlite-health/triage-service", ref = "refs/heads/staging" },
     # patient-service: o deploy-stg.yml do repo roda em push na `main` (mesmo ref do deploy de prd; não há branch `staging` no repo).
     { repo = "enlite-health/patient-service", ref = "refs/heads/main" },
-    # chat-service (spec 134): its deploy.yml runs on push to `main`. Kept last: the live condition is this join order.
+    # chat-service (spec 134): its deploy.yml runs on push to `main`.
     { repo = "enlite-health/chat-service", ref = "refs/heads/main" },
+    # spec 142: these four deploy to stg on push to `main`. New entries go last: the live condition is this join order.
+    { repo = "enlite-health/prescreening-service", ref = "refs/heads/main" },
+    { repo = "enlite-health/attendance-service", ref = "refs/heads/main" },
+    { repo = "enlite-health/mobile-bff", ref = "refs/heads/main" },
+    { repo = "enlite-health/backoffice-bff", ref = "refs/heads/main" },
   ]
   # Repos que nasceram no HCL (sem binding à mão para importar): `import` de objeto inexistente derruba o plan.
-  github_wif_repos_novos = ["enlite-health/patient-service", "enlite-health/chat-service"]
+  github_wif_repos_novos = [
+    "enlite-health/patient-service", "enlite-health/chat-service", "enlite-health/prescreening-service",
+    "enlite-health/attendance-service", "enlite-health/mobile-bff", "enlite-health/backoffice-bff",
+  ]
 }
 
 resource "google_iam_workload_identity_pool" "github" {
