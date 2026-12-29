@@ -95,7 +95,15 @@ export async function reactivateIfArchivedByUs(
     if (!origin) return null;
     if (origin.status !== 'DISABLED') return null;
     if (origin.everRequestedByTitular) return null;
-    if (!isReversibleJob(origin.archivedBy)) return null;
+    if (!isReversibleJob(origin.archivedBy)) {
+      // Still fail-closed, but never silent: an archival nobody classified is keeping a live person locked out.
+      // Fix = classify the job (allow-list above, or a titular marker). Only the job name goes in the message.
+      reportError(new Error(`Unclassified archival job "${origin.archivedBy ?? 'no history'}" blocks a worker who showed activity`), {
+        source: 'ReactivateArchivedWorkerUseCase:unclassifiedArchivalJob',
+        workerId,
+      });
+      return null;
+    }
     if (origin.blacklisted) return null;
 
     // O destino NÃO é mais escrito daqui (DF-10): só a elegibilidade segue validada contra `statusBefore`.
