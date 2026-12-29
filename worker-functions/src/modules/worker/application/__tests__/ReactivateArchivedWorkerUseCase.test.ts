@@ -112,6 +112,28 @@ describe('reactivateIfArchivedByUs', () => {
       expect(client.query).not.toHaveBeenCalled();
     });
 
+    // 28/11 → 28/12: a batch left out of the allow-list kept 41 registered accounts locked for a month, silently.
+    it('unclassified batch + sign of life → does not reactivate, but reports the job by name', async () => {
+      const { pool } = makeDeps(archivedByUs('script:some-new-batch'));
+
+      await expect(reactivateIfArchivedByUs(pool as never, WID)).resolves.toBeNull();
+
+      expect(reportError).toHaveBeenCalledTimes(1);
+      const [err, context] = (reportError as jest.Mock).mock.calls[0];
+      expect(err.message).toContain('script:some-new-batch');
+      expect(context).toEqual({
+        source: 'ReactivateArchivedWorkerUseCase:unclassifiedArchivalJob',
+        workerId: WID,
+      });
+    });
+
+    it('deactivation requested by the person → stays silent (refusing is the expected outcome)', async () => {
+      const { pool } = makeDeps({ status: 'DISABLED', archived_by: 'luz:baja-cuenta', ever_requested: true });
+
+      await expect(reactivateIfArchivedByUs(pool as never, WID)).resolves.toBeNull();
+      expect(reportError).not.toHaveBeenCalled();
+    });
+
     it('carimba a autoria com o job próprio, para a coorte ficar isolável depois', async () => {
       const { pool, client } = makeDeps(archivedByUs('system:bulk-archive-stale-2026-01-30'));
 
