@@ -18,13 +18,24 @@ export interface ImportResult {
   seenOnly: number;
 }
 
+const MAX_PASSES = 3;
+
+/** Another writer kept moving `calendar_rsvp_seen` between the reads and the writes of every pass. */
+export class CalendarRsvpConflictError extends Error {
+  override readonly name = 'CalendarRsvpConflictError';
+  constructor() {
+    super(`calendar RSVP import still conflicting after ${MAX_PASSES} passes`);
+  }
+}
+
 const norm = (e: string | null | undefined) => (e ?? '').trim().toLowerCase();
 
 /**
  * ImportCalendarRsvps (spec 119 §9.6; spec 140 DF-5, DF-6, DF-9) — Google → us. Every run reads the whole calendar from now on and,
  * for each guest who is a participant, applies `accepted`/`declined` through the SAME `RespondToEnquadre` as the app, ONLY when the
  * Google status CHANGED from `calendar_rsvp_seen` (anti-echo). First reading (NULL): baseline; it becomes a response only if there
- * is none yet. No database connection is held during the Google call. Never logs e-mail, name or event body: counts only.
+ * is none yet. No database connection is held during the Google call. A conditional write that loses means this reading may be the
+ * newer one, so the whole import is read again (at most `MAX_PASSES`). Never logs e-mail, name or event body: counts only.
  */
 export class ImportCalendarRsvps {
   constructor(
@@ -36,6 +47,16 @@ export class ImportCalendarRsvps {
   ) {}
 
   async execute(calendarId: string): Promise<ImportResult> {
+    const counts: ImportResult = { applied: 0, seenOnly: 0 };
+    let conflicted = true;
+    for (let pass = 1; conflicted && pass <= MAX_PASSES; pass++) conflicted = await this.importOnce(calendarId, counts);
+    logger.info({ msg: 'enquadre.calendar_rsvp_import', ...counts });
+    if (conflicted) throw new CalendarRsvpConflictError();
+    return counts;
+  }
+
+  /** One full pass, adding to `counts`; `true` when at least one conditional write lost. */
+  private async importOnce(calendarId: string, counts: ImportResult): Promise<boolean> {
     const now = this.now();
     const rows = await withActorContext(this.pool, (c) => this.rsvps.listUpcomingParticipants(c, now));
     const { events } = await this.gateway.listEvents({ calendarId, timeMin: now });
@@ -50,12 +71,12 @@ export class ImportCalendarRsvps {
       return [{ row, status, cancelled: ev.status === 'cancelled' }];
     });
 
-    const counts = { applied: 0, seenOnly: 0 };
+    let conflicted = false;
     // One short transaction per participant: a batch would hold many row locks, in an order that can deadlock with a cancellation.
     for (const { row, status, cancelled } of changes) {
       const outcome = await withActorContext(this.pool, async (c) => {
         const current = await this.rsvps.moveSeen(c, row.participant_id, row.calendar_rsvp_seen, status);
-        if (!current) return null; // a newer reading got there first: this one says nothing
+        if (!current) return null; // someone else moved it since the database read: write nothing, read again
         const target = GOOGLE_TO_RESPONSE[status];
         const firstRead = row.calendar_rsvp_seen === null;
         const wants = target && !cancelled && (!firstRead || current.worker_response === null);
@@ -63,8 +84,8 @@ export class ImportCalendarRsvps {
         return res?.ok ? 'applied' : 'seenOnly';
       });
       if (outcome) counts[outcome]++;
+      else conflicted = true;
     }
-    logger.info({ msg: 'enquadre.calendar_rsvp_import', ...counts });
-    return counts;
+    return conflicted;
   }
 }

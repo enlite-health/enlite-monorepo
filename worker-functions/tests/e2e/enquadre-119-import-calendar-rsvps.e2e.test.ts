@@ -170,9 +170,39 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
     const slow = await heldImport();
     script = [page('race', [{ email: a.email, responseStatus: 'declined' }])];
     await importer().execute(CAL);
+    script = [page('race', [{ email: a.email, responseStatus: 'declined' }])]; // the conflict makes the late import read Google again
     slow.answer(page('race', [{ email: a.email, responseStatus: 'accepted' }]));
     expect(await slow.result).toEqual({ applied: 0, seenOnly: 0 });
     expect(await row('race', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'declined' });
+  });
+
+  it('a NEWER reading that loses the write race is read again, not dropped', async () => {
+    await evento('quick', [a, b]);
+    script = [page('quick', [{ email: a.email, responseStatus: 'needsAction' }])];
+    await importer().execute(CAL);
+    script = [];
+    const newer = await heldImport();
+    script = [page('quick', [{ email: a.email, responseStatus: 'accepted' }])]; // the older reading writes first
+    await importer().execute(CAL);
+    const latest = page('quick', [{ email: a.email, responseStatus: 'declined' }, { email: b.email, responseStatus: 'accepted' }]);
+    script = [latest];
+    newer.answer(latest);
+    expect(await newer.result).toEqual({ applied: 2, seenOnly: 0 }); // b on the first pass, a on the second
+    expect(await row('quick', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'declined' });
+  });
+
+  it('gives up with a named error when the write still conflicts on the third pass', async () => {
+    await evento('busy', [a]);
+    // Another writer moves the seen state between the database read and the write, on every pass.
+    const moved = (seen: string) => async () => {
+      await pool.query(`UPDATE enquadre_event_participants SET calendar_rsvp_seen = $2 WHERE event_id = $1`, [ev.busy.id, seen]);
+      return page('busy', [{ email: a.email, responseStatus: 'accepted' }]);
+    };
+    script = [moved('needsAction'), moved('tentative'), moved('needsAction'), moved('tentative')];
+    calls.length = 0;
+    await expect(importer().execute(CAL)).rejects.toMatchObject({ name: 'CalendarRsvpConflictError' });
+    expect(calls).toHaveLength(3);
+    script = [];
   });
 
   it('first reading does not override an answer given in the app while Google was being read', async () => {
