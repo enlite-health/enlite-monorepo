@@ -1,5 +1,6 @@
 // Adapter Postgres da régua (spec 123 §9.2, mig 621). Só persiste e consulta: nenhuma regra da régua mora aqui.
 import type { Pool } from 'pg';
+import { withActorContext } from '@shared/database/actorContext';
 import type { ReguaInstanceRow, ReguaRepository, ReguaStepRow, WorkerVacancyRow } from '../application/ports';
 import { DECLINE_COOLDOWN_DAYS } from '../domain/canReceive';
 import type { DeclineReason } from '../domain/regua01Invite';
@@ -77,9 +78,7 @@ export class PgReguaRepository implements ReguaRepository {
 
   async scheduleSteps(instanceId: string, steps: StepSpec[]): Promise<ReguaStepRow[]> {
     if (!steps.length) return [];
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
+    const rows = await withActorContext(this.pool, async (client) => {
       for (const s of steps) {
         // SUP-25: passo que já saiu de SCHEDULED nunca volta; o WHERE faz o conflito não tocar nele.
         await client.query(
@@ -90,20 +89,15 @@ export class PgReguaRepository implements ReguaRepository {
           [instanceId, s.stepCode, s.medium, s.variant, s.dueAt, s.skipReason ? 'SKIPPED' : 'SCHEDULED', s.skipReason ?? null, s.offeredSlots ?? null],
         );
       }
-      const { rows } = await client.query<StepDb>(
+      const stored = await client.query<StepDb>(
         `SELECT ${STEP_COLS} FROM regua_steps
           WHERE instance_id = $1 AND (step_code, medium) IN (SELECT * FROM unnest($2::text[], $3::text[]))`,
         [instanceId, steps.map((s) => s.stepCode), steps.map((s) => s.medium)],
       );
-      await client.query('COMMIT');
-      const byKey = new Map(rows.map((r) => [`${r.step_code}|${r.medium}`, toStep(r)]));
-      return steps.map((s) => byKey.get(`${s.stepCode}|${s.medium}`)!);
-    } catch (e) {
-      await client.query('ROLLBACK');
-      throw e;
-    } finally {
-      client.release();
-    }
+      return stored.rows;
+    });
+    const byKey = new Map(rows.map((r) => [`${r.step_code}|${r.medium}`, toStep(r)]));
+    return steps.map((s) => byKey.get(`${s.stepCode}|${s.medium}`)!);
   }
 
   async cancelSteps(instanceId: string, codes: StepCode[]): Promise<void> {
