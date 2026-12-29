@@ -1,5 +1,6 @@
 /** Shared gestures for the stage specs: env accounts, human typing (click + keyboard.type + read back), login. */
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { digitar } from '../helpers/pti-lista-sinais';
 
 type EnvName = 'STAGE_ADMIN_EMAIL' | 'STAGE_ADMIN_PASSWORD' | 'STAGE_WORKER_EMAIL' | 'STAGE_WORKER_PASSWORD' | 'E2E_OTP_CODE';
 
@@ -13,10 +14,16 @@ export function env(name: EnvName): string {
 export const stamp = (): string => Date.now().toString(36);
 
 export async function typeInto(page: Page, field: Locator, text: string, expected: string | RegExp = text): Promise<void> {
-  await field.click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.type(text);
+  await digitar(page, field, text, { limpar: true });
   await expect(field).toHaveValue(expected);
+}
+
+/** Native time input: walk back to the hour segment, then type 11:00 AM. */
+export async function typeElevenAm(page: Page, field: Locator): Promise<void> {
+  await field.focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('1100AM');
+  await expect(field).toHaveValue('11:00');
 }
 
 async function login(page: Page, path: string, email: string, password: string): Promise<void> {

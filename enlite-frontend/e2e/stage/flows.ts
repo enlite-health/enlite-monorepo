@@ -6,7 +6,7 @@ import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
 import { openKanban } from '../helpers/talentumWebhookHelper';
 import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
 import { acceptNotice } from '../prescreening/chat-117-stack';
-import { futureWeekday, pickAddress, stamp, typeInto, workerPage } from './support';
+import { futureWeekday, pickAddress, stamp, typeElevenAm, typeInto, workerPage } from './support';
 
 export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
 
@@ -122,11 +122,7 @@ export async function createEnquadre(page: Page, vacancyId: string): Promise<voi
   await page.getByTestId('enquadre-create-button').or(page.getByTestId('enquadre-empty-create-button')).first().click();
   await page.locator('[data-testid^="enquadre-create-host-radio-"]:not([disabled])').first().click();
   await digitarDataNoCampo(page, 'enquadre-create-date-input', futureWeekday(2));
-  const time = page.getByTestId('enquadre-create-time-input');
-  await time.focus();
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
-  await page.keyboard.type('1100AM');
-  await expect(time).toHaveValue('11:00');
+  await typeElevenAm(page, page.getByTestId('enquadre-create-time-input'));
   await page.locator('[data-testid^="enquadre-create-worker-checkbox-"]').first().click();
   await page.getByTestId('enquadre-create-submit').click();
   await expect(page.locator('[data-testid^="enquadre-event-row-"]').first()).toBeVisible();
