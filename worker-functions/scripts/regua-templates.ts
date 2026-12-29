@@ -87,6 +87,9 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function main(argv: string[], env: Env, templates?: WhatsAppTemplate[]): Promise<{ rc: number; lines: string[] }> {
   const has = (f: string) => argv.includes(f);
+  // A misspelled filter would silently mean "all", and submitting is irreversible.
+  const strange = argv.filter((a) => !['--dry-run', '--criar', '--submeter', '--confirmado'].includes(a) && !a.startsWith('--slugs='));
+  if (strange.length) return { rc: 2, lines: [`argumento desconhecido: ${strange.join(' ')}`] };
   const all = templates ?? TEMPLATES.filter((t): t is WhatsAppTemplate => t.medium === 'WHATSAPP');
   const only = argv.find((a) => a.startsWith('--slugs='))?.slice('--slugs='.length).split(',');
   const unknown = only?.filter((s) => !all.some((t) => t.slug === s)) ?? [];

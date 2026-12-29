@@ -125,6 +125,12 @@ describe('regua-templates --criar / --submeter', () => {
     expect(submissoes()).toHaveLength(2);
   });
 
+  it.each([[['--slugs', 'regua_p0_multi_es_ar']], [['--slugs']], [['--slug=regua_p0_multi_es_ar']]])('misspelled filter %j: nothing goes out, instead of every template', async (args) => {
+    const r = await main(['--criar', '--submeter', '--confirmado', ...args], LIGADO);
+    expect(r.rc).toBe(2);
+    expect(r.lines[0]).toContain('argumento desconhecido');
+  });
+
   it('--slugs with a name that is not in the catalog: nothing goes out', async () => {
     const r = await main(['--criar', '--submeter', '--confirmado', '--slugs=regua_p0_multi_es_ar,regua_typo'], LIGADO);
     expect(r).toEqual({ rc: 2, lines: ['slug fora do catálogo: regua_typo'] });
