@@ -8,7 +8,7 @@ import { googleIdTokenHeaders, type IdTokenHeaders } from '@modules/case/infrast
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError } from '@shared/logging';
 import { SyncCountryChatGroupsUseCase } from '../application/SyncCountryChatGroupsUseCase';
-import { SyncPatientChatGroupUseCase } from '../application/SyncPatientChatGroupUseCase';
+import { refusedOrders, SyncPatientChatGroupUseCase } from '../application/SyncPatientChatGroupUseCase';
 import { HttpChatOrders } from './HttpChatOrders';
 import { PgChatGroupReader } from './PgChatGroupReader';
 
@@ -35,7 +35,9 @@ export function buildChatGroupSync(
   return {
     handler: async ({ patientId }) => {
       if (typeof patientId !== 'string') throw new Error('patient_chat.sync_requested without patientId');
-      logger.info({ msg: '[chat-group] synced', ...(await sync.execute(patientId)) });
+      const counts = await sync.execute(patientId);
+      logger.info({ msg: '[chat-group] synced', ...counts });
+      if (counts.failed > 0) throw refusedOrders(counts);
     },
     syncCountry: async (code) => {
       const result = await country.execute(code);

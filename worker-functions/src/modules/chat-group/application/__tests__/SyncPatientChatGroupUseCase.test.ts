@@ -53,7 +53,7 @@ function setup(world: World = {}) {
 }
 
 const allocation = (uid: string, validTo: string | null = null, status = 'ACTIVE'): ItineraryAllocation => ({ uid, status, validTo });
-const NOTHING = { added: 0, removed: 0, without_login: 0 };
+const NOTHING = { added: 0, removed: 0, without_login: 0, failed: 0 };
 const CREATE = `create ${patientRefOf(PATIENT)}`;
 
 describe('SyncPatientChatGroupUseCase', () => {
@@ -88,7 +88,7 @@ describe('SyncPatientChatGroupUseCase', () => {
       allocations: [allocation('future'), allocation('today', '2026-12-29'), allocation('yesterday', '2026-12-28')],
       staff: ['s1'],
     });
-    expect(await run()).toEqual({ added: 3, removed: 0, without_login: 0 });
+    expect(await run()).toEqual({ added: 3, removed: 0, without_login: 0, failed: 0 });
     expect(chat.orders).toEqual([CREATE, 'put person-future member', 'put person-today member', 'put person-s1 staff']);
   });
 
@@ -112,13 +112,13 @@ describe('SyncPatientChatGroupUseCase', () => {
       staff: ['ghost-staff'],
       withoutLogin: ['ghost', 'ghost-staff'],
     });
-    expect(await run()).toEqual({ added: 1, removed: 0, without_login: 2 });
+    expect(await run()).toEqual({ added: 1, removed: 0, without_login: 2, failed: 0 });
     expect([...chat.members.keys()]).toEqual(['person-w1']);
   });
 
   it('the same person in both sets enters once, as staff', async () => {
     const { chat, run } = setup({ allocations: [allocation('u1')], staff: ['u1'] });
-    expect(await run()).toEqual({ added: 1, removed: 0, without_login: 0 });
+    expect(await run()).toEqual({ added: 1, removed: 0, without_login: 0, failed: 0 });
     expect([...chat.members]).toEqual([['person-u1', 'staff']]);
   });
 
@@ -129,7 +129,7 @@ describe('SyncPatientChatGroupUseCase', () => {
     const world: World = { staff: ['u1'] };
     const next = setup(world);
     for (const [personId, role] of chat.members) next.chat.members.set(personId, role);
-    expect(await next.run()).toEqual({ added: 1, removed: 2, without_login: 0 });
+    expect(await next.run()).toEqual({ added: 1, removed: 2, without_login: 0, failed: 0 });
     expect(next.chat.orders).toEqual([CREATE, 'delete person-u1', 'delete person-u2', 'put person-u1 staff']);
   });
 
@@ -139,5 +139,18 @@ describe('SyncPatientChatGroupUseCase', () => {
     chat.orders.length = 0;
     expect(await run()).toEqual(NOTHING);
     expect(chat.orders).toEqual([CREATE, 'reopen']);
+  });
+
+  it('a refused order does not stop the others: removals and additions all tried, refused ones counted', async () => {
+    const { chat, run } = setup({ allocations: [allocation('a'), allocation('b')], staff: ['s'] });
+    chat.members.set('person-left', 'member');
+    chat.members.set('person-stuck', 'member');
+    const refuse = (personId: string) => { throw new Error(`refused ${personId}`); };
+    const { addParticipant, removeParticipant } = chat;
+    chat.addParticipant = async (c, personId, role) => (personId === 'person-a' ? refuse(personId) : addParticipant.call(chat, c, personId, role));
+    chat.removeParticipant = async (c, personId) => (personId === 'person-left' ? refuse(personId) : removeParticipant.call(chat, c, personId));
+
+    await expect(run()).resolves.toEqual({ added: 2, removed: 1, without_login: 0, failed: 2, refusal: 'refused person-left' });
+    expect([...chat.members.keys()].sort()).toEqual(['person-b', 'person-left', 'person-s']);
   });
 });

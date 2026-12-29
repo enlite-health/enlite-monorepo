@@ -24,6 +24,8 @@ describe('chat group sync — real database', () => {
   let server: Server;
   let chatUrl: string;
   let chatDown = false;
+  let refused: string | null = null;
+  const posts: string[] = [];
   const group = new Map<string, string>();
   let patientId: string;
   const persons: Record<string, string> = {};
@@ -118,7 +120,11 @@ describe('chat group sync — real database', () => {
         const send = (status: number, payload: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
         if (chatDown) return send(503, {});
         const ref = req.url!.split('/participants/')[1];
-        if (req.method === 'POST') return send(201, { conversationId: 'c1' });
+        if (req.method === 'POST') {
+          posts.push(req.url!);
+          return send(201, { conversationId: 'c1' });
+        }
+        if (req.method === 'PUT' && ref === refused) return send(409, { code: 'PERSON_SUSPENDED' });
         if (req.method === 'GET') return send(200, [...group].map(([participantRef, role]) => ({ participantRef, role })));
         if (req.method === 'PUT') group.set(ref, JSON.parse(body).role);
         else group.delete(ref);
@@ -186,4 +192,17 @@ describe('chat group sync — real database', () => {
     expect(Object.fromEntries(group)).toEqual({ [persons['qa134-today']]: 'member', [persons['qa134-holder']]: 'staff' });
     expect(patientRefOf(patientId)).not.toBe(patientId);
   });
+
+  it('a refused participant does not stop the others, and the event fails so the daily run retries', async () => {
+    group.clear();
+    refused = persons['qa134-today'];
+    const id = await newEvent();
+    expect(await processor().processEvent(id)).toMatchObject({ status: 'failed' });
+    expect(Object.fromEntries(group)).toEqual({ [persons['qa134-holder']]: 'staff' });
+    const { rows } = await db.admin.query(`SELECT error FROM domain_events WHERE id = $1`, [id]);
+    expect(rows[0].error).toBe('chat group sync: 1 participant order(s) refused (chat-service PUT participant: http_409 PERSON_SUSPENDED)');
+    expect(await sync().syncCountry('AR')).toBe(1);
+    refused = null;
+  });
+
 });

@@ -1,6 +1,6 @@
 /**
  * Brings the chat group of one patient in line with the itinerary, the staff and the patient status (spec 134, phase 12, §4.2).
- * Idempotent. A failed order rejects: the daily routine runs the patient again.
+ * Idempotent. A refused participant order does not stop the others: it is counted in `failed`, and the caller reports the run as failed.
  */
 import { patientRefOf } from '@modules/case/domain/patientRef';
 import { operationDateOf } from '@shared/locale/operationDate';
@@ -11,9 +11,17 @@ export interface SyncCounts {
   added: number;
   removed: number;
   without_login: number;
+  /** Participant orders chat-service refused. Above zero, the run failed for this patient. */
+  failed: number;
+  /** Message of the first refusal (route label and code, no id). */
+  refusal?: string;
 }
 
-const NO_CHANGE: SyncCounts = { added: 0, removed: 0, without_login: 0 };
+export function refusedOrders({ failed, refusal }: SyncCounts): Error {
+  return new Error(`chat group sync: ${failed} participant order(s) refused (${refusal})`);
+}
+
+const NO_CHANGE: SyncCounts = { added: 0, removed: 0, without_login: 0, failed: 0 };
 
 export class SyncPatientChatGroupUseCase {
   constructor(
@@ -54,13 +62,26 @@ export class SyncPatientChatGroupUseCase {
       desiredParticipants(peopleOf(providerUids), peopleOf(staffUids)),
       await this.chat.listParticipants(conversationId),
     );
-    for (const personId of orders.remove) await this.chat.removeParticipant(conversationId, personId);
-    for (const { personId, role } of orders.add) await this.chat.addParticipant(conversationId, personId, role);
+    const refusals: string[] = [];
+    const attempt = (order: Promise<void>): Promise<number> =>
+      order.then(
+        () => 1,
+        (err: unknown) => {
+          refusals.push(err instanceof Error ? err.message : String(err));
+          return 0;
+        },
+      );
+    let removed = 0;
+    let added = 0;
+    for (const personId of orders.remove) removed += await attempt(this.chat.removeParticipant(conversationId, personId));
+    for (const { personId, role } of orders.add) added += await attempt(this.chat.addParticipant(conversationId, personId, role));
 
     return {
-      added: orders.add.length,
-      removed: orders.remove.length,
+      added,
+      removed,
       without_login: [...personByUid.values()].filter((person) => person === null).length,
+      failed: refusals.length,
+      ...(refusals.length > 0 ? { refusal: refusals[0] } : {}),
     };
   }
 }

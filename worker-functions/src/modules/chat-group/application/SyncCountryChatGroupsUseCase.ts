@@ -1,6 +1,6 @@
-/** The daily pass over the patients of a country that have a group (spec 134, phase 12, §4.3): the retry of anything that failed. */
+/** The daily pass over the patients of a country that have a group or a failed sync (spec 134, phase 12, §4.3): the retry of anything that failed. */
 import type { SyncCandidatesPort } from './ports/ChatGroupPorts';
-import type { SyncPatientChatGroupUseCase } from './SyncPatientChatGroupUseCase';
+import { refusedOrders, type SyncPatientChatGroupUseCase } from './SyncPatientChatGroupUseCase';
 
 export class SyncCountryChatGroupsUseCase {
   constructor(
@@ -18,7 +18,7 @@ export class SyncCountryChatGroupsUseCase {
     const patientIds = await this.candidates.listSyncCandidates(country).catch((err) => (failed(err), []));
     for (const patientId of patientIds) {
       out.checked++;
-      await this.sync.execute(patientId).catch(failed);
+      await this.sync.execute(patientId).then((counts) => counts.failed > 0 && failed(refusedOrders(counts)), failed);
     }
     return out;
   }

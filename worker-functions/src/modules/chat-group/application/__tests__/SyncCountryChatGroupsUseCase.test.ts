@@ -1,6 +1,6 @@
 import { SyncCountryChatGroupsUseCase } from '../SyncCountryChatGroupsUseCase';
 
-const NONE = { added: 0, removed: 0, without_login: 0 };
+const NONE = { added: 0, removed: 0, without_login: 0, failed: 0 };
 
 describe('SyncCountryChatGroupsUseCase', () => {
   it('one patient failing does not stop the others; failures are counted and reported without ids', async () => {
@@ -21,5 +21,17 @@ describe('SyncCountryChatGroupsUseCase', () => {
     );
 
     await expect(useCase.execute('AR')).resolves.toEqual({ checked: 0, failures: 1 });
+  });
+
+  it('a patient with refused orders counts as one failure', async () => {
+    const report = jest.fn();
+    const useCase = new SyncCountryChatGroupsUseCase(
+      { listSyncCandidates: async () => ['p1'] },
+      { execute: async () => ({ ...NONE, failed: 2, refusal: 'PERSON_SUSPENDED' }) },
+      report,
+    );
+
+    await expect(useCase.execute('AR')).resolves.toEqual({ checked: 1, failures: 1 });
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ message: 'chat group sync: 2 participant order(s) refused (PERSON_SUSPENDED)' }));
   });
 });
