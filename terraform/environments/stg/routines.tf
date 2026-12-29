@@ -1,8 +1,10 @@
 # Spec 142 (T023): the internal routines approved for stage. Same shape as prd/events.tf (PT contact reminders),
 # prd/attendance_blockchain.tf and prd/attendance_retention.tf. No alert policies and no log metrics.
-# The two jobs are created with the placeholder image and the image is ignored afterwards: the attendance deploy.yml
-# updates only blockchain-verify.
-# By hand after the attendance migrations: GRANT attendance_retention and blockchain_opener to the two IAM db users.
+# The two jobs are created with the placeholder image and the image is ignored afterwards: the stg deploy of
+# attendance-service updates both.
+# By hand after the attendance migrations, on database enlite_ar as enlite_app (grant-runtime only grants attendance_runtime):
+#   GRANT attendance_retention TO "attendance-retention-sa@enlite-stg.iam";
+#   GRANT blockchain_opener TO "blockchain-opener-sa@enlite-stg.iam";
 # NOT APPLIED: apply is a human gate.
 
 locals {

@@ -70,6 +70,19 @@ resource "google_kms_crypto_key" "attendance_blockchain" {
   }
 }
 
+# The stg deploy of attendance-service reads both PUBLIC keys (`get-public-key`) to write its env file.
+resource "google_kms_crypto_key_iam_member" "github_deploy_reads_seal_public_key" {
+  crypto_key_id = google_kms_crypto_key.attendance_blockchain.id
+  role          = "roles/cloudkms.publicKeyViewer"
+  member        = module.sa_github_deploy.member
+}
+
+resource "google_kms_crypto_key_iam_member" "github_deploy_reads_internal_token_public_key" {
+  crypto_key_id = google_kms_crypto_key.internal_token_signing.id
+  role          = "roles/cloudkms.publicKeyViewer"
+  member        = module.sa_github_deploy.member
+}
+
 # ---------------------------------------------------------------------------
 # Cloud Run and who may call it (no allUsers)
 # ---------------------------------------------------------------------------

@@ -46,6 +46,14 @@ resource "google_cloud_run_v2_service_iam_member" "mobile_bff_all_users" {
   member   = "allUsers"
 }
 
+# mobile-bff requires an App Check token on the app routes; the debug provider exchanges its token through this API.
+# The debug token itself is registered by hand (Firebase console): declaring it would put the token in the repo or state.
+resource "google_project_service" "firebaseappcheck" {
+  project            = var.project_id
+  service            = "firebaseappcheck.googleapis.com"
+  disable_on_destroy = false
+}
+
 # Android app of the `stg` variant. No certificate hashes yet (the stg signing key does not exist) and no Play Integrity
 # config: the APK is installed outside Play and uses the App Check debug provider, whose token never enters the repo.
 resource "google_firebase_android_app" "enlite_mobile_stg" {
