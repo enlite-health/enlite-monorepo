@@ -2,12 +2,13 @@ import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { CreateWorkerDTO, Worker } from '../domain/Worker';
 import { InitWorkerOutput } from '../domain/InitWorkerOutput';
 import { Result } from '@shared/utils/Result';
-import { logger } from '@shared/logging';
+import { logger, reportError } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
 import { generatePhoneCandidates, normalizePhoneAR, phoneHint } from '@shared/utils/phoneNormalization';
 import { maskPhone, maskPhoneForLog } from '@shared/utils/phoneMask';
 import { isEnliteTestEmail } from '@shared/utils/testAccountEmail';
 import { isClaimableWorker, isImportedWorker } from './isClaimableWorker';
+import type { RelinkCheckScheduler } from '../ports/RelinkBlockPorts';
 import { isOtpStartRefusal, type OtpChallengePort } from '@modules/auth/ports/OtpChallengePort';
 import { buildNotMyPhoneUrl, newConflictRef } from '@modules/auth/application/phoneVerificationHandoff';
 
@@ -34,6 +35,7 @@ export class InitWorkerUseCase {
   constructor(
     private workerRepository: IWorkerRepository,
     private otp?: OtpChallengePort,
+    private relinkChecks?: RelinkCheckScheduler,
   ) {}
 
   /** Aceite da política na ficha existente (COALESCE: o 1º aceite vale). Falha alta: nunca `ok` sem gravar. */
@@ -205,8 +207,14 @@ export class InitWorkerUseCase {
    */
   private async relinkWithoutVerifiedEmail(ficha: Worker, who: TokenIdentity, appLogin: boolean): Promise<Result<InitWorkerOutput>> {
     const log = logger.child({ source: 'InitWorkerUseCase:execute', workerIdHash: resourceIdHash(ficha.id) });
-    const blocked = (): Result<InitWorkerOutput> => {
+    const blocked = async (): Promise<Result<InitWorkerOutput>> => {
       log.warn({ msg: 'worker_relink_blocked_email_not_verified', hasPhone: Boolean(ficha.phone) });
+      try {
+        await this.relinkChecks?.schedule({ workerId: ficha.id, loginHash: resourceIdHash(ficha.authUid) });
+      } catch (err) {
+        // The answer to the person does not depend on the alert, but a check that was not booked is a blind spot: report it.
+        reportError(err as Error, { source: 'InitWorkerUseCase:scheduleRelinkCheck', workerIdHash: resourceIdHash(ficha.id) });
+      }
       return Result.fail<InitWorkerOutput>(EMAIL_NOT_VERIFIED);
     };
     if (!ficha.phone) return blocked();

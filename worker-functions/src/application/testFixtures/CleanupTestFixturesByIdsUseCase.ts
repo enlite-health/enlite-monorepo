@@ -20,6 +20,9 @@
  *     do DELETE; falha = a vaga NÃO é apagada (o ponteiro precisa existir) e volta em `remaining`.
  * `domain_events` (sem FK) cujo payload aponta para um id efetivamente apagado somem na transação.
  *
+ * Fusão de contas: o rastro (`worker_merge_audit` + snapshot) dos workers de teste sai junto com eles. Se a fusão envolve um worker
+ * REAL, ou a conta absorvida ficou fora do pedido, nada dela é apagado e o id volta em `remaining` (ver testWorkerMergeTrail.ts).
+ *
  * `patients` NÃO entra: a purga de paciente is_test já existe e é blindada
  * (`DELETE /api/admin/patients/:id`, PatientTestFixtureService — GCS, agenda, vagas).
  *
@@ -39,6 +42,7 @@ import {
   buildChildDeletes,
   type CleanupTestFixturesDeletedCounts,
 } from './CleanupTestFixturesUseCase';
+import { deleteTestMergeTrail, withoutMergeHold } from '../../modules/worker/infrastructure/testWorkerMergeTrail';
 
 const log = logger.child({ source: 'CleanupTestFixturesByIdsUseCase' });
 
@@ -66,6 +70,8 @@ export interface TalentumUnpublishPort {
 export type CleanupByIdsDeletedCounts = CleanupTestFixturesDeletedCounts & {
   domain_events: number;
   gcs_objects: number;
+  worker_merge_audit: number;
+  worker_merge_snapshots: number;
 };
 
 export interface CleanupByIdsResult {
@@ -101,10 +107,11 @@ export class CleanupTestFixturesByIdsUseCase {
     const client: PoolClient = await this.pool.connect();
     try {
       // Pré-passo FORA da transação: efeito externo irreversível só para id que o DELETE vai de fato apagar.
-      const deletableWorkers = workers.length
+      const eligibleWorkers = workers.length
         ? (await client.query(`${TEST_WORKER_IDS} ${requestedWorkerScope} AND w.auth_uid <> $1`, [LUZ_PRUEBA_SINTETICA_AUTH_UID]))
             .rows.map((r) => r.id as string)
         : [];
+      const deletableWorkers = await withoutMergeHold(client, eligibleWorkers);
       const talentumJobs = jobs.length
         ? (
             await client.query(
@@ -139,7 +146,10 @@ export class CleanupTestFixturesByIdsUseCase {
         }
       }
 
-      const workerIds = workers.filter((id) => !blockedWorkers.has(id));
+      // De novo: um worker preso por falha de storage prende também o sobrevivente que o absorveu.
+      const finalWorkers = await withoutMergeHold(client, deletableWorkers.filter((id) => !blockedWorkers.has(id)));
+      const held = new Set(eligibleWorkers.filter((id) => !finalWorkers.includes(id)));
+      const workerIds = workers.filter((id) => !held.has(id));
       const jobIds = jobs.filter((id) => !blockedJobs.has(id));
       const workerScope = only('w.id', quote(workerIds));
       const jobScope = only('jp.id', quote(jobIds));
@@ -152,12 +162,12 @@ export class CleanupTestFixturesByIdsUseCase {
       }
 
       // Sem FK: o evento só some se alguém apagar. Só ids elegíveis (is_test, sem alocação) e não bloqueados.
-      const eventWorkers = deletableWorkers.filter((id) => !blockedWorkers.has(id));
       const eventJobs = (
         jobs.length ? (await client.query(`${TEST_JOB_IDS} ${jobScope}`)).rows.map((r) => r.id as string) : []
       );
-      deleted.domain_events = await deleteTestEntityDomainEvents(client, eventWorkers, eventJobs);
+      deleted.domain_events = await deleteTestEntityDomainEvents(client, finalWorkers, eventJobs);
       deleted.gcs_objects = gcsObjects;
+      Object.assign(deleted, await deleteTestMergeTrail(client, finalWorkers));
 
       deleted.job_postings = (await client.query(`${JOB_POSTINGS_DELETE_SQL} ${jobScope}`)).rowCount ?? 0;
       deleted.workers =
@@ -182,6 +192,7 @@ export class CleanupTestFixturesByIdsUseCase {
         msg: 'test_fixtures_cleanup_by_ids_done',
         ...deleted,
         blocked_workers_storage: blockedWorkers.size,
+        held_workers: held.size,
         blocked_job_postings_talentum: blockedJobs.size,
         remaining_job_postings: remaining.jobPostings.length,
         remaining_workers: remaining.workers.length,

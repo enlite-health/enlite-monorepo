@@ -7,8 +7,8 @@ const wa = TEMPLATES.filter((t): t is WhatsAppTemplate => t.medium === 'WHATSAPP
 const { blocks } = parseFonte();
 
 describe('SUP-40: corpo WhatsApp nunca começa com variável', () => {
-  it('nenhum dos 58 corpos começa com `{`', () => {
-    expect(wa).toHaveLength(58);
+  it('nenhum dos 62 corpos começa com `{`', () => {
+    expect(wa).toHaveLength(62);
     expect(wa.filter((t) => t.body.startsWith('{')).map((t) => t.slug)).toEqual([]);
   });
 

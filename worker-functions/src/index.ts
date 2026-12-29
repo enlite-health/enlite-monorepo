@@ -129,6 +129,7 @@ import { PgReguaMessageComposer } from '@modules/regua/infrastructure/PgReguaMes
 import { PgReguaOutbox } from '@modules/regua/infrastructure/PgReguaOutbox';
 import { buildReguaEmailSender } from '@modules/regua/infrastructure/ReguaEmailSender';
 import { OpenReguaUseCase } from '@modules/regua/application/OpenReguaUseCase';
+import { OpenNextPrescreeningUseCase } from '@modules/regua/application/OpenNextPrescreeningUseCase';
 import { OpenManualContactUseCase } from '@modules/regua/application/OpenManualContactUseCase';
 import { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
 import { ResolveReguaSignalUseCase } from '@modules/regua/application/ResolveReguaSignalUseCase';
@@ -159,6 +160,7 @@ import { createTransitCorridorRoutes } from '@modules/matching/interfaces/routes
 import { GetTransitCorridorUseCase } from '@modules/matching/application/GetTransitCorridorUseCase';
 import { GoogleTransitDirections } from '@modules/matching/infrastructure/GoogleTransitDirections';
 import { DomainEventProcessor } from '@shared/events/DomainEventProcessor';
+import { buildChatGroupSync } from '@modules/chat-group/infrastructure/buildChatGroupSync';
 import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogService';
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { TherapeuticContactReminderHealthService } from '@shared/events/TherapeuticContactReminderHealthService';
@@ -240,7 +242,7 @@ import { registerEnquadreInternalJobRoutes } from './bootstrap/registerEnquadreI
 import { createAdminIntegrationsRoutes, createAdminAiPromptRoutes, AiPromptController, PreviewAiPromptUseCase, createFastVertexAiServices, createTalentumInboxInternalRoutes, TalentumInboxInternalController, ProcessTalentumInboxUseCase, TalentumInboxRepository, CreateJobPostingFromTalentumUseCase } from '@modules/integration';
 import type { CreateJobPostingFromTalentumPrefetch } from './modules/integration/application/CreateJobPostingFromTalentumUseCase';
 import { ProcessTalentumPrescreening, TalentumPrescreeningRepository, JobPostingLookup, ProcessPrescreeningServiceEvent, createPrescreeningEventsInternalRoutes, buildLoadJobPostingQuestionnaireUseCase, buildQuestionnaireLoader, createPrescreeningQuestionnaireInternalRoutes, createPrescreeningEligibilityInternalRoutes, createPrescreeningReminderInternalRoutes } from '@modules/matching';
-import { WorkerRepository } from '@modules/worker';
+import { WorkerRepository, CheckRelinkStillBlockedUseCase, PgRelinkBlockReader, mountRelinkCheckInternal } from '@modules/worker';
 import { createAdminPedidosIaRoutes, createPedidoIaController, createAssistantsPlatformController, createAdminAssistantsRoutes, createAssistantCountService, createAdminLuzPruebaRoutes, createLuzPruebaController } from '@modules/agentes';
 import { createAdminCostsRoutes, createGetCostOverviewUseCase } from '@modules/custos';
 import { registerFunnelStageHandlers } from './shared/events/registerFunnelStageHandlers';
@@ -1083,6 +1085,8 @@ domainEventProcessor.registerHandler(
   'worker.mirror_requested',
   createAnaCareMirrorHandler(),
 );
+// spec 134: itinerary/status writes leave this event; chat-service being down never touches them.
+domainEventProcessor.registerHandler('patient_chat.sync_requested', buildChatGroupSync(dbPool).handler);
 
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);
@@ -1100,6 +1104,7 @@ const reguaFire = new FireStepUseCase({
   facts: new PgReguaFactsReader(dbPool),
   composer: new PgReguaMessageComposer(
     dbPool, tokenService, reguaTokens, { now: () => new Date() }, process.env.REGUA_LINK_PUBLIC_BASE_URL ?? 'https://api.enlite.health', reguaRepo,
+    new PgReguaFactsReader(dbPool),
   ),
   outbox: new PgReguaOutbox(dbPool, cloudTasksClient, reportError),
   email: buildReguaEmailSender(),
@@ -1126,6 +1131,7 @@ const reguaReply = new HandleReguaReplyUseCase({
   decliner: new PgInviteDecliner(dbPool, pubsubClient),
   slots: new ChooseEncuadreSlotUseCase({ repo: reguaRepo, slots: reguaSlots, events: reguaEvents, reportError }),
 });
+const reguaNextPrescreening = new OpenNextPrescreeningUseCase(reguaEventDeps); // spec 137: um questionário por vez
 const reguaApplicationDeps = {
   open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
@@ -1139,14 +1145,13 @@ domainEventProcessor.registerHandler('application.created', createReguaApplicati
 // Tentativa barrada por cadastro incompleto (403, sem candidatura): é o que abre a R02 para quem nunca chega ao application.created.
 domainEventProcessor.registerHandler('application.blocked', createReguaApplicationBlockedHandler(reguaApplicationDeps));
 // Rejeitada à mão (Kanban ou quadro do encuadre): para os lembretes do questionário (R03) daquela vaga.
-domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler(reguaApplicationDeps));
-// spec 123 SUP-37: cadastro completo fecha a R02 e abre a R03 por vaga. O processador guarda UM handler por evento, então o
+domainEventProcessor.registerHandler('application.rejected', createReguaApplicationRejectedHandler({ ...reguaApplicationDeps, next: reguaNextPrescreening, repo: reguaRepo }));
+// spec 123 SUP-37: cadastro completo fecha a R02 e abre a próxima R03. O processador guarda UM handler por evento, então o
 // `PromoteBlockedApplications` (existente, intocado) e a régua rodam em fila; um falho não impede o outro e o erro volta para o retry.
 const promoteBlockedOnRegistration = createPromoteBlockedApplicationsHandler(dbPool);
 const reguaOnRegistration = createReguaRegistrationCompletedHandler({
-  open: new OpenReguaUseCase(reguaEventDeps),
   handle: new HandleReguaEventUseCase(reguaEventDeps),
-  vacancies: reguaRepo,
+  next: reguaNextPrescreening,
 });
 domainEventProcessor.registerHandler('worker.registration_completed', async (payload, meta) => {
   const failures: unknown[] = [];
@@ -1168,6 +1173,7 @@ domainEventProcessor.registerHandler('vacancy.created', createVacancyAutoInviteH
 domainEventProcessor.registerHandler('vacancy.closed', createReguaVacancyClosedHandler({
   repo: reguaRepo,
   handle: new HandleReguaEventUseCase(reguaEventDeps),
+  next: reguaNextPrescreening,
 }));
 app.use(
   '/api/internal',
@@ -1201,6 +1207,7 @@ app.use(
 
 // change reporte-diario-pendente-om-cifra (D840/DC-5): alerta do informe pendente à coordenação. Agendador PRÓPRIO (o `presence-alerts` NÃO liga junto); o job nasce pausado no terraform.
 mountDailyReportPendingAlertsInternal(app, new DailyReportPendingAlertsInternalController()); // `/api/internal/daily-report/pending-alerts`, com `systemContextMiddleware` e `internalAuthMiddleware`
+mountRelinkCheckInternal(app, new CheckRelinkStillBlockedUseCase(new PgRelinkBlockReader())); // `/api/internal/workers/relink-check` (Cloud Tasks)
 
 // spec 095 T-095-31: processador da inbox do Talentum (push do Pub/Sub, só com o inboxId) + redrive manual. Mesmo guard dos jobs internos.
 const talentumInboxProcessor = new ProcessTalentumInboxUseCase(
@@ -1233,6 +1240,7 @@ app.use(
     createReguaPrescreeningHandler({
       open: new OpenReguaUseCase(reguaEventDeps),
       handle: new HandleReguaEventUseCase(reguaEventDeps),
+      next: reguaNextPrescreening,
       freeSlots: (jobPostingId) => reguaSlots.freeSlots(jobPostingId),
     }),
   )),

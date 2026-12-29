@@ -34,6 +34,8 @@ function makeClient(
     remaining?: { workers?: string[]; jobs?: string[] };
     /** o que o banco confirma is_test/sem alocação (pré-passo) */
     eligible?: { workers?: string[]; jobs?: string[]; talentumJobs?: string[] };
+    /** presos por uma fusão (com worker real, ou com a conta absorvida fora do pedido) */
+    heldByMerge?: string[];
     failOn?: RegExp;
   } = {},
 ) {
@@ -50,6 +52,7 @@ function makeClient(
       if (t.startsWith('SELECT w.id FROM workers w WHERE true')) return rowsOf(opts.remaining?.workers);
       if (t.startsWith('SELECT t.id, t.talentum_project_id')) return { rows: (opts.eligible?.talentumJobs ?? []).map((id) => ({ id, talentum_project_id: `proj-${id}` })), rowCount: 0 };
       if (t.startsWith('SELECT jp.id')) return rowsOf(opts.eligible?.jobs);
+      if (t.includes('merged_into_id = w.id')) return rowsOf((p?.[0] as string[]).filter((id) => !opts.heldByMerge?.includes(id)));
       if (t.startsWith('SELECT w.id')) return rowsOf(opts.eligible?.workers);
       return { rows: [], rowCount: t.startsWith('DELETE') ? 1 : 0 };
     }),
@@ -120,6 +123,19 @@ describe('CleanupTestFixturesByIdsUseCase', () => {
     expect(idx(/^DELETE FROM job_postings/)).toBeLessThan(idx(/^DELETE FROM workers/));
     expect(idx(/^DELETE FROM workers/)).toBeLessThan(idx(/^SELECT w\.id FROM workers w WHERE true/));
     expect(idx(/^SELECT w\.id FROM workers w WHERE true/)).toBeLessThan(sqls.indexOf('COMMIT'));
+  });
+
+  it('worker preso por uma fusão: nem storage, nem filhos, nem rastro, nem a linha; o outro do pedido sai com o rastro dele', async () => {
+    const { pool, sqls, params } = makeClient({ eligible: { workers: [W1, W2] }, heldByMerge: [W1], remaining: { workers: [W1] } });
+    const b = build(pool, sqls);
+    const res = await b.useCase.execute({ workers: [W1, W2] });
+
+    expect(b.calls.map((c) => c.id)).toEqual([W2]);
+    for (const sql of deletes(sqls)) expect(sql).not.toContain(W1);
+    const trail = sqls.find((s) => s.includes('DELETE FROM worker_merge_audit'))!;
+    expect(params[trail]).toEqual([[W2]]);
+    expect(sqls.indexOf(trail)).toBeLessThan(sqls.findIndex((s) => s.startsWith('DELETE FROM workers')));
+    expect(res.remaining.workers).toEqual([W1]);
   });
 
   it('lista vazia nunca vira "tudo": AND false, e nenhum SELECT de remaining', async () => {

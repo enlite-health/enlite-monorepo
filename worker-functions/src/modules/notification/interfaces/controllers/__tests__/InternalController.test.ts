@@ -264,6 +264,7 @@ describe('InternalController', () => {
         if (eventName === 'application.blocked') return { processed: 1, total: 1 };
         if (eventName === 'application.rejected') return { processed: 1, total: 2 };
         if (eventName === 'vacancy.closed') return { processed: 2, total: 3 };
+        if (eventName === 'patient_chat.sync_requested') return { processed: 1, total: 1 };
         throw new Error(`unexpected event in sweep-safe: ${eventName}`);
       });
     });
@@ -290,12 +291,14 @@ describe('InternalController', () => {
       expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('vacancy.closed', 5, 100);
       // rejeição à mão: sem o sweep, a falha do Pub/Sub deixaria os lembretes do questionário (R03) correndo.
       expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('application.rejected', 5, 100);
-      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(7);
+      // spec 134: the trigger writes the event and nothing publishes it: only the sweep delivers it.
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledWith('patient_chat.sync_requested', 5, 100);
+      expect(eventProcessor.sweepPendingByEvent).toHaveBeenCalledTimes(8);
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
         deleted: 1,
-        processed: 17, // 2 + 1 + 4 + 6 + 1 + 1 + 2
-        total: 21, // 3 + 1 + 5 + 6 + 1 + 2 + 3
+        processed: 18, // 2 + 1 + 4 + 6 + 1 + 1 + 2 + 1
+        total: 22, // 3 + 1 + 5 + 6 + 1 + 2 + 3 + 1
         byEvent: {
           'worker.mirror_requested': { processed: 2, total: 3 },
           'worker.registration_completed': { processed: 1, total: 1 },
@@ -304,6 +307,7 @@ describe('InternalController', () => {
           'application.blocked': { processed: 1, total: 1 },
           'application.rejected': { processed: 1, total: 2 },
           'vacancy.closed': { processed: 2, total: 3 },
+          'patient_chat.sync_requested': { processed: 1, total: 1 },
         },
       });
     });
@@ -314,7 +318,7 @@ describe('InternalController', () => {
 
       const calledEvents = eventProcessor.sweepPendingByEvent.mock.calls.map(c => c[0]);
       expect(calledEvents).not.toContain('funnel_stage.qualified');
-      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created', 'application.created', 'application.blocked', 'application.rejected', 'vacancy.closed'].sort());
+      expect(calledEvents.sort()).toEqual(['worker.mirror_requested', 'worker.registration_completed', 'vacancy.created', 'application.created', 'application.blocked', 'application.rejected', 'vacancy.closed', 'patient_chat.sync_requested'].sort());
     });
 
     it('parses olderThanMinutes/limit from query and forwards to every allowlist event', async () => {

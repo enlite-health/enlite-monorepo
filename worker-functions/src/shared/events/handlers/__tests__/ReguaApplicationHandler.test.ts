@@ -1,3 +1,4 @@
+import type { ReguaInstanceRow } from '@modules/regua/application/ports';
 import { createReguaApplicationHandler, createReguaApplicationBlockedHandler, createReguaApplicationRejectedHandler } from '../ReguaApplicationHandler';
 
 const META = { eventId: 'evt-1' };
@@ -103,9 +104,11 @@ describe('ReguaApplicationHandler (application.blocked → fecha R01, abre R02 d
 });
 
 describe('ReguaApplicationRejectedHandler (application.rejected → para a R03 da vaga)', () => {
-  const run = () => {
-    const handle = { execute: jest.fn(async () => ({ applied: true })) };
-    return { handle, handler: createReguaApplicationRejectedHandler({ handle }) };
+  const run = (live = true) => {
+    const handle = { execute: jest.fn(async () => ({ applied: live })) };
+    const repo = { findOpenInstances: jest.fn(async () => (live ? [{ id: 'i-1' } as ReguaInstanceRow] : [])) };
+    const next = { execute: jest.fn(async () => undefined) };
+    return { handle, next, handler: createReguaApplicationRejectedHandler({ handle, next, repo }) };
   };
 
   it('rejeitada à mão: a R03 daquela vaga recebe STOPPED', async () => {
@@ -113,6 +116,20 @@ describe('ReguaApplicationRejectedHandler (application.rejected → para a R03 d
     await t.handler({ applicationId: 'a-1', workerId: 'w-1', vacancyId: 'v-1' }, META);
     expect(t.handle.execute).toHaveBeenCalledTimes(1);
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId: 'w-1', jobPostingId: 'v-1' });
+    expect(t.next.execute).toHaveBeenCalledWith('w-1', 'v-1'); // spec 137: a vez passa para o próximo questionário
+  });
+
+  it('falha ao abrir a próxima: a atual segue viva, para o evento ser retentado inteiro', async () => {
+    const t = run();
+    t.next.execute.mockRejectedValueOnce(new Error('falha transitória'));
+    await expect(t.handler({ applicationId: 'a-1', workerId: 'w-1', vacancyId: 'v-1' }, META)).rejects.toThrow('falha transitória');
+    expect(t.handle.execute).not.toHaveBeenCalled();
+  });
+
+  it('sem R03 aberta (já ignorou tudo): a rejeição não começa outra sequência', async () => {
+    const t = run(false);
+    await t.handler({ applicationId: 'a-1', workerId: 'w-1', vacancyId: 'v-1' }, META);
+    expect(t.next.execute).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -6,10 +6,14 @@ import type { AlertRecipient, AlertRecipientResolver } from '../application/port
 /**
  * A consulta comum dos resolvedores de destinatário do alerta à coordenação: staff ATIVO, células efetivas e Acesso Master, depois o filtro
  * `canReceive` (que cada resolvedor escreve com o literal `cells.includes('x:y')`, para o scanner do catálogo enxergar o consumidor da célula)
- * OU Master (assim nunca há zero destinatários por falta de grupo). `cells = null` vira `[]` aqui só para o filtro: nunca libera nada.
+ * OU Master (assim nunca há zero destinatários por falta de grupo; `includeMaster: false` desliga isso). `cells = null` vira `[]` aqui só para o filtro: nunca libera nada.
  * Nenhum grupo é criado nem movido. Países por `actorEffectiveCountries`; quem não tem país efetivo fica de fora.
  */
-export async function resolveAlertRecipients(db: Pool, canReceive: (cells: readonly string[]) => boolean): Promise<AlertRecipient[]> {
+export async function resolveAlertRecipients(
+  db: Pool,
+  canReceive: (cells: readonly string[]) => boolean,
+  { includeMaster = true }: { includeMaster?: boolean } = {},
+): Promise<AlertRecipient[]> {
   const staff = await db.query<{ uid: string; email: string | null; cells: string[] | null; master: boolean | null }>(
     `SELECT u.firebase_uid AS uid, u.email,
             iam.effective_permissions(u.firebase_uid, $1::uuid) AS cells,
@@ -21,7 +25,7 @@ export async function resolveAlertRecipients(db: Pool, canReceive: (cells: reado
   );
   const out: AlertRecipient[] = [];
   for (const s of staff.rows) {
-    if (!(canReceive(s.cells ?? []) || s.master === true)) continue;
+    if (!(canReceive(s.cells ?? []) || (includeMaster && s.master === true))) continue;
     const countries = await actorEffectiveCountries(db, s.uid);
     if (countries.length === 0) continue;
     out.push({ uid: s.uid, email: s.email, countries: [...countries] });

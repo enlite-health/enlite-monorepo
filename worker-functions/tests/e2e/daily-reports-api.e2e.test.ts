@@ -707,6 +707,8 @@ describe('templates for the patient plan (133 B4) @integration', () => {
     for (const uid of [absorbed, ana.authUid]) await pool.query(`SELECT iam.ensure_person('firebase', $1)`, [uid]);
     await pool.query(`SELECT iam.merge_person($1, $2, NULL)`, [absorbed, ana.authUid]);
     expect(occurrences(await templates(absorbed, ana.onDate, ana.onDate))).toEqual([occ(ana, ana.onDate)]);
+    // the line is written after the response: wait for it here, or it lands in the next case, which expects an empty trail
+    expect(await trailOf(absorbed, 1)).toEqual([ana.patientId]);
   });
 
   it('401 without a token, 403 for a disabled account, 400 for an invalid window: nothing in the trail', async () => {
