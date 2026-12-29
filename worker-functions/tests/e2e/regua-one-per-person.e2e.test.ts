@@ -113,6 +113,48 @@ describe('one questionnaire sequence per person (spec 137)', () => {
     expect((await pool.query(`SELECT 1 FROM messaging_outbox WHERE worker_id = $1`, [w])).rowCount).toBe(1);
   });
 
+  describe('grouped text (delivery 2)', () => {
+    const SLUG = 'regua_p0_multi_es_ar';
+    const outbox = async (workerId: string) => (await pool.query<{ template_slug: string; variables: Record<string, string> }>(
+      `SELECT template_slug, variables FROM messaging_outbox WHERE worker_id = $1`, [workerId])).rows;
+    const registerGrouped = () => pool.query(
+      `INSERT INTO message_templates (slug, name, body, category, content_sid, is_active) VALUES ($1, $1, 'qa', 'UTILITY', 'HXqa137', true)`, [SLUG]);
+    afterEach(() => pool.query(`DELETE FROM message_templates WHERE slug = $1 AND content_sid = 'HXqa137'`, [SLUG]));
+
+    it('three pending and the template registered: says 3', async () => {
+      await registerGrouped();
+      const w = await newWorker();
+      await applyMany(w, 3);
+      await domainEvent('worker.registration_completed', { workerId: w });
+      await fireAll(w, 'P0');
+      const [sentRow, ...rest] = await outbox(w);
+      expect(rest).toEqual([]);
+      expect(sentRow).toMatchObject({ template_slug: SLUG, variables: { 2: '3' } });
+    });
+
+    it('three pending and the template not registered: the usual text goes out', async () => {
+      const w = await newWorker();
+      await applyMany(w, 3);
+      await domainEvent('worker.registration_completed', { workerId: w });
+      await fireAll(w, 'P0');
+      expect((await outbox(w)).map((r) => r.template_slug)).toEqual(['regua_p0_es_ar']);
+    });
+
+    it('counts the current one plus the ones still to come: not the ignored to the end, the closed nor the system invite', async () => {
+      const w = await newWorker();
+      const [ignored, closed, other, current] = await applyMany(w, 4);
+      await apply(w, { source: 'system' });
+      expect(await facts.pendingPrescreenings(w, current)).toBe(4);
+      const s = (await repo.openInstance({ regua: 'R03_PRESCREENING', workerId: w, jobPostingId: ignored, startedAt: new Date(Date.now() - 60_000) }))!;
+      await pool.query(`UPDATE regua_instances SET ended_at = now(), end_reason = 'SEQUENCE_FINISHED' WHERE id = $1`, [s.id]);
+      expect(await facts.pendingPrescreenings(w, current)).toBe(3);
+      await pool.query(`UPDATE job_postings SET status = 'CLOSED' WHERE id = $1`, [closed]);
+      expect(await facts.pendingPrescreenings(w, current)).toBe(2);
+      await pool.query(`UPDATE job_postings SET status = 'CLOSED' WHERE id = $1`, [other]);
+      expect(await facts.pendingPrescreenings(w, current)).toBe(1);
+    });
+  });
+
   it('three sequences open before the rule: only the oldest sends, the other two end', async () => {
     const w = await newWorker();
     const vacancies = await applyMany(w, 3);

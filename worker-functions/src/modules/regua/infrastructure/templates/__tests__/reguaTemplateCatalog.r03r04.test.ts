@@ -84,10 +84,10 @@ describe('baixa (DF-13/DF-20) nas Réguas 03-04', () => {
   const em = r34.filter((t): t is EmailTemplate => t.medium === 'EMAIL');
   const wa = r34.filter((t): t is WhatsAppTemplate => t.medium === 'WHATSAPP');
 
-  it('os 29 blocos viram 58 entradas (2 idiomas)', () => {
-    expect(r34).toHaveLength(58);
-    expect(em).toHaveLength(28); // 14 blocos de e-mail × 2 idiomas
-    expect(wa).toHaveLength(30); // 15 blocos de WhatsApp × 2 idiomas (P-L3 tem A e B)
+  it('os 29 blocos da fonte e os 4 agrupados da spec 137 viram 66 entradas (2 idiomas)', () => {
+    expect(r34).toHaveLength(66);
+    expect(em).toHaveLength(32); // 16 blocos de e-mail × 2 idiomas
+    expect(wa).toHaveLength(34); // 17 blocos de WhatsApp × 2 idiomas (P-L3 tem A e B)
   });
 
   it('todo e-mail tem {link_baixa} no HTML e em links[]', () => {

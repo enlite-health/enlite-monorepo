@@ -39,7 +39,7 @@ const VACANCIES: WorkerVacancyRow[] = [{ jobPostingId: 'j1', title: '12-3' }, { 
 const build = (rows: Partial<Rows> = {}) =>
   new PgReguaMessageComposer(
     fakePool({ vacancy: VACANCY, encuadre: ENCUADRE, missing: ['criminal_record_url', 'resume_cv_url'], ...rows }),
-    names, new HmacActionTokens('s3cret'), { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => VACANCIES },
+    names, new HmacActionTokens('s3cret'), { now: () => NOW }, 'https://api.test', { listWorkerVacancies: async () => VACANCIES }, { pendingPrescreenings: async () => 1 },
   );
 const instance = { id: 'i1', regua: 'R01_INVITE', workerId: 'w1', jobPostingId: 'j1', startedAt: NOW, endedAt: null, endReason: null } as ReguaInstanceRow;
 const step = (stepCode: string, medium: string, variant = 'NONE'): ReguaStepRow =>

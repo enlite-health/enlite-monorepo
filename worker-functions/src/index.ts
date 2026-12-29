@@ -1101,6 +1101,7 @@ const reguaFire = new FireStepUseCase({
   facts: new PgReguaFactsReader(dbPool),
   composer: new PgReguaMessageComposer(
     dbPool, tokenService, reguaTokens, { now: () => new Date() }, process.env.REGUA_LINK_PUBLIC_BASE_URL ?? 'https://api.enlite.health', reguaRepo,
+    new PgReguaFactsReader(dbPool),
   ),
   outbox: new PgReguaOutbox(dbPool, cloudTasksClient, reportError),
   email: buildReguaEmailSender(),
