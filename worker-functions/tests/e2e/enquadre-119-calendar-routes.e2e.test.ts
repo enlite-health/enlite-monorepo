@@ -3,12 +3,12 @@
  * chamado: a API viva não tem ponto de injeção do gateway, então o ramo "token certo + estado exists" (que leria o Google) fica
  * FORA daqui; ele é provado pela classe, com Google falso, em `enquadre-119-import-calendar-rsvps.e2e.test.ts`.
  * Aqui: webhook com token errado / canal desconhecido / sem cabeçalhos / handshake `sync` → 200 SEM efeito (cursor e canal
- * intactos); renew sem segredo → 403 · com segredo e sem ENQUADRE_CALENDAR_WEBHOOK_URL → 503 (nada criado).
- * "Sem efeito" no banco NÃO distingue "rejeitou" de "aceitou e a leitura do Google falhou" (sem credencial ela falha, a transação
- * dá rollback e o webhook ainda responde 200). Quem distingue é o advisory lock da agenda: o teste segura o lock numa transação
- * própria e dispara o webhook; se o controller aceitou, o import fica ESPERANDO o lock (visível em `pg_locks`, granted=false) —
- * se recusou, responde na hora sem tocar o lock. O caso `token certo + exists` é o controle positivo (o instrumento enxerga
- * aceitação). Massa sintética, apagada no afterAll.
+ * intactos); renew sem segredo → 403 · com segredo e sem ENQUADRE_CALENDAR_WEBHOOK_URL → 500 (imports, creates no channel).
+ * "No effect" in the database does NOT tell "rejected" from "accepted and the Google read failed" (without credentials it fails and
+ * the webhook still answers 200). The instrument: the test holds `LOCK TABLE enquadre_events IN ACCESS EXCLUSIVE MODE` and fires the
+ * webhook; if the controller accepted, the import's first SELECT WAITS for the table (visible in `pg_locks`, granted=false) —
+ * if it rejected, it answers right away. The `valid token + exists` case is the positive control (the instrument sees
+ * acceptance). Synthetic data, removed in afterAll.
  */
 import { createHash } from 'crypto';
 import { Pool } from 'pg';
@@ -52,25 +52,25 @@ describe('spec 119 — rotas do Calendar pela borda (webhook + renew) @integrati
     await pool.end();
   });
 
-  /** Dispara o webhook com o lock da agenda preso por nós; devolve se o import chegou a esperar por ele (= o controller aceitou). */
+  /** Fires the webhook while we hold `enquadre_events`; says whether the import came to wait for it (= the controller accepted). */
   async function dispararEVerSeAceitou(headers: Record<string, string>): Promise<{ aceito: boolean; status: number }> {
-    const key = `enquadre-rsvp:${CAL}`;
     const holder = await pool.connect();
     try {
       await holder.query('BEGIN');
-      await holder.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [key]);
+      await holder.query('LOCK TABLE enquadre_events IN ACCESS EXCLUSIVE MODE');
       let settled = false;
       const request = api.post(WEBHOOK, {}, { headers }).finally(() => { settled = true; });
       let aceito = false;
       for (let i = 0; i < 60 && !aceito && !settled; i++) {
+        // `calendar_rsvp_seen` marks the import's own SELECT: other sessions waiting on the table do not count.
         const { rows } = await pool.query(
-          `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 0)`,
-          [key],
+          `SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+            WHERE l.relation = 'enquadre_events'::regclass AND NOT l.granted AND a.query LIKE '%calendar_rsvp_seen%'`,
         );
         aceito = rows.length > 0;
         if (!aceito) await new Promise((r) => setTimeout(r, 50));
       }
-      await holder.query('COMMIT'); // solta o lock: o import (se aceito) segue, falha sem credencial e o webhook responde 200
+      await holder.query('COMMIT'); // releases the table: the import (if accepted) goes on, fails without credentials, webhook answers 200
       return { aceito, status: (await request).status };
     } finally {
       await holder.query('ROLLBACK').catch(() => undefined);
@@ -94,7 +94,7 @@ describe('spec 119 — rotas do Calendar pela borda (webhook + renew) @integrati
     it('channel id desconhecido (com token certo de outro canal): 200 e nada muda', () => semEfeito(hdr(`${RUN}-nao-existe`, TOKEN)));
     it('sem cabeçalhos do Google: 200 e nada muda', () => semEfeito({}));
     it('token certo + handshake `sync`: 200, não lê o Google, cursor intacto', () => semEfeito(hdr(CHANNEL, TOKEN, 'sync')));
-    it('controle positivo: token certo + `exists` ESPERA o lock da agenda (o instrumento enxerga aceitação)', async () => {
+    it('controle positivo: token certo + `exists` reads the database (the instrument sees acceptance)', async () => {
       const { aceito, status } = await dispararEVerSeAceitou(hdr(CHANNEL, TOKEN));
       expect(aceito).toBe(true);
       expect(status).toBe(200);
@@ -111,11 +111,12 @@ describe('spec 119 — rotas do Calendar pela borda (webhook + renew) @integrati
     it('segredo errado: 403', async () => {
       expect((await api.post(RENEW, {}, { headers: { 'X-Internal-Secret': `${INTERNAL_SECRET}-x` } })).status).toBe(403);
     });
-    it('com o segredo e sem ENQUADRE_CALENDAR_WEBHOOK_URL: 503 e nada criado', async () => {
+    it('with the secret and without ENQUADRE_CALENDAR_WEBHOOK_URL: 500 through errors > 0 and no channel created', async () => {
       const before = await totalChannels();
       const res = await api.post(RENEW, {}, { headers: { 'X-Internal-Secret': INTERNAL_SECRET } });
-      expect(res.status).toBe(503);
-      expect(res.data).toMatchObject({ success: false });
+      expect(res.status).toBe(500);
+      expect(res.data).toMatchObject({ success: false, created: 0, renewed: 0 });
+      expect(res.data.errors).toBeGreaterThan(0);
       expect(await totalChannels()).toBe(before);
     });
   });

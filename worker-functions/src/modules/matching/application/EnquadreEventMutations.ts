@@ -54,6 +54,11 @@ export interface EnquadreEventMutationsDeps extends Pick<EnquadreEventServiceDep
   now?: () => Date;
 }
 
+/** The COMPLETE guest list of an event: host + every active participant with an e-mail. The screen and the hourly job share it. */
+export function desiredGuestEmails(hostEmail: string, participants: ReadonlyArray<{ email: string | null }>): string[] {
+  return [hostEmail, ...participants.map((p) => (p.email ?? '').trim()).filter((e) => e.length > 0)];
+}
+
 /**
  * EnquadreEventMutations — acrescentar/tirar convocado, cancelar, marcar resultado e encerrar o evento (spec 052, T-30c).
  * Toda mutação roda numa transação (`withActorContext`) sobre o evento TRAVADO (`FOR UPDATE`), que precisa ser da vaga da rota
@@ -205,7 +210,7 @@ export class EnquadreEventMutations {
   /** Lista COMPLETA de convidados (entrevistadora + participantes ATIVOS agora) → Google. Falhou → erro 502 e ROLLBACK. */
   private async syncAttendees(client: PoolClient, ev: LockedEventRow, vacancyId: string): Promise<void> {
     const active = await this.repo.listActiveParticipants(client, ev.id);
-    const emails = [ev.host_email, ...active.map((p) => (p.email ?? '').trim()).filter((e) => e.length > 0)];
+    const emails = desiredGuestEmails(ev.host_email, active);
     try {
       if (!ev.calendar_event_id) throw new Error('evento sem id no Google');
       await this.deps.calendar.setEventAttendees(this.calendarIdOf(ev), ev.calendar_event_id, this.deps.impersonateEmail, emails);

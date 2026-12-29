@@ -9,8 +9,10 @@ jest.mock('@shared/logging', () => ({
   reportError: jest.fn(),
 }));
 jest.mock('../moveApplicationStage', () => ({ moveApplicationStage: jest.fn() }));
+jest.mock('../../infrastructure/GoogleCalendarEventFinder', () => ({ getAccessToken: jest.fn(async () => 'fake-token') }));
 
 import { FakeAdmissionCalendar } from '../../infrastructure/doubles/FakeAdmissionCalendar';
+import { AdmissionCalendarService } from '../../infrastructure/AdmissionCalendarService';
 import { UnavailableAdmissionCalendar } from '../../infrastructure/doubles/UnavailableAdmissionCalendar';
 import { EnquadreEventMutations } from '../EnquadreEventMutations';
 import { moveApplicationStage } from '../moveApplicationStage';
@@ -128,6 +130,25 @@ describe('addParticipants / removeParticipant', () => {
     );
     await expect(t.mutations.addParticipants(VACANCY, EVENT, ['w-02'], ACTOR)).rejects.toMatchObject({ code: 'CALENDAR_UPDATE_FAILED' });
     expectRolledBack(t);
+  });
+
+  it('spec 140 CA-3: 3 conflicts in a row on the real calendar adapter → CALENDAR_UPDATE_FAILED and ROLLBACK', async () => {
+    const realFetch = global.fetch;
+    const fetchMock = jest.fn(async (_url: string, init: RequestInit = {}) => (init.method === 'PATCH'
+      ? { ok: false, status: 412 }
+      : { ok: true, status: 200, json: async () => ({ etag: '"v1"', attendees: [] }) }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const t = build(
+        { active: [P('02')], available: [{ id: 'w-02', email: 'prestador.02@example.test' }] },
+        { calendar: new AdmissionCalendarService({ NODE_ENV: 'production' }) },
+      );
+      await expect(t.mutations.addParticipants(VACANCY, EVENT, ['w-02'], ACTOR)).rejects.toMatchObject({ code: 'CALENDAR_UPDATE_FAILED' });
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(3);
+      expectRolledBack(t);
+    } finally {
+      global.fetch = realFetch;
+    }
   });
 
   it('(3) tirar: a lista enviada ao Google não tem o convocado tirado', async () => {
