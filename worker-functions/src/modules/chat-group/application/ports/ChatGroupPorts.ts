@@ -33,3 +33,8 @@ export interface ChatGroupReaderPort {
   /** Root person of the login, `null` when the person has no login identity. */
   findPersonId(uid: string): Promise<string | null>;
 }
+
+export interface SyncCandidatesPort {
+  /** Patients of the country whose status keeps a group (`SYNC`). */
+  listSyncCandidates(country: string): Promise<string[]>;
+}

@@ -99,6 +99,8 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       // rota própria em `App.tsx` por desenho (não é uma tela, é uma chamada de fundo).
       'own_presence:update',
       'patient:write',
+      // spec 134: `patient_chat:join` only decides who is put in the patient's chat group (back sync); no screen, no route.
+      'patient_chat:join',
       'patient_clinical:write',
       'patient_service_team:update',
       // Spec 051 (F1): trocar o status do paciente por fora da FSM. Decidida no back por
