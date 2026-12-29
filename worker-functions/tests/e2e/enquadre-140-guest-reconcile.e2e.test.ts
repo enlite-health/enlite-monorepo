@@ -66,8 +66,8 @@ describe('hourly guest correction (spec 140, CA-13) @integration', () => {
 
   const repo = new EnquadreEventRepository();
   const calendar = new AdmissionCalendarService({ NODE_ENV: 'production' });
-  const reconciler = (db: Pool = pool) =>
-    new ReconcileEnquadreGuests({ db, gateway, calendar, env: ENV, impersonateEmail: 'operacao@example.test', repo });
+  const reconciler = (db: Pool = pool, env: Record<string, string> = ENV) =>
+    new ReconcileEnquadreGuests({ db, gateway, calendar, env, impersonateEmail: 'operacao@example.test', repo });
 
   async function person(email?: string): Promise<Person> {
     seq += 1;
@@ -207,6 +207,14 @@ describe('hourly guest correction (spec 140, CA-13) @integration', () => {
     expect([listed, writes]).toEqual([0, 0]);
   });
 
+  it('database error on the re-read under the lock: 0 writes, the event counts as failed', async () => {
+    const [a, b] = [await person(), await person()];
+    await seed([a, b], [{ email: HOST }, { email: a.email }]);
+    jest.spyOn(repo, 'listActiveGuests').mockRejectedValueOnce(new Error('db down'));
+    expect(await reconciler().execute(CAL)).toEqual({ ...nothing, failed: 1 });
+    expect(writes).toBe(0);
+  });
+
   it('Google listing error: 0 writes', async () => {
     await seed([await person()], [{ email: HOST }]);
     afterSnapshot = async () => { throw new Error('google down'); };
@@ -234,15 +242,15 @@ describe('hourly guest correction (spec 140, CA-13) @integration', () => {
   });
 
   it.each([
-    ['refused by the guest policy', `someone.${RUN}@outside.test`],
-    ['invalid', `not-an-email-${RUN}`],
-  ])('new e-mail %s: the event is not written and the old guest stays', async (_name, bad) => {
+    ['refused by the guest policy', `someone.${RUN}@outside.test`, ENV.ENQUADRE_GUEST_POLICY],
+    ['invalid', `not-an-email-${RUN}`, 'all'], // production policy: the format check is the only barrier
+  ])('new e-mail %s: the event is not written and the old guest stays', async (_name, bad, policy) => {
     const [a, b] = [await person(), await person()];
     const s = await seed([a, b]);
     const before = structuredClone(guests(s));
     await setEmail(b, `${seq}-${bad}`);
 
-    expect(await reconciler().execute(CAL)).toEqual({ ...nothing, skipped: 1 });
+    expect(await reconciler(pool, { ...ENV, ENQUADRE_GUEST_POLICY: policy }).execute(CAL)).toEqual({ ...nothing, skipped: 1 });
 
     expect([writes, guests(s)]).toEqual([0, before]);
   });
