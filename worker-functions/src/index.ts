@@ -160,6 +160,7 @@ import { createTransitCorridorRoutes } from '@modules/matching/interfaces/routes
 import { GetTransitCorridorUseCase } from '@modules/matching/application/GetTransitCorridorUseCase';
 import { GoogleTransitDirections } from '@modules/matching/infrastructure/GoogleTransitDirections';
 import { DomainEventProcessor } from '@shared/events/DomainEventProcessor';
+import { buildChatGroupSync } from '@modules/chat-group/infrastructure/buildChatGroupSync';
 import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogService';
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { TherapeuticContactReminderHealthService } from '@shared/events/TherapeuticContactReminderHealthService';
@@ -1084,6 +1085,8 @@ domainEventProcessor.registerHandler(
   'worker.mirror_requested',
   createAnaCareMirrorHandler(),
 );
+// spec 134: itinerary/status writes leave this event; chat-service being down never touches them.
+domainEventProcessor.registerHandler('patient_chat.sync_requested', buildChatGroupSync(dbPool).handler);
 
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);

@@ -35,7 +35,8 @@ function montar(over: { candidatos?: Record<string, string[]>; outcomes?: Record
     }),
   };
   const alert = { execute: jest.fn(async () => ({ ...failAlert, failures: over.alertFailures ?? 0 })) };
-  return { uc: new ItineraryDailyRoutineUseCase(runs as never, derivation as never, alert as never), runs, derivation, alert };
+  const chatGroups = jest.fn(async (_country: string) => 0);
+  return { uc: new ItineraryDailyRoutineUseCase(runs as never, derivation as never, alert as never, chatGroups), runs, derivation, alert, chatGroups };
 }
 
 describe('ItineraryDailyRoutineUseCase (spec 069 F4)', () => {
@@ -85,6 +86,15 @@ describe('ItineraryDailyRoutineUseCase (spec 069 F4)', () => {
     derivation.run.mockRejectedValueOnce('texto solto');
     await uc.execute({ now: NOW, countries: ['AR'] });
     expect(mockReportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'texto solto' }), expect.anything());
+  });
+
+  it('spec 134: the chat groups of each country are synced after its derivation and their failures are counted', async () => {
+    const { uc, runs, chatGroups } = montar();
+    chatGroups.mockImplementation(async (country) => (country === 'AR' ? 2 : 0));
+    const r = await uc.execute({ now: NOW, countries: ['AR', 'BR'] });
+    expect(chatGroups.mock.calls).toEqual([['AR'], ['BR']]);
+    expect([r.countries.AR.failures, r.countries.BR.failures]).toEqual([2, 0]);
+    expect(runs.finish.mock.calls.map((c) => [c[1], c[3]])).toEqual([['AR', 2], ['BR', 0]]);
   });
 
   it('construtor sem argumentos monta as dependências reais (derivação, repositório, alerta)', () => {
