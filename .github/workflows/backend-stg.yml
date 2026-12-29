@@ -137,10 +137,10 @@ jobs:
           # foi exatamente assim que o ensaio de rollback 1.R falhou em 14/08 (revert
           # tirou a flag do YAML, a revisão nasceu com enlite_app + flag herdada e o
           # assert de boot recusou). Rollback só funciona com overwrite.
-          # Stage não chama API real de terceiro (D458): sem Twilio, SendGrid,
+          # Stage não chama API real de terceiro (D458): sem Twilio, SendGrid, Google Maps,
           # Google Calendar (impersonate) nem credencial do Ana Care; ANACARE_HOURS_SOURCE=fake.
-          # Spec 142: Google Maps uses a stage-only key with daily cap; calendar ids are fake
-          # (ADMISSION_EXTERNALS=fake swaps the calendar for a double).
+          # Spec 142 exception for Google Maps only: stage-only key with daily cap. Calendar ids
+          # are fake (ADMISSION_EXTERNALS=fake swaps the calendar for a double).
           # Com `overwrite`, tirar a chave daqui a remove da revisão.
           env_vars_update_strategy: overwrite
           secrets_update_strategy: overwrite
