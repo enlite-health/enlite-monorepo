@@ -364,6 +364,8 @@ describe('cellsForaDeRota — a 2ª fonte do catálogo (B1 do gate `revisao-pr`)
       'patient:create', 'patient:update',
       'patient_address:create', 'patient_address:update', 'patient_address:delete',
       'patient_chat:create', 'patient_chat:update',
+      // spec 134: who is staff in the patient's chat group, decided by the sync (`PgChatGroupReader`); no route.
+      'patient_chat:join',
       // Spec 022 (chat interno por paciente, 20/09): as 5 células novas — 4 de
       // `patient_conversation` (família `admin.patients`) e `staff_directory:read`
       // (família `admin.users`). Ambas as rotas reais existem (`adminConversationRoutes.ts`,
