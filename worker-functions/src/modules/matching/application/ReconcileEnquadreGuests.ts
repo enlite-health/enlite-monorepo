@@ -11,7 +11,7 @@ import {
   parseGuestPolicy,
   type EnquadreEnv,
 } from '../domain/enquadreCalendarConfig';
-import { mergeAttendees } from '../domain/mergeAttendees';
+import { emailKey, mergeAttendees } from '../domain/mergeAttendees';
 import { desiredGuestEmails } from './EnquadreEventMutations';
 import { hasValidEmail, type EnquadreEventServiceDeps } from './EnquadreEventService';
 import type { ImportRsvpsGateway } from './ImportCalendarRsvps';
@@ -44,8 +44,6 @@ export class IncompleteGuestReadError extends Error {
 function assertCompleteRead(rows: ReadonlyArray<{ participant_id: string | null; worker_found: boolean }>): void {
   if (rows.some((r) => r.participant_id && !r.worker_found)) throw new IncompleteGuestReadError();
 }
-
-const norm = (email: string) => email.trim().toLowerCase();
 
 /**
  * ReconcileEnquadreGuests (spec 140 DF-11) — hourly correction, us → Google: every upcoming open enquadre whose guest set differs
@@ -120,8 +118,8 @@ export class ReconcileEnquadreGuests {
       logger.warn({ invalid }, 'enquadre.guest_reconcile_invalid_email');
       return false;
     }
-    const invited = new Set(google.attendees.map((a) => norm(a.email ?? '')));
-    const fresh = rows.map((r) => (r.email as string).trim()).filter((e) => !invited.has(norm(e)));
+    const invited = new Set(google.attendees.map((a) => emailKey(a.email ?? '')));
+    const fresh = rows.map((r) => (r.email as string).trim()).filter((e) => !invited.has(emailKey(e)));
     try {
       if (fresh.length > 0) assertGuestsAllowed(parseGuestPolicy(this.deps.env), fresh);
       return true;
