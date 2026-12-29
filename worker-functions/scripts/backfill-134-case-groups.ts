@@ -10,7 +10,6 @@
  *
  * Output: counts only. A patient uuid appears only in a failure line.
  */
-import { patientRefOf } from '@modules/case/domain/patientRef';
 import { googleIdTokenHeaders, type IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
 import type { ChatGroupReaderPort, ChatOrdersPort, SyncCandidatesPort } from '@modules/chat-group/application/ports/ChatGroupPorts';
 import { refusedOrders, SyncPatientChatGroupUseCase } from '@modules/chat-group/application/SyncPatientChatGroupUseCase';
