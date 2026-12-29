@@ -181,7 +181,7 @@ resource "google_logging_metric" "enquadre_calendar_watch_renew_ok" {
   project     = var.project_id
   name        = "enquadre_calendar_watch_renew_ok"
   description = "Runs of enquadre.calendar_watch_job that finished with errors=0."
-  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"worker-functions\" AND jsonPayload.msg=\"enquadre.calendar_watch_job\" AND jsonPayload.errors=0"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"worker-functions\" AND jsonPayload.message=\"enquadre.calendar_watch_job\" AND jsonPayload.errors=0"
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -211,7 +211,7 @@ resource "google_monitoring_alert_policy" "enquadre_calendar_watch_renew_5xx" {
 
       ## Primeiro passo
       Logs do serviço `worker-functions` (southamerica-west1) filtrando `httpRequest.requestUrl:"calendar-watch/renew"` e
-      `jsonPayload.msg="enquadre.calendar_watch_job_failed"`. Conferir se a variável `ENQUADRE_CALENDAR_WEBHOOK_URL` existe
+      `jsonPayload.message="enquadre.calendar_watch_job_failed"`. Conferir se a variável `ENQUADRE_CALENDAR_WEBHOOK_URL` existe
       na revisão que está servindo e se o último deploy mexeu nela.
     EOT
   }
@@ -262,7 +262,7 @@ resource "google_monitoring_alert_policy" "enquadre_calendar_watch_renew_missing
 
       ## Primeiro passo
       `gcloud scheduler jobs describe enquadre-calendar-watch-renew --location=southamerica-east1` (pausado? último status?).
-      Se o job roda, ler nos logs do `worker-functions` o `errors` de `jsonPayload.msg="enquadre.calendar_watch_job"` e o
+      Se o job roda, ler nos logs do `worker-functions` o `errors` de `jsonPayload.message="enquadre.calendar_watch_job"` e o
       `errorName` de `enquadre.calendar_watch_job_failed`.
     EOT
   }
