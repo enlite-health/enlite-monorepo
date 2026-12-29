@@ -37,6 +37,8 @@ export interface LockedRecruitmentPatient {
   id: string;
   status: string;
   case_number: number | null;
+  /** `patients.is_test` (D664): the vacancy launched from this patient is born in the same realm. */
+  is_test: boolean;
   insurance_informed: string | null;
   has_verified_active_coverage: boolean;
   /** Contagem (nunca valor) de diagnósticos ativos; vem como string do `pg`. */
@@ -79,11 +81,13 @@ export async function lockRecruitmentContext(
     id: string;
     status: string;
     case_number: number | null;
+    is_test: boolean;
     insurance_informed: string | null;
     has_verified_active_coverage: boolean;
     active_dx_count: string;
   }>(
     `SELECT id, status, case_number,
+              COALESCE(is_test, false) AS is_test,
               insurance_informed,
               -- Hotfix gate-cobertura-verificada-vacante (28/09): caminho NOVO da cobertura
               -- (patient_insurance_verified, migration 305/312) — o gate deixa de conhecer só

@@ -55,6 +55,8 @@ interface DispatchOpts {
     id: string;
     status: string;
     case_number: number | null;
+    /** `patients.is_test` (D664). Default false: a real patient. */
+    is_test?: boolean;
     insurance_informed?: string | null;
     /** Hotfix gate-cobertura-verificada-vacante (28/09) — default false (mesma régua do legado). */
     has_verified_active_coverage?: boolean;
@@ -101,13 +103,14 @@ function makeClient(opts: DispatchOpts) {
     }
     if (sql.includes('FROM patients') && sql.includes('FOR UPDATE')) {
       if (!opts.patientRow) return { rowCount: 0, rows: [] };
-      const { id, status, case_number, insurance_informed, has_verified_active_coverage, active_dx_count } = opts.patientRow;
+      const { id, status, case_number, is_test, insurance_informed, has_verified_active_coverage, active_dx_count } = opts.patientRow;
       return {
         rowCount: 1,
         rows: [{
           id,
           status,
           case_number,
+          is_test: is_test ?? false,
           insurance_informed: insurance_informed ?? null,
           has_verified_active_coverage: has_verified_active_coverage ?? false,
           active_dx_count: active_dx_count ?? '1',
@@ -216,6 +219,18 @@ describe('ActivateRecruitmentUseCase', () => {
         is_test: false,
       }),
     );
+  });
+
+  it('test patient → the vacancy is born in the test realm (is_test = true)', async () => {
+    // A real vacancy of a test patient is hidden from test providers and shown to real ones (prd, 29/12/2026).
+    const { promise } = run({
+      patientRow: { id: PATIENT_ID, status: 'ADMISSION', case_number: 100, is_test: true, insurance_informed: 'Particular' },
+      serviceRow: READY_SERVICE,
+      vacancyNumber: 500,
+      insertedId: 'vac-42',
+    });
+    await promise;
+    expect(mockBuildInsertParams).toHaveBeenCalledWith(expect.objectContaining({ is_test: true }));
   });
 
   it('case_number nativo (≥1000, migration 459) → computedTitle usa formatCaseTitle: "CASO EN{n}-{m}"', async () => {
