@@ -205,4 +205,27 @@ describe('chat group sync — real database', () => {
     refused = null;
   });
 
+  it('the daily run takes a patient with a failed event of the last 7 days, whatever the status', async () => {
+    const gone = await one(
+      `INSERT INTO patients (clickup_task_id, first_name, last_name, country, status) VALUES ('QA134-D', 'QA', 'Discharged QA', 'AR', 'ACTIVE') RETURNING id`,
+    );
+    await db.admin.query(`UPDATE patients SET status = 'DISCHARGED' WHERE id = $1`, [gone]);
+    const dailyCloses = async (): Promise<number> => {
+      posts.length = 0;
+      expect(await sync().syncCountry('AR')).toBe(0);
+      return posts.filter((url) => url.endsWith('/close')).length;
+    };
+    const event = await one(
+      `INSERT INTO domain_events (event, payload, status, processed_at)
+       VALUES ('patient_chat.sync_requested', jsonb_build_object('patientId', $1::text), 'failed', now() - interval '8 days') RETURNING id`,
+      [gone],
+    );
+    expect(await dailyCloses()).toBe(0); // too old
+    await db.admin.query(`UPDATE domain_events SET processed_at = now(), status = 'processed' WHERE id = $1`, [event]);
+    expect(await dailyCloses()).toBe(0); // not failed
+    await db.admin.query(`UPDATE domain_events SET status = 'failed' WHERE id = $1`, [event]);
+    expect(await dailyCloses()).toBe(1);
+    expect(await reader.listSyncCandidates('AR')).toEqual(expect.arrayContaining([patientId, gone]));
+    expect(await reader.listSyncCandidates('BR')).toEqual([]);
+  });
 });

@@ -35,6 +35,6 @@ export interface ChatGroupReaderPort {
 }
 
 export interface SyncCandidatesPort {
-  /** Patients of the country whose status keeps a group (`SYNC`). */
+  /** Patients of the country whose status keeps a group (`SYNC`), plus those with a sync event that failed in the last 7 days. */
   listSyncCandidates(country: string): Promise<string[]>;
 }

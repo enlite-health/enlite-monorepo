@@ -56,7 +56,12 @@ export class PgChatGroupReader implements ChatGroupReaderPort, SyncCandidatesPor
 
   async listSyncCandidates(country: string): Promise<string[]> {
     const rows = await this.rows<{ id: string }>(
-      `SELECT id FROM patients WHERE country = $1 AND deleted_at IS NULL AND status = ANY($2::text[]) ORDER BY id`,
+      `SELECT id FROM patients WHERE country = $1 AND deleted_at IS NULL AND status = ANY($2::text[])
+       UNION
+       SELECT p.id FROM domain_events e JOIN patients p ON p.id::text = e.payload->>'patientId'
+        WHERE e.event = 'patient_chat.sync_requested' AND e.status = 'failed' AND e.processed_at >= now() - interval '7 days'
+          AND p.country = $1 AND p.deleted_at IS NULL
+       ORDER BY id`,
       [country, SYNC_STATUSES],
     );
     return rows.map((r) => r.id);
