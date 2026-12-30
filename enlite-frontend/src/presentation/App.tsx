@@ -12,6 +12,7 @@ import { FeatureRouteGate } from './components/features/access';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { CrashNow } from './components/RouteErrorBoundary/__CrashNow';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { ChatDocumentBoundary } from './components/features/chat/ChatDocumentBoundary';
 
 // Import direto — páginas e layout carregam junto com o bundle admin
 import { AdminLayout } from './components/templates/AdminLayout/AdminLayout';
@@ -150,7 +151,7 @@ export function App() {
       <NewVersionBanner />
       <Toaster />
       <InviteProgressPanel />
-      <Routes>
+      <ChatDocumentBoundary><Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/no-access" element={<NoAccessPage />} />
         <Route path={WORKER_ACCOUNT_CHECK_ROUTE} element={<WorkerAccountCheckPage />} />
@@ -338,7 +339,7 @@ export function App() {
         </Route>
         {/* Catch-all: rota desconhecida redireciona para home */}
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes></ChatDocumentBoundary>
     </BrowserRouter>
   );
 }

@@ -20,6 +20,9 @@ ARG VITE_PRESCREENING_BFF_URL
 # liga é o workflow do front da STAGE (frontend-stg.yml); frontend-prd.yml NÃO passa este build-arg,
 # então em PRD a env fica ausente e a flag lê como false (achado da revisão do PR-4, item 6).
 ARG VITE_PATIENT_PHOTO_ENABLED
+# Spec 134: chat engine. The API key is public by nature (it ships in the browser bundle). Empty = the chat page shows its error.
+ARG VITE_CHAT_BASE_URL
+ARG VITE_CHAT_API_KEY
 
 # Tornar disponíveis como ENV durante o build
 ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY
@@ -37,6 +40,8 @@ ENV VITE_USE_PUBLIC_JOBS_API=$VITE_USE_PUBLIC_JOBS_API
 ENV VITE_ASSISTANTS_SERVICE_URL=$VITE_ASSISTANTS_SERVICE_URL
 ENV VITE_PRESCREENING_BFF_URL=$VITE_PRESCREENING_BFF_URL
 ENV VITE_PATIENT_PHOTO_ENABLED=$VITE_PATIENT_PHOTO_ENABLED
+ENV VITE_CHAT_BASE_URL=$VITE_CHAT_BASE_URL
+ENV VITE_CHAT_API_KEY=$VITE_CHAT_API_KEY
 
 # Instalar pnpm globalmente
 RUN npm install -g pnpm@8.15.5
