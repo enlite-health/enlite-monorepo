@@ -35,6 +35,6 @@ export interface ChatGroupReaderPort {
 }
 
 export interface SyncCandidatesPort {
-  /** Patients of the country whose status keeps a group (`SYNC`), the discharged ones who ever had an allocation, plus those with a sync event that failed in the last 7 days. */
+  /** Patients of the country whose status keeps a group (`SYNC`), the discharged ones with an allocation whose discharge or last allocation end is recent, plus those with a sync event that failed in the last 7 days. */
   listSyncCandidates(country: string): Promise<string[]>;
 }
