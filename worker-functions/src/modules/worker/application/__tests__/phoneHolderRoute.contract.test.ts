@@ -29,7 +29,7 @@ import { AccountLinkService } from '../../../account-link/AccountLinkService';
 import { AccountLinkError } from '../../../account-link/AccountLinkTypes';
 import { IMPORT_PREFIXES, routePhoneHolder } from '../isClaimableWorker';
 
-type Holder = { id: string; authUid: string; email: string; absorbed?: boolean };
+type Holder = { id: string; authUid: string; email: string; absorbed?: boolean; route: 'claim' | 'link' | 'team' };
 const PHONE = '5491155550001';
 
 async function startOutcome(h: Holder): Promise<string> {
@@ -62,15 +62,15 @@ async function lookupOutcome(h: Holder): Promise<string> {
   }
 }
 
-const REAL: Holder = { id: 'h', authUid: 'Xe9eHnchqVbWAbCdEfGhIjKlMnOp', email: 'real@gmail.com' };
+const REAL: Holder = { id: 'h', authUid: 'Xe9eHnchqVbWAbCdEfGhIjKlMnOp', email: 'real@gmail.com', route: 'link' };
 const HOLDERS: Array<[string, Holder]> = [
   ['real login', REAL],
-  ...IMPORT_PREFIXES.map((p): [string, Holder] => [`import ${p}`, { id: 'h', authUid: `${p}x`, email: 'x@enlite.import' }]),
-  ['caseimport_ (the 2026-12-30 holder)', { id: 'h', authUid: 'caseimport_x', email: 'caseimport_x@enlite.import' }],
-  ['talentum_ (synthetic, never claimable)', { id: 'h', authUid: 'talentum_x', email: 'x@gmail.com' }],
-  ['unknown prefix with import e-mail', { id: 'h', authUid: 'futureimport_x', email: 'x@enlite.import' }],
-  ['real uid with import e-mail', { id: 'h', authUid: REAL.authUid, email: 'x@enlite.import' }],
-  ['import that absorbed a real login', { id: 'h', authUid: 'anacareimport_x', email: 'x@enlite.import', absorbed: true }],
+  ...IMPORT_PREFIXES.map((p): [string, Holder] => [`import ${p}`, { id: 'h', authUid: `${p}x`, email: 'x@enlite.import', route: 'claim' }]),
+  ['caseimport_ (the 2026-12-30 holder)', { id: 'h', authUid: 'caseimport_x', email: 'caseimport_x@enlite.import', route: 'claim' }],
+  ['talentum_ (synthetic, never claimable)', { id: 'h', authUid: 'talentum_x', email: 'x@gmail.com', route: 'team' }],
+  ['unknown prefix with import e-mail', { id: 'h', authUid: 'futureimport_x', email: 'x@enlite.import', route: 'team' }],
+  ['real uid with import e-mail', { id: 'h', authUid: REAL.authUid, email: 'x@enlite.import', route: 'team' }],
+  ['import that absorbed a real login', { id: 'h', authUid: 'anacareimport_x', email: 'x@enlite.import', absorbed: true, route: 'team' }],
 ];
 
 describe('phone holder: start and account-link never point at each other in silence', () => {
@@ -81,6 +81,9 @@ describe('phone holder: start and account-link never point at each other in sile
     const startWarned = warn.mock.calls.some(([e]) => e?.msg === 'phone_holder_dead_end');
     const lookup = await lookupOutcome(holder);
 
+    expect({ claim: 'claim', link: 'PHONE_IN_USE', team: 'PHONE_IN_USE' }[holder.route]).toBe(start);
+    expect({ claim: 'USE_CLAIM', link: 'LINK_OFFERED', team: 'USE_CLAIM' }[holder.route]).toBe(lookup);
+    expect(startWarned).toBe(holder.route === 'team');
     const codeSent = start === 'claim';
     const linkOffered = start === 'PHONE_IN_USE' && lookup === 'LINK_OFFERED';
     const deadEndWithAlarm = start === 'PHONE_IN_USE' && lookup === 'USE_CLAIM' && startWarned;
@@ -90,7 +93,7 @@ describe('phone holder: start and account-link never point at each other in sile
   });
 
   it('the 2026-12-30 holder gets a claim code (control: a real login does not)', async () => {
-    expect(await startOutcome({ id: 'h', authUid: 'caseimport_x', email: 'caseimport_x@enlite.import' })).toBe('claim');
+    expect(await startOutcome({ id: 'h', authUid: 'caseimport_x', email: 'caseimport_x@enlite.import', route: 'claim' })).toBe('claim');
     expect(await startOutcome(REAL)).toBe('PHONE_IN_USE');
   });
 
@@ -101,6 +104,13 @@ describe('phone holder: start and account-link never point at each other in sile
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatchObject({ msg: 'phone_holder_dead_end', uidPrefix: 'talentum_' });
     expect(JSON.stringify(warn.mock.calls[0][0])).not.toContain('5491155550001');
+  });
+
+  it('the absorbed-login query excludes every not-real-login prefix, caseimport_ included', async () => {
+    const { NOT_REAL_LOGIN_PREFIXES } = await import('../isClaimableWorker');
+    expect(NOT_REAL_LOGIN_PREFIXES).toEqual(expect.arrayContaining(['caseimport_', 'talentum_', ...IMPORT_PREFIXES]));
+    const repoSrc = fs.readFileSync(path.resolve(__dirname, '../../infrastructure/WorkerRepository.ts'), 'utf8');
+    expect(/async hasAbsorbedRealLogin[\s\S]*?\n  }\n/.exec(repoSrc)?.[0]).toContain('[...NOT_REAL_LOGIN_PREFIXES]');
   });
 
   it('neither flow keeps its own copy of the rule (mechanical gate against a second owner)', () => {

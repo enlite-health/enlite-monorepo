@@ -19,6 +19,12 @@ export const IMPORT_PREFIXES: readonly string[] = [
   'caseimport_',
 ];
 
+/**
+ * Every auth_uid prefix that is NOT a real login. Read by isSyntheticHolder and by hasAbsorbedRealLogin: an import that
+ * absorbed a `caseimport_` record absorbed no real login and stays claimable.
+ */
+export const NOT_REAL_LOGIN_PREFIXES: readonly string[] = [...new Set([...SYNTHETIC_AUTH_UID_PREFIXES, ...IMPORT_PREFIXES])];
+
 export function isImportedWorker(authUid: string | null | undefined): boolean {
   if (!authUid) return false;
   return IMPORT_PREFIXES.some((prefix) => authUid.startsWith(prefix));
@@ -50,7 +56,7 @@ type PhoneHolder = { id: string; authUid?: string | null; email?: string | null 
 export function isSyntheticHolder(holder: Omit<PhoneHolder, 'id'>): boolean {
   const uid = holder.authUid ?? '';
   return (
-    [...SYNTHETIC_AUTH_UID_PREFIXES, ...IMPORT_PREFIXES].some((p) => uid.startsWith(p)) ||
+    NOT_REAL_LOGIN_PREFIXES.some((p) => uid.startsWith(p)) ||
     (holder.email ?? '').toLowerCase().endsWith(IMPORT_EMAIL_SUFFIX)
   );
 }
