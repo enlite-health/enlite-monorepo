@@ -11,19 +11,7 @@ import type { IWorkerRepository } from '../ports/IWorkerRepository';
  * Reaproveita a lista de sintéticos (SSOT: WorkerPhoneMergeTypes). `talentum_` é sintético mas NÃO
  * é reclamável (de propósito: ver syntheticPrefixesParity.test.ts), por isso sai daqui.
  */
-export const IMPORT_PREFIXES: readonly string[] = [
-  ...SYNTHETIC_AUTH_UID_PREFIXES.filter((p) => p !== 'talentum_'),
-  // Case-file import. Its generator was removed in 04/2026 and the prefix left the lists with it, but the records stayed
-  // in the database, unclaimable (incident 2026-12-30). Kept out of SYNTHETIC_AUTH_UID_PREFIXES on purpose: that list is
-  // frozen in migration 580 (syntheticPrefixesParity.test.ts) and changing it is a database change.
-  'caseimport_',
-];
-
-/**
- * Every auth_uid prefix that is NOT a real login. Read by isSyntheticHolder and by hasAbsorbedRealLogin: an import that
- * absorbed a `caseimport_` record absorbed no real login and stays claimable.
- */
-export const NOT_REAL_LOGIN_PREFIXES: readonly string[] = [...new Set([...SYNTHETIC_AUTH_UID_PREFIXES, ...IMPORT_PREFIXES])];
+export const IMPORT_PREFIXES: readonly string[] = SYNTHETIC_AUTH_UID_PREFIXES.filter((p) => p !== 'talentum_');
 
 export function isImportedWorker(authUid: string | null | undefined): boolean {
   if (!authUid) return false;
@@ -56,7 +44,7 @@ type PhoneHolder = { id: string; authUid?: string | null; email?: string | null 
 export function isSyntheticHolder(holder: Omit<PhoneHolder, 'id'>): boolean {
   const uid = holder.authUid ?? '';
   return (
-    NOT_REAL_LOGIN_PREFIXES.some((p) => uid.startsWith(p)) ||
+    SYNTHETIC_AUTH_UID_PREFIXES.some((p) => uid.startsWith(p)) ||
     (holder.email ?? '').toLowerCase().endsWith(IMPORT_EMAIL_SUFFIX)
   );
 }

@@ -28,6 +28,7 @@ import { StartPhoneVerificationUseCase } from '../../../auth/application/StartPh
 import { AccountLinkService } from '../../../account-link/AccountLinkService';
 import { AccountLinkError } from '../../../account-link/AccountLinkTypes';
 import { IMPORT_PREFIXES, routePhoneHolder } from '../isClaimableWorker';
+import { SYNTHETIC_AUTH_UID_PREFIXES } from '../../../../infrastructure/services/WorkerPhoneMergeTypes';
 
 type Holder = { id: string; authUid: string; email: string; absorbed?: boolean; route: 'claim' | 'link' | 'team' };
 const PHONE = '5491155550001';
@@ -106,11 +107,11 @@ describe('phone holder: start and account-link never point at each other in sile
     expect(JSON.stringify(warn.mock.calls[0][0])).not.toContain('5491155550001');
   });
 
-  it('the absorbed-login query excludes every not-real-login prefix, caseimport_ included', async () => {
-    const { NOT_REAL_LOGIN_PREFIXES } = await import('../isClaimableWorker');
-    expect(NOT_REAL_LOGIN_PREFIXES).toEqual(expect.arrayContaining(['caseimport_', 'talentum_', ...IMPORT_PREFIXES]));
+  it('caseimport_ is in the single synthetic list, which the absorbed-login query reads', () => {
+    expect(SYNTHETIC_AUTH_UID_PREFIXES).toContain('caseimport_');
+    expect(IMPORT_PREFIXES).toContain('caseimport_');
     const repoSrc = fs.readFileSync(path.resolve(__dirname, '../../infrastructure/WorkerRepository.ts'), 'utf8');
-    expect(/async hasAbsorbedRealLogin[\s\S]*?\n  }\n/.exec(repoSrc)?.[0]).toContain('[...NOT_REAL_LOGIN_PREFIXES]');
+    expect(/async hasAbsorbedRealLogin[\s\S]*?\n  }\n/.exec(repoSrc)?.[0]).toContain('[...SYNTHETIC_AUTH_UID_PREFIXES]');
   });
 
   it('neither flow keeps its own copy of the rule (mechanical gate against a second owner)', () => {

@@ -143,7 +143,8 @@ export type WorkerTier = 1 | 2 | 3;
  * SSOT: src/modules/worker/application/InitWorkerUseCase.ts (função isImportedWorker, linha 22-29)
  *       + src/modules/matching/application/ProcessTalentumPrescreening.ts (prefixo talentum_).
  *
- * Prefixos abaixo devem ser mantidos em sincronia com a SSOT acima.
+ * Prefixos abaixo devem ser mantidos em sincronia com a SSOT acima e com iam._is_synthetic_uid (migration 632;
+ * syntheticPrefixesParity.test.ts morre se divergirem).
  * NÃO adicionar prefixos fictícios (IMPORT, DEDUP, CLICKUP, ANON) — causam falsos negativos.
  */
 export const SYNTHETIC_AUTH_UID_PREFIXES = [
@@ -153,6 +154,8 @@ export const SYNTHETIC_AUTH_UID_PREFIXES = [
   'base1import_',
   'clickup_encuadre_',
   'talentum_',
+  // Case-file import: generator removed in 04/2026, records still in the database (incident 2026-12-30).
+  'caseimport_',
 ] as const;
 
 /**

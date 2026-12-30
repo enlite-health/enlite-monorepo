@@ -31,7 +31,7 @@ import {
   recalculateWorkerStatus as _recalculateWorkerStatus,
 } from './WorkerStatusRepository';
 import { findAbsorbedWorkerIds as _findAbsorbedWorkerIds } from '@shared/database/findAbsorbedWorkerIds';
-import { NOT_REAL_LOGIN_PREFIXES } from '../application/isClaimableWorker';
+import { SYNTHETIC_AUTH_UID_PREFIXES } from '../../../infrastructure/services/WorkerPhoneMergeTypes';
 
 // ── WorkerWithPii — dados decriptados retornados por findByIdWithPii ──────────
 export interface WorkerWithPii {
@@ -461,7 +461,7 @@ export class WorkerRepository implements IWorkerRepository {
               AND a.auth_uid IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE starts_with(a.auth_uid, p))
          ) AS absorbed`,
-        [workerId, [...NOT_REAL_LOGIN_PREFIXES]],
+        [workerId, [...SYNTHETIC_AUTH_UID_PREFIXES]],
       );
       return Result.ok<boolean>(r.rows[0].absorbed);
     } catch (error: unknown) {
