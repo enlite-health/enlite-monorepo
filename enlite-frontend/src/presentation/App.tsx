@@ -76,6 +76,7 @@ const PrescreeningPage = lazyWithRetry(() => import('./pages/public/Prescreening
 // Public B2C patient intake (Task 2) — no auth, outside the admin shell.
 // Same page, parametrized by country; wrapped so each lazy module is a
 // zero-arg component (the prop is bound here) and keeps chunk-retry.
+const ChatPage = lazyWithRetry(() => import('./pages/admin/chat/ChatPage').then(m => ({ default: m.ChatPage })));
 const AdmisionArPage = lazyWithRetry(() =>
   import('./pages/public/AdmisionPage').then((m) => ({
     default: () => <m.default country="AR" />,
@@ -322,6 +323,8 @@ export function App() {
           <Route path="presencia/revision" element={<PresenceReviewPage />} />
           {/* Spec 133 (B2): the caregivers' shift change requests. No `screen:*` key: the lock is the cell `patient_itinerary:update`, on the page and on the API. */}
           <Route path="turnos/pedidos" element={<ShiftChangeRequestsPage />} />
+          {/* Spec 134: staff chat, locked by the cell `patient_chat:join`. Lazy, so the chat stays out of the main bundle. */}
+          <Route path="chat" element={<Suspense fallback={<AdminFallback />}><ChatPage /></Suspense>} />
           {/* Spec 082 (painel de custos): só pela URL, SEM item de menu (DF-2). A trava é a célula `platform_costs:read`, na página e na API. */}
           <Route path="custos" element={<CustosPage />} />
           {/* Painel de acessos — cada página se fecha sozinha em `permission_management:read` (AccessGate). */}

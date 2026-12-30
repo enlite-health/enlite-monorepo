@@ -1520,7 +1520,8 @@
       "insuranceProviders": "Obras sociais",
       "pedidosIa": "Pedidos da IA",
       "presenceReview": "Revisão de presença",
-      "shiftChangeRequests": "Pedidos de turno"
+      "shiftChangeRequests": "Pedidos de turno",
+      "chat": "Chat"
     },
     "dedup": {
       "title": "Central de Duplicatas",
@@ -6140,6 +6141,9 @@
         },
         "shiftChangeRequests": {
           "label": "Pedidos de turno"
+        },
+        "chat": {
+          "label": "Chat"
         }
       }
     },
@@ -8023,6 +8027,36 @@
       },
       "dotAria": "Semáforo {{color}}: {{n}} em Selecionado e Resposta rápida (sem desvinculados)",
       "none": "Sem semáforo"
+    },
+    "chat": {
+      "title": "Chat",
+      "loading": "Carregando conversas…",
+      "authzError": "Não foi possível verificar seu acesso. Tente de novo.",
+      "noAccess": {
+        "title": "Sem acesso",
+        "message": "Você não tem permissão para ver o chat."
+      },
+      "empty": {
+        "title": "Sem conversas",
+        "message": "Quando tiver uma, ela aparece aqui."
+      },
+      "error": {
+        "title": "Não carregou",
+        "retry": "Tentar de novo"
+      },
+      "offline": "Sem conexão. Reconectando…",
+      "choose": "Escolha uma conversa",
+      "listLabel": "Conversas",
+      "filtersLabel": "Tipo de grupo",
+      "filters": {
+        "case_providers": "Prestadores"
+      },
+      "caseLabel": "Caso {{number}}",
+      "caseWithoutNumber": "Caso sem número",
+      "preparing": "Grupo em preparação",
+      "noActivity": "Sem atividade",
+      "unread": "Não lidas: {{count}}",
+      "dateConnector": "às"
     }
   },
   "publicVacancy": {

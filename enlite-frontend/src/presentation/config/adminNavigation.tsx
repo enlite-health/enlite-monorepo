@@ -6,7 +6,7 @@ import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { useFeature } from '@presentation/hooks/useFeature';
 import { SCREEN_FEATURE_MAP } from './screenFeatureMap';
 import { ADMIN_USERS_PATH } from './adminHome';
-import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MapPin } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MapPin, MessageCircle } from 'lucide-react';
 
 export const useAdminNavItems = (): AppSidebarNavItem[] => {
   const { t } = useTranslation();
@@ -199,6 +199,12 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
       icon: <CalendarClock className="w-6 h-6" strokeWidth={2} />,
       label: t('admin.nav.shiftChangeRequests', 'Pedidos de turno'),
       href: '/admin/turnos/pedidos',
+    },
+    {
+      // Spec 134: the item goes away without `patient_chat:join` (screen registry → `screenVisibleFor`).
+      icon: <MessageCircle className="w-6 h-6" strokeWidth={2} />,
+      label: t('admin.nav.chat', 'Chat'),
+      href: '/admin/chat',
     },
     {
       icon: (

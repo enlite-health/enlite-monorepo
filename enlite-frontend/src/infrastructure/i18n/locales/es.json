@@ -1520,7 +1520,8 @@
       "insuranceProviders": "Obras sociales",
       "pedidosIa": "Pedidos de la IA",
       "presenceReview": "Revisión de presencia",
-      "shiftChangeRequests": "Pedidos de turno"
+      "shiftChangeRequests": "Pedidos de turno",
+      "chat": "Chat"
     },
     "dedup": {
       "title": "Centro de Duplicados",
@@ -6188,6 +6189,9 @@
         },
         "shiftChangeRequests": {
           "label": "Pedidos de turno"
+        },
+        "chat": {
+          "label": "Chat"
         }
       }
     },
@@ -8071,6 +8075,36 @@
       },
       "dotAria": "Semáforo {{color}}: {{n}} en Seleccionado y Respuesta rápida (sin desvinculados)",
       "none": "Sin semáforo"
+    },
+    "chat": {
+      "title": "Chat",
+      "loading": "Cargando conversaciones…",
+      "authzError": "No se pudo verificar tu acceso. Probá de nuevo.",
+      "noAccess": {
+        "title": "Sin acceso",
+        "message": "No tenés permiso para ver el chat."
+      },
+      "empty": {
+        "title": "Sin conversaciones",
+        "message": "Cuando tengas una, la vas a ver acá."
+      },
+      "error": {
+        "title": "No pudimos cargar",
+        "retry": "Reintentar"
+      },
+      "offline": "Sin conexión. Reconectando…",
+      "choose": "Elegí una conversación",
+      "listLabel": "Conversaciones",
+      "filtersLabel": "Tipo de grupo",
+      "filters": {
+        "case_providers": "Prestadores"
+      },
+      "caseLabel": "Caso {{number}}",
+      "caseWithoutNumber": "Caso sin número",
+      "preparing": "Grupo en preparación",
+      "noActivity": "Sin actividad",
+      "unread": "No leídas: {{count}}",
+      "dateConnector": "a las"
     }
   },
   "publicVacancy": {
