@@ -1517,6 +1517,13 @@
   },
   {
    "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/chat/case-labels",
+   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:16",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
    "method": "GET",
    "path": "/api/admin/costs/overview",
    "declaracao": "worker-functions/src/modules/custos/interfaces/routes/adminCostsRoutes.ts:27",
