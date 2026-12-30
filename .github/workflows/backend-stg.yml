@@ -96,21 +96,15 @@ jobs:
           docker push $IMAGE_TAG
 
       # The service is created by terraform (stg apply). Its URL is also the OIDC audience, so it is read, not guessed.
-      - name: 'Read prescreening-service URL'
-        id: prescreening
+      - name: 'Read service URLs'
+        id: urls
         run: |
-          URL=$(gcloud run services describe prescreening-service \
-            --region=${{ env.REGION }} --project=${{ secrets.GCP_PROJECT_ID }} --format='value(status.url)')
-          [ -n "$URL" ] || { echo "::error::prescreening-service URL not found"; exit 1; }
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-
-      - name: 'Read attendance-service URL'
-        id: attendance
-        run: |
-          URL=$(gcloud run services describe attendance-service \
-            --region=${{ env.REGION }} --project=${{ secrets.GCP_PROJECT_ID }} --format='value(status.url)')
-          [ -n "$URL" ] || { echo "::error::attendance-service URL not found"; exit 1; }
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          for SERVICE in prescreening attendance; do
+            URL=$(gcloud run services describe "$SERVICE-service" \
+              --region=${{ env.REGION }} --project=${{ secrets.GCP_PROJECT_ID }} --format='value(status.url)')
+            [ -n "$URL" ] || { echo "::error::$SERVICE-service URL not found"; exit 1; }
+            echo "${SERVICE}_url=$URL" >> "$GITHUB_OUTPUT"
+          done
 
       - name: 'Deploy to Cloud Run'
         uses: 'google-github-actions/deploy-cloudrun@v2'
@@ -204,9 +198,9 @@ jobs:
             ENLITE_DEPLOY_ENV=stage
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
-            PRESCREENING_SERVICE_URL=${{ steps.prescreening.outputs.url }}
+            PRESCREENING_SERVICE_URL=${{ steps.urls.outputs.prescreening_url }}
             PRESCREENING_ALLOWED_SAS=prescreening-sa@enlite-stg.iam.gserviceaccount.com
-            ATTENDANCE_SERVICE_URL=${{ steps.attendance.outputs.url }}
+            ATTENDANCE_SERVICE_URL=${{ steps.urls.outputs.attendance_url }}
             WORKER_DEVICE_ALLOWED_SAS=mobile-bff-sa@enlite-stg.iam.gserviceaccount.com
           secrets: |
             DB_PASSWORD=enlite-runtime-db-password:latest
