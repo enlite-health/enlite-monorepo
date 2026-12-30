@@ -3,6 +3,7 @@
  * the query (`?c=`), so the layout does not remount and the session stays connected.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
+import { visibleConversations, CONVERSATION_KIND_FILTERS } from '@domain/value-objects/chatInbox';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@presentation/components/atoms/Button';
@@ -13,6 +14,7 @@ import { InlineLoadingState } from '@presentation/components/molecules/InlineLoa
 import { useCellAccess, useHasCell } from '@presentation/hooks/useCellAccess';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { ConversationList } from './ConversationList';
+import { ConversationPane } from './ConversationPane';
 import { useChatSession } from './useChatSession';
 
 const ERROR = 'text-red-900';
@@ -45,6 +47,11 @@ export function ChatPage(): JSX.Element {
   const chat = useChatSession(access.status === 'ready' && !noAccess);
   const [params, setParams] = useSearchParams();
   const { ref, height } = useRemainingHeight();
+
+  // Only a conversation of the list, with a topic, can be on screen.
+  const selected = chat.state
+    ? visibleConversations(chat.state.conversations, CONVERSATION_KIND_FILTERS[0]).find((c) => c.id === params.get('c') && c.ready)
+    : undefined;
 
   if (access.status === 'idle' || access.status === 'loading') {
     return <PageContainer><InlineLoadingState label={t('loading')} /></PageContainer>;
@@ -81,12 +88,18 @@ export function ChatPage(): JSX.Element {
             </div>
           )}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-600 bg-white">
-            <section className="flex min-h-0 w-full flex-col lg:w-80 lg:shrink-0 lg:border-r lg:border-gray-300">
+            <section className={`${selected ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col lg:w-80 lg:shrink-0 lg:border-r lg:border-gray-300`}>
               <ConversationList state={chat.state} selectedId={params.get('c')} onSelect={(c) => setParams({ c })} />
             </section>
-            <section className="hidden min-h-0 flex-1 items-center justify-center p-6 lg:flex">
-              <Text size="sm" color="primary">{t('choose')}</Text>
-            </section>
+            {selected && chat.session ? (
+              <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <ConversationPane key={selected.id} session={chat.session} state={chat.state} conversation={selected} onBack={() => setParams({})} />
+              </section>
+            ) : (
+              <section className="hidden min-h-0 flex-1 items-center justify-center p-6 lg:flex">
+                <Text size="sm" color="primary">{t('choose')}</Text>
+              </section>
+            )}
           </div>
         </>
       )}

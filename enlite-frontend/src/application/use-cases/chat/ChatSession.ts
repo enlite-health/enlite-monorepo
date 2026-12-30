@@ -6,7 +6,7 @@ import type {
   PendingChatMessage,
 } from '@domain/entities/Chat';
 import type { CaseLabelReader } from '@domain/repositories/CaseLabelReader';
-import { ChatEvent, ChatGateway, ChatOfflineError } from '@domain/repositories/ChatGateway';
+import { ChatEvent, ChatGateway, ChatKeyUnavailableError, ChatOfflineError } from '@domain/repositories/ChatGateway';
 import { mergeBySeq, pendingToResend } from '@domain/value-objects/chatTimeline';
 
 const LABEL_BATCH = 100;
@@ -17,6 +17,10 @@ export interface ChatState {
   /** By `externalRef`. Absent = not known (yet), `null` = patient without a number. */
   caseNumbers: Record<string, number | null>;
   openId: string | null;
+  /** The engine is attached to it: only then a read mark reaches the server. */
+  openedId: string | null;
+  /** By conversation: the last send found no key. */
+  keyUnavailable: Record<string, boolean>;
   timelines: Record<string, ChatTimelineEntry[]>;
   receipts: Record<string, ChatReceipt[]>;
   typing: Record<string, { account: string; at: string }>;
@@ -27,6 +31,8 @@ const emptyState = (): ChatState => ({
   conversations: [],
   caseNumbers: {},
   openId: null,
+  openedId: null,
+  keyUnavailable: {},
   timelines: {},
   receipts: {},
   typing: {},
@@ -78,13 +84,15 @@ export class ChatSession {
   }
 
   async open(conversationId: string): Promise<void> {
-    this.patch({ openId: conversationId });
+    const run = this.run;
+    this.patch({ openId: conversationId, openedId: null, keyUnavailable: {} });
     const opened = this.gateway.open(conversationId);
     this.opening = opened.then(
       () => true,
       () => false,
     );
     await opened;
+    if (run === this.run && this.state.openId === conversationId) this.patch({ openedId: conversationId });
     await this.resend(conversationId);
   }
 
@@ -203,12 +211,19 @@ export class ChatSession {
     const { account, sentAt, clientId, text } = message;
     try {
       const { seq } = await this.gateway.send(conversationId, clientId, text);
-      if (run === this.run) this.merge(conversationId, [{ seq, account, sentAt, clientId, text }]);
+      if (run !== this.run) return;
+      this.merge(conversationId, [{ seq, account, sentAt, clientId, text }]);
+      this.setKeyUnavailable(conversationId, false);
     } catch (error) {
       if (run !== this.run || error instanceof ChatOfflineError) return;
+      if (error instanceof ChatKeyUnavailableError) this.setKeyUnavailable(conversationId, true);
       // The history may have confirmed it meanwhile; then the merge drops this entry.
       this.merge(conversationId, [{ ...message, status: 'failed' }]);
     }
+  }
+
+  private setKeyUnavailable(conversationId: string, value: boolean): void {
+    this.patch({ keyUnavailable: { ...this.state.keyUnavailable, [conversationId]: value } });
   }
 
   private readCaseNumbers(items: ChatConversation[]): void {

@@ -1,120 +1,22 @@
 /** Chat inbox (spec 134). Real session and real `es` text; the only double is the `ChatGateway` at the edge. */
-import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
-import { I18nextProvider, initReactI18next } from 'react-i18next';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import esJson from '@infrastructure/i18n/locales/es.json';
 import ptJson from '@infrastructure/i18n/locales/pt-BR.json';
-import { ChatSession } from '@application/use-cases/chat/ChatSession';
-import { ChatRefusedError, type ChatEvent, type ChatGateway } from '@domain/repositories/ChatGateway';
-import type { ChatConversation } from '@domain/entities/Chat';
+import { ChatRefusedError } from '@domain/repositories/ChatGateway';
 import type { AuthzContract } from '@domain/entities/Authz';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
-import { ChatPage } from '../ChatPage';
+import { conversation, withList, serveWith, gateways, renderPage, rows, ids, navigate, search, initI18n, resetChat } from './chatHarness';
 
 const h = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@infrastructure/chat/chatFactory', () => ({ createChatSession: h.create }));
 
-class FakeGateway implements ChatGateway {
-  emit: (event: ChatEvent) => void = () => undefined;
-  started = 0;
-  stopped = 0;
-  constructor(private readonly onStart: (g: FakeGateway) => Promise<void>) {}
-  start = () => {
-    this.started += 1;
-    return this.onStart(this);
-  };
-  stop = () => {
-    this.stopped += 1;
-  };
-  subscribe = (listener: (event: ChatEvent) => void) => {
-    this.emit = listener;
-    return () => undefined;
-  };
-  open = async () => undefined;
-  loadOlder = async () => ({ hasMore: false });
-  send = async () => ({ seq: 1 });
-  markRead = () => undefined;
-  notifyTyping = () => undefined;
-}
+const serve = (onStart: Parameters<typeof serveWith>[1]) => serveWith(h.create, onStart);
 
-const conversation = (id: string, over: Partial<ChatConversation> = {}): ChatConversation => ({
-  id,
-  kind: 'case_providers',
-  state: 'open',
-  canWrite: true,
-  externalRef: `ref-${id}`,
-  ready: true,
-  participants: [],
-  lastActivityAt: '2026-12-01T12:00:00.000Z',
-  lastSeq: 0,
-  readSeq: 0,
-  myAccount: 'me',
-  ...over,
-});
-
-const NUMBERS: Record<string, number> = { 'ref-a': 1001, 'ref-b': 1002, 'ref-c': 1003, 'ref-fam': 1009 };
-let gateways: FakeGateway[] = [];
-
-function withList(items: ChatConversation[]) {
-  return async (g: FakeGateway) => {
-    g.emit({ type: 'conversations', items });
-    g.emit({ type: 'connection', online: true });
-  };
-}
-
-function serve(onStart: (g: FakeGateway) => Promise<void>) {
-  h.create.mockImplementation(async () => {
-    const gateway = new FakeGateway(onStart);
-    gateways.push(gateway);
-    const labels = { read: async (refs: string[]) => refs.map((ref) => ({ ref, caseNumber: NUMBERS[ref] ?? null })) };
-    return new ChatSession(gateway, labels, () => 'id', () => new Date());
-  });
-}
-
-let navigate: ReturnType<typeof useNavigate>;
-let search = '';
-function Probe() {
-  navigate = useNavigate();
-  search = useLocation().search;
-  return null;
-}
-
-const renderPage = (url = '/admin/chat', strict = false) => {
-  const tree = (
-    <I18nextProvider i18n={i18next}>
-      <MemoryRouter initialEntries={[url]}>
-        <ChatPage />
-        <Probe />
-      </MemoryRouter>
-    </I18nextProvider>
-  );
-  return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
-};
-
-const rows = () => screen.queryAllByTestId('chat-conversation');
-const ids = () => rows().map((r) => r.getAttribute('data-conversation-id'));
-
-beforeAll(async () => {
-  await i18next.use(initReactI18next).init({
-    lng: 'es',
-    resources: { es: { translation: esJson }, 'pt-BR': { translation: ptJson } },
-    interpolation: { escapeValue: false },
-  });
-});
-
-beforeEach(async () => {
-  gateways = [];
-  h.create.mockReset();
-  await i18next.changeLanguage('es');
-  useAdminAuthStore.setState({
-    authz: { enforcement: 'on', permissions: ['patient_chat:join'] } as unknown as AuthzContract,
-    authzStatus: 'ready',
-  });
-});
+beforeAll(initI18n);
+beforeEach(() => resetChat(h.create));
 
 describe('ChatPage: states', () => {
   it('loading before the first list', () => {

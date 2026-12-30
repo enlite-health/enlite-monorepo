@@ -8104,7 +8104,32 @@
       "preparing": "Grupo en preparación",
       "noActivity": "Sin actividad",
       "unread": "No leídas: {{count}}",
-      "dateConnector": "a las"
+      "dateConnector": "a las",
+      "conversation": {
+        "back": "Volver",
+        "notice": "Solo horarios, documentos y dudas del turno. Acá no se habla de salud.",
+        "botNotice": "En esta conversación participa Luz, asistente virtual.",
+        "loadOlder": "Ver anteriores",
+        "messagesLabel": "Mensajes",
+        "roles": {
+          "member": "Prestador",
+          "staff": "Coordinación",
+          "agent": "Coordinación",
+          "bot": "Luz",
+          "gone": "Participante"
+        },
+        "read": "Leído",
+        "received": "Recibido",
+        "pending": "Pendiente",
+        "failed": "No enviado",
+        "retry": "Reintentar",
+        "unavailable": "Mensaje no disponible",
+        "typing": "Escribiendo…",
+        "placeholder": "Escribí un mensaje…",
+        "send": "Enviar",
+        "closed": "Este grupo está cerrado. Podés leer el historial.",
+        "noKey": "No se puede escribir ahora. Probá de nuevo en unos minutos."
+      }
     }
   },
   "publicVacancy": {

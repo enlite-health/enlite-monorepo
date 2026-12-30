@@ -20,6 +20,9 @@ interface Props {
   maxLength?: number;
   testIdInput?: string;
   testIdSend?: string;
+  /** Accessible name and placeholder of the box; defaults to the assistants text. */
+  label?: string;
+  sendLabel?: string;
 }
 
 export function AssistantsComposer({
@@ -32,6 +35,8 @@ export function AssistantsComposer({
   maxLength,
   testIdInput = "assistants-composer",
   testIdSend = "assistants-send",
+  label,
+  sendLabel,
 }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -61,8 +66,8 @@ export function AssistantsComposer({
       <textarea
         ref={ref}
         data-testid={testIdInput}
-        aria-label={t("admin.assistants.placeholder")}
-        placeholder={t("admin.assistants.placeholder")}
+        aria-label={label ?? t("admin.assistants.placeholder")}
+        placeholder={label ?? t("admin.assistants.placeholder")}
         rows={1}
         maxLength={maxLength}
         value={value}
@@ -74,7 +79,7 @@ export function AssistantsComposer({
       <button
         type="button"
         data-testid={testIdSend}
-        aria-label={t("admin.assistants.send")}
+        aria-label={sendLabel ?? t("admin.assistants.send")}
         disabled={sendDisabled}
         onClick={onSubmit}
         className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-white disabled:opacity-50"

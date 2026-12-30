@@ -39,5 +39,5 @@ export function useChatSession(enabled: boolean) {
   const state = useSyncExternalStore(subscribe, () => session?.getState() ?? null);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  return { status, state, retry };
+  return { status, state, session, retry };
 }
