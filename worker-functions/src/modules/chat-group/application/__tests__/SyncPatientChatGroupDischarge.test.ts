@@ -1,6 +1,7 @@
 /** Spec 134, phase 13, D1: discharge processed before the provider's exit event. */
 import type { ItineraryAllocation, ParticipantRole } from '../../domain/chatGroupRules';
 import type { ChatGroupReaderPort, ChatOrdersPort } from '../ports/ChatGroupPorts';
+import { SyncCountryChatGroupsUseCase } from '../SyncCountryChatGroupsUseCase';
 import { SyncPatientChatGroupUseCase } from '../SyncPatientChatGroupUseCase';
 
 const NOW = new Date('2026-12-30T15:00:00Z');
@@ -53,5 +54,30 @@ describe('SyncPatientChatGroupUseCase: discharge', () => {
     expect(chat.rows.get('person-provider')).toEqual({ role: 'member', leftAt: NOW });
     expect(chat.rows.get('person-staff')).toEqual({ role: 'staff', leftAt: null });
     expect(chat.state).toBe('closed');
+  });
+
+  it('the daily run removes the ex-provider left in the closed group of a discharged patient, without reopening it', async () => {
+    const chat = new FakeChat();
+    chat.state = 'closed';
+    chat.rows.set('person-provider', { role: 'member', leftAt: null });
+    const reopen = jest.spyOn(chat, 'reopen');
+    const reader: ChatGroupReaderPort = {
+      findPatient: async () => ({ status: 'DISCHARGED', country: 'AR' }),
+      readStatusHistory: async () => ['ACTIVE', 'DISCHARGED'],
+      readAllocations: async () => [{ uid: 'provider', status: 'ENDED', validTo: '2026-12-01' }],
+      readStaffUids: async () => ['staff'],
+      findPersonId: async (uid) => `person-${uid}`,
+    };
+    const daily = new SyncCountryChatGroupsUseCase(
+      { listSyncCandidates: async () => ['11111111-1111-4111-8111-111111111111'] },
+      new SyncPatientChatGroupUseCase(reader, chat, () => NOW),
+      () => {},
+    );
+
+    expect(await daily.execute('AR')).toEqual({ checked: 1, failures: 0 });
+    expect(chat.rows.get('person-provider')).toEqual({ role: 'member', leftAt: NOW });
+    expect(chat.rows.get('person-staff')).toEqual({ role: 'staff', leftAt: null });
+    expect(chat.state).toBe('closed');
+    expect(reopen).not.toHaveBeenCalled();
   });
 });

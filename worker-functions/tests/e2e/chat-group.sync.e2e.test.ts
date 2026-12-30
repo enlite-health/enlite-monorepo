@@ -232,6 +232,13 @@ describe('chat group sync — real database', () => {
     expect(await reader.listSyncCandidates('BR')).toEqual([]);
   });
 
+  it('the daily run takes a discharged patient who had an allocation, with no failed event', async () => {
+    await db.admin.query(`UPDATE patients SET status = 'DISCHARGED' WHERE id = $1`, [patientId]);
+    await db.admin.query(`DELETE FROM domain_events WHERE payload->>'patientId' = $1`, [patientId]);
+    expect(await reader.listSyncCandidates('AR')).toContain(patientId);
+    await db.admin.query(`UPDATE patients SET status = 'ACTIVE' WHERE id = $1`, [patientId]);
+  });
+
   /** The raw `system` pool above declares the context on the connection itself and cannot see a lost one; the pool of the server can. */
   describe.each(SERVER_POOLS)('as the server processes the event — $name', (config) => {
     let server_db: Awaited<ReturnType<typeof openServerPool>>;
