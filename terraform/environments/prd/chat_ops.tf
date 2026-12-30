@@ -162,6 +162,10 @@ locals {
       filter     = "${local.chat_service_logs} AND textPayload=~\"kms \\w+ failed status=\""
       extractors = {}
     }
+    chat_notice_unrecorded = {
+      filter     = "${local.chat_service_logs} AND textPayload:\"engine notice not recorded\""
+      extractors = {}
+    }
     chat_operational_alert = {
       filter     = "${local.chat_service_logs} AND textPayload:\"operational alert code=\""
       extractors = { code = "REGEXP_EXTRACT(textPayload, \"operational alert code=([a-z_]+)\")" }
@@ -228,7 +232,8 @@ resource "google_monitoring_uptime_check_config" "chat" {
 # ---- Alert policies ----
 
 locals {
-  # One shape per signal: `absent` (no success), `uptime` (check failing), `count` (1+ log lines in 5 min).
+  # One shape per signal: `absent` (no success), `uptime` (check failing), `count` (1+ log lines in 5 min),
+  # `persistent` (log lines in every 5 min window for 15 min).
   chat_alerts = merge(
     {
       probe_silent = {
@@ -244,6 +249,14 @@ locals {
         query = "metric.type=\"logging.googleapis.com/user/chat_kms_failed\" AND resource.type=\"cloud_run_revision\""
         group = []
         what  = "Check the IAM of the `conversation-key` KMS key and the status in the chat-service log."
+      }
+      # The service retries a notice every 30 s at most, so a permanent failure fills every window.
+      notice_stuck = {
+        kind  = "persistent"
+        title = "Chat: engine notice failing for 15 min"
+        query = "metric.type=\"logging.googleapis.com/user/chat_notice_unrecorded\" AND resource.type=\"cloud_run_revision\""
+        group = []
+        what  = "A message notice from the engine is not being recorded and no retry succeeds. Read the reason in the `engine notice not recorded` line of the chat-service log."
       }
       operational = {
         kind  = "count"
@@ -301,9 +314,9 @@ resource "google_monitoring_alert_policy" "chat" {
       content {
         filter     = condition_threshold.value.query
         comparison = "COMPARISON_GT"
-        # uptime counts failing regions (2+ fire); count fires on the first line
+        # uptime counts failing regions (2+ fire); count fires on the first line; persistent only after 15 min of lines
         threshold_value = condition_threshold.value.kind == "uptime" ? 1 : 0
-        duration        = condition_threshold.value.kind == "uptime" ? "60s" : "0s"
+        duration        = lookup({ uptime = "60s", persistent = "900s" }, condition_threshold.value.kind, "0s")
 
         aggregations {
           alignment_period     = "300s"

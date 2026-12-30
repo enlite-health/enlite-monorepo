@@ -10,9 +10,10 @@
  *
  * Output: counts only. A patient uuid appears only in a failure line.
  */
-import { googleIdTokenHeaders, type IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
+import type { IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
 import type { ChatGroupReaderPort, ChatOrdersPort, SyncCandidatesPort } from '@modules/chat-group/application/ports/ChatGroupPorts';
 import { refusedOrders, SyncPatientChatGroupUseCase } from '@modules/chat-group/application/SyncPatientChatGroupUseCase';
+import { chatIdTokenHeaders } from '@modules/chat-group/infrastructure/chatIdToken';
 import { HttpChatOrders } from '@modules/chat-group/infrastructure/HttpChatOrders';
 import { PgChatGroupReader } from '@modules/chat-group/infrastructure/PgChatGroupReader';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
@@ -68,7 +69,7 @@ const recordingOrders: ChatOrdersPort = {
 function httpOrders({ env, idToken }: BackfillDeps): ChatOrdersPort {
   const baseUrl = env.CHAT_SERVICE_URL;
   if (!baseUrl) throw new Error('CHAT_SERVICE_URL is required with --apply');
-  return new HttpChatOrders({ baseUrl, idToken: idToken ?? googleIdTokenHeaders() });
+  return new HttpChatOrders({ baseUrl, idToken: idToken ?? chatIdTokenHeaders(env) });
 }
 
 /** Counts the groups that did not exist (`SyncCounts` does not say it). */

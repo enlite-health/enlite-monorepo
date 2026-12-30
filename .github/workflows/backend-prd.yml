@@ -212,6 +212,8 @@ jobs:
             PRESCREENING_ALLOWED_SAS=prescreening-sa@enlite-prd.iam.gserviceaccount.com
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-prd.iam.gserviceaccount.com
             CHAT_PUSH_ALLOWED_SAS=chat-service@enlite-prd.iam.gserviceaccount.com
+            CHAT_SERVICE_URL=https://chat-service-byh3gvl5yq-tl.a.run.app
+            CHAT_CALLER_SERVICE_ACCOUNT=chat-orders@enlite-prd.iam.gserviceaccount.com
             TEMPLATE_SUBMISSION_ENABLED=true
             # spec 078, ato (k): aviso GRAVE do Sol. SOL_TWILIO_FROM = o MESMO número do backend (decisão 30/10).
             # Template pendente de aprovação na Meta: até aprovar, o envio vira `falha` com motivo (fail-closed).

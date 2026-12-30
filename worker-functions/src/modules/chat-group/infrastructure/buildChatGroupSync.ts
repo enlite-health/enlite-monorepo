@@ -4,11 +4,12 @@
  * is never swept again and the daily run would count every patient; the daily run catches everyone up once the URL exists.
  */
 import type { Pool } from 'pg';
-import { googleIdTokenHeaders, type IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
+import type { IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError } from '@shared/logging';
 import { SyncCountryChatGroupsUseCase } from '../application/SyncCountryChatGroupsUseCase';
 import { refusedOrders, SyncPatientChatGroupUseCase } from '../application/SyncPatientChatGroupUseCase';
+import { chatIdTokenHeaders } from './chatIdToken';
 import { HttpChatOrders } from './HttpChatOrders';
 import { PgChatGroupReader } from './PgChatGroupReader';
 
@@ -30,7 +31,7 @@ export function buildChatGroupSync(
     };
   }
   const reader = new PgChatGroupReader(db);
-  const sync = new SyncPatientChatGroupUseCase(reader, new HttpChatOrders({ baseUrl, idToken: opts.idToken ?? googleIdTokenHeaders() }));
+  const sync = new SyncPatientChatGroupUseCase(reader, new HttpChatOrders({ baseUrl, idToken: opts.idToken ?? chatIdTokenHeaders(opts.env) }));
   const country = new SyncCountryChatGroupsUseCase(reader, sync, (error) => reportError(error, { source: 'SyncCountryChatGroupsUseCase' }));
   return {
     handler: async ({ patientId }) => {
