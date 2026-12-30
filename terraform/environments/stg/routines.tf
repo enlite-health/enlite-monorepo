@@ -119,65 +119,6 @@ resource "google_sql_user" "blockchain_opener_iam" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-resource "google_cloud_run_v2_job" "blockchain_verify" {
-  project  = var.project_id
-  name     = "blockchain-verify"
-  location = "southamerica-west1"
-
-  template {
-    task_count  = 1
-    parallelism = 1
-
-    template {
-      service_account = module.sa_blockchain_opener.email
-      max_retries     = 0
-      timeout         = "300s"
-
-      containers {
-        image   = local.placeholder_image
-        command = ["node"]
-        args    = ["dist/scripts/blockchain-verify.js"]
-
-        env {
-          name  = "NODE_ENV"
-          value = "production"
-        }
-        env {
-          name  = "INSTANCE_CONNECTION_NAME"
-          value = module.sql_enlite_ar_db.connection_name
-        }
-        env {
-          name  = "DB_NAME"
-          value = "enlite_ar"
-        }
-        env {
-          name  = "DB_USER"
-          value = google_sql_user.blockchain_opener_iam.name
-        }
-        env {
-          name  = "RECORD_OPEN_KEY"
-          value = google_kms_crypto_key.attendance_blockchain.id
-        }
-
-        resources {
-          limits = {
-            cpu    = "1"
-            memory = "512Mi"
-          }
-        }
-      }
-    }
-  }
-
-  lifecycle {
-    ignore_changes = [
-      template[0].template[0].containers[0].image,
-      client,
-      client_version,
-    ]
-  }
-}
-
 # ---------------------------------------------------------------------------
 # Attendance retention: daily job that purges coordinates older than 90 days
 # ---------------------------------------------------------------------------
@@ -195,9 +136,37 @@ resource "google_sql_user" "attendance_retention_iam" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-resource "google_cloud_run_v2_job" "attendance_retention" {
+# ---------------------------------------------------------------------------
+# The two Cloud Run jobs above (blockchain verify and attendance retention): one declaration
+# ---------------------------------------------------------------------------
+locals {
+  routine_jobs = {
+    "blockchain-verify" = {
+      service_account = module.sa_blockchain_opener.email
+      max_retries     = 0
+      timeout         = "300s"
+      script          = "dist/scripts/blockchain-verify.js"
+      db_user         = google_sql_user.blockchain_opener_iam.name
+      env_name        = "RECORD_OPEN_KEY"
+      env_value       = google_kms_crypto_key.attendance_blockchain.id
+    }
+    "attendance-retention" = {
+      service_account = module.sa_attendance_retention.email
+      max_retries     = 1
+      timeout         = "600s"
+      script          = "dist/scripts/retention.js"
+      db_user         = google_sql_user.attendance_retention_iam.name
+      env_name        = "DELETION_STALE_HOURS"
+      env_value       = "72"
+    }
+  }
+}
+
+resource "google_cloud_run_v2_job" "routine" {
+  for_each = local.routine_jobs
+
   project  = var.project_id
-  name     = "attendance-retention"
+  name     = each.key
   location = "southamerica-west1"
 
   template {
@@ -205,14 +174,14 @@ resource "google_cloud_run_v2_job" "attendance_retention" {
     parallelism = 1
 
     template {
-      service_account = module.sa_attendance_retention.email
-      max_retries     = 1
-      timeout         = "600s"
+      service_account = each.value.service_account
+      max_retries     = each.value.max_retries
+      timeout         = each.value.timeout
 
       containers {
         image   = local.placeholder_image
         command = ["node"]
-        args    = ["dist/scripts/retention.js"]
+        args    = [each.value.script]
 
         env {
           name  = "NODE_ENV"
@@ -228,11 +197,11 @@ resource "google_cloud_run_v2_job" "attendance_retention" {
         }
         env {
           name  = "DB_USER"
-          value = google_sql_user.attendance_retention_iam.name
+          value = each.value.db_user
         }
         env {
-          name  = "DELETION_STALE_HOURS"
-          value = "72"
+          name  = each.value.env_name
+          value = each.value.env_value
         }
 
         resources {
@@ -254,10 +223,20 @@ resource "google_cloud_run_v2_job" "attendance_retention" {
   }
 }
 
+moved {
+  from = google_cloud_run_v2_job.blockchain_verify
+  to   = google_cloud_run_v2_job.routine["blockchain-verify"]
+}
+
+moved {
+  from = google_cloud_run_v2_job.attendance_retention
+  to   = google_cloud_run_v2_job.routine["attendance-retention"]
+}
+
 resource "google_cloud_run_v2_job_iam_member" "attendance_retention_invoker" {
   project  = var.project_id
-  location = google_cloud_run_v2_job.attendance_retention.location
-  name     = google_cloud_run_v2_job.attendance_retention.name
+  location = google_cloud_run_v2_job.routine["attendance-retention"].location
+  name     = google_cloud_run_v2_job.routine["attendance-retention"].name
   role     = "roles/run.invoker"
   member   = module.sa_attendance_retention.member
 }
@@ -277,7 +256,7 @@ resource "google_cloud_scheduler_job" "attendance_retention" {
 
   http_target {
     http_method = "POST"
-    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${google_cloud_run_v2_job.attendance_retention.location}/jobs/${google_cloud_run_v2_job.attendance_retention.name}:run"
+    uri         = "https://run.googleapis.com/v2/projects/${var.project_id}/locations/${google_cloud_run_v2_job.routine["attendance-retention"].location}/jobs/${google_cloud_run_v2_job.routine["attendance-retention"].name}:run"
 
     oauth_token {
       service_account_email = module.sa_attendance_retention.email
