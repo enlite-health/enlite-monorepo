@@ -1,7 +1,8 @@
 /**
  * Spec 119 (T155, CA-12) — ImportCalendarRsvps com Google FALSO (nunca chama o Google) e Postgres real. Massa sintética
  * (e-mails @e2e.test), apagada no afterAll. Mata (sabotagem → vermelho): tirar a comparação com `calendar_rsvp_seen` · tratar NULL
- * como mudança · mapear `tentative` como `confirmed`.
+ * como mudança · mapear `tentative` como `confirmed`. Spec 140 (CA-5, CA-6): the conditional write of the last seen state and
+ * the full read on every import (no incremental pointer, no live channel required).
  */
 import { Pool } from 'pg';
 import { AxiosInstance } from 'axios';
@@ -9,7 +10,7 @@ import { createApiClient, waitForBackend } from './helpers';
 import { createWorker, type JourneyWorker } from './worker-onboarding-journey.helpers';
 import { ImportCalendarRsvps } from '../../src/modules/matching/application/ImportCalendarRsvps';
 import { RespondToEnquadre } from '../../src/modules/matching/application/MyEnquadresUseCases';
-import { SyncTokenExpired, type CalendarEventsPage } from '../../src/modules/matching/infrastructure/GoogleCalendarWatchGateway';
+import type { CalendarEventsPage } from '../../src/modules/matching/infrastructure/GoogleCalendarWatchGateway';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const RUN = `t155-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -24,21 +25,22 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
   let patientId: string;
   const postingIds: string[] = [];
   const ev: Record<string, { id: string; calId: string }> = {};
-  const calls: Array<{ syncToken?: string | null; timeMin?: Date }> = [];
-  let script: Array<CalendarEventsPage | Error> = [];
+  const calls: Array<Record<string, unknown>> = [];
+  let script: Array<CalendarEventsPage | (() => Promise<CalendarEventsPage>)> = [];
 
+  // Behaves like Google on an incremental read: with a syncToken only the delta comes back (nothing). The importer must never send one.
   const gateway = {
-    listEvents: async (i: { calendarId: string; syncToken?: string | null; timeMin?: Date }) => {
-      calls.push({ syncToken: i.syncToken, timeMin: i.timeMin });
+    listEvents: async (i: { calendarId: string; timeMin: Date }) => {
+      calls.push({ ...i });
+      if ('syncToken' in i) return { events: [] };
       const next = script.shift();
       if (!next) throw new Error('script vazio');
-      if (next instanceof Error) throw next;
-      return next;
+      return typeof next === 'function' ? next() : next;
     },
   };
   const importer = () => new ImportCalendarRsvps(pool, gateway);
-  const page = (key: string, attendees: Att[], status = 'confirmed', next = `tok-${Math.random()}`): CalendarEventsPage => ({
-    events: [{ id: ev[key].calId, status, attendees }], nextSyncToken: next,
+  const page = (key: string, attendees: Att[], status = 'confirmed'): CalendarEventsPage => ({
+    events: [{ id: ev[key].calId, status, attendees }],
   });
   const row = async (key: string, w: JourneyWorker) =>
     (await pool.query(`SELECT worker_response, calendar_rsvp_seen FROM enquadre_event_participants WHERE event_id = $1 AND worker_id = $2`, [ev[key].id, w.id])).rows[0];
@@ -59,8 +61,6 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
       await pool.query(`INSERT INTO enquadre_event_participants (event_id, job_posting_id, worker_id, added_by_uid) VALUES ($1,$2,$3,'uid-e2e-119t')`, [id, postingId, w.id]);
     }
   }
-  const setToken = (t: string | null) => pool.query(`UPDATE calendar_watch_channels SET sync_token = $2 WHERE calendar_id = $1 AND stopped_at IS NULL`, [CAL, t]);
-
   beforeAll(async () => {
     await waitForBackend(api);
     pool = new Pool({ connectionString: DATABASE_URL });
@@ -69,13 +69,9 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
       `INSERT INTO patients (clickup_task_id, first_name, last_name, country, is_test) VALUES ($1,'Ficticia','Teste','AR',true) RETURNING id`, [`e2e-119t-${RUN}`])).rows[0].id;
     await evento('main', [a, b]);
     await evento('cancel', [c]);
-    await pool.query(
-      `INSERT INTO calendar_watch_channels (calendar_id, channel_id, resource_id, token_sha256, expires_at, sync_token)
-       VALUES ($1,$2,'res',$3, now() + interval '7 days','tok-0')`, [CAL, `${RUN}-ch`, 'a'.repeat(64)]);
   }, 90000);
 
   afterAll(async () => {
-    await pool.query(`DELETE FROM calendar_watch_channels WHERE calendar_id = $1`, [CAL]);
     await pool.query(`DELETE FROM enquadre_event_participants WHERE job_posting_id = ANY($1::uuid[])`, [postingIds]);
     await pool.query(`DELETE FROM enquadre_events WHERE job_posting_id = ANY($1::uuid[])`, [postingIds]);
     await pool.query(`DELETE FROM job_postings WHERE id = ANY($1::uuid[])`, [postingIds]);
@@ -88,10 +84,8 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
     // 1) primeira leitura (seen NULL): A já disse "No puedo" no app e o Google diz accepted → continua declined, seen=accepted
     await new RespondToEnquadre(pool).execute(a.authUid, ev.main.id, 'declined');
     script = [page('main', [{ email: ` ${a.email.toUpperCase()} `, responseStatus: 'accepted' }, { email: `host.${RUN}@e2e.test`, responseStatus: 'accepted' }])];
-    expect(await importer().execute(CAL)).toEqual({ channel: true, applied: 0, seenOnly: 1 });
-    expect(calls[0]).toEqual({ syncToken: 'tok-0', timeMin: undefined }); // leitura incremental
+    expect(await importer().execute(CAL)).toEqual({ applied: 0, seenOnly: 1 });
     expect(await row('main', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'accepted' });
-    expect((await pool.query(`SELECT sync_token FROM calendar_watch_channels WHERE calendar_id=$1 AND stopped_at IS NULL`, [CAL])).rows[0].sync_token).toMatch(/^tok-0\./);
 
     // 2) outro participante sem resposta e accepted → confirmed (primeira leitura aplica quando não há resposta)
     script = [page('main', [{ email: b.email, responseStatus: 'accepted' }])];
@@ -126,20 +120,132 @@ describe('spec 119 T155 — ImportCalendarRsvps (CA-12) @integration', () => {
     expect(await row('cancel', c)).toEqual({ worker_response: null, calendar_rsvp_seen: 'accepted' });
   });
 
-  it('410: zera o cursor e refaz a leitura completa com timeMin = agora − 1 dia', async () => {
+  it('every import is a full read from now on: no sync token, even after a previous read', async () => {
     calls.length = 0;
-    await setToken('velho');
-    script = [new SyncTokenExpired(), { events: [], nextSyncToken: 'tok-novo' }];
+    script = [{ events: [] }, { events: [] }];
     await importer().execute(CAL);
-    expect(calls[0]).toEqual({ syncToken: 'velho', timeMin: undefined });
-    expect(calls[1].syncToken).toBeUndefined();
-    expect(Date.now() - calls[1].timeMin!.getTime()).toBeGreaterThan(86_300_000);
-    expect((await pool.query(`SELECT sync_token FROM calendar_watch_channels WHERE calendar_id=$1 AND stopped_at IS NULL`, [CAL])).rows[0].sync_token).toBe('tok-novo');
+    await importer().execute(CAL);
+    expect(calls.map((x) => Object.keys(x).sort())).toEqual([['calendarId', 'timeMin'], ['calendarId', 'timeMin']]);
+    for (const x of calls) expect(Math.abs(Date.now() - (x.timeMin as Date).getTime())).toBeLessThan(10_000);
   });
 
-  it('sem canal vivo: não chama o Google', async () => {
+  it('without a live watch channel: still reads Google and stores the answer', async () => {
+    await evento('nochan', [a]);
+    script = [page('nochan', [{ email: a.email, responseStatus: 'accepted' }])];
+    expect(await new ImportCalendarRsvps(pool, gateway).execute(`${RUN}-no-channel`)).toEqual({ applied: 1, seenOnly: 0 });
+    expect(await row('nochan', a)).toEqual({ worker_response: 'confirmed', calendar_rsvp_seen: 'accepted' });
+  });
+
+  it('CA-5: accepted -> confirmed, declined -> declined, a repeated reading writes nothing', async () => {
+    await evento('twice', [a, b]);
+    const listing = page('twice', [{ email: a.email, responseStatus: 'accepted' }, { email: b.email, responseStatus: 'declined' }]);
+    script = [listing, listing];
+    expect(await importer().execute(CAL)).toEqual({ applied: 2, seenOnly: 0 });
+    expect((await row('twice', a)).worker_response).toBe('confirmed');
+    expect((await row('twice', b)).worker_response).toBe('declined');
+    const versions = async () => (await pool.query(
+      `SELECT xmin::text, worker_responded_at FROM enquadre_event_participants WHERE event_id = $1 ORDER BY id`, [ev.twice.id])).rows;
+    const before = await versions();
+    expect(await importer().execute(CAL)).toEqual({ applied: 0, seenOnly: 0 });
+    expect(await versions()).toEqual(before);
+  });
+
+  /** Starts an import and stops it inside the Google call, after it already read the database. */
+  async function heldImport(): Promise<{ result: Promise<unknown>; answer: (p: CalendarEventsPage) => void }> {
+    let answer!: (p: CalendarEventsPage) => void;
+    let entered!: () => void;
+    const held = new Promise<CalendarEventsPage>((r) => { answer = r; });
+    const inGoogle = new Promise<void>((r) => { entered = r; });
+    script.unshift(() => { entered(); return held; });
+    const result = importer().execute(CAL);
+    await inGoogle;
+    return { result, answer };
+  }
+
+  it('CA-5: an OLD reading that finishes late does not undo the newer one', async () => {
+    await evento('race', [a]);
+    script = [page('race', [{ email: a.email, responseStatus: 'needsAction' }])];
+    await importer().execute(CAL);
+    script = [];
+    const slow = await heldImport();
+    script = [page('race', [{ email: a.email, responseStatus: 'declined' }])];
+    await importer().execute(CAL);
+    script = [page('race', [{ email: a.email, responseStatus: 'declined' }])]; // the conflict makes the late import read Google again
+    slow.answer(page('race', [{ email: a.email, responseStatus: 'accepted' }]));
+    expect(await slow.result).toEqual({ applied: 0, seenOnly: 0 });
+    expect(await row('race', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'declined' });
+  });
+
+  it('a NEWER reading that loses the write race is read again, not dropped', async () => {
+    await evento('quick', [a, b]);
+    script = [page('quick', [{ email: a.email, responseStatus: 'needsAction' }])];
+    await importer().execute(CAL);
+    script = [];
+    const newer = await heldImport();
+    script = [page('quick', [{ email: a.email, responseStatus: 'accepted' }])]; // the older reading writes first
+    await importer().execute(CAL);
+    const latest = page('quick', [{ email: a.email, responseStatus: 'declined' }, { email: b.email, responseStatus: 'accepted' }]);
+    script = [latest];
+    newer.answer(latest);
+    expect(await newer.result).toEqual({ applied: 2, seenOnly: 0 }); // b on the first pass, a on the second
+    expect(await row('quick', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'declined' });
+  });
+
+  it('gives up with a named error when the write still conflicts on the third pass', async () => {
+    await evento('busy', [a]);
+    // Another writer moves the seen state between the database read and the write, on every pass.
+    const moved = (seen: string) => async () => {
+      await pool.query(`UPDATE enquadre_event_participants SET calendar_rsvp_seen = $2 WHERE event_id = $1`, [ev.busy.id, seen]);
+      return page('busy', [{ email: a.email, responseStatus: 'accepted' }]);
+    };
+    script = [moved('needsAction'), moved('tentative'), moved('needsAction'), moved('tentative')];
     calls.length = 0;
-    expect(await importer().execute(`${RUN}-sem-canal`)).toEqual({ channel: false, applied: 0, seenOnly: 0 });
-    expect(calls).toHaveLength(0);
+    await expect(importer().execute(CAL)).rejects.toMatchObject({ name: 'CalendarRsvpConflictError' });
+    expect(calls).toHaveLength(3);
+    script = [];
+  });
+
+  it('first reading does not override an answer given in the app while Google was being read', async () => {
+    await evento('during', [a]);
+    script = [];
+    const slow = await heldImport();
+    await new RespondToEnquadre(pool).execute(a.authUid, ev.during.id, 'declined');
+    slow.answer(page('during', [{ email: a.email, responseStatus: 'accepted' }]));
+    expect(await slow.result).toEqual({ applied: 0, seenOnly: 1 });
+    expect(await row('during', a)).toEqual({ worker_response: 'declined', calendar_rsvp_seen: 'accepted' });
+  });
+
+  it('CA-5: after the start, or on a cancelled enquadre, the answer is refused', async () => {
+    await evento('past', [a]);
+    await evento('off', [b]);
+    await pool.query(`UPDATE enquadre_events SET starts_at = now() - interval '10 minutes', ends_at = now() + interval '50 minutes' WHERE id = $1`, [ev.past.id]);
+    await pool.query(`UPDATE enquadre_events SET status = 'cancelled', cancelled_at = now(), cancelled_by_uid = 'uid-e2e-119t' WHERE id = $1`, [ev.off.id]);
+    script = [{ events: [
+      ...page('past', [{ email: a.email, responseStatus: 'accepted' }]).events,
+      ...page('off', [{ email: b.email, responseStatus: 'accepted' }]).events,
+    ] }];
+    expect(await importer().execute(CAL)).toEqual({ applied: 0, seenOnly: 1 });
+    expect((await row('past', a)).worker_response).toBeNull();
+    expect((await row('off', b)).worker_response).toBeNull();
+  });
+
+  it('CA-6: an answer read before the participation is committed enters on the next reading', async () => {
+    await evento('late', []);
+    const listing = page('late', [{ email: b.email, responseStatus: 'accepted' }]);
+    const writer = await pool.connect();
+    try {
+      await writer.query('BEGIN');
+      await writer.query(
+        `INSERT INTO enquadre_event_participants (event_id, job_posting_id, worker_id, added_by_uid)
+         SELECT id, job_posting_id, $2, 'uid-e2e-119t' FROM enquadre_events WHERE id = $1`, [ev.late.id, b.id]);
+      script = [listing];
+      expect(await importer().execute(CAL)).toEqual({ applied: 0, seenOnly: 0 });
+      await writer.query('COMMIT');
+    } finally {
+      writer.release();
+    }
+    script = [listing];
+    expect(await importer().execute(CAL)).toEqual({ applied: 1, seenOnly: 0 });
+    expect(await row('late', b)).toEqual({ worker_response: 'confirmed', calendar_rsvp_seen: 'accepted' });
   });
 });

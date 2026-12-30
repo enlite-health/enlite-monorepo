@@ -216,6 +216,7 @@ import { withActorContext } from '@shared/database/actorContext';
 import { GoogleCalendarWebhookController } from '@modules/matching/interfaces/controllers/GoogleCalendarWebhookController';
 import { RenewCalendarWatchChannels } from '@modules/matching/application/RenewCalendarWatchChannels';
 import { ImportCalendarRsvps } from '@modules/matching/application/ImportCalendarRsvps';
+import { ReconcileEnquadreGuests } from '@modules/matching/application/ReconcileEnquadreGuests';
 import { GoogleCalendarWatchGateway } from '@modules/matching/infrastructure/GoogleCalendarWatchGateway';
 import { CalendarWatchChannelRepository } from '@modules/matching/infrastructure/CalendarWatchChannelRepository';
 import { enquadreCalendarIdEnvName } from '@modules/matching/domain/enquadreCalendarConfig';
@@ -1310,10 +1311,19 @@ app.post('/api/internal/reminders/admission-30min', routeClass('service'), inter
 );
 
 // spec 119 §9.6: Google Calendar -> nós (RSVP pelo Gmail). Webhook público (o token do canal é a prova de origem) e job
-// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job recusa (503) e nada é criado.
+// de hora em hora do Scheduler (X-Internal-Secret). Sem ENQUADRE_CALENDAR_WEBHOOK_URL o job lê as respostas, não cria canal
+// e devolve 500 (spec 140 DF-7).
 const enquadreWatchGateway = new GoogleCalendarWatchGateway();
 const enquadreWatchChannels = new CalendarWatchChannelRepository();
 const enquadreRsvpImporter = new ImportCalendarRsvps(dbPool, enquadreWatchGateway);
+// spec 140 DF-11: correção de hora em hora dos convidados (só o job; o webhook nunca a chama).
+const enquadreGuestReconciler = new ReconcileEnquadreGuests({
+  db: dbPool,
+  gateway: enquadreWatchGateway,
+  calendar: admissionExternals.calendar,
+  env: process.env,
+  impersonateEmail: enquadreImpersonateEmail,
+});
 const googleCalendarWebhookRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: 300,
@@ -1329,15 +1339,18 @@ app.post('/api/webhooks/google-calendar', systemContextMiddleware('webhook:googl
   googleCalendarWebhookController.handle(req, res),
 );
 app.post('/api/internal/enquadre/calendar-watch/renew', routeClass('service'), internalAuthMiddleware, systemContextMiddleware('job:enquadre-calendar-watch'), async (_req: Request, res: Response) => {
-  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim();
-  if (!webhookUrl) { res.status(503).json({ success: false, error: 'ENQUADRE_CALENDAR_WEBHOOK_URL not configured' }); return; }
+  const webhookUrl = process.env.ENQUADRE_CALENDAR_WEBHOOK_URL?.trim() || undefined;
   const calendarIdByCountry: Record<string, string> = {};
   for (const country of ['AR', 'BR'] as const) {
     const id = process.env[enquadreCalendarIdEnvName(country)]?.trim();
     if (id) calendarIdByCountry[country] = id;
   }
   try {
-    const out = await new RenewCalendarWatchChannels(dbPool, enquadreWatchGateway, enquadreRsvpImporter, { calendarIdByCountry, webhookUrl }).execute();
+    const out = await new RenewCalendarWatchChannels(dbPool, enquadreWatchGateway, enquadreRsvpImporter, {
+      calendarIdByCountry,
+      webhookUrl,
+      reconciler: enquadreGuestReconciler,
+    }).execute();
     res.status(out.errors > 0 ? 500 : 200).json({ success: out.errors === 0, ...out });
   } catch (error) {
     reportError(toSafeError(error), { source: 'EnquadreCalendarWatchRenew' });

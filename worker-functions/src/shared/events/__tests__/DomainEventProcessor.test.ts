@@ -1,17 +1,15 @@
+import { loggingAls, type LogContext } from '@shared/logging';
 import { DomainEventProcessor } from '../DomainEventProcessor';
 
 describe('DomainEventProcessor', () => {
   let mockQuery: jest.Mock;
-  let mockConnect: jest.Mock;
-  let mockRelease: jest.Mock;
   let mockPool: any;
   let processor: DomainEventProcessor;
 
   beforeEach(() => {
     mockQuery = jest.fn();
-    mockRelease = jest.fn();
-    mockConnect = jest.fn().mockResolvedValue({ query: mockQuery, release: mockRelease });
-    mockPool = { connect: mockConnect, query: jest.fn() };
+    // No `connect` on purpose: the processor must not check a client out.
+    mockPool = { query: mockQuery };
     processor = new DomainEventProcessor(mockPool);
   });
 
@@ -84,13 +82,29 @@ describe('DomainEventProcessor', () => {
     expect(handler).toHaveBeenCalled();
   });
 
+  it('the handler keeps the store of the caller, with the trace id of the event', async () => {
+    const dbSession = { context: { kind: 'system' as const, systemContext: 'job:internal' }, released: false };
+    let seen: LogContext | undefined;
+    processor.registerHandler('worker.qualified', async () => { seen = loggingAls.getStore(); });
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [{ id: 'evt-1', event: 'worker.qualified', payload: {}, status: 'pending', trace_id: 'trace-of-event' }],
+      })
+      .mockResolvedValueOnce({ rows: [] }); // UPDATE processed
+
+    await loggingAls.run({ traceId: 'trace-of-request', dbSession }, () => processor.processEvent('evt-1'));
+
+    expect(seen).toEqual({ traceId: 'trace-of-event', dbSession });
+    expect(seen?.dbSession).toBe(dbSession); // the live session, not a copy: the pinned connection lives in it
+  });
+
   describe('sweepPendingEvents', () => {
     it('reprocesses orphan pending events', async () => {
       const handler = jest.fn().mockResolvedValue(undefined);
       processor.registerHandler('worker.qualified', handler);
 
       // sweep query returns orphan events
-      mockPool.query = jest.fn().mockResolvedValue({
+      mockQuery.mockResolvedValueOnce({
         rows: [{ id: 'evt-orphan-1' }],
       });
 

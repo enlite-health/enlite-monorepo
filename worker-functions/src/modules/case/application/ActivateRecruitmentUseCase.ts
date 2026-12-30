@@ -229,7 +229,8 @@ export class ActivateRecruitmentUseCase {
       daily_obs: null,
       published_at: null,
       closes_at: null,
-      is_test: false,
+      // Same realm as the patient (D664): a real vacancy of a test patient is hidden from test providers and offered to real ones.
+      is_test: patient.is_test === true,
     };
     const params = buildInsertParams({
       vacancyNumber,

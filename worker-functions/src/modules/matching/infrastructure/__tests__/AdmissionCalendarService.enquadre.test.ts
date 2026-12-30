@@ -98,22 +98,143 @@ describe('AdmissionCalendarService — evento do enquadre', () => {
   });
 
   describe('setEventAttendees', () => {
-    it('PATCH no evento pelo id, na agenda dedicada, com a lista completa e sendUpdates=all', async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(jsonResponse({}));
-      await service.setEventAttendees(CAL_ENC, 'evt-1', IMPERSONATE, [HOST, 'a@example.test']);
-      const { url, init, body } = lastCall();
-      expect(url).toBe(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CAL_ENC)}/events/evt-1?sendUpdates=all`);
-      expect(init.method).toBe('PATCH');
-      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer fake-token');
-      expect(body).toEqual({ attendees: [{ email: HOST }, { email: 'a@example.test' }] });
+    const EVENT_URL = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CAL_ENC)}/events/evt-1`;
+    const STAY = { email: 'Stay@example.test', responseStatus: 'needsAction', comment: 'note', unknownField: { x: 1 } };
+    const LEAVE = { email: 'leave@example.test', responseStatus: 'accepted' };
+    const DESIRED = ['stay@example.test', 'new@example.test'];
+
+    interface Call { method: string; url: string; headers: Record<string, string>; body?: { attendees: unknown[] }; signal?: AbortSignal | null }
+    let google: { version: number; attendees: Array<Record<string, unknown>>; extra: Record<string, unknown> };
+    let calls: Call[];
+    /** Runs right after a read is served: what another actor does between our GET and our PATCH. */
+    let afterRead: () => void;
+
+    const of = (method: string): Call[] => calls.filter((c) => c.method === method);
+    const set = () => service.setEventAttendees(CAL_ENC, 'evt-1', IMPERSONATE, DESIRED);
+
+    beforeEach(() => {
+      google = { version: 1, attendees: [{ ...STAY }, { ...LEAVE }], extra: {} };
+      calls = [];
+      afterRead = () => undefined;
+      global.fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
+        if (init.signal?.aborted) throw init.signal.reason;
+        const call: Call = {
+          method: init.method ?? 'GET', url, headers: init.headers as Record<string, string>, signal: init.signal,
+          body: init.body ? JSON.parse(init.body as string) : undefined,
+        };
+        calls.push(call);
+        if (call.method === 'GET') {
+          const read = jsonResponse({ etag: `"v${google.version}"`, status: 'confirmed', attendees: structuredClone(google.attendees), ...google.extra });
+          afterRead();
+          return read;
+        }
+        // Like Google: a stale If-Match is refused; no If-Match overwrites whatever is there.
+        const ifMatch = call.headers['If-Match'];
+        if (ifMatch && ifMatch !== `"v${google.version}"`) return jsonResponse({}, false, 412);
+        google.attendees = call.body!.attendees as Array<Record<string, unknown>>;
+        google.version += 1;
+        return jsonResponse({});
+      }) as unknown as typeof fetch;
     });
 
-    it('sem token DWD → erro explícito; resposta não-ok → erro com o status', async () => {
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it('CA-1: who stays keeps the whole record, who enters has no response, who leaves is gone', async () => {
+      await set();
+      const [patch] = of('PATCH');
+      expect(patch.url).toBe(`${EVENT_URL}?sendUpdates=all`);
+      expect(patch.headers.Authorization).toBe('Bearer fake-token');
+      expect(patch.headers['If-Match']).toBe('"v1"');
+      expect(patch.body).toEqual({ attendees: [STAY, { email: 'new@example.test' }] });
+      expect(of('GET')[0].url).toBe(`${EVENT_URL}?fields=etag,status,attendees,attendeesOmitted`);
+    });
+
+    it('CA-2: a response that arrives between the read and the write is preserved', async () => {
+      afterRead = () => {
+        if (of('GET').length > 1) return;
+        google.attendees[0].responseStatus = 'accepted';
+        google.version += 1;
+      };
+      await set();
+      expect(of('GET')).toHaveLength(2);
+      expect(of('PATCH').map((c) => c.headers['If-Match'])).toEqual(['"v1"', '"v2"']);
+      expect(google.attendees).toEqual([{ ...STAY, responseStatus: 'accepted' }, { email: 'new@example.test' }]);
+    });
+
+    it('CA-4: same list → no write', async () => {
+      google.attendees = [{ email: 'new@example.test' }, { ...STAY }];
+      await set();
+      expect(of('GET')).toHaveLength(1);
+      expect(of('PATCH')).toHaveLength(0);
+    });
+
+    it('three conflicts → plain error after 3 reads and 3 writes', async () => {
+      afterRead = () => { google.version += 1; };
+      const err = await set().catch((e: Error) => e);
+      expect((err as Error).message).toMatch(/setEventAttendees 412/);
+      expect((err as { code?: string }).code).toBeUndefined();
+      expect(of('GET')).toHaveLength(3);
+      expect(of('PATCH')).toHaveLength(3);
+    });
+
+    it.each([
+      ['attendeesOmitted', { attendeesOmitted: true }],
+      ['no etag', { etag: undefined }],
+    ])('incomplete read (%s) → error and nothing written', async (_name, extra) => {
+      google.extra = extra;
+      await expect(set()).rejects.toThrow(/incomplete/);
+      expect(of('PATCH')).toHaveLength(0);
+    });
+
+    it('cancelled event → EVENT_NOT_FOUND and nothing written', async () => {
+      google.extra = { status: 'cancelled' };
+      await expect(set()).rejects.toMatchObject({ code: 'EVENT_NOT_FOUND' });
+      expect(of('PATCH')).toHaveLength(0);
+    });
+
+    it.each(['GET', 'PATCH'])('404 on %s → EVENT_NOT_FOUND; 500 → error with the status and without Google body', async (method) => {
+      const fake = global.fetch as jest.Mock;
+      const fail = (status: number) => jest.fn(async (url: string, init: RequestInit = {}) =>
+        (init.method ?? 'GET') === method ? jsonResponse({ error: 'guest@example.test' }, false, status) : fake(url, init));
+      global.fetch = fail(404) as unknown as typeof fetch;
+      await expect(set()).rejects.toMatchObject({ code: 'EVENT_NOT_FOUND' });
+      global.fetch = fail(500) as unknown as typeof fetch;
+      const err = (await set().catch((e: Error) => e)) as Error;
+      expect(err.message).toMatch(/setEventAttendees 500/);
+      expect(err.message).not.toContain('@example.test');
+    });
+
+    it('no DWD token → explicit error without the e-mail', async () => {
       (getAccessToken as jest.Mock).mockResolvedValue(null);
-      await expect(service.setEventAttendees(CAL_ENC, 'e', IMPERSONATE, [])).rejects.toThrow(/no DWD token/);
-      (getAccessToken as jest.Mock).mockResolvedValue('fake-token');
-      (global.fetch as jest.Mock).mockResolvedValue(jsonResponse({}, false, 500));
-      await expect(service.setEventAttendees(CAL_ENC, 'e', IMPERSONATE, [])).rejects.toThrow(/setEventAttendees 500/);
+      const err = (await set().catch((e: Error) => e)) as Error;
+      expect(err.message).toMatch(/no DWD token/);
+      expect(err.message).not.toContain('@enlite');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('the token request is limited to 10 s', async () => {
+      jest.useFakeTimers();
+      (getAccessToken as jest.Mock).mockReturnValue(new Promise(() => undefined));
+      let failure: Error | undefined;
+      const done = set().catch((e: Error) => { failure = e; });
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(failure).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1);
+      await done;
+      expect(failure?.message).toMatch(/DWD token passou de 10000 ms/);
+      expect(calls).toHaveLength(0);
+    });
+
+    it('every fetch carries a 10 s abort signal, and the token timer is cleared', async () => {
+      jest.useFakeTimers();
+      const timeout = jest.spyOn(AbortSignal, 'timeout');
+      await set();
+      expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+      expect(calls.map((c) => c.signal)).toEqual(timeout.mock.results.map((r) => r.value));
+      expect(jest.getTimerCount()).toBe(0);
     });
   });
 });
