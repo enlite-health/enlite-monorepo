@@ -119,19 +119,6 @@ resource "google_sql_user" "blockchain_opener_iam" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-resource "google_project_iam_member" "blockchain_opener_sql_ar_db" {
-  for_each = toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
-  project  = var.project_id
-  role     = each.value
-  member   = module.sa_blockchain_opener.member
-
-  condition {
-    title       = "only-enlite-ar-db"
-    description = "spec 142: blockchain-opener reaches only enlite-ar-db"
-    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_ar_db.name}\""
-  }
-}
-
 resource "google_cloud_run_v2_job" "blockchain_verify" {
   project  = var.project_id
   name     = "blockchain-verify"
@@ -206,19 +193,6 @@ resource "google_sql_user" "attendance_retention_iam" {
   instance = module.sql_enlite_ar_db.name
   name     = trimsuffix(module.sa_attendance_retention.email, ".gserviceaccount.com")
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
-}
-
-resource "google_project_iam_member" "attendance_retention_sql_ar_db" {
-  for_each = toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
-  project  = var.project_id
-  role     = each.value
-  member   = module.sa_attendance_retention.member
-
-  condition {
-    title       = "only-enlite-ar-db"
-    description = "spec 142: retention job reaches only enlite-ar-db"
-    expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_ar_db.name}\""
-  }
 }
 
 resource "google_cloud_run_v2_job" "attendance_retention" {

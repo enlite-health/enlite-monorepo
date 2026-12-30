@@ -33,17 +33,72 @@ resource "google_sql_user" "attendance_iam" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-resource "google_project_iam_member" "attendance_sql_ar_db" {
-  for_each = toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
+# Cloud SQL access of the spec 142 service accounts, each restricted to enlite-ar-db.
+locals {
+  ar_db_sql_accounts = {
+    attendance = {
+      member      = module.sa_attendance.member
+      title       = "attendance-only-enlite-ar-db"
+      description = "spec 142: attendance-service reaches only enlite-ar-db"
+    }
+    blockchain_opener = {
+      member      = module.sa_blockchain_opener.member
+      title       = "only-enlite-ar-db"
+      description = "spec 142: blockchain-opener reaches only enlite-ar-db"
+    }
+    attendance_retention = {
+      member      = module.sa_attendance_retention.member
+      title       = "only-enlite-ar-db"
+      description = "spec 142: retention job reaches only enlite-ar-db"
+    }
+  }
+  ar_db_sql_bindings = {
+    for pair in setproduct(keys(local.ar_db_sql_accounts), ["roles/cloudsql.client", "roles/cloudsql.instanceUser"]) :
+    "${pair[0]}/${pair[1]}" => merge(local.ar_db_sql_accounts[pair[0]], { role = pair[1] })
+  }
+}
+
+resource "google_project_iam_member" "sql_ar_db" {
+  for_each = local.ar_db_sql_bindings
   project  = var.project_id
-  role     = each.value
-  member   = module.sa_attendance.member
+  role     = each.value.role
+  member   = each.value.member
 
   condition {
-    title       = "attendance-only-enlite-ar-db"
-    description = "spec 142: attendance-service reaches only enlite-ar-db"
+    title       = each.value.title
+    description = each.value.description
     expression  = "resource.type == \"sqladmin.googleapis.com/Instance\" && resource.name == \"projects/${var.project_id}/instances/${module.sql_enlite_ar_db.name}\""
   }
+}
+
+moved {
+  from = google_project_iam_member.attendance_sql_ar_db["roles/cloudsql.client"]
+  to   = google_project_iam_member.sql_ar_db["attendance/roles/cloudsql.client"]
+}
+
+moved {
+  from = google_project_iam_member.attendance_sql_ar_db["roles/cloudsql.instanceUser"]
+  to   = google_project_iam_member.sql_ar_db["attendance/roles/cloudsql.instanceUser"]
+}
+
+moved {
+  from = google_project_iam_member.blockchain_opener_sql_ar_db["roles/cloudsql.client"]
+  to   = google_project_iam_member.sql_ar_db["blockchain_opener/roles/cloudsql.client"]
+}
+
+moved {
+  from = google_project_iam_member.blockchain_opener_sql_ar_db["roles/cloudsql.instanceUser"]
+  to   = google_project_iam_member.sql_ar_db["blockchain_opener/roles/cloudsql.instanceUser"]
+}
+
+moved {
+  from = google_project_iam_member.attendance_retention_sql_ar_db["roles/cloudsql.client"]
+  to   = google_project_iam_member.sql_ar_db["attendance_retention/roles/cloudsql.client"]
+}
+
+moved {
+  from = google_project_iam_member.attendance_retention_sql_ar_db["roles/cloudsql.instanceUser"]
+  to   = google_project_iam_member.sql_ar_db["attendance_retention/roles/cloudsql.instanceUser"]
 }
 
 # ---------------------------------------------------------------------------
