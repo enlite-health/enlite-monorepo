@@ -35,64 +35,60 @@ export class DomainEventProcessor {
    * Called from Pub/Sub push → POST /api/internal/events/process
    */
   async processEvent(eventId: string): Promise<{ status: 'processed' | 'skipped' | 'failed'; event?: string }> {
-    const client = await this.pool.connect();
+    // Fetch event — skip if already processed
+    const { rows } = await this.pool.query(
+      `SELECT id, event, payload, status, trace_id FROM domain_events WHERE id = $1`,
+      [eventId],
+    );
+
+    if (rows.length === 0) {
+      console.warn(`[DomainEventProcessor] Event ${eventId} not found`);
+      return { status: 'skipped' };
+    }
+
+    const row = rows[0] as {
+      id: string;
+      event: string;
+      payload: Record<string, unknown>;
+      status: string;
+      trace_id: string | null;
+    };
+    if (row.status === 'processed') {
+      console.log(`[DomainEventProcessor] Event ${eventId} already processed, skipping`);
+      return { status: 'skipped', event: row.event };
+    }
+
+    const handler = this.handlers.get(row.event);
+    if (!handler) {
+      console.warn(`[DomainEventProcessor] No handler for event "${row.event}"`);
+      await this.pool.query(
+        `UPDATE domain_events SET status = 'failed', error = $2, processed_at = NOW() WHERE id = $1`,
+        [eventId, `No handler registered for event "${row.event}"`],
+      );
+      return { status: 'failed', event: row.event };
+    }
+
+    // Execute handler inside ALS context so logs carry the trace ID. The caller's store goes along: it holds the database
+    // identity (`dbSession`), and without it every query of the handler is refused under country RLS.
     try {
-      // Fetch event — skip if already processed
-      const { rows } = await client.query(
-        `SELECT id, event, payload, status, trace_id FROM domain_events WHERE id = $1`,
+      await loggingAls.run(
+        { ...loggingAls.getStore(), traceId: row.trace_id ?? uuidv4() },
+        () => handler(row.payload, { eventId: row.id }),
+      );
+      await this.pool.query(
+        `UPDATE domain_events SET status = 'processed', processed_at = NOW() WHERE id = $1`,
         [eventId],
       );
-
-      if (rows.length === 0) {
-        console.warn(`[DomainEventProcessor] Event ${eventId} not found`);
-        return { status: 'skipped' };
-      }
-
-      const row = rows[0] as {
-        id: string;
-        event: string;
-        payload: Record<string, unknown>;
-        status: string;
-        trace_id: string | null;
-      };
-      if (row.status === 'processed') {
-        console.log(`[DomainEventProcessor] Event ${eventId} already processed, skipping`);
-        return { status: 'skipped', event: row.event };
-      }
-
-      const handler = this.handlers.get(row.event);
-      if (!handler) {
-        console.warn(`[DomainEventProcessor] No handler for event "${row.event}"`);
-        await client.query(
-          `UPDATE domain_events SET status = 'failed', error = $2, processed_at = NOW() WHERE id = $1`,
-          [eventId, `No handler registered for event "${row.event}"`],
-        );
-        return { status: 'failed', event: row.event };
-      }
-
-      // Execute handler inside ALS context so logs carry the trace ID
-      try {
-        await loggingAls.run(
-          { traceId: row.trace_id ?? uuidv4() },
-          () => handler(row.payload, { eventId: row.id }),
-        );
-        await client.query(
-          `UPDATE domain_events SET status = 'processed', processed_at = NOW() WHERE id = $1`,
-          [eventId],
-        );
-        console.log(`[DomainEventProcessor] Processed event ${eventId} (${row.event})`);
-        return { status: 'processed', event: row.event };
-      } catch (err) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        await client.query(
-          `UPDATE domain_events SET status = 'failed', error = $2, processed_at = NOW() WHERE id = $1`,
-          [eventId, errorMsg],
-        );
-        console.error(`[DomainEventProcessor] Handler failed for event ${eventId}:`, errorMsg);
-        return { status: 'failed', event: row.event };
-      }
-    } finally {
-      client.release();
+      console.log(`[DomainEventProcessor] Processed event ${eventId} (${row.event})`);
+      return { status: 'processed', event: row.event };
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      await this.pool.query(
+        `UPDATE domain_events SET status = 'failed', error = $2, processed_at = NOW() WHERE id = $1`,
+        [eventId, errorMsg],
+      );
+      console.error(`[DomainEventProcessor] Handler failed for event ${eventId}:`, errorMsg);
+      return { status: 'failed', event: row.event };
     }
   }
 

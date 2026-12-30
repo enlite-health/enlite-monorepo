@@ -106,6 +106,21 @@ describe('TwilioWebhookController — auto-bloqueio por falha repetida', () => {
     expect(mockQuery.mock.calls.every(c => !String(c[0]).includes('INSERT INTO messaging_opt_out'))).toBe(true);
   });
 
+  it('does not count Meta per-person limit refusals (63049) as delivery failures of the number', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ worker_id: 'w-4', phone: '+5491100000004', fails: '0' }] });
+
+    await controller.handleStatusCallback(mockReq({ MessageSid: 'SM7', MessageStatus: 'undelivered', ErrorCode: '63049' }), mockRes());
+
+    // The mock ignores the SQL, so assert its text; the behavior is proven on real Postgres in caracterizacao-l4.
+    const [sql, params] = mockQuery.mock.calls[2];
+    expect(String(sql)).toMatch(/COALESCE\(l2\.error_message, ''\) NOT LIKE \$2/);
+    expect(params).toEqual(['SM7', '%63049%']);
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+  });
+
   it('status delivered (sucesso) -> nem tenta suprimir', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [] })

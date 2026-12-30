@@ -1,5 +1,6 @@
 import type { DomainEventHandler } from '../DomainEventProcessor';
 import type { HandleReguaEventUseCase } from '@modules/regua/application/HandleReguaEventUseCase';
+import type { OpenNextPrescreeningUseCase } from '@modules/regua/application/OpenNextPrescreeningUseCase';
 import type { ReguaRepository } from '@modules/regua/application/ports';
 import { isVacancyClosingStatus } from '@modules/matching/domain/vacancyLifecycle';
 import { VACANCY_CLOSED_EVENT, type VacancyClosedPayload } from '@modules/regua/domain/types';
@@ -7,6 +8,7 @@ import { VACANCY_CLOSED_EVENT, type VacancyClosedPayload } from '@modules/regua/
 export type ReguaVacancyClosedHandlerDeps = {
   repo: Pick<ReguaRepository, 'findOpenInstancesByVacancy'>;
   handle: Pick<HandleReguaEventUseCase, 'execute'>;
+  next: Pick<OpenNextPrescreeningUseCase, 'execute'>;
 };
 
 /** O que cada régua da vaga recebe quando ela fecha: a R01 avisa (C-E); a do questionário e a do encuadre só param. */
@@ -31,7 +33,11 @@ export function createReguaVacancyClosedHandler(deps: ReguaVacancyClosedHandlerD
     const calls = await Promise.all(
       ON_CLOSE.map(async ({ regua, event }) =>
         (await deps.repo.findOpenInstancesByVacancy(regua, vacancyId)).map(
-          (i) => () => deps.handle.execute({ regua, event, workerId: i.workerId, jobPostingId: vacancyId } as Parameters<typeof deps.handle.execute>[0]),
+          (i) => async () => {
+            // Spec 137: the next questionnaire opens BEFORE this one stops, so a retry of the event still finds who needs it.
+            if (regua === 'R03_PRESCREENING') await deps.next.execute(i.workerId, vacancyId);
+            await deps.handle.execute({ regua, event, workerId: i.workerId, jobPostingId: vacancyId } as Parameters<typeof deps.handle.execute>[0]);
+          },
         ),
       ),
     );

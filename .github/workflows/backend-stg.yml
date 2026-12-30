@@ -170,6 +170,7 @@ jobs:
             CLOUD_RUN_SERVICE_URL=${{ secrets.CLOUD_RUN_SERVICE_URL }}
             CHAT_PUSH_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
             ROUTE_UPSTREAM_PATIENT_SERVICE=https://patient-service-vtf37eainq-tl.a.run.app
+            CHAT_SERVICE_URL=https://chat-service-vtf37eainq-tl.a.run.app
             ROUTE_OWNERSHIP_FILE=/app/scripts/ownership.json
             CLOUD_TASKS_QUEUE_LOCATION=southamerica-east1
             GEMINI_MODEL=${{ secrets.GEMINI_MODEL }}

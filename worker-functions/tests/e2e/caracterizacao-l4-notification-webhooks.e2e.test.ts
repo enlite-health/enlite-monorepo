@@ -128,6 +128,25 @@ describe('L4 · webhooks de entrada — 6 rotas (caracterização pela borda)', 
       expect(res.status).toBe(200);
       expect(await optOut(w.id)).toEqual([{ reason: 'undelivered_cap', source: 'twilio_status_auto', opted_in_at: null }]);
     });
+
+    it('63049 (Meta per-person limit) never counts: 3 refusals + 1 real failure do not block; the 2nd real failure does', async () => {
+      const w = await seedPrestador(pool, `${tag}-meta`);
+      const send = async (n: string, code: string) => {
+        const sid = `SM${tag}meta${n}`;
+        await seedLogDisparo(pool, { workerId: w.id, slug: SLUG, twilioSid: sid });
+        const res = await api.post(url, form({ MessageSid: sid, MessageStatus: 'undelivered', ErrorCode: code }), FORM);
+        expect(res.status).toBe(200);
+      };
+
+      await send('1', '63049');
+      await send('2', '63049');
+      await send('3', '63049');
+      await send('4', '63024');
+      expect(await optOut(w.id)).toEqual([]);
+
+      await send('5', '63024');
+      expect(await optOut(w.id)).toEqual([{ reason: 'undelivered_cap', source: 'twilio_status_auto', opted_in_at: null }]);
+    });
   };
 
   describe('T280 #450 — POST /api/webhooks/twilio/status', () => casosTwilioStatus('/api/webhooks', 't450'));

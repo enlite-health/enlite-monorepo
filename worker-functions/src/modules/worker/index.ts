@@ -78,3 +78,6 @@ export { AdminTagCatalogController } from './interfaces/controllers/AdminTagCata
 // ── Helpers (used by admin panel) ────────────────────────────────────────────
 export { mapPlatformLabel, matchesSearch, normalizeSearch } from './interfaces/controllers/AdminWorkersControllerHelpers';
 export type { WorkerListItem } from './interfaces/controllers/AdminWorkersControllerHelpers';
+export { CheckRelinkStillBlockedUseCase } from './application/CheckRelinkStillBlockedUseCase';
+export { PgRelinkBlockReader } from './infrastructure/PgRelinkBlockReader';
+export { mountRelinkCheckInternal } from './interfaces/routes/relinkCheckInternalRoutes';

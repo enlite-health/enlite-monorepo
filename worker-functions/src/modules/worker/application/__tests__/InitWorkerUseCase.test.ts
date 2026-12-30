@@ -8,7 +8,8 @@ jest.mock('@shared/logging', () => ({
 import { InitWorkerUseCase } from '../InitWorkerUseCase';
 import { Result } from '@shared/utils/Result';
 import { Worker } from '../../domain/Worker';
-import { logger } from '@shared/logging';
+import { logger, reportError } from '@shared/logging';
+import { resourceIdHash } from '@shared/audit/resourceAccessLog';
 import { maskPhoneForLog } from '@shared/utils/phoneMask';
 
 // ─── Dados de teste realistas ────────────────────────────────────────────────
@@ -295,6 +296,20 @@ describe('InitWorkerUseCase', () => {
 
       expect(result.error).toBe('EMAIL_NOT_VERIFIED');
       expect(twilio.startVerification).not.toHaveBeenCalled();
+    });
+
+    it('blocked → books the 24 h check with the current login hashed; if booking fails, the answer is the same and the failure is reported', async () => {
+      const ficha = { ...fichaImportadaComTelefone, phone: undefined };
+      const run = (schedule: jest.Mock) =>
+        new InitWorkerUseCase(makeRepository({ findByEmail: jest.fn().mockResolvedValue(Result.ok(ficha)) }) as any, undefined, { schedule }).execute(makeCreateDTO(atacante));
+
+      const schedule = jest.fn().mockResolvedValue(undefined);
+      expect((await run(schedule)).error).toBe('EMAIL_NOT_VERIFIED');
+      expect(schedule.mock.calls).toEqual([[{ workerId: ficha.id, loginHash: resourceIdHash(ficha.authUid) }]]);
+      expect(reportError).not.toHaveBeenCalled();
+
+      expect((await run(jest.fn().mockRejectedValue(new Error('queue down')))).error).toBe('EMAIL_NOT_VERIFIED');
+      expect(reportError).toHaveBeenCalledTimes(1);
     });
 
     it('Twilio falha no OTP → TWILIO_ERROR, sem religar', async () => {

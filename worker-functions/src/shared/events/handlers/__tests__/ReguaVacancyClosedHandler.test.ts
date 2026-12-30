@@ -11,7 +11,8 @@ function build(open = [inst('i-1', 'w-1'), inst('i-2', 'w-2')], others: ReguaIns
   const all = [...open, ...others];
   const repo = { findOpenInstancesByVacancy: jest.fn(async (regua: Regua) => all.filter((i) => i.regua === regua)) };
   const handle = { execute: jest.fn(async () => ({ applied: true })) };
-  return { repo, handle, handler: createReguaVacancyClosedHandler({ repo, handle }) };
+  const next = { execute: jest.fn(async () => undefined) };
+  return { repo, handle, next, handler: createReguaVacancyClosedHandler({ repo, handle, next }) };
 }
 
 describe('ReguaVacancyClosedHandler (vacancy.closed → C-E nas R01, STOPPED nas R03/R04 abertas da vaga)', () => {
@@ -33,6 +34,7 @@ describe('ReguaVacancyClosedHandler (vacancy.closed → C-E nas R01, STOPPED nas
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R01_INVITE', event: { type: 'VACANCY_CLOSED' }, workerId: 'w-1', jobPostingId: 'v-1' });
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R03_PRESCREENING', event: { type: 'STOPPED' }, workerId: 'w-3', jobPostingId: 'v-1' });
     expect(t.handle.execute).toHaveBeenCalledWith({ regua: 'R04_ENCUADRE', event: { type: 'STOPPED' }, workerId: 'w-4', jobPostingId: 'v-1' });
+    expect(t.next.execute.mock.calls).toEqual([['w-3', 'v-1']]); // spec 137: só quem perdeu a R03 passa para o próximo questionário
   });
 
   it('a R02 (cadastro) não é da vaga: o fechamento não a procura', async () => {

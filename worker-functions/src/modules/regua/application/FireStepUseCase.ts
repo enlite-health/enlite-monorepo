@@ -1,8 +1,10 @@
 import { canReceive } from '../domain/canReceive';
+import { personLimitDenial } from '../domain/personLimit';
 import { nextSendableAt } from '../domain/ReguaClock';
 import type { ReguaInstanceRow, ReguaStepRow, ReportError } from './ports';
 import type { EmailSender, ReguaLinkSigner, ReguaMessageComposer, ReguaOutbox } from './ports';
-import { applyPlan, eventPlan, stepFiredEvent } from './reguaMachines';
+import { OpenNextPrescreeningUseCase } from './OpenNextPrescreeningUseCase';
+import { applyPlan, eventPlan, stepFiredEvent, stillApplies } from './reguaMachines';
 import type { ReguaDeps } from './reguaMachines';
 import type { StepCode } from '../domain/types';
 
@@ -43,7 +45,11 @@ const isPermanent = (err: unknown): boolean => {
  * Guarda de envio (DF-18) aplicada aqui nos dois meios; o outbox repete opt-out/is_test para o WhatsApp.
  */
 export class FireStepUseCase {
-  constructor(private readonly d: FireStepDeps) {}
+  private readonly next: OpenNextPrescreeningUseCase;
+
+  constructor(private readonly d: FireStepDeps) {
+    this.next = new OpenNextPrescreeningUseCase(d);
+  }
 
   async execute(stepId: string): Promise<FireResult> {
     const step = await this.d.repo.getStep(stepId);
@@ -52,6 +58,17 @@ export class FireStepUseCase {
     const instance = await this.d.repo.getInstance(step.instanceId);
     if (!instance || instance.endedAt) {
       await this.d.repo.cancelSteps(step.instanceId, [step.stepCode]);
+      return { outcome: 'CANCELLED' };
+    }
+    // The OK answers who has just finished, so it does not depend on the questionnaire being pending.
+    if (step.stepCode !== 'OK' && !(await stillApplies(this.d, instance))) {
+      const okPending = (await this.d.repo.listSteps(instance.id)).some((s) => s.stepCode === 'OK' && s.status === 'SCHEDULED');
+      const plan = okPending // finished with this step still pending: only this step goes, the OK ends the sequence
+        ? { schedule: [], cancel: [step.stepCode] }
+        : await eventPlan(this.d, instance, { regua: 'R03_PRESCREENING', event: { type: 'STOPPED' } });
+      // The next one opens BEFORE this one stops: a retry after a failure finds the step still SCHEDULED and passes the turn again.
+      await this.next.execute(instance.workerId, instance.jobPostingId);
+      if (plan) await applyPlan(this.d, instance, plan);
       return { outcome: 'CANCELLED' };
     }
     if (step.medium === 'TIMER') { // SUP-22: não envia; a máquina decide sinal/fim
@@ -86,6 +103,14 @@ export class FireStepUseCase {
   private async sendWhatsApp(instance: ReguaInstanceRow, step: ReguaStepRow, country: string | null): Promise<FireResult> {
     const msg = await this.d.composer.compose({ step, instance, country, linkToken: null });
     if (msg?.medium !== 'WHATSAPP') return this.skip(instance, step, 'NO_TEMPLATE');
+    const { facts, clock } = this.d;
+    const usage = await facts.marketingUsage(instance.workerId, clock.now());
+    // Skipped, never postponed: the e-mail of the same step still goes out (spec 136).
+    const denial = personLimitDenial({
+      regua: instance.regua, stepCode: step.stepCode, category: await facts.templateCategory(msg.templateSlug),
+      marketingLast24h: usage.last24h, metaLimitedLast24h: usage.metaLimited, channel: 'WHATSAPP',
+    });
+    if (denial) return this.skip(instance, step, denial);
     // SUP-15: o outbox da régua sai sempre pela Twilio (roteamento no OutboxProcessor, pelo prefixo do slug).
     const { outboxId } = await this.d.outbox.enqueue({
       workerId: instance.workerId, jobPostingId: instance.jobPostingId, templateSlug: msg.templateSlug, variables: msg.variables,

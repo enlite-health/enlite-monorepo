@@ -32,6 +32,8 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: (...args: unknown[]) => mockSignInWithEmailAndPassword(...args),
 }));
 
+vi.mock('../EmailVerificationResult', () => ({ EmailVerificationResult: () => null }));
+
 const mockGetFirebaseAuth = vi.fn(() => ({ name: 'mock-auth' }));
 vi.mock('@infrastructure/config/firebase', () => ({
   getFirebaseAuth: () => mockGetFirebaseAuth(),
@@ -109,7 +111,7 @@ describe('AuthActionPage', () => {
   // ─── 1. Mode != resetPassword ─────────────────────────────────────────────
 
   it('exibe card de erro "modo nao suportado" quando mode != resetPassword', async () => {
-    setParams({ mode: 'verifyEmail', oobCode: 'someCode' });
+    setParams({ mode: 'xxx', oobCode: 'someCode' });
     renderPage();
 
     await waitFor(() => {

@@ -58,6 +58,7 @@ import { Request, Response } from 'express';
 import { WORKER_ERROR_CODES } from '@modules/worker/domain/workerErrors';
 import { Result } from '@shared/utils/Result';
 import { Worker } from '../../../domain/Worker';
+import { CloudTasksRelinkCheckScheduler } from '../../../infrastructure/CloudTasksRelinkCheckScheduler';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -850,4 +851,9 @@ describe('WorkerControllerV2', () => {
 
   });
 
+});
+
+it('the production wiring books the 24 h check of a blocked login', () => {
+  const { initWorkerUseCase } = new WorkerControllerV2() as unknown as { initWorkerUseCase: { relinkChecks?: unknown } };
+  expect(initWorkerUseCase.relinkChecks).toBeInstanceOf(CloudTasksRelinkCheckScheduler);
 });
