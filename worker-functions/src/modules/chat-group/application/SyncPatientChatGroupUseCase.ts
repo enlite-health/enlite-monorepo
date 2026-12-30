@@ -34,22 +34,19 @@ export class SyncPatientChatGroupUseCase {
     const patient = await this.reader.findPatient(patientId);
     const action = actionForStatus(patient?.status ?? null);
     if (patient === null || action === 'NONE') return NO_CHANGE;
-    if (action === 'CLOSE') return this.close(patientId);
-    return this.sync(patientId, patient);
-  }
+    // A patient who went from the funnel to discharge never had a group: none is created.
+    if (action === 'CLOSE' && !wasEverServed(await this.reader.readStatusHistory(patientId))) return NO_CHANGE;
 
-  private async close(patientId: string): Promise<SyncCounts> {
-    if (wasEverServed(await this.reader.readStatusHistory(patientId))) {
-      const { conversationId } = await this.chat.createCaseGroup(patientRefOf(patientId));
-      await this.chat.close(conversationId);
-    }
-    return NO_CHANGE;
-  }
-
-  private async sync(patientId: string, patient: ChatGroupPatient): Promise<SyncCounts> {
     const { conversationId, alreadyExisted } = await this.chat.createCaseGroup(patientRefOf(patientId));
-    if (alreadyExisted) await this.chat.reopen(conversationId);
+    // chat-service accepts participant orders on a closed group, so a discharged one is never reopened.
+    if (alreadyExisted && action === 'SYNC') await this.chat.reopen(conversationId);
+    const counts = await this.applyParticipants(patientId, patient, conversationId);
+    // Closed even with a refused removal: the run still counts as failed and is retried.
+    if (action === 'CLOSE') await this.chat.close(conversationId);
+    return counts;
+  }
 
+  private async applyParticipants(patientId: string, patient: ChatGroupPatient, conversationId: string): Promise<SyncCounts> {
     const today = operationDateOf(patient.country, this.now());
     const providerUids = (await this.reader.readAllocations(patientId)).filter((a) => isInItinerary(a, today)).map((a) => a.uid);
     const staffUids = await this.reader.readStaffUids(patient.country);
