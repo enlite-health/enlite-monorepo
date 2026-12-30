@@ -38,3 +38,14 @@ export interface SyncCandidatesPort {
   /** Patients of the country whose status keeps a group (`SYNC`), plus those with a sync event that failed in the last 7 days. */
   listSyncCandidates(country: string): Promise<string[]>;
 }
+
+export interface PatientCaseNumber {
+  patientId: string;
+  /** The effective one: of the patient, else the highest among the job postings. */
+  caseNumber: number | null;
+}
+
+export interface CaseLabelReaderPort {
+  /** Every patient of these countries that is not deleted. */
+  listCaseNumbers(countries: readonly string[]): Promise<PatientCaseNumber[]>;
+}

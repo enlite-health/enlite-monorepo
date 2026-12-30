@@ -445,6 +445,8 @@ describe('inventário de rotas governadas (app real de pé)', () => {
         'GET /api/admin/shift-change-requests → patient_itinerary:update',
         'POST /api/admin/shift-change-requests/:requestId/decline → patient_itinerary:update',
         'POST /api/admin/shift-change-requests/:requestId/release → patient_itinerary:update',
+        // spec 134 — case number of each chat conversation; a read sent by POST.
+        'POST /api/admin/chat/case-labels → patient_chat:join',
         // spec 029 (prompts de IA editáveis) — as 6 rotas de `ai-prompts`.
         'GET /api/admin/ai-prompts → ai_prompt:read',
         'GET /api/admin/ai-prompts/:slug → ai_prompt:read',
