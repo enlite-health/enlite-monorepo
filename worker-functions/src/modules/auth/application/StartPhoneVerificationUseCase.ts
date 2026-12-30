@@ -4,7 +4,7 @@ import { logger, safeErrorFields } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
 import { classifyOtpPhone, generatePhoneCandidates, normalizePhoneAR, phoneHint } from '@shared/utils/phoneNormalization';
 import { maskPhone } from '@shared/utils/phoneMask';
-import { isClaimableWorker } from '@modules/worker/application/isClaimableWorker';
+import { isClaimableWorker, routePhoneHolder } from '@modules/worker/application/isClaimableWorker';
 import { OTP_TTL_MINUTES, OtpChallengePort, OtpPurpose, TWILIO_AUTH_FAILED, isOtpStartRefusal, otpRefusalFromTwilio, twilioErrorCode } from '../ports/OtpChallengePort';
 import type { IPhoneVerificationRepository } from '../ports/IPhoneVerificationRepository';
 import { resolveConsentAcceptedAt } from './consentAcceptedAt';
@@ -87,9 +87,9 @@ export class StartPhoneVerificationUseCase {
 
     let target: Target = { workerId: own.id, isTest: own.isTest === true, phoneE164, purpose: decidePurpose('none') };
     if (other) {
-      const claimable = await isClaimableWorker(this.workers, other);
-      if (claimable.isFailure) return Result.fail(claimable.error!);
-      if (!claimable.getValue()) {
+      const route = await routePhoneHolder(this.workers, other);
+      if (route.isFailure) return Result.fail(route.error!);
+      if (route.getValue() !== 'claim') {
         log.info({ msg: 'phone_verification_start', code: 'PHONE_IN_USE' });
         return Result.fail('PHONE_IN_USE');
       }

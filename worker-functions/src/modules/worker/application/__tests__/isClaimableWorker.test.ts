@@ -8,7 +8,7 @@ const repo = (absorbed: boolean | 'fail') => ({
 });
 
 describe('isImportedWorker (definição única)', () => {
-  it.each(['anacareimport_x', 'candidatoimport_x', 'pretalnimport_x', 'base1import_x', 'clickup_encuadre_x'])(
+  it.each(['anacareimport_x', 'candidatoimport_x', 'pretalnimport_x', 'base1import_x', 'clickup_encuadre_x', 'caseimport_x'])(
     '%s é importada',
     (uid) => expect(isImportedWorker(uid)).toBe(true),
   );

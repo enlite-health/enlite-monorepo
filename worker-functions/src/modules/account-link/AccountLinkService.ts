@@ -25,7 +25,7 @@ import { PgPhoneVerificationRepository } from '../worker/infrastructure/PgPhoneV
 import type { IPhoneVerificationRepository } from '../auth/ports/IPhoneVerificationRepository';
 import { ExecuteAdminMergeUseCase } from '../../application/dedup/ExecuteAdminMergeUseCase';
 import { buildFieldComparisons } from '../../application/dedup/dedupFieldComparison';
-import { SYNTHETIC_AUTH_UID_PREFIXES } from '../../infrastructure/services/WorkerPhoneMergeTypes';
+import { isSyntheticHolder } from '../worker/application/isClaimableWorker';
 import {
   AccountLinkError,
   type AccountLinkLookupResult,
@@ -344,11 +344,8 @@ export class AccountLinkService {
     const owner = res.rows[0];
     if (!owner || owner.id === loggedId) throw new AccountLinkError('NO_CONFLICT');
 
-    const uid = owner.auth_uid ?? '';
-    const isImported =
-      SYNTHETIC_AUTH_UID_PREFIXES.some(p => uid.startsWith(p)) ||
-      (owner.email ?? '').toLowerCase().endsWith('@enlite.import');
-    if (isImported) throw new AccountLinkError('USE_CLAIM');
+    // Same owner as phone-verification/start (routePhoneHolder): only a real login is linkable.
+    if (isSyntheticHolder({ authUid: owner.auth_uid, email: owner.email })) throw new AccountLinkError('USE_CLAIM');
 
     return owner;
   }
