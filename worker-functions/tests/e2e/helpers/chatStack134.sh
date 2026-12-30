@@ -2,7 +2,8 @@
 # Local stack of tests/e2e/134-chat-case-group.e2e.test.ts: chat-service with its engine and database (a patched copy of its own
 # test/engine/stack.sh, pointed at the real worker-functions through the test's proxy) and the worker-functions server.
 # Env: CHAT_SERVICE_ROOT (a built chat-service checkout), E2E_CHAT_STACK_DIR (scratch dir), DATABASE_URL + PORT (only for `api`).
-# Usage: sh chatStack134.sh up|down|stop-service|start-service|api
+# Usage: sh chatStack134.sh up|down|stop-service|start-service|api|api-login
+# `api-login` is `api` with real tokens of the stack's Auth emulator, for the panel (e2e/chat of enlite-frontend).
 set -eu
 : "${CHAT_SERVICE_ROOT:?}" "${E2E_CHAT_STACK_DIR:?}"
 PROXY=http://127.0.0.1:5180
@@ -40,18 +41,26 @@ case "${1:-}" in
       sleep 1
     done
     ;;
-  api)
+  api | api-login)
     # Same switches as the e2e compose file. Google credentials come from the stack's metadata double (empty HOME keeps
     # the operator's gcloud login out), and the network guard of the monorepo's tests refuses any non-local host.
     : "${DATABASE_URL:?}" "${PORT:?}"
     mkdir -p "$E2E_CHAT_STACK_DIR/home"
     WF=$(cd "$(dirname "$0")/../../.." && pwd)
     cd "$WF"
+    if [ "$1" = api-login ]; then
+      # The screen signs in once and the same token is good on both services.
+      project=$(sed -n 's/^FIREBASE_PROJECT_ID=//p' "$DIR/env")
+      set -- USE_MOCK_AUTH=false FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199 FIREBASE_PROJECT_ID="${project:?}" \
+        GCP_PROJECT_ID="$project" CORS_ALLOWED_ORIGINS=http://localhost:5190
+    else
+      set -- USE_MOCK_AUTH=true
+    fi
     exec env -i PATH="$PATH" HOME="$E2E_CHAT_STACK_DIR/home" CLOUDSDK_CONFIG="$E2E_CHAT_STACK_DIR/home" NODE_ENV=test PORT="$PORT" \
-      DATABASE_URL="$DATABASE_URL" USE_MOCK_AUTH=true INTERNAL_TOKEN_SECRET=test-secret-for-e2e-only USE_CERBOS=false \
+      DATABASE_URL="$DATABASE_URL" "$@" INTERNAL_TOKEN_SECRET=test-secret-for-e2e-only USE_CERBOS=false \
       USE_KMS_ENCRYPTION=false VERTEX_LOCATION=global SENDGRID_API_KEY= \
       GCE_METADATA_HOST=127.0.0.1:5172 METADATA_SERVER_DETECTION=assume-present CHAT_SERVICE_URL="$PROXY" \
       NODE_OPTIONS="--require=$WF/../scripts/rede-bloqueada-em-teste.cjs" node dist/index.js
     ;;
-  *) echo "usage: $0 up|down|stop-service|start-service|api" >&2; exit 2 ;;
+  *) echo "usage: $0 up|down|stop-service|start-service|api|api-login" >&2; exit 2 ;;
 esac
