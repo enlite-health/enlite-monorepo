@@ -54,9 +54,22 @@ export function ConversationPane({ session, state, conversation, onBack }: Props
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lastKey, lastStatus]);
+  // The offline strip and a taller text box shrink this area: who was at the latest message stays there.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && anchor.current !== null) el.scrollTop = el.scrollHeight - anchor.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (el.scrollHeight - el.scrollTop - height <= 1) el.scrollTop = el.scrollHeight;
+      height = el.clientHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // The engine sends a page newest first: what arrives above must not leave the latest message out of view.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = anchor.current === null ? el.scrollHeight : el.scrollHeight - anchor.current;
   }, [firstSeq]);
 
   const loadOlder = async () => {

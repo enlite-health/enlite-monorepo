@@ -120,6 +120,41 @@ describe('ConversationPane: messages', () => {
     expect(bubbles()).toHaveLength(1);
   });
 
+  it('a page that arrives newest first ends at the latest message', async () => {
+    const { gateway } = await openChat();
+    const box = screen.getByTestId('chat-scroll');
+    // jsdom has no layout: the box is as tall as its messages.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => bubbles().length * 100 });
+    receive(gateway, message(12, 'other', 'CANARIO-134 twelve'));
+    receive(gateway, message(11, 'other', 'CANARIO-134 eleven'));
+    receive(gateway, message(10, 'other', 'CANARIO-134 ten'));
+    expect(box.scrollTop).toBe(300);
+  });
+
+  it('the area shrinking keeps the latest message in view, unless the person scrolled up', async () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    let height = 400;
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height);
+    await openChat();
+    const box = screen.getByTestId('chat-scroll');
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1000 });
+    box.scrollTop = 600; // at the bottom
+    height = 350; // the offline strip appears
+    resized();
+    expect(box.scrollTop).toBe(1000);
+    box.scrollTop = 100; // reading older messages
+    height = 300;
+    resized();
+    expect(box.scrollTop).toBe(100);
+    clientHeight.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('"Ver anteriores" while there is more, gone when the history ends', async () => {
     const { gateway } = await openChat();
     receive(gateway, message(5, 'other', 'CANARIO-134 five'));
