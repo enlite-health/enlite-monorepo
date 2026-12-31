@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCheck } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { Text } from '@presentation/components/atoms/Text';
 import type { ChatState } from '@application/use-cases/chat/ChatSession';
 import { INBOX_FILTERS, byLastActivity, filterInbox, previewOf, unreadWithReceipts, type InboxFilter } from '@domain/value-objects/chatInbox';
@@ -45,9 +45,9 @@ export function ConversationList({ state, selectedId, onSelect }: Props): JSX.El
       </div>
       {items.length === 0 ? (
         filter === 'unread' ? (
-          <div data-testid="chat-empty-unread" className="mx-auto flex max-w-[400px] flex-col items-center gap-4 px-8 py-8 text-center">
-            <span aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full border border-inbox-line bg-inbox-soft text-inbox-brand">
-              <CheckCheck size={24} />
+          <div data-testid="chat-empty-unread" className="mx-auto flex max-w-[400px] flex-col items-center gap-4 px-8 pb-8 text-center">
+            <span aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-full border border-inbox-line bg-inbox-soft text-inbox-muted">
+              <Ellipsis size={24} />
             </span>
             <div className="space-y-3">
               <Text size="xl" weight="semibold" color="inherit" className="!font-atkinson !text-2xl !leading-[30px] text-inbox-ink">
