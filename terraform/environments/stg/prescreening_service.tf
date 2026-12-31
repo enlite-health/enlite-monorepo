@@ -222,14 +222,14 @@ module "cloud_run_prescreening_service" {
   source                = "../../modules/cloud-run"
   project_id            = var.project_id
   name                  = "prescreening-service"
-  location              = "southamerica-west1"
+  location              = local.spec142_run.location
   image                 = local.placeholder_image
   service_account_email = module.sa_prescreening.email
-  cpu_limit             = "1"
-  memory_limit          = "512Mi"
-  min_scale             = 0
-  max_scale             = 4
-  execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+  cpu_limit             = local.spec142_run.cpu_limit
+  memory_limit          = local.spec142_run.memory_limit
+  min_scale             = local.spec142_run.min_scale
+  max_scale             = local.spec142_run.max_scale
+  execution_environment = local.spec142_run.execution_environment
   cloud_sql_instances   = [module.sql_enlite_ar_db.connection_name]
 }
 
