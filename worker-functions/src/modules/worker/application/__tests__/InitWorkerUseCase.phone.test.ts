@@ -147,3 +147,24 @@ describe('InitWorkerUseCase — telefone de worker existente sem telefone', () =
     expect(repo.setPhoneIfNull).not.toHaveBeenCalled();
   });
 });
+
+describe('InitWorkerUseCase — invalid phone is never saved', () => {
+  it('new account: is created WITHOUT the invalid phone and WhatsApp (signup is not blocked)', async () => {
+    const repo = makeRepository(baseWorker(), {
+      findByAuthUid: jest.fn().mockResolvedValue(Result.ok(null)),
+      create: jest.fn().mockResolvedValue(Result.ok(baseWorker())),
+    });
+    const result = await new InitWorkerUseCase(repo as any, new TwilioVerifyOtpAdapter(makeTwilio() as any)).execute({
+      ...input('+5455550100'), whatsappPhone: '+5455550100',
+    });
+    expect(result.getValue()).toMatchObject({ status: 'ok' });
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ phone: undefined, whatsappPhone: undefined }));
+  });
+
+  it('existing account without phone: INVALID_PHONE and nothing is saved', async () => {
+    const repo = makeRepository(baseWorker());
+    const result = await new InitWorkerUseCase(repo as any, new TwilioVerifyOtpAdapter(makeTwilio() as any)).execute(input('+5495455550100'));
+    expect(result.getValue()).toEqual({ status: 'phone_rejected', code: 'INVALID_PHONE' });
+    expect(repo.setPhoneIfNull).not.toHaveBeenCalled();
+  });
+});

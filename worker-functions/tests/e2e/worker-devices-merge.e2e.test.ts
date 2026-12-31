@@ -58,7 +58,7 @@ async function account(phone: string | null = null): Promise<Account> {
   return { id, uid, phone };
 }
 
-const syntheticPhone = (): string => `549782${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+const syntheticPhone = (): string => `549382${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
 
 /** Active device registered `daysAgo` days ago. */
 async function device(owner: Account, daysAgo: number, installationId: string = randomUUID(), publicKey = 'synthetic-key'): Promise<string> {

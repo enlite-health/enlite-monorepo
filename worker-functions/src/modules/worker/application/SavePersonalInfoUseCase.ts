@@ -2,7 +2,7 @@ import { IWorkerRepository } from '../ports/IWorkerRepository';
 import { SavePersonalInfoDTO, Worker } from '../domain/Worker';
 import { WORKER_ERROR_CODES } from '../domain/workerErrors';
 import { Result } from '@shared/utils/Result';
-import { toStoredPhone, generatePhoneCandidates } from '@shared/utils/phoneNormalization';
+import { toStoredPhone, generatePhoneCandidates, toValidStoredPhone } from '@shared/utils/phoneNormalization';
 import type { Pool } from 'pg';
 import { logger, loggingAls } from '@shared/logging';
 import { enqueueDomainEvent } from '@shared/events/enqueueDomainEvent';
@@ -220,6 +220,8 @@ export class SavePersonalInfoUseCase {
     if (phoneChanged && hadPhone) {
       return Result.fail<string>(WORKER_ERROR_CODES.PHONE_CHANGE_REQUIRES_VERIFICATION);
     }
+
+    if (toValidStoredPhone(incomingPhone) === null) return Result.fail<string>(WORKER_ERROR_CODES.INVALID_PHONE);
 
     // Primeiro registro: o número não pode pertencer a outro worker.
     const candidates = generatePhoneCandidates(incomingPhone ?? '');

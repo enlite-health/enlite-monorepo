@@ -116,3 +116,16 @@ describe('PhoneVerificationModal', () => {
     expect(screen.queryByText('phoneVerification.modal.errorGeneric')).toBeNull();
   });
 });
+
+describe('PhoneVerificationModal: the error belongs to the number that was sent', () => {
+  it('typing another number clears the previous error', async () => {
+    vi.mocked(WorkerApiService.startPhoneVerification).mockRejectedValueOnce(apiError('INVALID_PHONE', 400));
+    render(<PhoneVerificationModal open mode="change" onVerified={vi.fn()} onPhoneInUse={vi.fn()} onClose={vi.fn()} />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '+5455550100' } });
+    fireEvent.click(screen.getByTestId('phone-verification-send'));
+    expect(await screen.findByTestId('phone-verification-error')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '+541155550100' } });
+    await waitFor(() => expect(screen.queryByTestId('phone-verification-error')).toBeNull());
+  });
+});

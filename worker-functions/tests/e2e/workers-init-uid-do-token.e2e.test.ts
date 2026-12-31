@@ -48,7 +48,7 @@ describe('POST /api/workers/init — uid/email só do token (H2/D650)', () => {
   const uidH = `uid-h-${stamp}`;
   const emailH = `h-${stamp}@exemplo.test`;
   const fichaUidH = `anacareimport_dp20h_${stamp}`;
-  const phoneH = `54915${stamp.slice(-8)}`;
+  const phoneH = `54911${stamp.slice(-8)}`;
   const created: string[] = [];
 
   const authUidOf = async (workerId: string): Promise<string | null> => {
@@ -190,7 +190,7 @@ describe('POST /api/workers/init — uid/email só do token (H2/D650)', () => {
     const r = await pool.query(
       `INSERT INTO workers (id, auth_uid, email, phone, status, country, created_at, updated_at)
        VALUES (gen_random_uuid(), $1, $2, $3, 'INCOMPLETE_REGISTER', 'AR', NOW(), NOW()) RETURNING id`,
-      [`anacareimport_dp20i_${stamp}`, emailI, `54916${stamp.slice(-8)}`],
+      [`anacareimport_dp20i_${stamp}`, emailI, `549221${stamp.slice(-7)}`],
     );
     created.push(r.rows[0].id);
     const token = await getMockToken(api, { uid: `uid-i-${stamp}`, email: emailI, role: 'worker', emailVerified: false });

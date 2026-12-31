@@ -28,8 +28,8 @@ describe('claim — sobrevivente sintética que absorveu login real (P5/A)', () 
   let url = '';
   const stamp = `${Date.now()}`;
   const digits8 = stamp.slice(-8);
-  const phoneSobrevivente = `54913${digits8}`;
-  const phoneComum = `54914${digits8}`;
+  const phoneSobrevivente = `54923${digits8}`;
+  const phoneComum = `54924${digits8}`;
   const uidSobrevivente = `anacareimport_p5_${stamp}`;
   const uidComum = `anacareimport_p5c_${stamp}`;
   const uidRealAbsorvido = `uid-real-absorvido-${stamp}`;

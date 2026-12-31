@@ -35,8 +35,8 @@ const OLD_ID = `00000021-0002-0002-0002-${STAMP.slice(-12)}`;   // conta antiga 
 const HV_NEW = `00000022-0001-0001-0001-${STAMP.slice(-12)}`;   // logada do cenário alto-valor
 const HV_OLD = `00000022-0002-0002-0002-${STAMP.slice(-12)}`;   // antiga de ALTO VALOR
 
-const PHONE = `549780${STAMP.slice(-7)}`;
-const PHONE_HV = `549781${STAMP.slice(-7)}`;
+const PHONE = `549380${STAMP.slice(-7)}`;
+const PHONE_HV = `549381${STAMP.slice(-7)}`;
 
 const ALL_IDS = [NEW_ID, OLD_ID, HV_NEW, HV_OLD];
 
@@ -241,6 +241,6 @@ describe('rate-limit por conta (tabela de eventos)', () => {
 
 describe('guardas', () => {
   it('telefone livre → NO_CONFLICT', async () => {
-    await expect(service.lookup(`LinkNew_${STAMP}`, '5497999999999')).rejects.toBeInstanceOf(AccountLinkError);
+    await expect(service.lookup(`LinkNew_${STAMP}`, '5493799999999')).rejects.toBeInstanceOf(AccountLinkError);
   });
 });

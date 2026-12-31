@@ -7,6 +7,7 @@ import { useRegisterUser } from '@presentation/hooks/useRegisterUser';
 import { useWorkerEmailLookup } from '@presentation/hooks/useWorkerEmailLookup';
 import { WorkerApiService } from '@infrastructure/http/WorkerApiService';
 import { PhoneInputIntl } from '@presentation/components/shared/PhoneInputIntl';
+import { isAcceptedPhone } from '@presentation/components/shared/phoneInputHelpers';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { FormField, InputWithIcon, PasswordInput } from '@presentation/components/molecules';
@@ -24,7 +25,7 @@ const registerSchema = z.object({
   email: z.string().min(1, 'login.emailRequired').email('register.invalidEmail'),
   password: passwordSchema,
   confirmPassword: z.string().min(1, 'login.passwordRequired'),
-  whatsapp: z.string().optional(),
+  whatsapp: z.string().refine((v) => !v || isAcceptedPhone(v), 'phoneVerification.modal.errorInvalidPhone'),
   lgpdOptIn: z.boolean().refine((v) => v === true, 'register.lgpdRequired'),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'register.passwordMismatch',

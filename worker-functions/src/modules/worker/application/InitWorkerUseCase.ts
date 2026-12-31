@@ -4,7 +4,7 @@ import { InitWorkerOutput } from '../domain/InitWorkerOutput';
 import { Result } from '@shared/utils/Result';
 import { logger, reportError } from '@shared/logging';
 import { resourceIdHash } from '@shared/audit/resourceAccessLog';
-import { generatePhoneCandidates, normalizePhoneAR, phoneHint } from '@shared/utils/phoneNormalization';
+import { generatePhoneCandidates, normalizePhoneAR, phoneHint, toValidStoredPhone } from '@shared/utils/phoneNormalization';
 import { maskPhone, maskPhoneForLog } from '@shared/utils/phoneMask';
 import { isEnliteTestEmail } from '@shared/utils/testAccountEmail';
 import { isClaimableWorker, isImportedWorker } from './isClaimableWorker';
@@ -87,7 +87,7 @@ export class InitWorkerUseCase {
           const appLogin = data.appLogin === true && !data.lgpdOptIn;
           return this.relinkWithoutVerifiedEmail(existingByEmail, { email: data.email, authUid: data.authUid }, appLogin);
         }
-        const phoneToSet = !existingByEmail.phone && data.phone ? data.phone : undefined;
+        const phoneToSet = existingByEmail.phone ? undefined : this.validPhone(data.phone);
         const updateResult = await this.workerRepository.updateAuthUid(
           existingByEmail.id,
           data.authUid,
@@ -133,8 +133,9 @@ export class InitWorkerUseCase {
     const createResult = await this.workerRepository.create({
       authUid: data.authUid,
       email: data.email,
-      phone: data.phone,
-      whatsappPhone: data.whatsappPhone,
+      // An invalid phone never blocks the signup and is never saved: the account is born without it and the profile asks for it.
+      phone: this.validPhone(data.phone),
+      whatsappPhone: this.validPhone(data.whatsappPhone),
       lgpdOptIn: data.lgpdOptIn,
       country: data.country,
       // C-50/DP-23: conta de E2E nasce is_test no próprio INSERT (e-mail do token, minúsculas).
@@ -150,6 +151,13 @@ export class InitWorkerUseCase {
     return Result.ok<InitWorkerOutput>({ status: 'ok', worker });
   }
 
+  private validPhone(phone: string | undefined): string | undefined {
+    if (!phone) return undefined;
+    if (toValidStoredPhone(phone)) return phone;
+    logger.child({ source: 'InitWorkerUseCase' }).warn({ msg: 'worker_phone_invalid_not_saved' });
+    return undefined;
+  }
+
   /**
    * Telefone de worker já existente (FR-88/C-43). Só grava se a ficha NÃO tinha telefone; o `code`
    * decide a tela no app. Ficha importada com esse celular → OTP do claim; conta real → PHONE_IN_USE.
@@ -157,8 +165,8 @@ export class InitWorkerUseCase {
   private async applyPhone(found: Worker, phoneInput: string, who: TokenIdentity): Promise<Result<InitWorkerOutput>> {
     const worker = { ...found, phone: found.phone ? found.phone : null };
     if (worker.phone === null) {
-      const normalized = normalizePhoneAR(phoneInput);
-      if (normalized.length < 10 || normalized.length > 15) {
+      const normalized = toValidStoredPhone(phoneInput);
+      if (!normalized) {
         return Result.ok<InitWorkerOutput>({ status: 'phone_rejected', code: 'INVALID_PHONE' });
       }
 
