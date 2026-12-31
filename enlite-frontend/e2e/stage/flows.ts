@@ -198,3 +198,18 @@ export async function approvedWorkerCase(page: Page, browser: Browser, baseURL: 
   await addApprovedWorker(page, browser, baseURL, vacancyId);
   return { ...stageCase, vacancyId };
 }
+
+/** Puts an approved worker of the team on the first shift of the service's fixed schedule; returns the request body. */
+export async function allocateFirstShift(page: Page, patientId: string, serviceId: string): Promise<string | null> {
+  await openItineraryTab(page, patientId);
+  await openFixedSchedule(page, serviceId);
+  await page.locator('[data-testid^="itinerario-slot-editar-"]').first().click();
+  const modal = page.getByTestId('itinerario-editar-modal');
+  await modal.getByTestId('itinerario-editar-prestador').click();
+  await page.getByRole('option', { name: 'QA' }).first().click();
+  const allocated = page.waitForResponse((r) => r.request().method() === 'POST' && /\/allocations$/.test(r.url()));
+  await modal.getByTestId('itinerario-editar-guardar').click();
+  const allocation = await allocated;
+  expect(allocation.status()).toBe(201);
+  return allocation.request().postData();
+}

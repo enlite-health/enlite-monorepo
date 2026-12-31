@@ -4,11 +4,11 @@
  * run approves a second worker on the same vacancy.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { openFixedSchedule, openItineraryTab, openUpcomingDays } from '../helpers/itinerario-aba-e2e-helper';
+import { openItineraryTab, openUpcomingDays } from '../helpers/itinerario-aba-e2e-helper';
 import {
   abrirNuevaSustitucion, confirmarPedido, paso1QuienNoViene, paso2PorCuantoTiempo, paso3Nadie, paso3UnaPersona, paso4Motivo, siguiente,
 } from '../helpers/itinerario-069-flow-helper';
-import { addApprovedWorker, approvedWorkerCase } from './flows';
+import { addApprovedWorker, allocateFirstShift, approvedWorkerCase } from './flows';
 import { futureWeekday, loginAdmin } from './support';
 
 async function startRequest(page: Page, date: string): Promise<void> {
@@ -43,18 +43,8 @@ test('F5: allocation, absence, substitution and turn change @regression', async 
   const { patientId, serviceId, vacancyId } = await approvedWorkerCase(page, browser, baseURL!);
   await addApprovedWorker(page, browser, baseURL!, vacancyId);
 
-  await openItineraryTab(page, patientId);
-  await openFixedSchedule(page, serviceId);
-  await page.locator('[data-testid^="itinerario-slot-editar-"]').first().click();
-  const modal = page.getByTestId('itinerario-editar-modal');
-  const worker = modal.getByTestId('itinerario-editar-prestador');
-  await worker.click();
-  await page.getByRole('option', { name: 'QA' }).first().click(); // the team has two QA workers
-  const allocated = page.waitForResponse((r) => r.request().method() === 'POST' && /\/allocations$/.test(r.url()));
-  await modal.getByTestId('itinerario-editar-guardar').click();
-  const allocation = await allocated;
-  expect(allocation.status()).toBe(201);
-  console.log(`[stage-data] patient ${patientId} service ${serviceId} allocation ${allocation.request().postData()}`);
+  const allocation = await allocateFirstShift(page, patientId, serviceId); // the team has two QA workers
+  console.log(`[stage-data] patient ${patientId} service ${serviceId} allocation ${allocation}`);
   await expect(page.locator('[data-testid^="itinerario-slot-prestador-"]').first()).toBeVisible();
 
   // The service created by the flow has a Monday shift.

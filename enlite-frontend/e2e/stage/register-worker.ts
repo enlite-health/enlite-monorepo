@@ -72,7 +72,7 @@ export async function registerWorker(page: Page): Promise<string> {
 
   // Real file inputs; asserts documents/save and the uploaded state of each slot.
   await uploadRequiredDocs(page, 'AT');
-  console.log(`[stage-data] registered worker ${workerId} ${email}`);
+  console.log(`[stage-data] registered worker ${workerId}`);
   return workerId;
 }
 
