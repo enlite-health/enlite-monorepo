@@ -18,6 +18,11 @@ import {
   id = "projects/enlite-stg/locations/global/keys/c105d526-9b0c-4e5f-be48-f34f3d5d2aa3"
 }
 
+# Places services (legacy and new) allowed on both keys. api_targets is ordered: each key keeps its own order.
+locals {
+  maps_places_services = ["places-backend.googleapis.com", "places.googleapis.com"]
+}
+
 resource "google_apikeys_key" "maps_browser" {
   project      = var.project_id
   name         = "4ea12596-f370-444f-baa8-d718a96ea122"
@@ -31,23 +36,15 @@ resource "google_apikeys_key" "maps_browser" {
         "https://qas.enlite.health/*",
       ]
     }
-    api_targets {
-      service = "maps-backend.googleapis.com"
-    }
-    api_targets {
-      service = "places-backend.googleapis.com"
-    }
-    api_targets {
-      service = "places.googleapis.com"
-    }
-    api_targets {
-      service = "geocoding-backend.googleapis.com"
-    }
-    api_targets {
-      service = "static-maps-backend.googleapis.com"
-    }
-    api_targets {
-      service = "maps-embed-backend.googleapis.com"
+    dynamic "api_targets" {
+      for_each = concat(
+        ["maps-backend.googleapis.com"],
+        local.maps_places_services,
+        ["geocoding-backend.googleapis.com", "static-maps-backend.googleapis.com", "maps-embed-backend.googleapis.com"],
+      )
+      content {
+        service = api_targets.value
+      }
     }
   }
 
@@ -60,23 +57,15 @@ resource "google_apikeys_key" "maps_server" {
   display_name = "Maps Server stg"
 
   restrictions {
-    api_targets {
-      service = "geocoding-backend.googleapis.com"
-    }
-    api_targets {
-      service = "places-backend.googleapis.com"
-    }
-    api_targets {
-      service = "places.googleapis.com"
-    }
-    api_targets {
-      service = "directions-backend.googleapis.com"
-    }
-    api_targets {
-      service = "distance-matrix-backend.googleapis.com"
-    }
-    api_targets {
-      service = "timezone-backend.googleapis.com"
+    dynamic "api_targets" {
+      for_each = concat(
+        ["geocoding-backend.googleapis.com"],
+        local.maps_places_services,
+        ["directions-backend.googleapis.com", "distance-matrix-backend.googleapis.com", "timezone-backend.googleapis.com"],
+      )
+      content {
+        service = api_targets.value
+      }
     }
   }
 
