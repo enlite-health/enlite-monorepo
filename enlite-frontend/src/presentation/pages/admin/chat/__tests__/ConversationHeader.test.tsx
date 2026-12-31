@@ -79,6 +79,11 @@ describe('ConversationHeader', () => {
     for (const element of [title, subtitle, screen.getByTestId('person-avatar')]) expect(masked(element)).not.toBeNull();
   });
 
+  it('with the panel open the subtitle only counts the members', () => {
+    header({ infoOpen: true, patientName: 'canario paciente', roster: ROSTER });
+    expect(screen.getByTestId('chat-header-subtitle')).toHaveTextContent('4 miembros');
+  });
+
   it('the info button tells whether the panel is open and toggles it', () => {
     const onToggleInfo = vi.fn();
     header({ infoOpen: true, onToggleInfo });

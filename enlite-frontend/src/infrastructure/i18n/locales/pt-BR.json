@@ -8119,6 +8119,8 @@
         "stored": "As mensagens ficam salvas na plataforma. A informação clínica vai no prontuário."
       },
       "header": {
+        "members_one": "{{count}} membro",
+        "members_other": "{{count}} membros",
         "providers_one": "{{count}} prestador",
         "providers_other": "{{count}} prestadores",
         "staff": "{{count}} da coordenação",

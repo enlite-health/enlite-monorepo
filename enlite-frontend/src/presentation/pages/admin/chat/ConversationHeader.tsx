@@ -80,7 +80,8 @@ export function ConversationHeader({ conversation, caseNumber, patientName, rost
             </span>
           </div>
           <Text size="xs" color="inherit" data-testid="chat-header-subtitle" className="truncate !leading-[18px] text-inbox-muted">
-            {subtitle}
+            {/* With the panel open the names are listed there: the design (199:58474) only counts them here. */}
+            {infoOpen ? t('admin.chat.header.members', { count: roster?.participants.length ?? conversation.participants.length }) : subtitle}
           </Text>
         </div>
       </div>

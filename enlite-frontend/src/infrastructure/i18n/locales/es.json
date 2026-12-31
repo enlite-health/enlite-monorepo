@@ -8167,6 +8167,8 @@
         "stored": "Los mensajes quedan guardados en la plataforma. La información clínica va en la historia clínica."
       },
       "header": {
+        "members_one": "{{count}} miembro",
+        "members_other": "{{count}} miembros",
         "providers_one": "{{count}} prestador",
         "providers_other": "{{count}} prestadores",
         "staff": "{{count}} de coordinación",
