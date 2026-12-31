@@ -6,7 +6,7 @@ import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
 import { openKanban } from '../helpers/talentumWebhookHelper';
 import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
 import { acceptNotice } from '../prescreening/chat-117-stack';
-import { registerWorker } from './register-worker';
+import { registerWorker, unmarkTestAccount, validateDocuments } from './register-worker';
 import { futureWeekday, pickAddress, stamp, typeElevenAm, typeInto } from './support';
 
 export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
@@ -110,10 +110,12 @@ export async function expectCanApply(page: Page, vacancyId: string): Promise<voi
 }
 
 /** A freshly registered worker applies and answers the prescreening chat, in its own browser context. */
-export async function applyAndAnswer(browser: Browser, baseURL: string, vacancyId: string): Promise<void> {
+export async function applyAndAnswer(admin: Page, browser: Browser, baseURL: string, vacancyId: string): Promise<void> {
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  await registerWorker(page);
+  const workerId = await registerWorker(page);
+  await unmarkTestAccount(admin, workerId);
+  await validateDocuments(admin);
   await expectCanApply(page, vacancyId);
   await page.getByRole('button', { name: 'Postularse' }).click();
   await acceptNotice(page);
@@ -169,7 +171,7 @@ export async function approve(page: Page, vacancyId: string, cardTestId: string)
 export async function approvedWorkerCase(page: Page, browser: Browser, baseURL: string): Promise<StageCase & { vacancyId: string }> {
   const stageCase = await createCase(page);
   const vacancyId = await publishVacancy(page, stageCase);
-  await applyAndAnswer(browser, baseURL, vacancyId);
+  await applyAndAnswer(page, browser, baseURL, vacancyId);
   const card = await waitForCompletedCard(page, vacancyId);
   await createEnquadre(page, vacancyId);
   await approve(page, vacancyId, card);
