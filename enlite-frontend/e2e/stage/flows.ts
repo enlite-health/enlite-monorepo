@@ -6,7 +6,8 @@ import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
 import { openKanban } from '../helpers/talentumWebhookHelper';
 import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
 import { acceptNotice } from '../prescreening/chat-117-stack';
-import { futureWeekday, pickAddress, stamp, typeElevenAm, typeInto, workerPage } from './support';
+import { registerWorker } from './register-worker';
+import { futureWeekday, pickAddress, stamp, typeElevenAm, typeInto } from './support';
 
 export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
 
@@ -108,9 +109,11 @@ export async function expectCanApply(page: Page, vacancyId: string): Promise<voi
   }).toPass({ timeout: 120_000 });
 }
 
-/** The env worker (already REGISTERED) applies and answers the prescreening chat. */
+/** A freshly registered worker applies and answers the prescreening chat, in its own browser context. */
 export async function applyAndAnswer(browser: Browser, baseURL: string, vacancyId: string): Promise<void> {
-  const page = await workerPage(browser, baseURL);
+  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await registerWorker(page);
   await expectCanApply(page, vacancyId);
   await page.getByRole('button', { name: 'Postularse' }).click();
   await acceptNotice(page);
@@ -119,7 +122,7 @@ export async function applyAndAnswer(browser: Browser, baseURL: string, vacancyI
   await expect(chat.progress()).toBeVisible();
   await chat.responder('Sí, tengo disponibilidad completa para trabajar part-time.');
   await expect(chat.fecho()).toBeVisible({ timeout: 120_000 });
-  await page.context().close();
+  await context.close();
 }
 
 /** The only card of a brand-new vacancy reaches "Completado" (prescreening event consumed). Returns its testid. */

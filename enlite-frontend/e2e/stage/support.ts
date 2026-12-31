@@ -1,5 +1,5 @@
 /** Shared gestures for the stage specs: env accounts, human typing (click + keyboard.type + read back), login. */
-import { expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { typeSegments } from '../helpers/itinerario-aba-e2e-helper';
 import { digitar } from '../helpers/pti-lista-sinais';
 import { signInThroughScreen } from '../helpers/screen-login';
@@ -39,14 +39,6 @@ const login = (page: Page, path: string, email: string, password: string): Promi
 
 export const loginAdmin = (page: Page): Promise<void> =>
   login(page, '/login?next=%2Fadmin', env('STAGE_ADMIN_EMAIL'), env('STAGE_ADMIN_PASSWORD'));
-
-/** Second browser context, so the admin session and the worker session live side by side. */
-export async function workerPage(browser: Browser, baseURL: string): Promise<Page> {
-  const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
-  const page = await context.newPage();
-  await login(page, '/login', env('STAGE_WORKER_EMAIL'), env('STAGE_WORKER_PASSWORD'));
-  return page;
-}
 
 /** Next given weekday (0 = Sunday), at least one week ahead, as YYYY-MM-DD. */
 export function futureWeekday(weekday: number, weeksAhead = 1): string {
