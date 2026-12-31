@@ -48,6 +48,10 @@ up() {
   (cd "$W" && DATABASE_URL=$DB node scripts/run-migrations-docker.js) >"$RUN_DIR/migrations.log" 2>&1 ||
     { echo "migrations failed (log in $RUN_DIR)" >&2; exit 1; }
 
+  # The api boots with the permission engine on and refuses a database whose groups were never migrated; this one is new.
+  docker exec "$PG" psql -U enlite_admin -d enlite_e2e -v ON_ERROR_STOP=1 -qc \
+    "INSERT INTO iam.rollout_state (key, value, note) VALUES ('permission_groups_migrated', 'done', 'e2e-chat') ON CONFLICT (key) DO NOTHING;"
+
   : >"$RUN_DIR/chat.up"
   sh "$HELPER" up
   start edge node "$F/e2e/chat/edge.mjs"

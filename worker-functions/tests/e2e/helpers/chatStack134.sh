@@ -3,7 +3,8 @@
 # test/engine/stack.sh, pointed at the real worker-functions through the test's proxy) and the worker-functions server.
 # Env: CHAT_SERVICE_ROOT (a built chat-service checkout), E2E_CHAT_STACK_DIR (scratch dir), DATABASE_URL + PORT (only for `api`).
 # Usage: sh chatStack134.sh up|down|stop-service|start-service|api|api-login
-# `api-login` is `api` with real tokens of the stack's Auth emulator, for the panel (e2e/chat of enlite-frontend).
+# `api-login` is `api` with real tokens of the stack's Auth emulator, for the panel (e2e/chat of enlite-frontend), and
+# with the permission engine on for `admin.patients`: the panel journeys prove what an account without a cell sees.
 set -eu
 : "${CHAT_SERVICE_ROOT:?}" "${E2E_CHAT_STACK_DIR:?}"
 PROXY=http://127.0.0.1:5180
@@ -52,7 +53,9 @@ case "${1:-}" in
       # The screen signs in once and the same token is good on both services.
       project=$(sed -n 's/^FIREBASE_PROJECT_ID=//p' "$DIR/env")
       set -- USE_MOCK_AUTH=false FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199 FIREBASE_PROJECT_ID="${project:?}" \
-        GCP_PROJECT_ID="$project" CORS_ALLOWED_ORIGINS=http://localhost:5190
+        GCP_PROJECT_ID="$project" CORS_ALLOWED_ORIGINS=http://localhost:5190 \
+        PERMISSION_ENGINE_ENABLED=true PERMISSION_ENFORCED_ROUTES=admin.patients PERMISSION_CATALOG_SYNC_ENABLED=true \
+        PERMISSION_CACHE_TTL_MS=0
     else
       set -- USE_MOCK_AUTH=true
     fi

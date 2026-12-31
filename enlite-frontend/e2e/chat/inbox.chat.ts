@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { CHAT, seed, type Account, type Case, type Seeded } from './seed';
+import { CHAT, seed, type Seeded } from './seed';
+import { asked, bubble, bubbles, closeSessions, enter, login, openChat, row, say, typeInto, type Language } from './session';
 import { plantMarker, removeMarker, scanStorage } from './storage';
 
 const CONTROL = 'http://127.0.0.1:5192';
@@ -17,7 +18,6 @@ const LOCAL = ['localhost', '127.0.0.1'];
 const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'api.builder.io'];
 const HELLO = 'CANARIO-134 hola';
 
-type Language = 'es' | 'pt-BR';
 const TEXT = {
   es: {
     notice: 'Solo horarios, documentos y dudas del turno. Acá no se habla de salud.',
@@ -38,14 +38,8 @@ const TEXT = {
 };
 
 let data: Seeded;
-/** Everything a browser of this run asked for. */
-const asked: { url: URL; method: string }[] = [];
-const opened: Page[] = [];
 
 const control = async (action: string): Promise<any> => (await fetch(`${CONTROL}/${action}`, { method: 'POST' })).json();
-const record = (url: string, method = 'GET'): void => {
-  if (/^(https?|wss?):/.test(url)) asked.push({ url: new URL(url), method });
-};
 /** Playwright cannot put a headless tab in the background: the page is told it is, as the browser would. */
 const showTab = (page: Page, visible: boolean): Promise<void> =>
   page.evaluate((state) => {
@@ -54,53 +48,7 @@ const showTab = (page: Page, visible: boolean): Promise<void> =>
   }, visible ? 'visible' : 'hidden');
 const two = (n: number): string => String(n).padStart(2, '0');
 
-const row = (page: Page, c: Case): Locator => page.locator(`[data-conversation-id="${c.conversationId}"]`);
-const bubbles = (page: Page): Locator => page.getByTestId('chat-message');
-const bubble = (page: Page, text: string): Locator => bubbles(page).filter({ hasText: text });
 const texts = (page: Page): Promise<string[]> => bubbles(page).locator('.whitespace-pre-wrap').allInnerTexts();
-
-async function typeInto(page: Page, field: Locator, text: string): Promise<void> {
-  await field.click();
-  await page.keyboard.type(text);
-  await expect(field).toHaveValue(text);
-}
-
-/** A new browser session of the account, signed in through the screen. */
-async function login(browser: Browser, who: Account, language: Language = 'es'): Promise<Page> {
-  const context = await browser.newContext();
-  context.on('request', (request) => record(request.url(), request.method()));
-  await context.addInitScript((lng) => localStorage.setItem('i18nextLng', lng), language);
-  const page = await context.newPage();
-  page.on('websocket', (socket) => record(socket.url()));
-  opened.push(page);
-  await page.goto('/login');
-  await typeInto(page, page.locator('#email'), who.email);
-  await typeInto(page, page.locator('#password'), who.password);
-  await page.locator('button[type="submit"]').click();
-  await page.waitForURL(/\/admin/);
-  return page;
-}
-
-async function openChat(page: Page): Promise<Page> {
-  await page.getByText('Chat', { exact: true }).click();
-  await page.waitForURL(/\/admin\/chat/);
-  await expect(page.getByTestId('chat-page')).toBeVisible();
-  return page;
-}
-
-async function enter(browser: Browser, who: Account, c?: Case, language: Language = 'es'): Promise<Page> {
-  const page = await openChat(await login(browser, who, language));
-  if (c) {
-    await row(page, c).click();
-    await expect(page.getByTestId('chat-conversation-pane')).toBeVisible();
-  }
-  return page;
-}
-
-async function say(page: Page, text: string): Promise<void> {
-  await typeInto(page, page.getByTestId('chat-composer'), text);
-  await page.keyboard.press('Enter');
-}
 
 /** Asks for older pages until the first message, checking that the one on top stays where it was. */
 async function loadAll(page: Page): Promise<number[]> {
@@ -132,15 +80,15 @@ test.beforeAll(async () => {
 test.afterEach(async () => {
   await control('restore');
   await control('delay?ms=0');
-  await Promise.all(opened.splice(0).map((page) => page.context().close()));
+  await closeSessions();
 });
 
 test('1. whole journey: menu, two cases, unread, read, answer (FL-17, FL-18, FL-19)', async ({ browser }) => {
   const [first, second] = data.cases;
   const a = await openChat(await login(browser, data.a));
   await expect(a.getByTestId('chat-conversation')).toHaveCount(2);
-  await expect(row(a, first)).toContainText(`Caso EN${first.caseNumber}`);
-  await expect(row(a, second)).toContainText(`Caso EN${second.caseNumber}`);
+  await expect(row(a, first)).toContainText(`Equipo · Paciente ${first.patientSurname}`);
+  await expect(row(a, second)).toContainText(`Equipo · Paciente ${second.patientSurname}`);
   await expect(row(a, first)).toContainText('No leídas: 1');
   await a.evaluate(() => Object.assign(window, { sameDocument: true }));
 
@@ -265,7 +213,7 @@ test('7. nothing of the conversation or of its key is stored in the browser', as
   await removeMarker(a);
 
   await a.evaluate(() => Object.assign(window, { chatDocument: true }));
-  await a.getByText('Pedidos de turno', { exact: true }).click();
+  await a.getByText('Pacientes', { exact: true }).click();
   await a.waitForFunction(() => !location.pathname.startsWith('/admin/chat') && !('chatDocument' in window));
   expect(await scanStorage(a, needles)).toEqual([]);
 });

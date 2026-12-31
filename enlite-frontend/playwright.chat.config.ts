@@ -20,6 +20,12 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 180_000,
+  // `inbox.chat.ts` cuts the edge and stops chat-service for the whole stack: it runs alone, after the other files,
+  // even when the command line asks for more than one worker.
+  projects: [
+    { name: 'journeys', testIgnore: '**/inbox.chat.ts' },
+    { name: 'inbox', testMatch: '**/inbox.chat.ts', dependencies: ['journeys'] },
+  ],
   expect: { timeout: 20_000 },
   use: {
     ...devices['Desktop Chrome'],

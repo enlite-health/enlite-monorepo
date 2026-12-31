@@ -2,7 +2,7 @@
  * Spec 134 (F13-19): synthetic people, patients and case groups for one test run, in the real stack of `stack.sh`.
  * Accounts live on the Auth emulator; the provider talks through the chat-service's own reference client.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -23,6 +23,9 @@ export interface Account {
 export interface Case {
   caseNumber: number;
   conversationId: string;
+  patientId: string;
+  /** Synthetic and unique per run: what a redacted account must never receive. */
+  patientSurname: string;
 }
 
 /** A person on the engine who is not a browser: the provider, or a second device of a staff account. */
@@ -38,8 +41,12 @@ export interface Seeded {
   a: Account;
   b: Account;
   empty: Account;
+  /** Staff with `patient_chat:join` only: in the first conversation, without any name cell. */
+  bare: Account;
   cases: [Case, Case];
   provider: Account;
+  /** Surname of both providers of the first conversation; `Segundo` never signs into the chat. */
+  providerSurname: string;
   device: (account: Account, conversationId: string) => Promise<Device>;
 }
 
@@ -49,15 +56,19 @@ function env(name: string): string {
   return value;
 }
 
-/** psql in the stack's own container; values are generated here, never typed by a person. */
-function sql(query: string): string {
-  return execFileSync(
-    'docker',
-    ['exec', '-i', 'wf134panel-pg', 'psql', '-U', 'enlite_admin', '-d', 'enlite_e2e', '-v', 'ON_ERROR_STOP=1', '-qtA'],
-    { input: query, stdio: ['pipe', 'pipe', 'pipe'] },
-  )
-    .toString()
-    .trim();
+/**
+ * psql in the stack's own container; values are generated here, never typed by a person. Not `execFileSync`: a blocked
+ * event loop does not see the services close idle connections, and the next `fetch` reuses a dead one (ECONNRESET).
+ */
+function sql(query: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      'docker',
+      ['exec', '-i', 'wf134panel-pg', 'psql', '-U', 'enlite_admin', '-d', 'enlite_e2e', '-v', 'ON_ERROR_STOP=1', '-qtA'],
+      (error, stdout) => (error ? reject(error) : resolve(stdout.trim())),
+    );
+    child.stdin!.end(query);
+  });
 }
 
 async function call(url: string, method: string, authorization: string, body?: unknown): Promise<any> {
@@ -85,8 +96,8 @@ async function account(name: string, run: string, claims?: Record<string, string
   if (claims) {
     await call(`${accounts}:update?key=local`, 'POST', 'Bearer owner', { localId: uid, customAttributes: JSON.stringify(claims) });
   }
-  const personId = sql(`INSERT INTO iam.person DEFAULT VALUES RETURNING id;`);
-  sql(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', '${uid}', '${personId}');`);
+  const personId = await sql(`INSERT INTO iam.person DEFAULT VALUES RETURNING id;`);
+  await sql(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', '${uid}', '${personId}');`);
   const token = async (): Promise<string> =>
     (await call(`${EMULATOR}/accounts:signInWithPassword?key=local`, 'POST', '', { email, password, returnSecureToken: true })).idToken;
   return { uid, email, password, personId, token };
@@ -126,28 +137,65 @@ async function device(who: Account, conversationId: string): Promise<Device> {
   };
 }
 
+const b64 = (value: string): string => Buffer.from(value, 'utf8').toString('base64'); // the KMS double of test mode
+
+const FULL_CELLS = ['patient_chat:join', 'patient_identity:read', 'patient:read', 'patient_services:read', 'worker_contact:read'];
+
+/** A permission group of Argentina holding exactly `cells`, with these staff accounts in it. */
+async function group(name: string, cells: string[], staff: [Account, string][]): Promise<void> {
+  const groupId = await sql(`INSERT INTO iam.permission_groups (tenant_id, name) VALUES ('${TENANT}', '${name}') RETURNING id;`);
+  await sql(`INSERT INTO iam.group_country_scopes (group_id, country, granted_by) VALUES ('${groupId}', 'AR', 'qa134');`);
+  const wanted = cells.map((cell) => `'${cell}'`).join(',');
+  const granted = await sql(`WITH granted AS (INSERT INTO iam.group_permissions (group_id, permission_id)
+    SELECT '${groupId}', id FROM iam.permissions WHERE resource || ':' || action IN (${wanted}) RETURNING 1)
+    SELECT count(*) FROM granted;`);
+  if (granted !== String(cells.length)) throw new Error(`group ${name}: ${granted} of ${cells.length} cells granted`);
+  for (const [who, displayName] of staff) {
+    await sql(`INSERT INTO users (firebase_uid, email, display_name, role, status)
+      VALUES ('${who.uid}', '${who.email}', '${displayName}', 'recruiter', 'ACTIVE');
+      INSERT INTO iam.user_groups (user_id, group_id, tenant_id, assigned_by) VALUES ('${who.uid}', '${groupId}', '${TENANT}', '${who.uid}');`);
+  }
+}
+
+/** A worker with a login and an encrypted name. It signs into the chat only if a test makes it. */
+async function worker(name: string, run: string, firstName: string, surname: string): Promise<{ login: Account; id: string }> {
+  const login = await account(name, run);
+  const id = await sql(`INSERT INTO workers (auth_uid, email, country, first_name_encrypted, last_name_encrypted)
+    VALUES ('${login.uid}', '${login.email}', 'AR', '${b64(firstName)}', '${b64(surname)}') RETURNING id;`);
+  return { login, id };
+}
+
+/** One shift of the itinerary: Monday and Wednesday, 08:00 to 16:00. */
+async function shift(patientId: string, workerId: string, caseNumber: number): Promise<void> {
+  const serviceId = await sql(`INSERT INTO patient_contracted_services (patient_id, service_code, created_by, updated_by)
+    VALUES ('${patientId}', 'AT', 'qa134', 'qa134') RETURNING id;`);
+  const vacancyId = await sql(`INSERT INTO job_postings (patient_id, contracted_service_id, case_number, title, country)
+    VALUES ('${patientId}', '${serviceId}', ${caseNumber}, 'qa134panel-${caseNumber}', 'AR') RETURNING id;`);
+  const applicationId = await sql(`INSERT INTO worker_job_applications (worker_id, job_posting_id, application_funnel_stage, source)
+    VALUES ('${workerId}', '${vacancyId}', 'SELECTED', 'import') RETURNING id;`);
+  for (const weekday of [1, 3]) {
+    const slotId = await sql(`INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
+      VALUES ('${serviceId}', ${weekday}, '08:00', 480, '[2026-01-01,)'::daterange, 'qa134', 'qa134') RETURNING id;`);
+    await sql(`INSERT INTO patient_itinerary_assignment (slot_id, worker_id, application_id, valid_from, created_by, updated_by)
+      VALUES ('${slotId}', '${workerId}', '${applicationId}', CURRENT_DATE, 'qa134', 'qa134');`);
+  }
+}
+
 export async function seed(): Promise<Seeded> {
-  const run = Date.now().toString(36);
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
   const claims = { role: 'admin', country: 'AR' };
   const a = await account('qa.chat.a', run, claims);
   const b = await account('qa.chat.b', run, claims);
   const empty = await account('qa.chat.vazia', run, claims);
+  const bare = await account('qa.chat.join', run, claims);
 
-  const groupId = sql(`INSERT INTO iam.permission_groups (tenant_id, name) VALUES ('${TENANT}', 'qa134panel-${run}') RETURNING id;`);
-  sql(`INSERT INTO iam.group_country_scopes (group_id, country, granted_by) VALUES ('${groupId}', 'AR', 'qa134');`);
-  const cells = sql(`WITH granted AS (INSERT INTO iam.group_permissions (group_id, permission_id)
-    SELECT '${groupId}', id FROM iam.permissions WHERE resource = 'patient_chat' AND action = 'join' RETURNING 1)
-    SELECT count(*) FROM granted;`);
-  if (cells !== '1') throw new Error(`cell patient_chat:join granted ${cells} times`);
-  for (const staff of [a, b, empty]) {
-    sql(`INSERT INTO users (firebase_uid, email, display_name, role, status)
-      VALUES ('${staff.uid}', '${staff.email}', 'Team QA', 'recruiter', 'ACTIVE');
-      INSERT INTO iam.user_groups (user_id, group_id, tenant_id, assigned_by) VALUES ('${staff.uid}', '${groupId}', '${TENANT}', '${staff.uid}');`);
-  }
+  await group(`qa134panel-${run}`, FULL_CELLS, [[a, 'Canario Coordinadora'], [b, 'Canario Apoyo'], [empty, 'Canario Vacia']]);
+  await group(`qa134panel-join-${run}`, ['patient_chat:join'], [[bare, 'Canario Soporte']]);
 
-  // A provider: a worker with a login, who joins the first group as `member`.
-  const provider = await account('qa.chat.prov', run);
-  sql(`INSERT INTO workers (auth_uid, email, country) VALUES ('${provider.uid}', '${provider.email}', 'AR');`);
+  // Two providers of the first group; only the first one talks, and only it has a shift.
+  const providerSurname = `Apellidoprest${run}`;
+  const talker = await worker('qa.chat.prov', run, 'Canaria', providerSurname);
+  const silent = await worker('qa.chat.mudo', run, 'Segundo', providerSurname);
 
   const refOf = (patientId: string): string =>
     execFileSync('node', ['-p', `require('./dist/modules/case/domain/patientRef').patientRefOf(${JSON.stringify(patientId)})`], {
@@ -156,19 +204,22 @@ export async function seed(): Promise<Seeded> {
       .toString()
       .trim();
   const service = async (caseNumber: number, members: [Account, string][]): Promise<Case> => {
-    const patientId = sql(`INSERT INTO patients (clickup_task_id, first_name, last_name, country, case_number, status)
-      VALUES ('qa134panel-${caseNumber}', 'Paciente', 'Chat QA', 'AR', ${caseNumber}, 'PENDING_ADMISSION') RETURNING id;`);
+    const patientSurname = `Apellidopac${caseNumber}`;
+    const patientId = await sql(`INSERT INTO patients (clickup_task_id, first_name, last_name, country, case_number, status)
+      VALUES ('qa134panel-${caseNumber}', 'Paciente', '${patientSurname}', 'AR', ${caseNumber}, 'PENDING_ADMISSION') RETURNING id;`);
     const order = { kind: 'case_providers', externalRef: refOf(patientId) };
     const { conversationId } = await call(`${CHAT}/v1/conversations`, 'POST', `Bearer ${CALLER}`, order);
     for (const [who, role] of members) {
       await call(`${CHAT}/v1/conversations/${conversationId}/participants/${who.personId}`, 'PUT', `Bearer ${CALLER}`, { role });
     }
-    return { caseNumber, conversationId };
+    return { caseNumber, conversationId, patientId, patientSurname };
   };
-  const base = 800_000 + (Date.now() % 100_000);
+  // A random base: a seed per test must not collide on the case number.
+  const base = 100_000 + Math.floor(Math.random() * 800_000);
   const staff: [Account, string][] = [[a, 'staff'], [b, 'staff']];
-  const first = await service(base, [...staff, [provider, 'member']]);
+  const first = await service(base, [...staff, [bare, 'staff'], [talker.login, 'member'], [silent.login, 'member']]);
   const second = await service(base + 1, staff);
+  await shift(first.patientId, talker.id, first.caseNumber);
 
-  return { a, b, empty, provider, cases: [first, second], device };
+  return { a, b, empty, bare, provider: talker.login, providerSurname, cases: [first, second], device };
 }
