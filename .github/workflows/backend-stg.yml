@@ -33,8 +33,11 @@ jobs:
 
   deploy:
     needs: [mesmo-tree, quality]
+    # workflow_dispatch deploys too: a merge that changes only this file (new env, new secret) never
+    # matches the `worker-functions/**` path filter, so a manual run is the only way to apply it.
     if: >-
-      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/stage'
+      !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/stage'
       && needs.mesmo-tree.result == 'success'
       && (needs.quality.result == 'success'
           || (needs.quality.result == 'skipped' && needs.mesmo-tree.outputs.igual == 'true'))
