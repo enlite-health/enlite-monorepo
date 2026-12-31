@@ -2,7 +2,7 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { escolherNoCombo } from '../helpers/combobox';
 import { preencherRecrutamentoPelaTela } from '../helpers/recruitment-fields-e2e';
-import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
+import { digitarDataNoCampo, openFixedSchedule, openItineraryTab } from '../helpers/itinerario-aba-e2e-helper';
 import { openKanban } from '../helpers/talentumWebhookHelper';
 import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
 import { acceptNotice } from '../prescreening/chat-117-stack';
