@@ -14,6 +14,7 @@ import type { ChatConversation, ChatMessage } from '@domain/entities/Chat';
 import type { AuthzContract } from '@domain/entities/Authz';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { ChatPage } from '../ChatPage';
+import { conversationAt } from '../../../../../test/chatFixtures';
 
 export class FakeGateway implements ChatGateway {
   emit: (event: ChatEvent) => void = () => undefined;
@@ -39,20 +40,7 @@ export class FakeGateway implements ChatGateway {
   notifyTyping = vi.fn((_id: string) => undefined);
 }
 
-export const conversation = (id: string, over: Partial<ChatConversation> = {}): ChatConversation => ({
-  id,
-  kind: 'case_providers',
-  state: 'open',
-  canWrite: true,
-  externalRef: `ref-${id}`,
-  ready: true,
-  participants: [],
-  lastActivityAt: '2026-12-01T12:00:00.000Z',
-  lastSeq: 0,
-  readSeq: 0,
-  myAccount: 'me',
-  ...over,
-});
+export const conversation = conversationAt('2026-12-01T12:00:00.000Z');
 
 const NUMBERS: Record<string, number> = { 'ref-a': 1001, 'ref-b': 1002, 'ref-c': 1003, 'ref-fam': 1009 };
 export const gateways: FakeGateway[] = [];

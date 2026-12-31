@@ -5,24 +5,12 @@ import type { ParticipantReader, Roster } from '@domain/repositories/Participant
 import { ChatEvent, ChatGateway, ChatOfflineError, ChatRefusedError } from '@domain/repositories/ChatGateway';
 import { unreadOf } from '@domain/value-objects/chatInbox';
 import { ChatSession } from '../ChatSession';
+import { conversationAt } from '../../../../test/chatFixtures';
 
 const AT = '2026-12-30T10:00:00.000Z';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const conversation = (id: string, over: Partial<ChatConversation> = {}): ChatConversation => ({
-  id,
-  kind: 'case_providers',
-  state: 'open',
-  canWrite: true,
-  externalRef: `ref-${id}`,
-  ready: true,
-  participants: [],
-  lastActivityAt: AT,
-  lastSeq: 0,
-  readSeq: 0,
-  myAccount: 'me',
-  ...over,
-});
+const conversation = conversationAt(AT);
 
 /** Fake engine: `stored` is the history; `mode` says what the next publish does. */
 class FakeGateway implements ChatGateway {
