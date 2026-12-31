@@ -8133,15 +8133,15 @@
         "you": "você",
         "members": "Membros · {{count}}",
         "patientFile": "Ver ficha do paciente",
-        "weekdays": [
-          "dom",
-          "seg",
-          "ter",
-          "qua",
-          "qui",
-          "sex",
-          "sáb"
-        ]
+        "weekdays": {
+          "0": "dom",
+          "1": "seg",
+          "2": "ter",
+          "3": "qua",
+          "4": "qui",
+          "5": "sex",
+          "6": "sáb"
+        }
       },
       "teamTitlePatient": "Equipe · {{patient}}",
       "role": {

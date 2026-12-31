@@ -8181,15 +8181,15 @@
         "you": "vos",
         "members": "Miembros · {{count}}",
         "patientFile": "Ver ficha del paciente",
-        "weekdays": [
-          "dom",
-          "lun",
-          "mar",
-          "mié",
-          "jue",
-          "vie",
-          "sáb"
-        ]
+        "weekdays": {
+          "0": "dom",
+          "1": "lun",
+          "2": "mar",
+          "3": "mié",
+          "4": "jue",
+          "5": "vie",
+          "6": "sáb"
+        }
       },
       "teamTitlePatient": "Equipo · {{patient}}",
       "role": {
