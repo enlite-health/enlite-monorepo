@@ -29,6 +29,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { insertTestPatient, insertBaseVacancy, cleanupTestPatient } from '../helpers/db-test-helper';
 import { dndKitDrag } from '../helpers/dndKitDrag';
+import { typeSegments } from '../helpers/itinerario-aba-e2e-helper';
 import {
   psql, scalar, safeSql, seedStaffInGroup, cleanupStaffAndGroup, grantCell, loginAs, ABAC_TENANT, type MockUser,
 } from '../helpers/abac-stack-helper';
@@ -109,9 +110,7 @@ const makePast = (eventId: string): void => { psql(`UPDATE enquadre_events SET s
 async function digitar(page: Page, campo: Locator, teclas: string, esperado: string): Promise<void> {
   await campo.click();
   await expect(campo).toBeFocused();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft'); // 1º segmento (mês / hora)
-  await page.keyboard.type(teclas);
-  await expect(campo).toHaveValue(esperado);
+  await typeSegments(page, campo, teclas, esperado);
 }
 
 async function abrirAbaEncuadre(page: Page, sc: Scenario): Promise<void> {

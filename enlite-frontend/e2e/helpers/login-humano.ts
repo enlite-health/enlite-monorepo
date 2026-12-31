@@ -8,6 +8,7 @@ import { expect, type Page } from '@playwright/test';
 import { runSQL } from './patient-detail-c-helper';
 import { monolithSql } from './prescreening-stack-helper';
 import { ensureDefaultCountries } from './country-grant-e2e';
+import { signInThroughScreen } from './screen-login';
 
 const EMULATOR = process.env.E2E_FIREBASE_EMULATOR || 'http://127.0.0.1:9099';
 const EMULATOR_PROJECT = 'demo-no-project';
@@ -35,14 +36,10 @@ export async function loginComoHumano(page: Page, staffEmail: string, displayNam
   });
   expect(claims.ok).toBe(true);
   runSQL(`INSERT INTO users (firebase_uid, email, display_name, role, is_active, email_verified) VALUES ('${localId}', '${staffEmail}', '${displayName}', 'admin', true, true) ON CONFLICT (firebase_uid) DO NOTHING`);
-  await page.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
-  await page.goto('/login?next=%2Fadmin');
-  await page.locator('input[type="email"]').click();
-  await page.keyboard.type(staffEmail);
-  await page.locator('input[type="password"]').click();
-  await page.keyboard.type(STAFF_PASSWORD);
-  await page.getByRole('button', { name: /Iniciar sesi/i }).click();
-  await expect(page).not.toHaveURL(/login/, { timeout: 30_000 });
+  await signInThroughScreen(page, {
+    path: '/login?next=%2Fadmin', email: staffEmail, password: STAFF_PASSWORD, timeout: 30_000,
+    type: async (field, value) => { await field.click(); await page.keyboard.type(value); },
+  });
 }
 
 /** ID token do emulador para a conta criada por `loginComoHumano` (chamada direta à API com a mesma identidade da tela). */
