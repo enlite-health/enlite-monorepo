@@ -98,7 +98,7 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
 
   describe('#18 GET /api/account-link/undo/:token', () => {
     it('200 HTML es-AR com o botão "No fui yo" e o token embutido no `fetch` do botão; GET NÃO desfaz nada (o merge continua de pé)', async () => {
-      const m = await mergeReal('g1', `549770${Date.now().toString().slice(-7)}`);
+      const m = await mergeReal('g1', `549370${Date.now().toString().slice(-7)}`);
       const token = tokenUndo({ survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId });
       const res = await api.get(`/api/account-link/undo/${token}`);
       expect(res.status).toBe(200);
@@ -140,7 +140,7 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
 
   describe('#19 POST /api/account-link/undo/:token', () => {
     it('410 `{ success:false, error:"Invalid or expired token" }` para token lixo, expirado, adulterado, de outro propósito e SEM `mergeAuditId`; nada muda', async () => {
-      const m = await mergeReal('p0', `549771${Date.now().toString().slice(-7)}`);
+      const m = await mergeReal('p0', `549371${Date.now().toString().slice(-7)}`);
       const base = { survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId };
       const valido = tokenUndo(base);
       const casos: Record<string, string> = {
@@ -159,7 +159,7 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
     });
 
     it('200 `{ success, data: { alreadyUndone:false } }` desfaz o merge de verdade: a absorvida volta a existir com o telefone, o audit é carimbado e o evento `undone` é gravado', async () => {
-      const phone = `549772${Date.now().toString().slice(-7)}`;
+      const phone = `549372${Date.now().toString().slice(-7)}`;
       const m = await mergeReal('p1', phone);
       expect(await estado(m.antiga.id)).toEqual({ merged_into_id: m.nova.id, phone: null });
       const token = tokenUndo({ survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId });
@@ -177,7 +177,7 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
     });
 
     it('200 `alreadyUndone:true` na 2ª chamada (idempotente: nada é refeito; LISTA: grava outro evento `undone`)', async () => {
-      const m = await mergeReal('p2', `549773${Date.now().toString().slice(-7)}`);
+      const m = await mergeReal('p2', `549373${Date.now().toString().slice(-7)}`);
       const token = tokenUndo({ survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId });
       await api.post(`/api/account-link/undo/${token}`);
       const carimbo = (await pool.query(`SELECT undone_at FROM worker_merge_audit WHERE id = $1`, [m.auditId])).rows[0].undone_at as Date;
@@ -207,7 +207,7 @@ describe('L5 · auth · desfazer vínculo de contas — 2 rotas (caracterizaçã
   describe('0 chamada real', () => {
     it('durante os merges em processo (OTP em bypass) e as chamadas às 2 rotas, nenhum socket do teste saiu de loopback (o espião enxerga o tráfego)', async () => {
       const antes = espiao.destinos.length;
-      const m = await mergeReal('z', `549774${Date.now().toString().slice(-7)}`);
+      const m = await mergeReal('z', `549374${Date.now().toString().slice(-7)}`);
       const token = tokenUndo({ survivorId: m.nova.id, absorbedId: m.antiga.id, mergeAuditId: m.auditId });
       expect((await api.get(`/api/account-link/undo/${token}`)).status).toBe(200);
       expect((await api.post(`/api/account-link/undo/${token}`)).status).toBe(200);

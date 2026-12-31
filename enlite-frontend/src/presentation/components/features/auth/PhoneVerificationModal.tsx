@@ -194,7 +194,10 @@ export function PhoneVerificationModal({
                       <PhoneInputIntl
                         inputSize="compact"
                         value={phone}
-                        onChange={setPhone}
+                        onChange={(value) => {
+                          setPhone(value);
+                          setErrorKey(null);
+                        }}
                         placeholder={t('workerRegistration.generalInfo.phonePlaceholder')}
                         className="border-gray-600 focus-within:border-primary"
                       />

@@ -608,6 +608,19 @@ describe('WorkerControllerV2', () => {
       expect(JSON.stringify(body)).not.toMatch(/idx_workers_phone_unique|outra conta/i);
     });
 
+    it('saveGeneralInfo: invalid phone is 400 with a stable code', async () => {
+      mockQuery.mockResolvedValueOnce({ rows: [{ missing: [] }] });
+      jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
+      jest.spyOn(controller['savePersonalInfoUseCase'], 'execute')
+        .mockResolvedValue(Result.fail(WORKER_ERROR_CODES.INVALID_PHONE) as never);
+
+      const [req, res] = mockReqRes({ phone: '+5495455550100' }, {}, { uid: AUTH_UID });
+      await controller.saveGeneralInfo(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ success: false, code: 'INVALID_PHONE', error: 'INVALID_PHONE' });
+    });
+
     it('saveStep: a mesma tradução de falha vale no passo 2 do wizard', async () => {
       jest.spyOn(controller['getProgressUseCase'], 'execute').mockResolvedValue(Result.ok(mockWorker));
       jest.spyOn(controller['savePersonalInfoUseCase'], 'execute')

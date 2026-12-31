@@ -18,7 +18,7 @@ describe('claim confirm com ficha própria (D764)', () => {
   const stamp = String(Date.now());
   const uid = (n: string) => `e2e-claim-${n}-${stamp}`;
   const email = (n: string) => `${uid(n)}@e2e.local`;
-  const phone = (n: number) => `549${String(Number(stamp.slice(-7)) * 10 + n).padStart(10, '0').slice(-10)}`;
+  const phone = (n: number) => `54911${String(Number(stamp.slice(-7)) * 10 + n).slice(-8).padStart(8, '0')}`;
   const envAntes: Record<string, string | undefined> = {};
   const setEnv = (k: string, v: string) => { if (!(k in envAntes)) envAntes[k] = process.env[k]; process.env[k] = v; };
 
@@ -128,8 +128,12 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(consent.privacy_accepted_at).not.toBeNull();
   });
 
-  it('T-D764 (b) ficha própria com telefone: 409 CLAIM_CONFLICT, rollback total (nada mudou, sem texto do banco)', async () => {
+  it('T-D764 (b) ficha própria com telefone VERIFICADO: 409 CLAIM_CONFLICT, rollback total (nada mudou, sem texto do banco)', async () => {
     const x = await propria('b', phone(3));
+    await pool.query(
+      `UPDATE workers SET phone_verified_at = now(), phone_verified_normalized = phone_normalized, phone_verified_method = 'otp_verify_whatsapp' WHERE id = $1`,
+      [x],
+    );
     const imp = await importada('b', phone(2));
     const r = await confirm('b', imp, phone(2));
     expect(r.status).toBe(409);
@@ -137,6 +141,28 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(await row(imp)).toMatchObject({ merged_into_id: null, phone: phone(2) });
     expect(await row(x)).toMatchObject({ phone: phone(3), merged_into_id: null });
     expect(await audits(x, imp)).toEqual([]);
+  });
+
+  it('own account verified on ANOTHER number, then changed: not verified now, so it joins', async () => {
+    const x = await propria('bold', phone(16));
+    await pool.query(
+      `UPDATE workers SET phone_verified_at = now(), phone_verified_normalized = '5491100000001', phone_verified_method = 'otp_verify_whatsapp' WHERE id = $1`,
+      [x],
+    );
+    const imp = await importada('bold', phone(17));
+    expect((await confirm('bold', imp, phone(17))).status).toBe(200);
+    expect(await row(x)).toMatchObject({ phone: phone(17), merged_into_id: null });
+  });
+
+  it('own account with a phone never verified (typed wrong): 200, the account ends with the proved number', async () => {
+    const x = await propria('bbad', '5495455550100');
+    await pool.query(`UPDATE workers SET whatsapp_phone_encrypted = 'old-typo' WHERE id = $1`, [x]);
+    const imp = await importada('bbad', phone(18));
+    expect((await confirm('bbad', imp, phone(18))).status).toBe(200);
+    expect(await row(x)).toMatchObject({ auth_uid: uid('bbad'), phone: phone(18), merged_into_id: null });
+    expect((await row(imp)).merged_into_id).toBe(x);
+    const { rows } = await pool.query('SELECT whatsapp_phone_encrypted FROM workers WHERE id = $1', [x]);
+    expect(rows[0].whatsapp_phone_encrypted).toBeNull();
   });
 
   it('ficha própria com documento: 200, une e X mantém o documento dela', async () => {

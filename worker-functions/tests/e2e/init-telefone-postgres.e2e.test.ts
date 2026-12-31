@@ -14,7 +14,7 @@ describe('telefone do worker no Postgres real (PR-INF-34)', () => {
   let InitWorkerUseCase: typeof import('../../src/modules/worker/application/InitWorkerUseCase').InitWorkerUseCase;
   const stamp = String(Date.now());
   const uid = (n: string) => `e2e-pi34-${n}-${stamp}`;
-  const phone = (n: number) => `549${String(Number(stamp.slice(-7)) * 10 + n).padStart(10, '0').slice(-10)}`;
+  const phone = (n: number) => `54911${String(Number(stamp.slice(-7)) * 10 + n).slice(-8).padStart(8, '0')}`;
   const envAntes = process.env.DATABASE_URL;
 
   const ficha = async (n: string, tel: string | null): Promise<string> =>

@@ -22,7 +22,7 @@ const DB_NAME = 'enlite_e2e';
 
 // ── Internal ──────────────────────────────────────────────────────────────────
 
-function runSQL(sql: string): string {
+export function runSQL(sql: string): string {
   const escaped = sql.replace(/'/g, "'\\''");
   try {
     return execSync(

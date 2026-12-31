@@ -1,6 +1,5 @@
 import {
-  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination, toStoredPhone, phoneHint,
-} from '../phoneNormalization';
+  normalizePhoneAR, generatePhoneCandidates, toNationalAR, normalizePhoneBR, classifyOtpPhone, isAllowedOtpDestination, toStoredPhone, phoneHint, toValidStoredPhone } from '../phoneNormalization';
 
 // ─── normalizePhoneAR ─────────────────────────────────────────────────────────
 
@@ -305,5 +304,29 @@ describe('classifyOtpPhone: DDI 54 repetido (+54954…)', () => {
     expect(classifyOtpPhone('541155550100')).toEqual({ ok: true, country: 'AR', e164: '+5491155550100' });
     expect(classifyOtpPhone('+5493515550100')).toEqual({ ok: true, country: 'AR', e164: '+5493515550100' });
     expect(classifyOtpPhone('2215550100')).toEqual({ ok: true, country: 'AR', e164: '+5492215550100' });
+  });
+});
+
+describe('toValidStoredPhone: what may be saved as a worker phone', () => {
+  it.each([
+    ['+5455550100', 'missing area code'],
+    ['+5495455550100', 'country code typed twice'],
+    ['1555550100', 'local 15 prefix without area code'],
+    ['+54111555550100', 'area code plus 15'],
+    ['+54911555501', 'too short'],
+    ['', 'empty'],
+  ])('%s (%s) is not saved', (typed) => {
+    expect(toValidStoredPhone(typed)).toBeNull();
+  });
+
+  it.each([
+    ['+541155550100', '5491155550100'],
+    ['+5491155550100', '5491155550100'],
+    ['1155550100', '5491155550100'],
+    ['+5493515550100', '5493515550100'],
+    ['+5561999990001', '5561999990001'],
+    ['+59891555010', '+59891555010'],
+  ])('%s is saved as %s', (typed, stored) => {
+    expect(toValidStoredPhone(typed)).toBe(stored);
   });
 });

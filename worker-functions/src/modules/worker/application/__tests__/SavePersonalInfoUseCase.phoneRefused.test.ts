@@ -62,6 +62,14 @@ describe('SavePersonalInfoUseCase — troca de telefone sem código (emenda §6,
     expect(repo.updatePersonalInfo).toHaveBeenCalledWith(expect.objectContaining({ phone: '5491151265663' }));
   });
 
+  it('account WITHOUT phone, invalid number: INVALID_PHONE and nothing is saved', async () => {
+    const repo = makeRepository({ ...baseWorker });
+    const result = await new SavePersonalInfoUseCase(repo as any).execute({ ...payload, phone: '+5495455550100' } as any);
+
+    expect(result.error).toBe('INVALID_PHONE');
+    expect(repo.updatePersonalInfo).not.toHaveBeenCalled();
+  });
+
   // Achado 11: o número que o use case devolve para GRAVAR tem de ser o que o confirm do OTP grava (estrangeiro com '+').
   it('estrangeiro, ficha SEM telefone: grava com o "+" (10 dígitos não pode virar 549…)', async () => {
     const repo = makeRepository({ ...baseWorker });

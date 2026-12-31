@@ -164,13 +164,15 @@ const INVALID: OtpPhoneClass = { ok: false, error: 'INVALID_PHONE' };
 const ddiOf = (digits: string): string | undefined =>
   [3, 2, 1].map((n) => digits.slice(0, n)).find((p) => p.length > 0 && COUNTRY_CALLING_CODES.has(p));
 
-/** Nenhum código de área AR começa por 5: '549' + '54…' é o DDI 54 repetido (prd 02/12: 14× Twilio 60200 `+54954…`). */
-const DDI_54_REPETIDO = '54954';
+/**
+ * Argentine mobile: 549 + area code + subscriber = 10 national digits, and an area code is 11, 2xx or 3xx. Anything else is a typo
+ * (repeated country code `54954…`, local prefix `54915…`, missing area code). Measured in prd on 31/12: 513 of 513 verified phones match.
+ */
+const AR_MOBILE = /^549(11|[23]\d)\d{8}$/;
 
 const fromAr = (digits: string): OtpPhoneClass => {
   const ar = normalizePhoneAR(digits);
-  const valido = ar.startsWith('549') && !ar.startsWith(DDI_54_REPETIDO) && (ar.length === 12 || ar.length === 13);
-  return valido ? { ok: true, country: 'AR', e164: `+${ar}` } : INVALID;
+  return AR_MOBILE.test(ar) ? { ok: true, country: 'AR', e164: `+${ar}` } : INVALID;
 };
 
 const fromBr = (digits: string): OtpPhoneClass => {
@@ -197,6 +199,12 @@ export function classifyOtpPhone(phone: string): OtpPhoneClass {
   const ar = fromAr(digits);
   if (ar.ok) return ar;
   return digits.startsWith('54') ? INVALID : { ok: false, error: 'PHONE_COUNTRY_NOT_SUPPORTED' };
+}
+
+/** Form to store for a phone the person typed, or null when it can never receive a code: an invalid phone is never saved. */
+export function toValidStoredPhone(phone: string | null | undefined): string | null {
+  const c = classifyOtpPhone(phone ?? '');
+  return c.ok ? toStoredPhone(c.e164) : null;
 }
 
 /** Destino já em E.164 (telefone GRAVADO da ficha, no decorator do teto). */
