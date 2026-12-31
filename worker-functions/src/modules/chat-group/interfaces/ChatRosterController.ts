@@ -5,11 +5,10 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { googleIdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
-import { AuthMiddleware } from '@modules/identity';
 import { actorEffectiveCountries } from '@modules/identity/application/resolveCountryScope';
 import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { logger, reportError, toSafeError } from '@shared/logging';
+import { logger } from '@shared/logging';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
 import {
   ReadConversationRosterUseCase, RosterConversationNotFoundError, RosterNotParticipantError, RosterRefMismatchError,
@@ -17,6 +16,7 @@ import {
 import { HttpChatOrders } from '../infrastructure/HttpChatOrders';
 import { PgCaseLabelReader } from '../infrastructure/PgCaseLabelReader';
 import { PgRosterReader } from '../infrastructure/PgRosterReader';
+import { runChatPanelRead, type Refusal } from './runChatPanelRead';
 
 export const rosterBodySchema = z.object({ conversationId: z.string().uuid(), ref: z.string().uuid() }).strict();
 
@@ -34,31 +34,28 @@ function buildReadConversationRosterUseCase(): ReadConversationRosterUseCase | n
   );
 }
 
+const ROSTER_REFUSALS: Refusal[] = [
+  [RosterNotParticipantError, 403, 'NOT_PARTICIPANT'],
+  [RosterRefMismatchError, 403, 'REF_MISMATCH'],
+  [RosterConversationNotFoundError, 404, 'CONVERSATION_NOT_FOUND'],
+];
+
 export class ChatRosterController {
   private useCaseMemo?: ReadConversationRosterUseCase | null;
 
   async read(req: Request, res: Response): Promise<void> {
-    const body = rosterBodySchema.safeParse(req.body);
-    if (!body.success) return void res.status(400).json({ success: false, code: 'INVALID_BODY' });
-    const actorUid = AuthMiddleware.getAuthContext(req)?.principal.id;
-    if (!actorUid) return void res.status(401).json({ success: false, code: 'UNAUTHENTICATED' });
-    try {
+    const options = { schema: rosterBodySchema, source: 'ChatRosterController:read', refusals: ROSTER_REFUSALS };
+    await runChatPanelRead(req, res, options, async (body, actorUid) => {
       const useCase = (this.useCaseMemo ??= buildReadConversationRosterUseCase());
       if (!useCase) return void res.status(503).json({ success: false, code: 'CHAT_UNAVAILABLE' });
       const roster = await useCase.execute({
-        ...body.data,
+        ...body,
         actorUid,
         cells: req.permissionCells ?? null,
         onContactNamed: (workerIds) => emitirTrilhaDeContato(req, workerIds),
       });
       logger.info({ msg: 'chat_roster_read', participants: roster.participants.length });
       res.status(200).json({ success: true, data: roster });
-    } catch (err: unknown) {
-      if (err instanceof RosterNotParticipantError) return void res.status(403).json({ success: false, code: 'NOT_PARTICIPANT' });
-      if (err instanceof RosterRefMismatchError) return void res.status(403).json({ success: false, code: 'REF_MISMATCH' });
-      if (err instanceof RosterConversationNotFoundError) return void res.status(404).json({ success: false, code: 'CONVERSATION_NOT_FOUND' });
-      reportError(toSafeError(err), { source: 'ChatRosterController:read' });
-      res.status(500).json({ success: false, error: 'Internal server error' });
-    }
+    });
   }
 }

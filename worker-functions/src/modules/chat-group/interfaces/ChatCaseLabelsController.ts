@@ -5,12 +5,12 @@
 import type { Request, Response } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { AuthMiddleware } from '@modules/identity';
 import { actorEffectiveCountries } from '@modules/identity/application/resolveCountryScope';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
-import { logger, reportError, toSafeError } from '@shared/logging';
+import { logger } from '@shared/logging';
 import { CaseLabelCountryScopeError, ReadCaseLabelsUseCase } from '../application/ReadCaseLabelsUseCase';
 import { PgCaseLabelReader } from '../infrastructure/PgCaseLabelReader';
+import { runChatPanelRead, type Refusal } from './runChatPanelRead';
 
 export const caseLabelsBodySchema = z.object({ refs: z.array(z.string().uuid()).min(1).max(100) }).strict();
 
@@ -24,19 +24,16 @@ export class ChatCaseLabelsController {
   private useCaseMemo?: ReadCaseLabelsUseCase;
 
   async read(req: Request, res: Response): Promise<void> {
-    const body = caseLabelsBodySchema.safeParse(req.body);
-    if (!body.success) return void res.status(400).json({ success: false, code: 'INVALID_BODY' });
-    const actorUid = AuthMiddleware.getAuthContext(req)?.principal.id;
-    if (!actorUid) return void res.status(401).json({ success: false, code: 'UNAUTHENTICATED' });
-    try {
+    const options = {
+      schema: caseLabelsBodySchema,
+      source: 'ChatCaseLabelsController:read',
+      refusals: [[CaseLabelCountryScopeError, 403, 'COUNTRY_SCOPE_REQUIRED']] as Refusal[],
+    };
+    await runChatPanelRead(req, res, options, async ({ refs }, actorUid) => {
       const useCase = (this.useCaseMemo ??= buildReadCaseLabelsUseCase());
-      const labels = await useCase.execute({ actorUid, refs: body.data.refs, cells: req.permissionCells ?? null });
-      logger.info({ msg: 'chat_case_labels_read', asked: body.data.refs.length, found: labels.length });
+      const labels = await useCase.execute({ actorUid, refs, cells: req.permissionCells ?? null });
+      logger.info({ msg: 'chat_case_labels_read', asked: refs.length, found: labels.length });
       res.status(200).json({ success: true, data: { labels } });
-    } catch (err: unknown) {
-      if (err instanceof CaseLabelCountryScopeError) return void res.status(403).json({ success: false, code: 'COUNTRY_SCOPE_REQUIRED' });
-      reportError(toSafeError(err), { source: 'ChatCaseLabelsController:read' });
-      res.status(500).json({ success: false, error: 'Internal server error' });
-    }
+    });
   }
 }
