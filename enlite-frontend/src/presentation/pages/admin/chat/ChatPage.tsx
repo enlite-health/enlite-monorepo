@@ -78,7 +78,7 @@ export function ChatPage(): JSX.Element {
 
   return (
     // `-m-6` cancels the padding of the layout box: the inbox goes to the edges and to the end of the window.
-    <div ref={ref} style={{ height }} data-testid="chat-page" className="-m-6 flex min-h-0 flex-col font-atkinson">
+    <div ref={ref} style={{ height }} data-testid="chat-page" className="-m-6 flex min-h-0 flex-col font-atkinson [&_*]:!font-atkinson">
       <nav aria-label={t('breadcrumb.section')} data-testid="chat-breadcrumb" className="flex h-16 shrink-0 items-center gap-2 border-b border-inbox-line bg-white px-8">
         <Text as="span" size="sm" color="inherit" className="!font-atkinson !leading-5 text-inbox-muted">{t('breadcrumb.section')}</Text>
         <Text as="span" size="sm" color="inherit" className="!leading-5 text-inbox-muted" aria-hidden="true">›</Text>
