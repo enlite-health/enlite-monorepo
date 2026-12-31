@@ -10,6 +10,7 @@ import { Button } from '@presentation/components/atoms/Button';
 import { Heading } from '@presentation/components/atoms/Heading';
 import { PageContainer } from '@presentation/components/atoms/PageContainer';
 import { Text } from '@presentation/components/atoms/Text';
+import { NoAccessNotice } from '@presentation/components/molecules/NoAccessNotice/NoAccessNotice';
 import { InlineLoadingState } from '@presentation/components/molecules/InlineLoadingState/InlineLoadingState';
 import { useCellAccess, useHasCell } from '@presentation/hooks/useCellAccess';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
@@ -58,14 +59,7 @@ export function ChatPage(): JSX.Element {
     return <PageContainer><Text role="alert" size="sm" weight="medium" color="inherit" className={ERROR}>{t('authzError')}</Text></PageContainer>;
   }
   if (noAccess || chat.status === 'forbidden') {
-    return (
-      <PageContainer>
-        <div data-testid="chat-no-access" role="alert" className="space-y-1">
-          <Heading level={1}>{t('noAccess.title')}</Heading>
-          <Text size="sm" color="primary">{t('noAccess.message')}</Text>
-        </div>
-      </PageContainer>
-    );
+    return <NoAccessNotice testId="chat-no-access" title={t('noAccess.title')} message={t('noAccess.message')} messageColor="primary" />;
   }
 
   // The list filter (`?f=`) stays in the query when a conversation opens or closes.
