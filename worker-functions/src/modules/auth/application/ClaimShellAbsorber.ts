@@ -63,8 +63,8 @@ export class ClaimShellAbsorber implements IClaimShellAbsorber {
     });
     try {
       await withActorContext(this.pool, async (client) => {
-        const rows = await client.query<{ id: string; phone: string | null; is_test: boolean; merged_into_id: string | null; phone_normalized: string | null; phone_verified_at: Date | null }>(
-          `SELECT id, phone, is_test, merged_into_id, phone_normalized, phone_verified_at
+        const rows = await client.query<{ id: string; is_test: boolean; merged_into_id: string | null; phone_normalized: string | null; phone_verified: boolean }>(
+          `SELECT id, is_test, merged_into_id, phone_normalized, public.fn_worker_phone_is_verified(workers) AS phone_verified
              FROM workers WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
           [[args.existingId, args.importedId]],
         );
@@ -74,7 +74,7 @@ export class ClaimShellAbsorber implements IClaimShellAbsorber {
           throw new ClaimConflictError('rows');
         }
         // Only a VERIFIED phone outranks the number the person has just proved with the code; a typed one is only a claim.
-        if (existing.phone && existing.phone_verified_at) throw new ClaimConflictError('phone');
+        if (existing.phone_verified) throw new ClaimConflictError('phone');
         if (existing.is_test !== imported.is_test) throw new ClaimConflictError('is_test');
         for (const table of CONTENT_TABLES) {
           const hit = await client.query(`SELECT 1 FROM ${table} WHERE worker_id = $1 LIMIT 1`, [args.existingId]);
@@ -85,13 +85,11 @@ export class ClaimShellAbsorber implements IClaimShellAbsorber {
           [args.existingId, args.importedId].map((id) => client.query('SELECT 1 FROM worker_documents WHERE worker_id = $1', [id])),
         );
         if (docs.every((d) => (d.rowCount ?? 0) > 0)) throw new ClaimConflictError('worker_documents');
-        if (existing.phone) {
-          // The merge keeps the survivor's phone, and messages go to its WhatsApp first: clear both so the proved number takes over.
-          await client.query(
-            `UPDATE workers SET phone = NULL, phone_encrypted = NULL, whatsapp_phone_encrypted = NULL, updated_at = NOW() WHERE id = $1`,
-            [args.existingId],
-          );
-        }
+        // The merge keeps the survivor's phone, and messages go to its WhatsApp first: clear both so the proved number takes over.
+        await client.query(
+          `UPDATE workers SET phone = NULL, phone_encrypted = NULL, whatsapp_phone_encrypted = NULL, updated_at = NOW() WHERE id = $1`,
+          [args.existingId],
+        );
         await this.mergeService.executeSingleMerge({
           survivorId: args.existingId,
           absorbedId: args.importedId,

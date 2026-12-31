@@ -290,6 +290,16 @@ describe('RegisterPage', () => {
       });
     });
 
+    it('invalid phone: shows the error and does not create the account', async () => {
+      render(<RegisterPage />);
+      fillForm();
+      fireEvent.change(screen.getByTestId('phone-input'), { target: { value: '+5495455550100' } });
+      submitForm();
+
+      expect(await screen.findByText('phoneVerification.modal.errorInvalidPhone')).toBeInTheDocument();
+      expect(mockRegister).not.toHaveBeenCalled();
+    });
+
     it('initWorker recebe phone=undefined E whatsappPhone=undefined quando whatsapp nao preenchido', async () => {
       render(<RegisterPage />);
       fillForm();

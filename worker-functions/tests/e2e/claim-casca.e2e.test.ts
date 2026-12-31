@@ -143,6 +143,17 @@ describe('claim confirm com ficha própria (D764)', () => {
     expect(await audits(x, imp)).toEqual([]);
   });
 
+  it('own account verified on ANOTHER number, then changed: not verified now, so it joins', async () => {
+    const x = await propria('bold', phone(6));
+    await pool.query(
+      `UPDATE workers SET phone_verified_at = now(), phone_verified_normalized = '5491100000001', phone_verified_method = 'otp_verify_whatsapp' WHERE id = $1`,
+      [x],
+    );
+    const imp = await importada('bold', phone(7));
+    expect((await confirm('bold', imp, phone(7))).status).toBe(200);
+    expect(await row(x)).toMatchObject({ phone: phone(7), merged_into_id: null });
+  });
+
   it('own account with a phone never verified (typed wrong): 200, the account ends with the proved number', async () => {
     const x = await propria('bbad', '5495455550100');
     await pool.query(`UPDATE workers SET whatsapp_phone_encrypted = 'old-typo' WHERE id = $1`, [x]);

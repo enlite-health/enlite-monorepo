@@ -12,7 +12,7 @@ const X = '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f';
 const IMP = 'a1b2c3d4-1234-4abc-8def-9876543210ab';
 
 /** `content`: tabela → fichas que têm linha nela. */
-async function absorb(content: Record<string, string[]>, own: { phone: string | null; phone_verified_at: Date | null } = { phone: null, phone_verified_at: null }) {
+async function absorb(content: Record<string, string[]>, own: { phone: string | null; phone_verified: boolean } = { phone: null, phone_verified: false }) {
   const client = {
     release: jest.fn(),
     query: jest.fn(async (sql: string, params?: unknown[]) => {
@@ -58,7 +58,7 @@ describe('ClaimShellAbsorber: phone already on the account', () => {
     client.query.mock.calls.findIndex(([sql]) => /UPDATE workers SET phone = NULL, phone_encrypted = NULL, whatsapp_phone_encrypted = NULL/.test(String(sql)));
 
   it('never verified (31/12, `54954…`): yields to the number just proved, cleared BEFORE the merge', async () => {
-    const { result, merge, client } = await absorb({}, { phone: '5495455261243', phone_verified_at: null });
+    const { result, merge, client } = await absorb({}, { phone: '5495455261243', phone_verified: false });
     expect(result.isSuccess).toBe(true);
     const at = clearsPhone(client);
     expect(at).toBeGreaterThanOrEqual(0);
@@ -67,14 +67,14 @@ describe('ClaimShellAbsorber: phone already on the account', () => {
   });
 
   it('verified: still CLAIM_CONFLICT and nothing is cleared', async () => {
-    const { result, merge, client } = await absorb({}, { phone: '5491155261299', phone_verified_at: new Date() });
+    const { result, merge, client } = await absorb({}, { phone: '5491155261299', phone_verified: true });
     expect(result.error).toBe(CLAIM_CONFLICT);
     expect(merge).not.toHaveBeenCalled();
     expect(clearsPhone(client)).toBe(-1);
   });
 
   it('unverified phone but the account has applications: refused before clearing anything', async () => {
-    const { result, client } = await absorb({ worker_job_applications: [X] }, { phone: '5495455261243', phone_verified_at: null });
+    const { result, client } = await absorb({ worker_job_applications: [X] }, { phone: '5495455261243', phone_verified: false });
     expect(result.error).toBe(CLAIM_CONFLICT);
     expect(clearsPhone(client)).toBe(-1);
   });
