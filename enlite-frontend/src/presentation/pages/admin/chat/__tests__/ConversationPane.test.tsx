@@ -15,7 +15,8 @@ vi.mock('@infrastructure/chat/chatFactory', () => ({ createChatSession: h.create
 const chat = (over: Partial<ChatConversation> = {}) =>
   conversation('a', { participants: [{ account: 'other', role: 'member' }], ...over });
 
-const message = messageAt('2026-12-01T13:32:00.000Z');
+// Built from local parts: the bubble shows the reader's clock, so the expected hour holds in any time zone.
+const message = messageAt(new Date(2026, 11, 1, 10, 32).toISOString());
 
 let visibility: DocumentVisibilityState = 'visible';
 
@@ -109,11 +110,11 @@ describe('ConversationPane: messages', () => {
 
   it('a separator opens each day, and the author is named again after it', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-02T15:00:00.000Z'));
+    vi.setSystemTime(new Date(2026, 11, 2, 12, 0));
     const { gateway } = await openChat();
     receive(gateway, message(1, 'other', 'CANARIO-134 one'));
     receive(gateway, message(2, 'other', 'CANARIO-134 two'));
-    receive(gateway, { ...message(3, 'other', 'CANARIO-134 three'), sentAt: '2026-12-02T13:32:00.000Z' });
+    receive(gateway, { ...message(3, 'other', 'CANARIO-134 three'), sentAt: new Date(2026, 11, 2, 10, 32).toISOString() });
     expect(screen.getAllByTestId('chat-day').map((d) => d.textContent)).toEqual(['Ayer', 'Hoy']);
     expect(within(screen.getByRole('log')).getAllByText('Prestador')).toHaveLength(2);
   });

@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@presentation/components/atoms/Button';
 import { PersonAvatar } from '@presentation/components/atoms/PersonAvatar';
 import { Text } from '@presentation/components/atoms/Text';
-import { getInstantParts } from '@presentation/utils/dateTimeFormat';
 import type { ChatDelivery, ChatTimelineEntry } from '@domain/entities/Chat';
+import { clockTime } from '@domain/value-objects/chatDates';
 
 export interface BubbleAuthor {
   /** Engine account: keeps the avatar stable. */
@@ -25,13 +25,9 @@ interface Props {
   onRetry: (clientId: string) => void;
 }
 
-const two = (n: number) => String(n).padStart(2, '0');
-
 export function MessageBubble({ entry, mine, author, delivery, onRetry }: Props): JSX.Element {
-  const { t: translate } = useTranslation();
+  const { t: translate, i18n } = useTranslation();
   const t = (key: string): string => translate(`admin.chat.conversation.${key}`);
-  const parts = getInstantParts(entry.sentAt);
-  const time = parts ? `${two(parts.hour)}:${two(parts.minute)}` : '';
   const failed = entry.seq === null && entry.status === 'failed';
   const StateIcon = delivery === 'sent' ? Check : CheckCheck;
 
@@ -54,7 +50,7 @@ export function MessageBubble({ entry, mine, author, delivery, onRetry }: Props)
           </Text>
           {entry.seq !== null && (
             <span className={`ml-auto flex shrink-0 items-center gap-1 ${mine ? 'text-white' : 'text-inbox-muted'}`}>
-              <Text as="span" size="xs" color="inherit">{time}</Text>
+              <Text as="span" size="xs" color="inherit">{clockTime(entry.sentAt, i18n.language)}</Text>
               {delivery && (
                 <>
                   <StateIcon size={14} aria-hidden="true" />

@@ -7,14 +7,18 @@ function daysAgo(date: Date, now: Date): number {
 }
 
 const format = (date: Date, locale: string, options: Intl.DateTimeFormatOptions) =>
-  // Chat dates follow the browser's zone (spec 134 §D.1); the house formatter is fixed at -03 and the domain cannot import it.
+  // People in several countries talk to each other, so every time shown is the one on the reader's computer
+  // (Gabriel's decision, 31/12/2026), unlike the -03 house formatter used in the rest of the panel.
   // eslint-disable-next-line no-restricted-syntax
   new Intl.DateTimeFormat(locale, options).format(date);
+
+export const clockTime = (iso: string, locale: string): string =>
+  format(new Date(iso), locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function listTime(iso: string, now: Date, locale: string): string {
   const date = new Date(iso);
   const days = daysAgo(date, now);
-  if (days === 0) return format(date, locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (days === 0) return clockTime(iso, locale);
   if (days === 1) return 'yesterday';
   if (days <= 6) return format(date, locale, { weekday: 'short' });
   return format(date, locale, { day: '2-digit', month: '2-digit' });

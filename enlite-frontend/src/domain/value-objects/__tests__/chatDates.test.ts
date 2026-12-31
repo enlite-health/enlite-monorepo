@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayOf, listTime, startsNewDay } from '../chatDates';
+import { clockTime, dayOf, listTime, startsNewDay } from '../chatDates';
 
 /** Built from local parts, so the expectations hold in any time zone. */
 const at = (month: number, day: number, hour = 12, minute = 0, year = 2026) => new Date(year, month - 1, day, hour, minute);
@@ -14,6 +14,11 @@ describe('chatDates', () => {
     expect(listTime(iso(12, 28), now, 'es-AR')).toBe('lun');
     expect(listTime(iso(12, 24), now, 'es-AR')).toBe('jue');
     expect(listTime(iso(12, 23), now, 'es-AR')).toBe('23/12');
+  });
+
+  it('shows the clock of the reader, whatever the day', () => {
+    expect(clockTime(iso(12, 23, 22, 32), 'es-AR')).toBe('22:32');
+    expect(clockTime(iso(12, 30, 0, 0), 'pt-BR')).toBe('00:00');
   });
 
   it('names the day of the timeline separator', () => {
