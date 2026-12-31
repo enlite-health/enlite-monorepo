@@ -3,9 +3,13 @@
  * Accounts live on the Auth emulator; the provider talks through the chat-service's own reference client.
  */
 import { execFile, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { call as edge, createStackAccount } from '../../../worker-functions/tests/e2e/helpers/chatStackHttp';
+
+// `require`: worker-functions is CommonJS, and an `import` from this ES module does not get its TypeScript transpiled.
+const { call: edge, createStackAccount }: typeof import('../../../worker-functions/tests/e2e/helpers/chatStackHttp') =
+  createRequire(import.meta.url)('../../../worker-functions/tests/e2e/helpers/chatStackHttp.ts');
 
 export const CHAT = 'http://127.0.0.1:5170';
 const CALLER = 'test-caller:caller@demo-project.iam.gserviceaccount.com';
