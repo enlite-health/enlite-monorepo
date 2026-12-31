@@ -62,7 +62,8 @@ export async function addAddressAndService(page: Page, patientId: string): Promi
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/contracted-services$/.test(r.url()));
   await page.getByTestId('contracted-service-new-save').click();
   const serviceId = ((await (await created).json()) as { data: { id: string } }).data.id;
-  await page.getByLabel('Cerrar').click();
+  // After the create the drawer stays open in edit mode; other panels also have a "Cerrar" button.
+  await page.getByRole('dialog', { name: 'Editar servicio contratado' }).getByRole('button', { name: 'Cerrar' }).click();
   return serviceId;
 }
 
