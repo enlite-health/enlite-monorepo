@@ -2,6 +2,11 @@ import { registry, z } from '../registry';
 import { ErrorResponseSchema } from '../schemas/common';
 
 const err = (description: string) => ({ description, content: { 'application/json': { schema: ErrorResponseSchema } } });
+const jsonBody = <T extends z.ZodTypeAny>(schema: T) => ({ body: { content: { 'application/json': { schema } } } });
+const ok = <T extends z.ZodTypeAny>(description: string, data: T) => ({
+  description,
+  content: { 'application/json': { schema: z.object({ success: z.literal(true), data }) } },
+});
 
 registry.registerPath({
   method: 'post',
@@ -10,28 +15,16 @@ registry.registerPath({
   summary: 'Case number and patient name of each chat conversation, by its external reference',
   description: 'Writes nothing. The patient name needs `patient_identity:read`; without it `patientName` is null and `patientNameRedacted` true. An unknown reference, one of a country outside the scope and one of a deleted patient are absent from the answer.',
   security: [{ firebaseAuth: [] }],
-  request: {
-    body: { content: { 'application/json': { schema: z.object({ refs: z.array(z.string().uuid()).min(1).max(100) }).strict() } } },
-  },
+  request: jsonBody(z.object({ refs: z.array(z.string().uuid()).min(1).max(100) }).strict()),
   responses: {
-    200: {
-      description: 'One label per reference found.',
-      content: {
-        'application/json': {
-          schema: z.object({
-            success: z.literal(true),
-            data: z.object({
-              labels: z.array(z.object({
-                ref: z.string().uuid(),
-                caseNumber: z.number().nullable(),
-                patientName: z.string().nullable(),
-                patientNameRedacted: z.boolean(),
-              })),
-            }),
-          }),
-        },
-      },
-    },
+    200: ok('One label per reference found.', z.object({
+      labels: z.array(z.object({
+        ref: z.string().uuid(),
+        caseNumber: z.number().nullable(),
+        patientName: z.string().nullable(),
+        patientNameRedacted: z.boolean(),
+      })),
+    })),
     400: err('INVALID_BODY: 1 to 100 uuids in `refs` and no other key.'),
     401: err('Not authenticated.'),
     403: err('Without `patient_chat:join`, or COUNTRY_SCOPE_REQUIRED.'),
@@ -56,21 +49,12 @@ registry.registerPath({
     'Writes nothing but the contact-access trail. Provider names need `worker_contact:read` (`redacted: true` without it), shifts need ' +
     '`patient_services:read` and `patientId` needs `patient:read`. `name: null` with `redacted: false` means the record has no name.',
   security: [{ firebaseAuth: [] }],
-  request: {
-    body: { content: { 'application/json': { schema: z.object({ conversationId: z.string().uuid(), ref: z.string().uuid() }).strict() } } },
-  },
+  request: jsonBody(z.object({ conversationId: z.string().uuid(), ref: z.string().uuid() }).strict()),
   responses: {
-    200: {
-      description: 'Every active participant, including who never entered the chat (`account: null`).',
-      content: {
-        'application/json': {
-          schema: z.object({
-            success: z.literal(true),
-            data: z.object({ patientId: z.string().uuid().nullable(), participants: z.array(rosterParticipant) }),
-          }),
-        },
-      },
-    },
+    200: ok(
+      'Every active participant, including who never entered the chat (`account: null`).',
+      z.object({ patientId: z.string().uuid().nullable(), participants: z.array(rosterParticipant) }),
+    ),
     400: err('INVALID_BODY: `conversationId` and `ref` uuids and no other key.'),
     401: err('Not authenticated.'),
     403: err(

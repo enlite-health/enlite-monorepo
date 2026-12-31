@@ -2,19 +2,13 @@
  * `ChatGroupReaderPort` in SQL. Reads run in `withActorContext`, under the database context the caller declared
  * (the internal routes declare a system one). Only ids, statuses and dates.
  */
-import type { Pool, QueryResultRow } from 'pg';
+import type { QueryResultRow } from 'pg';
 import { resolveAlertRecipients } from '@modules/case/infrastructure/PresenceAlertRecipients';
-import { withActorContext } from '@shared/database/actorContext';
 import type { ChatGroupPatient, ChatGroupReaderPort, SyncCandidatesPort } from '../application/ports/ChatGroupPorts';
 import { SYNC_STATUSES, type ItineraryAllocation } from '../domain/chatGroupRules';
+import { PgPersonReader } from './PgPersonReader';
 
-export class PgChatGroupReader implements ChatGroupReaderPort, SyncCandidatesPort {
-  constructor(private readonly db: Pool) {}
-
-  private async rows<T extends QueryResultRow>(sql: string, values: unknown[]): Promise<T[]> {
-    return withActorContext(this.db, async (client) => (await client.query<T>(sql, values)).rows);
-  }
-
+export class PgChatGroupReader extends PgPersonReader implements ChatGroupReaderPort, SyncCandidatesPort {
   async findPatient(patientId: string): Promise<ChatGroupPatient | null> {
     const [row] = await this.rows<ChatGroupPatient>(`SELECT status, country FROM patients WHERE id = $1 AND deleted_at IS NULL`, [patientId]);
     return row ?? null;
@@ -47,11 +41,6 @@ export class PgChatGroupReader implements ChatGroupReaderPort, SyncCandidatesPor
   async readStaffUids(country: string): Promise<string[]> {
     const staff = await resolveAlertRecipients(this.db, (cells) => cells.includes('patient_chat:join'), { includeMaster: false });
     return staff.filter((person) => (person.countries as string[]).includes(country)).map((person) => person.uid);
-  }
-
-  async findPersonId(uid: string): Promise<string | null> {
-    const [row] = await this.rows<{ id: string | null }>(`SELECT iam.person_root(iam.resolve_person('firebase', $1)) AS id`, [uid]);
-    return row?.id ?? null;
   }
 
   async listSyncCandidates(country: string): Promise<string[]> {

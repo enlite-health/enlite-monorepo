@@ -1,24 +1,13 @@
 /** `RosterReaderPort` in SQL, under the database context of the request. Names leave encrypted when the column is. */
-import type { Pool, QueryResultRow } from 'pg';
-import { withActorContext } from '@shared/database/actorContext';
+import type { QueryResultRow } from 'pg';
 import { slotEndTimeSql, slotVigenteSql } from '@shared/sql/serviceScheduleSql';
 import type { ProviderRecord, RosterReaderPort, ShiftAllocation, StaffName } from '../application/ports/ChatGroupPorts';
+import { PgPersonReader } from './PgPersonReader';
 
 /** Every login of the person, merged records included. */
 const LOGINS_OF_REF = 'SELECT iam.person_login_uids(iam.person_root(ref.id))';
 
-export class PgRosterReader implements RosterReaderPort {
-  constructor(private readonly db: Pool) {}
-
-  private async rows<T extends QueryResultRow>(sql: string, values: unknown[]): Promise<T[]> {
-    return withActorContext(this.db, async (client) => (await client.query<T>(sql, values)).rows);
-  }
-
-  async findPersonId(uid: string): Promise<string | null> {
-    const [row] = await this.rows<{ id: string | null }>(`SELECT iam.person_root(iam.resolve_person('firebase', $1)) AS id`, [uid]);
-    return row?.id ?? null;
-  }
-
+export class PgRosterReader extends PgPersonReader implements RosterReaderPort {
   async readStaffNames(personIds: readonly string[]): Promise<StaffName[]> {
     return this.rows<StaffName & QueryResultRow>(
       `SELECT DISTINCT ON (ref.id) ref.id AS "personId", u.display_name AS "displayName"
