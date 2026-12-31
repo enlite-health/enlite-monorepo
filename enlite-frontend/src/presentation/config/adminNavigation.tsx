@@ -295,7 +295,13 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
 
   const itensDeTopo = baseItems.filter(comAlgumaCelulaDaTela);
   // Antes do `sectionStart`: o título da seção tem de cair num item que sobrevive.
-  const adminItems: AppSidebarNavItem[] = adminItemsDaSecao.filter(comAlgumaCelulaDaTela).map(inCommunicationGroup);
+  const adminItems: AppSidebarNavItem[] = adminItemsDaSecao.filter(comAlgumaCelulaDaTela);
+  // The design (197:57836) puts Comunicación right after the home item, outside the Administración section.
+  const chatAt = adminItems.findIndex((item) => item.href === '/admin/chat');
+  if (chatAt >= 0) {
+    const home = itensDeTopo.findIndex((item) => item.href === '/admin/dashboard');
+    itensDeTopo.splice(home + 1, 0, inCommunicationGroup(adminItems.splice(chatAt, 1)[0]));
+  }
   // `sectionStart` marca o início visual da seção "Administración" — precisa
   // estar no primeiro item que sobreviveu ao filtro, não fixo no de Tags
   // (que agora pode estar ausente sem os outros 3 sumirem junto).

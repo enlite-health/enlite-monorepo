@@ -37,6 +37,14 @@ describe('useAdminNavItems — Comunicación group with Mensajería (spec 134)',
     expect(items.map((item) => item.label)).not.toContain('admin.nav.chat');
   });
 
+  it('puts the group right after the home item, outside the Administración section', () => {
+    const items = navItems(['patient_chat:join', 'dashboard:read', 'patient:read']);
+    const at = items.findIndex((item) => item.label === 'admin.nav.communication');
+
+    expect(items[at - 1]?.href ?? null).toBe(items.some((i) => i.href === '/admin/dashboard') ? '/admin/dashboard' : null);
+    expect(items[at].sectionStart).toBeUndefined();
+  });
+
   it('has no Comunicación group without patient_chat:join', () => {
     expect(navItems(['patient:read']).map((item) => item.label)).not.toContain('admin.nav.communication');
   });
