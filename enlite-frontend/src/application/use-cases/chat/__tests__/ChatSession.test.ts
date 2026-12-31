@@ -42,6 +42,7 @@ class FakeGateway implements ChatGateway {
     await this.opening;
     this.stored.forEach((message) => this.listener({ type: 'message', conversationId: id, message }));
   };
+  peek = async (): Promise<ChatMessage | null> => null;
   loadOlder = async () => ({ hasMore: false });
   send = async (_id: string, clientId: string, text: string) => {
     this.sent.push(clientId);

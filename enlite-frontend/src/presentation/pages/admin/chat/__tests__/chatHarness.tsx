@@ -10,7 +10,7 @@ import esJson from '@infrastructure/i18n/locales/es.json';
 import ptJson from '@infrastructure/i18n/locales/pt-BR.json';
 import { ChatSession } from '@application/use-cases/chat/ChatSession';
 import type { ChatEvent, ChatGateway } from '@domain/repositories/ChatGateway';
-import type { ChatConversation } from '@domain/entities/Chat';
+import type { ChatConversation, ChatMessage } from '@domain/entities/Chat';
 import type { AuthzContract } from '@domain/entities/Authz';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { ChatPage } from '../ChatPage';
@@ -32,6 +32,7 @@ export class FakeGateway implements ChatGateway {
     return () => undefined;
   };
   open = vi.fn(async (_id: string) => undefined);
+  peek = vi.fn(async (_id: string): Promise<ChatMessage | null> => null);
   loadOlder = vi.fn(async (_id: string) => ({ hasMore: false }));
   send = vi.fn(async (_id: string, _clientId: string, _text: string) => ({ seq: 1 }));
   markRead = vi.fn((_id: string, _seq: number) => undefined);

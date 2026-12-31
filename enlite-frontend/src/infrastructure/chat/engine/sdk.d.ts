@@ -27,6 +27,7 @@ declare module 'tinode-sdk' {
     withLaterSub(): EngineQuery;
     withLaterData(limit: number): EngineQuery;
     withEarlierData(limit: number): EngineQuery;
+    withData(since: number | undefined, before: number | undefined, limit: number): EngineQuery;
     build(): object;
   }
 
@@ -53,6 +54,7 @@ declare module 'tinode-sdk' {
     /** Swallows its own failure: resolves with `undefined`. */
     publishMessage(message: EngineMessage): Promise<{ code: number; params?: { seq?: number } } | undefined>;
     noteRead(seq: number): void;
+    noteRecv(seq: number): void;
     noteKeyPress(): void;
     maxMsgSeq(): number;
     minMsgSeq(): number;

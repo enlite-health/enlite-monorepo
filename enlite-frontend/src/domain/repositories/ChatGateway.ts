@@ -9,6 +9,8 @@ export interface ChatGateway {
   subscribe(listener: (event: ChatEvent) => void): () => void;
   /** Leaves the previous conversation, if any. */
   open(conversationId: string): Promise<void>;
+  /** Newest message of a conversation that is not open, for the list preview. It does not report it as received. */
+  peek(conversationId: string): Promise<ChatMessage | null>;
   loadOlder(conversationId: string): Promise<{ hasMore: boolean }>;
   send(conversationId: string, clientId: string, text: string): Promise<{ seq: number }>;
   markRead(conversationId: string, seq: number): void;
