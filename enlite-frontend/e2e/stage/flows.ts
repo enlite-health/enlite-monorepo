@@ -44,6 +44,18 @@ export async function addDiagnosis(page: Page, patientId: string): Promise<void>
   await drawer.getByRole('button', { name: 'Cerrar' }).click();
 }
 
+/** Coverage is the other gate of "activate recruitment"; the card lives on the contracted-service tab. */
+export async function addCoverage(page: Page, patientId: string): Promise<void> {
+  await openPatientTab(page, patientId, 'Servicio Contratado');
+  await page.getByTestId('edit-coverage-btn').click();
+  const drawer = page.getByTestId('patient-coverage-edit-drawer');
+  await page.locator('#pcv-codes').click();
+  await page.locator('#pcv-codes').locator('..').getByRole('option', { name: 'OSDE', exact: true }).click();
+  await expect(page.getByTestId('pcv-codes-selected')).toContainText('OSDE');
+  await page.getByTestId('pcv-save').click();
+  await expect(drawer).toHaveCount(0);
+}
+
 export async function addAddressAndService(page: Page, patientId: string): Promise<string> {
   await openPatientTab(page, patientId, 'Servicio Contratado');
   await page.getByTestId('new-address-btn').click();
@@ -70,6 +82,7 @@ export async function addAddressAndService(page: Page, patientId: string): Promi
 export async function createCase(page: Page): Promise<StageCase> {
   const patientId = await createPatient(page);
   await addDiagnosis(page, patientId);
+  await addCoverage(page, patientId);
   const serviceId = await addAddressAndService(page, patientId);
   return { patientId, serviceId };
 }
