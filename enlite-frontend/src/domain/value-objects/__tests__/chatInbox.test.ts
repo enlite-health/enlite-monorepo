@@ -13,21 +13,10 @@ import {
   unreadWithReceipts,
   visibleConversations,
 } from '../chatInbox';
+import { conversationAt } from '../../../test/chatFixtures';
 
-const conversation = (id: string, over: Partial<ChatConversation> = {}): ChatConversation => ({
-  id,
-  kind: 'case_providers',
-  state: 'open',
-  canWrite: true,
-  externalRef: null,
-  ready: true,
-  participants: [{ account: 'a', role: 'member' }],
-  lastActivityAt: null,
-  lastSeq: 0,
-  readSeq: 0,
-  myAccount: 'me',
-  ...over,
-});
+const conversation = (id: string, over: Partial<ChatConversation> = {}) =>
+  conversationAt(null)(id, { externalRef: null, participants: [{ account: 'a', role: 'member' }], ...over });
 
 describe('chatInbox', () => {
   it('shows only the chosen kind, and the only filter is case_providers', () => {

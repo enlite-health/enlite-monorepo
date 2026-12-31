@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { RosterParticipant } from '@domain/repositories/ParticipantReader';
+import { rosterPerson } from '../../../test/chatFixtures';
 import { firstNameOf, participantOf, patientNameOf, shiftParts, teamAvatarInitials } from '../chatNames';
 
 const ES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-const participant = (account: string | null, name: string): RosterParticipant => ({
-  account,
-  role: 'member',
-  name,
-  redacted: false,
-  shifts: [],
-});
+const participant = (account: string | null, name: string) => rosterPerson({ account, name });
 
 describe('patientNameOf (team title)', () => {
   it('gives the name when it may be shown', () => {

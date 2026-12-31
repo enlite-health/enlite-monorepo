@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { MemoryRouter } from 'react-router-dom';
-import type { Roster, RosterParticipant } from '@domain/repositories/ParticipantReader';
+import type { Roster } from '@domain/repositories/ParticipantReader';
+import { rosterPerson } from '../../../../../test/chatFixtures';
 import { expectNoRawEnumLeaks } from '../../../../../test/rawEnumLeakGuard';
 import { ConversationHeader } from '../ConversationHeader';
 import { ConversationInfoPanel } from '../ConversationInfoPanel';
@@ -19,17 +20,13 @@ const TEAM = conversation('a', {
   ],
 });
 
-const person = (over: Partial<RosterParticipant>): RosterParticipant => ({
-  account: null, role: 'member', name: null, redacted: false, shifts: [], ...over,
-});
-
 const ROSTER: Roster = {
   patientId: 'p-1',
   participants: [
-    person({ account: 'me', role: 'staff', name: 'canario operadora' }),
-    person({ account: 'w1', name: 'canario prueba', shifts: [{ weekdays: [1, 3, 5], start: '08:00', end: '16:00' }] }),
-    person({ redacted: true }),
-    person({ account: 'luz', role: 'bot', name: 'Luz' }),
+    rosterPerson({ account: 'me', role: 'staff', name: 'canario operadora' }),
+    rosterPerson({ account: 'w1', name: 'canario prueba', shifts: [{ weekdays: [1, 3, 5], start: '08:00', end: '16:00' }] }),
+    rosterPerson({ redacted: true }),
+    rosterPerson({ account: 'luz', role: 'bot', name: 'Luz' }),
   ],
 };
 

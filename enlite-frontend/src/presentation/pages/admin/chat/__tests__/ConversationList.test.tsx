@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { emptyState, type ChatState } from '@application/use-cases/chat/ChatSession';
-import type { ChatMessage } from '@domain/entities/Chat';
+import { messageAt } from '../../../../../test/chatFixtures';
 import { ConversationList } from '../ConversationList';
 import { conversation, ids, initI18n, rows } from './chatHarness';
 
@@ -18,13 +18,7 @@ const participants = [
   { account: 'luz', role: 'bot' as const },
 ];
 
-const message = (account: string, text: string | null, seq = 1): ChatMessage => ({
-  seq,
-  account,
-  sentAt: '2026-12-01T12:00:00.000Z',
-  clientId: null,
-  text,
-});
+const message = messageAt('2026-12-01T12:00:00.000Z');
 
 const stateOf = (over: Partial<ChatState>): ChatState => ({
   ...emptyState(),
@@ -64,7 +58,7 @@ describe('ConversationList', () => {
     renderList(
       stateOf({
         conversations: [conversation('a', { participants, lastSeq: 1, readSeq: 1 })],
-        previews: { a: message(account, text) },
+        previews: { a: message(1, account, text) },
       }),
     );
     expect(previewText()).toBe(expected);
@@ -74,8 +68,8 @@ describe('ConversationList', () => {
     renderList(
       stateOf({
         conversations: [conversation('a', { participants })],
-        previews: { a: message('at', 'CANARIO-134 vieja', 1) },
-        timelines: { a: [message('me', 'CANARIO-134 nueva', 2)] },
+        previews: { a: message(1, 'at', 'CANARIO-134 vieja') },
+        timelines: { a: [message(2, 'me', 'CANARIO-134 nueva')] },
       }),
     );
     expect(previewText()).toBe('Vos: CANARIO-134 nueva');

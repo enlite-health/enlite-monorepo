@@ -6,6 +6,7 @@ import i18next from 'i18next';
 import { ChatKeyUnavailableError, ChatOfflineError, ChatRefusedError } from '@domain/repositories/ChatGateway';
 import type { ChatConversation, ChatMessage } from '@domain/entities/Chat';
 import { ChatSession } from '@application/use-cases/chat/ChatSession';
+import { messageAt, rosterPerson } from '../../../../../test/chatFixtures';
 import { conversation, FakeGateway, gateways, initI18n, renderPage, resetChat, serveWith, withList } from './chatHarness';
 
 const h = vi.hoisted(() => ({ create: vi.fn() }));
@@ -14,13 +15,7 @@ vi.mock('@infrastructure/chat/chatFactory', () => ({ createChatSession: h.create
 const chat = (over: Partial<ChatConversation> = {}) =>
   conversation('a', { participants: [{ account: 'other', role: 'member' }], ...over });
 
-const message = (seq: number, account: string, text: string | null): ChatMessage => ({
-  seq,
-  account,
-  sentAt: '2026-12-01T13:32:00.000Z',
-  clientId: null,
-  text,
-});
+const message = messageAt('2026-12-01T13:32:00.000Z');
 
 let visibility: DocumentVisibilityState = 'visible';
 
@@ -127,7 +122,7 @@ describe('ConversationPane: messages', () => {
     h.create.mockImplementation(async () => {
       const gateway = new FakeGateway(withList([chat()]));
       gateways.push(gateway);
-      const person = { account: 'other', role: 'member' as const, name: 'canario prueba', redacted: false, shifts: [] };
+      const person = rosterPerson({ account: 'other', name: 'canario prueba' });
       const participants = { read: async () => ({ patientId: null, participants: [person] }) };
       return new ChatSession(gateway, { read: async () => [] }, participants, () => 'client-1', () => new Date());
     });

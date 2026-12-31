@@ -5,7 +5,7 @@ import type { ParticipantReader, Roster } from '@domain/repositories/Participant
 import { ChatEvent, ChatGateway, ChatOfflineError, ChatRefusedError } from '@domain/repositories/ChatGateway';
 import { unreadOf } from '@domain/value-objects/chatInbox';
 import { ChatSession } from '../ChatSession';
-import { conversationAt } from '../../../../test/chatFixtures';
+import { conversationAt, rosterPerson } from '../../../../test/chatFixtures';
 
 const AT = '2026-12-30T10:00:00.000Z';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -196,7 +196,7 @@ describe('ChatSession', () => {
 describe('ChatSession: roster', () => {
   const roster: Roster = {
     patientId: null,
-    participants: [{ account: null, role: 'member', name: 'Canario Prueba', redacted: false, shifts: [] }],
+    participants: [rosterPerson({ name: 'Canario Prueba' })],
   };
   const me = { account: 'me', role: 'staff' as const };
   const other = { account: 'usr1', role: 'member' as const };
