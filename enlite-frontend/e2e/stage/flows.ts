@@ -11,6 +11,13 @@ import { dragAssistantsFabAway, futureWeekday, pickAddress, stamp, typeElevenAm,
 
 export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
 
+/** A turn on `day` (0 = Sunday) instead of the default Monday one. Times are HH:MM in 5-minute steps. */
+export interface StageShift {
+  day: number;
+  start: string;
+  end: string;
+}
+
 export interface StageCase {
   patientId: string;
   serviceId: string;
@@ -57,7 +64,7 @@ export async function addCoverage(page: Page, patientId: string): Promise<void> 
   await expect(drawer).toHaveCount(0);
 }
 
-export async function addAddressAndService(page: Page, patientId: string): Promise<string> {
+export async function addAddressAndService(page: Page, patientId: string, shift?: StageShift): Promise<string> {
   await openPatientTab(page, patientId, 'Servicio Contratado');
   await page.getByTestId('new-address-btn').click();
   await pickAddress(page, page.getByTestId('pad-address'), ADDRESS_QUERY);
@@ -70,7 +77,15 @@ export async function addAddressAndService(page: Page, patientId: string): Promi
   await page.getByTestId('svc-addressId-1').click();
   await page.getByRole('option', { name: /Corrientes/i }).click();
   await expect(page.getByTestId('svc-addressId-1')).toContainText('Corrientes');
-  await page.getByTestId('svc-shift-add-1-1').click(); // first weekday of the editor: Monday
+  await page.getByTestId(`svc-shift-add-1-${shift?.day ?? 1}`).click(); // 1 = Monday
+  if (shift) {
+    for (const edge of ['start', 'end'] as const) {
+      const field = page.getByTestId(`svc-shift-${edge}-1-${shift.day}-0`);
+      await field.click();
+      await page.getByTestId(`svc-shift-${edge}-1-${shift.day}-0-option-${shift[edge]}`).click();
+      await expect(field).toContainText(shift[edge]);
+    }
+  }
   await preencherRecrutamentoPelaTela(page, 1);
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/contracted-services$/.test(r.url()));
   await page.getByTestId('contracted-service-new-save').click();
@@ -80,11 +95,11 @@ export async function addAddressAndService(page: Page, patientId: string): Promi
   return serviceId;
 }
 
-export async function createCase(page: Page): Promise<StageCase> {
+export async function createCase(page: Page, shift?: StageShift): Promise<StageCase> {
   const patientId = await createPatient(page);
   await addDiagnosis(page, patientId);
   await addCoverage(page, patientId);
-  const serviceId = await addAddressAndService(page, patientId);
+  const serviceId = await addAddressAndService(page, patientId, shift);
   return { patientId, serviceId };
 }
 
