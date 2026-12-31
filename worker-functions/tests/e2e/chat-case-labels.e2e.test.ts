@@ -48,10 +48,13 @@ const post = (actor: keyof typeof actors, body: unknown, base = app.url): Promis
   axios.post(`${base}${ROUTE}`, body, { headers: { Authorization: tokenMock(actors[actor].uid) }, validateStatus: () => true });
 const labelsOf = (r: AxiosResponse) => {
   expect(r.status).toBe(200);
-  return (r.data.data.labels as Array<{ ref: string; caseNumber: number | null }>).slice().sort((a, b) => a.ref.localeCompare(b.ref));
+  return (r.data.data.labels as Array<{ ref: string; caseNumber: number | null; patientName: string | null; patientNameRedacted: boolean }>).slice().sort((a, b) => a.ref.localeCompare(b.ref));
 };
-const expected = (...items: Array<[string, number | null]>) =>
-  items.map(([id, caseNumber]) => ({ ref: patientRefOf(id), caseNumber })).sort((a, b) => a.ref.localeCompare(b.ref));
+/** No `patient_identity:read` (the mounted actors): redacted. Null cells (the running API): the seeded name. */
+const HIDDEN = { patientName: null, patientNameRedacted: true };
+const NAMED = { patientName: 'QA134 Synthetic', patientNameRedacted: false };
+const expected = (name: typeof HIDDEN | typeof NAMED, ...items: Array<[string, number | null]>) =>
+  items.map(([id, caseNumber]) => ({ ref: patientRefOf(id), caseNumber, ...name })).sort((a, b) => a.ref.localeCompare(b.ref));
 
 beforeAll(async () => {
   pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
@@ -96,19 +99,19 @@ afterAll(async () => {
 describe('POST /api/admin/chat/case-labels', () => {
   it('two references of the country give their two numbers, on the running API too', async () => {
     const refs = [patientRefOf(numbered.id), patientRefOf(numberless)];
-    const want = expected([numbered.id, numbered.caseNumber], [numberless, null]);
-    expect(labelsOf(await post('with', { refs }))).toEqual(want);
+    const items: Array<[string, number | null]> = [[numbered.id, numbered.caseNumber], [numberless, null]];
+    expect(labelsOf(await post('with', { refs }))).toEqual(expected(HIDDEN, ...items));
     const coord = await staffAuth(`${TAG}-coord`, 'admin');
-    expect(labelsOf(await axios.post(`${API_URL}${ROUTE}`, { refs }, { ...coord, validateStatus: () => true }))).toEqual(want);
+    expect(labelsOf(await axios.post(`${API_URL}${ROUTE}`, { refs }, { ...coord, validateStatus: () => true }))).toEqual(expected(NAMED, ...items));
   });
 
   it('the number comes from the job posting when the patient has none', async () => {
-    expect(labelsOf(await post('with', { refs: [patientRefOf(fromVacancy.id)] }))).toEqual(expected([fromVacancy.id, fromVacancy.caseNumber]));
+    expect(labelsOf(await post('with', { refs: [patientRefOf(fromVacancy.id)] }))).toEqual(expected(HIDDEN, [fromVacancy.id, fromVacancy.caseNumber]));
   });
 
   it('a patient of another country, a deleted one and an unknown reference are absent', async () => {
     const refs = [patientRefOf(numbered.id), patientRefOf(abroad), patientRefOf(deleted), randomUUID()];
-    expect(labelsOf(await post('with', { refs }))).toEqual(expected([numbered.id, numbered.caseNumber]));
+    expect(labelsOf(await post('with', { refs }))).toEqual(expected(HIDDEN, [numbered.id, numbered.caseNumber]));
   });
 
   it('403 without the cell, and 403 COUNTRY_SCOPE_REQUIRED without a country', async () => {
