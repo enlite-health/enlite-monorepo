@@ -4057,6 +4057,13 @@
   {
    "entry": "index",
    "method": "POST",
+   "path": "/api/internal/events/sweep-chat",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:79",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
    "path": "/api/internal/events/sweep-safe",
    "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:64",
    "owner": "notification"

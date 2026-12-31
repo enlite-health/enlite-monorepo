@@ -86,7 +86,7 @@ suite('134 case group, end to end', () => {
       [patientId],
     );
     expect(rows.length).toBeGreaterThan(0); // the write asked for a sync
-    expect((await internal('/events/sweep-safe?olderThanMinutes=1&limit=1000')).status).toBe(200);
+    expect((await internal('/events/sweep-chat')).status).toBe(200);
     const after = await pool.query<{ status: string; error: string | null }>(
       `SELECT status, error FROM domain_events WHERE id = ANY($1::uuid[])`,
       [rows.map((r) => r.id)],
@@ -228,7 +228,7 @@ suite('134 case group, end to end', () => {
       chatStack('start-service');
     }
     expect((await participants())[persons.second]).toBeUndefined(); // the sweep does not retry a failed event
-    expect((await internal('/events/sweep-safe?olderThanMinutes=1&limit=1000')).status).toBe(200);
+    expect((await internal('/events/sweep-chat')).status).toBe(200);
     expect((await participants())[persons.second]).toBeUndefined();
 
     expect((await internal('/itinerary/daily')).status).toBe(200);
@@ -237,15 +237,22 @@ suite('134 case group, end to end', () => {
     expect(await myGroup('second')).toMatchObject({ state: 'open', canWrite: true });
   }, 120_000);
 
-  it('discharging the patient closes the group', async () => {
-    await endAllocation(secondAllocation);
-    await swept();
-    expect(await myGroup('team')).toMatchObject({ state: 'open', canWrite: true });
-
+  it('discharging the patient, with the discharge delivered first, takes the provider out and closes the group', async () => {
+    await endAllocation(secondAllocation); // not swept: the provider is still in the group when the discharge arrives
     const discharged = await panel('POST', '/status-actions', { action: 'dar_alta' });
     expect({ status: discharged.status, code: discharged.body?.code }).toEqual({ status: 200, code: undefined });
+    // The sweep takes the oldest first: the discharge event, the newest one, is aged past the allocation's.
+    await pool.query(
+      `UPDATE domain_events SET created_at = now() - interval '3 minutes'
+        WHERE id = (SELECT id FROM domain_events WHERE event = 'patient_chat.sync_requested' AND status = 'pending'
+                     AND payload->>'patientId' = $1 ORDER BY created_at DESC LIMIT 1)`,
+      [patientId],
+    );
     await swept();
 
+    expect((await participants())[persons.second]).toBeUndefined();
+    expect(await myGroup('second')).toBeUndefined();
+    expect(await keyStatus('second')).toBe(403);
     expect(await myGroup('team')).toMatchObject({ state: 'closed', canWrite: false });
   });
 });

@@ -11,6 +11,7 @@ import { OutboxProcessor } from '../../infrastructure/OutboxProcessor';
 import { BulkDispatchScheduler } from '../../infrastructure/BulkDispatchScheduler';
 import { MessagingRetentionService } from '../../infrastructure/MessagingRetentionService';
 import { logger, reportError } from '@shared/logging';
+import { sweepChatEvents } from './chatEventsSweep';
 
 const EventsHealthQuerySchema = z.object({
   recentWindowHours: z.coerce.number().int().positive().max(168).optional().default(6),
@@ -64,8 +65,6 @@ export const SWEEP_SAFE_EVENTS = [
   // spec 123 SUP-18 (T045): idem — sem o sweep a R01 não recebe o C-E (aviso de vaga encerrada). Idempotente: R01 fechada sai
   // da busca e C-E já disparado é no-op na máquina.
   'vacancy.closed',
-  // spec 134: chat group of the patient. Idempotent: the sync compares the desired participants with the current ones.
-  'patient_chat.sync_requested',
 ] as const;
 
 /**
@@ -253,6 +252,21 @@ export class InternalController {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error({ msg: '[sweep-safe] error', error: error.message });
       reportError(error, { source: 'InternalController:sweepSafeEvents' });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * POST /api/internal/events/sweep-chat (spec 148, DF-8)
+   * Trigger: Cloud Scheduler, every 10 minutes. Delivers the chat events and nothing else (see `chatEventsSweep`).
+   */
+  async sweepChatEvents(_req: Request, res: Response): Promise<void> {
+    try {
+      const result = await sweepChatEvents(this.eventProcessor);
+      logger.info({ msg: '[sweep-chat] done', ...result });
+      res.status(200).json(result);
+    } catch (err) {
+      reportError(err instanceof Error ? err : new Error(String(err)), { source: 'InternalController:sweepChatEvents' });
       res.status(500).json({ error: 'Internal server error' });
     }
   }

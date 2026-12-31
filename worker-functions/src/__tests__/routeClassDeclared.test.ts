@@ -114,7 +114,7 @@ describe('T309 lote 4 — enquadre, tactiq, internalRoutes e jobs-only declaram 
     const rotas = varrer((a) => a.use('/api/internal', createInternalRoutes(dub(), jest.fn())));
     esperarClasse(
       rotas.filter((r) => r.method !== 'USE'),
-      10,
+      11,
       'service',
     );
   });
