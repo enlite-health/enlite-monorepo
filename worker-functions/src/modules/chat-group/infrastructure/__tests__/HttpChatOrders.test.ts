@@ -88,12 +88,17 @@ describe('HttpChatOrders', () => {
     expect(seen.every((s) => s.headers['idempotency-key'] === undefined)).toBe(true);
   });
 
-  it('lists participants as {personId, role}', async () => {
-    reply = { status: 200, body: [{ participantRef: 'p1', role: 'member' }, { participantRef: 'p2', role: 'staff' }] };
+  it('lists participants as {personId, role, account}', async () => {
+    reply = {
+      status: 200,
+      body: [{ participantRef: 'p1', role: 'member', account: 'usr1' }, { participantRef: 'p2', role: 'staff', account: null }, { participantRef: 'p3', role: 'staff' }],
+    };
 
     await expect(chat().listParticipants('c1')).resolves.toEqual([
-      { personId: 'p1', role: 'member' },
-      { personId: 'p2', role: 'staff' },
+      { personId: 'p1', role: 'member', account: 'usr1' },
+      { personId: 'p2', role: 'staff', account: null },
+      // A chat-service that does not send the field yet.
+      { personId: 'p3', role: 'staff', account: null },
     ]);
     expect(seen[0]).toMatchObject({ method: 'GET', url: '/v1/conversations/c1/participants' });
   });

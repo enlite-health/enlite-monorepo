@@ -4,8 +4,8 @@
  * Errors carry a route label and a code, never an id: they end up in logs and in `domain_events.error`.
  */
 import type { IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
-import type { ChatOrdersPort } from '../application/ports/ChatGroupPorts';
-import type { Participant, ParticipantRole } from '../domain/chatGroupRules';
+import type { ChatOrdersPort, ListedParticipant } from '../application/ports/ChatGroupPorts';
+import type { ParticipantRole } from '../domain/chatGroupRules';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -46,7 +46,7 @@ export class HttpChatOrders implements ChatOrdersPort {
     this.expectOk('POST close', await this.call('POST close', 'POST', `/v1/conversations/${conversationId}/close`));
   }
 
-  async listParticipants(conversationId: string): Promise<Participant[]> {
+  async listParticipants(conversationId: string): Promise<ListedParticipant[]> {
     const label = 'GET participants';
     const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}/participants`);
     this.expectOk(label, answer);
@@ -54,7 +54,11 @@ export class HttpChatOrders implements ChatOrdersPort {
     if (!Array.isArray(rows) || !rows.every((r) => typeof r?.participantRef === 'string' && typeof r?.role === 'string')) {
       throw this.failure(label, 'invalid_response');
     }
-    return rows.map((r) => ({ personId: r.participantRef as string, role: r.role as ParticipantRole }));
+    return rows.map((r) => ({
+      personId: r.participantRef as string,
+      role: r.role as ParticipantRole,
+      account: typeof r.account === 'string' ? r.account : null,
+    }));
   }
 
   async addParticipant(conversationId: string, personId: string, role: ParticipantRole): Promise<void> {
