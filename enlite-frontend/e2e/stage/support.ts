@@ -55,6 +55,20 @@ export function futureWeekday(weekday: number, weeksAhead = 1): string {
   return day.toISOString().slice(0, 10);
 }
 
+/**
+ * Product defect: the floating "Asistentes" button covers the drawer footer and takes the click on "Guardar".
+ * Drag it away as a person would; the app remembers the position, so call this once per browser session.
+ */
+export async function dragAssistantsFabAway(page: Page): Promise<void> {
+  const fab = page.getByTestId('assistants-fab');
+  const box = (await fab.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(400, 40, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(async () => (await fab.boundingBox())!.y).toBeLessThan(100);
+}
+
 /** Real Google Places: type, then pick the first suggestion with the mouse. */
 export async function pickAddress(page: Page, field: Locator, query: string): Promise<void> {
   await field.click();
