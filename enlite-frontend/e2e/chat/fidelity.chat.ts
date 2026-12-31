@@ -6,26 +6,25 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { contrastRatioFromCss } from '../helpers/contrast-helper';
+import { compositeOverOpaqueBackground, contrastRatioFromCss, cssRgb, parseCssColor, type Rgb } from '../../src/test/contrast';
 import { seed } from './seed';
 import { bubble, closeSessions, enter, row, say } from './session';
 
 const OUT = process.env.E2E_CHAT_EVIDENCE_DIR ?? 'test-results/chat-fidelity';
 const SIZE = { width: 1440, height: 900 };
 
-const rgb = (hex: string): string => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
-const INK = rgb('#0d054b');
-const MUTED = rgb('#434c69');
-const BRAND = rgb('#1f3da8');
-const SOLID = rgb('#2447c2');
-const LINE = rgb('#dfe4f4');
-const INPUT = rgb('#80879f');
-const PAGE = rgb('#f6f8ff');
-const SOFT = rgb('#f3f5fd');
-const TINT = rgb('#edf1ff');
-const RING = rgb('#c9d5f9');
-const DISC = rgb('#dbe3fc');
-const WHITE = rgb('#ffffff');
+const INK = cssRgb('#0d054b');
+const MUTED = cssRgb('#434c69');
+const BRAND = cssRgb('#1f3da8');
+const SOLID = cssRgb('#2447c2');
+const LINE = cssRgb('#dfe4f4');
+const INPUT = cssRgb('#80879f');
+const PAGE = cssRgb('#f6f8ff');
+const SOFT = cssRgb('#f3f5fd');
+const TINT = cssRgb('#edf1ff');
+const RING = cssRgb('#c9d5f9');
+const DISC = cssRgb('#dbe3fc');
+const WHITE = cssRgb('#ffffff');
 
 /** A number is pixels, 1px of tolerance. A string is exact. `width`/`height` are the box on screen. */
 type Expected = Record<string, number | string>;
@@ -78,31 +77,23 @@ async function measure(row_: string, node: string, element: string, target: Loca
 /** Every element of the page that paints text of its own, with the contrast against what is behind it. */
 async function contrasts(page: Page): Promise<{ tag: string; font: string; where: string; ratio: number }[]> {
   const painted = await page.getByTestId('chat-page').evaluate((root) => {
-    type Rgba = [number, number, number, number];
-    const parse = (value: string): Rgba => {
-      const n = value.match(/[\d.]+/g)!.map(Number);
-      return [n[0], n[1], n[2], n[3] ?? 1];
-    };
-    const over = (top: Rgba, under: Rgba): Rgba => [
-      ...([0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])) as [number, number, number]),
-      1,
-    ];
-    const background = (el: Element | null): Rgba => {
-      if (!el) return [255, 255, 255, 1];
-      const own = parse(getComputedStyle(el).backgroundColor);
-      return own[3] === 1 ? own : over(own, background(el.parentElement));
-    };
+    /** Background colours from the element up to the root; composited outside the page. */
+    const backgrounds = (el: Element | null): string[] =>
+      el ? [getComputedStyle(el).backgroundColor, ...backgrounds(el.parentElement)] : [];
     return [root, ...root.querySelectorAll('*')].flatMap((el) => {
       const field = el instanceof HTMLTextAreaElement;
       const text = field || [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       const rect = el.getBoundingClientRect();
       if (!text || rect.width <= 1 || rect.height <= 1) return []; // nothing painted (`sr-only` included)
-      const behind = background(el);
       const color = getComputedStyle(el, field && !el.value ? '::placeholder' : null).color;
-      return [{ tag: el.tagName.toLowerCase(), font: getComputedStyle(el).fontFamily.split(',')[0], where: el.closest('[data-testid]')?.getAttribute('data-testid') ?? '', color, behind: `rgb(${behind.slice(0, 3).join(', ')})` }];
+      return [{ tag: el.tagName.toLowerCase(), font: getComputedStyle(el).fontFamily.split(',')[0], where: el.closest('[data-testid]')?.getAttribute('data-testid') ?? '', color, layers: backgrounds(el) }];
     });
   });
-  return painted.map(({ color, behind, ...text }) => ({ ...text, ratio: contrastRatioFromCss(color, behind) }));
+  const white: Rgb = { r: 255, g: 255, b: 255 };
+  return painted.map(({ color, layers, ...text }) => {
+    const { r, g, b } = layers.reduceRight((under, layer) => compositeOverOpaqueBackground(parseCssColor(layer), under), white);
+    return { ...text, ratio: contrastRatioFromCss(color, `rgb(${r}, ${g}, ${b})`) };
+  });
 }
 
 const contrastRuns: { frame: string; elements: number; lowest: number }[] = [];
