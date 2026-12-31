@@ -11,7 +11,9 @@ import { emitirTrilhaDeContato } from '@shared/audit/contactAccessFromRequest';
 import { DatabaseConnection } from '@shared/database/DatabaseConnection';
 import { logger, reportError, toSafeError } from '@shared/logging';
 import { KMSEncryptionService } from '@shared/security/KMSEncryptionService';
-import { ReadConversationRosterUseCase, RosterNotParticipantError } from '../application/ReadConversationRosterUseCase';
+import {
+  ReadConversationRosterUseCase, RosterConversationNotFoundError, RosterNotParticipantError, RosterRefMismatchError,
+} from '../application/ReadConversationRosterUseCase';
 import { HttpChatOrders } from '../infrastructure/HttpChatOrders';
 import { PgCaseLabelReader } from '../infrastructure/PgCaseLabelReader';
 import { PgRosterReader } from '../infrastructure/PgRosterReader';
@@ -53,6 +55,8 @@ export class ChatRosterController {
       res.status(200).json({ success: true, data: roster });
     } catch (err: unknown) {
       if (err instanceof RosterNotParticipantError) return void res.status(403).json({ success: false, code: 'NOT_PARTICIPANT' });
+      if (err instanceof RosterRefMismatchError) return void res.status(403).json({ success: false, code: 'REF_MISMATCH' });
+      if (err instanceof RosterConversationNotFoundError) return void res.status(404).json({ success: false, code: 'CONVERSATION_NOT_FOUND' });
       reportError(toSafeError(err), { source: 'ChatRosterController:read' });
       res.status(500).json({ success: false, error: 'Internal server error' });
     }

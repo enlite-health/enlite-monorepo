@@ -103,6 +103,26 @@ describe('HttpChatOrders', () => {
     expect(seen[0]).toMatchObject({ method: 'GET', url: '/v1/conversations/c1/participants' });
   });
 
+  it('reads what a conversation is linked to; only CONVERSATION_NOT_FOUND is "no conversation"', async () => {
+    reply = { status: 200, body: { kind: 'case_providers', externalRef: 'ref-1' } };
+    await expect(chat().readLink('c1')).resolves.toEqual({ externalRef: 'ref-1' });
+    expect(seen[0]).toMatchObject({ method: 'GET', url: '/v1/conversations/c1' });
+    expect(seen[0].headers['idempotency-key']).toBeUndefined();
+
+    reply = { status: 200, body: { kind: 'support_luz', externalRef: null } };
+    await expect(chat().readLink('c1')).resolves.toEqual({ externalRef: null });
+
+    reply = { status: 404, body: { code: 'CONVERSATION_NOT_FOUND' } };
+    await expect(chat().readLink('c1')).resolves.toBeNull();
+
+    // A chat-service without the route is a failure, not a missing conversation.
+    reply = { status: 404 };
+    await expect(chat().readLink('c1')).rejects.toThrow('chat-service GET conversation: http_404');
+
+    reply = { status: 200, body: { kind: 'case_providers' } };
+    await expect(chat().readLink('c1')).rejects.toThrow('invalid_response');
+  });
+
   it('a list outside the contract is a failure, never an empty group', async () => {
     reply = { status: 200, body: { participants: [] } };
 

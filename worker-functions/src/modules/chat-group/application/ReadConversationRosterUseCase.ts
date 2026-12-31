@@ -1,7 +1,7 @@
 /**
  * Who is who in one chat conversation of the panel (spec 134, phase 14.1, §D.5). chat-service holds no name: it gives the
  * person, the role and the engine account; the names come from here, each under the cell of the screen that shows it.
- * The patient behind `ref` is not tied to `conversationId`: what it adds needs the same cells as the patient screens.
+ * `ref` comes from the body: it must be what the conversation is linked to, checked before anything else is read.
  */
 import { canReadPatientContainer, canReadPatientOperational } from '@modules/case/application/patientContainerAccess';
 import { projectWorkerDisplayNames } from '@modules/case/application/workerDisplayNames';
@@ -10,7 +10,7 @@ import type { Decryptor } from '@modules/identity/permissions';
 import { canReadWorkerContainer } from '@modules/worker/application/workerContainerAccess';
 import { operationDateOf } from '@shared/locale/operationDate';
 import { isInItinerary, type ParticipantRole } from '../domain/chatGroupRules';
-import type { CaseLabelReaderPort, ChatOrdersPort, ProviderRecord, RosterReaderPort, ShiftAllocation } from './ports/ChatGroupPorts';
+import type { CaseLabelReaderPort, ChatOrdersPort, ConversationLinkPort, ProviderRecord, RosterReaderPort, ShiftAllocation } from './ports/ChatGroupPorts';
 
 /** Not a person: it never reaches `iam.person_root`. */
 const BOT_REF = 'luz';
@@ -19,6 +19,20 @@ export class RosterNotParticipantError extends Error {
   constructor() {
     super('actor is not a participant');
     this.name = 'RosterNotParticipantError';
+  }
+}
+
+export class RosterConversationNotFoundError extends Error {
+  constructor() {
+    super('conversation not found');
+    this.name = 'RosterConversationNotFoundError';
+  }
+}
+
+export class RosterRefMismatchError extends Error {
+  constructor() {
+    super('conversation is not linked to the reference asked');
+    this.name = 'RosterRefMismatchError';
   }
 }
 
@@ -57,13 +71,17 @@ export class ReadConversationRosterUseCase {
   constructor(
     private readonly reader: RosterReaderPort,
     private readonly patients: CaseLabelReaderPort,
-    private readonly chat: Pick<ChatOrdersPort, 'listParticipants'>,
+    private readonly chat: Pick<ChatOrdersPort, 'listParticipants'> & ConversationLinkPort,
     private readonly countriesOf: (uid: string) => Promise<readonly string[]>,
     private readonly kms: Decryptor,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
   async execute({ actorUid, cells, conversationId, ref, onContactNamed }: ReadConversationRosterInput): Promise<ConversationRoster> {
+    const link = await this.chat.readLink(conversationId);
+    if (!link) throw new RosterConversationNotFoundError();
+    if (link.externalRef?.toLowerCase() !== ref.toLowerCase()) throw new RosterRefMismatchError();
+
     const actor = await this.reader.findPersonId(actorUid);
     const listed = await this.chat.listParticipants(conversationId);
     if (!listed.some((p) => p.personId === actor)) throw new RosterNotParticipantError();

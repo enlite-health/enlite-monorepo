@@ -73,7 +73,11 @@ registry.registerPath({
     },
     400: err('INVALID_BODY: `conversationId` and `ref` uuids and no other key.'),
     401: err('Not authenticated.'),
-    403: err('Without `patient_chat:join`, or NOT_PARTICIPANT: the caller is not in the conversation.'),
+    403: err(
+      'Without `patient_chat:join`; NOT_PARTICIPANT: the caller is not in the conversation; REF_MISMATCH: the conversation is not ' +
+        'linked to `ref`.',
+    ),
+    404: err('CONVERSATION_NOT_FOUND: no such conversation, or deleted.'),
     500: err('Internal error.'),
     503: err('CHAT_UNAVAILABLE: this environment has no chat-service.'),
   },

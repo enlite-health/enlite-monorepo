@@ -19,6 +19,11 @@ export interface ChatOrdersPort {
   removeParticipant(conversationId: string, personId: string): Promise<void>;
 }
 
+export interface ConversationLinkPort {
+  /** What the conversation is linked to (`externalRef` null = nothing). `null` = no such conversation. */
+  readLink(conversationId: string): Promise<{ externalRef: string | null } | null>;
+}
+
 export interface ChatGroupPatient {
   status: string | null;
   country: string;

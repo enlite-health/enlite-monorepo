@@ -4,7 +4,7 @@
  * Errors carry a route label and a code, never an id: they end up in logs and in `domain_events.error`.
  */
 import type { IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
-import type { ChatOrdersPort, ListedParticipant } from '../application/ports/ChatGroupPorts';
+import type { ChatOrdersPort, ConversationLinkPort, ListedParticipant } from '../application/ports/ChatGroupPorts';
 import type { ParticipantRole } from '../domain/chatGroupRules';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -21,7 +21,7 @@ interface Answer {
   body: Record<string, unknown> | null;
 }
 
-export class HttpChatOrders implements ChatOrdersPort {
+export class HttpChatOrders implements ChatOrdersPort, ConversationLinkPort {
   private readonly base: string;
 
   constructor(private readonly opts: HttpChatOrdersOpts) {
@@ -44,6 +44,16 @@ export class HttpChatOrders implements ChatOrdersPort {
 
   async close(conversationId: string): Promise<void> {
     this.expectOk('POST close', await this.call('POST close', 'POST', `/v1/conversations/${conversationId}/close`));
+  }
+
+  async readLink(conversationId: string): Promise<{ externalRef: string | null } | null> {
+    const label = 'GET conversation';
+    const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}`);
+    if (answer.status === 404 && answer.body?.code === 'CONVERSATION_NOT_FOUND') return null;
+    this.expectOk(label, answer);
+    const externalRef = answer.body?.externalRef;
+    if (externalRef !== null && typeof externalRef !== 'string') throw this.failure(label, 'invalid_response');
+    return { externalRef };
   }
 
   async listParticipants(conversationId: string): Promise<ListedParticipant[]> {

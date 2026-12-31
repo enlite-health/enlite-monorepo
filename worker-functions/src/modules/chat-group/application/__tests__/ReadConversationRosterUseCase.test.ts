@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { patientRefOf } from '@modules/case/domain/patientRef';
-import { ReadConversationRosterUseCase, RosterNotParticipantError } from '../ReadConversationRosterUseCase';
+import { ReadConversationRosterUseCase, RosterConversationNotFoundError, RosterNotParticipantError, RosterRefMismatchError } from '../ReadConversationRosterUseCase';
 import type { ListedParticipant, ShiftAllocation } from '../ports/ChatGroupPorts';
 
 const patientId = randomUUID();
@@ -38,7 +38,10 @@ function build(countries: string[] = ['AR'], actorPerson: string | null = actor)
     ]),
   };
   const patients = { listCaseNumbers: jest.fn().mockResolvedValue([{ patientId, caseNumber: 41, firstName: 'Paciente', lastName: 'Prueba' }]) };
-  const chat = { listParticipants: jest.fn().mockResolvedValue(listed) };
+  const chat = {
+    readLink: jest.fn().mockResolvedValue({ externalRef: patientRefOf(patientId) }),
+    listParticipants: jest.fn().mockResolvedValue(listed),
+  };
   const kms = { decrypt: jest.fn(async (value: string) => value) };
   const onContactNamed = jest.fn();
   const useCase = new ReadConversationRosterUseCase(reader, patients, chat, async () => countries, kms, () => new Date('2026-12-30T15:00:00Z'));
@@ -108,7 +111,8 @@ describe('ReadConversationRosterUseCase', () => {
     ['of a country the actor does not have', [], patientRefOf(patientId)],
     ['that does not exist', ['AR'], randomUUID()],
   ])('gives no patient id and no shift for a patient %s', async (_label, countries, ref) => {
-    const { run, reader, patients } = build(countries);
+    const { run, reader, patients, chat } = build(countries);
+    chat.readLink.mockResolvedValue({ externalRef: ref });
 
     const roster = await run(ALL, ref);
 
@@ -129,5 +133,25 @@ describe('ReadConversationRosterUseCase', () => {
     for (const read of [reader.readStaffNames, reader.readProviders, reader.readShiftAllocations, patients.listCaseNumbers, kms.decrypt, onContactNamed]) {
       expect(read).not.toHaveBeenCalled();
     }
+  });
+
+  it.each([
+    ['linked to another record', { externalRef: randomUUID() }, RosterRefMismatchError],
+    ['with no external link', { externalRef: null }, RosterRefMismatchError],
+    ['that does not exist', null, RosterConversationNotFoundError],
+  ])('refuses a conversation %s before reading participants, patient or name', async (_label, link, refusal) => {
+    const { run, reader, patients, chat, kms, onContactNamed } = build();
+    chat.readLink.mockResolvedValue(link);
+
+    await expect(run(ALL)).rejects.toBeInstanceOf(refusal);
+
+    expect(chat.readLink).toHaveBeenCalledWith('c1');
+    const reads = [chat.listParticipants, patients.listCaseNumbers, kms.decrypt, onContactNamed, ...Object.values(reader)];
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('accepts the reference of the conversation in either letter case', async () => {
+    const { run } = build();
+    await expect(run(ALL, patientRefOf(patientId).toUpperCase())).resolves.toMatchObject({ patientId });
   });
 });

@@ -9,6 +9,7 @@
  *   PORT=8434 sh tests/e2e/helpers/chatStack134.sh api &
  *   E2E_CHAT_STACK=1 API_URL=http://localhost:8434 npx jest --config jest.config.e2e.js tests/e2e/134-chat-roster
  */
+import { randomUUID } from 'crypto';
 import { type Server } from 'http';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
@@ -57,6 +58,7 @@ suite('134 chat roster, through the edge', () => {
   let patientId: string;
   let ref: string;
   let conversationId: string;
+  let otherConversationId: string;
 
   const one = async (sql: string, values: unknown[] = []): Promise<string> => (await pool.query<{ id: string }>(sql, values)).rows[0].id;
 
@@ -95,10 +97,11 @@ suite('134 chat roster, through the edge', () => {
       persons[name] = await insertPerson(pool, `${TAG}-${name}`);
     }
 
-    patientId = await one(
-      `INSERT INTO patients (clickup_task_id, first_name, last_name, country) VALUES ($1, 'Paciente', 'Canario', 'AR') RETURNING id`,
-      [TAG],
+    const patient = (task: string, lastName: string): Promise<string> => one(
+      `INSERT INTO patients (clickup_task_id, first_name, last_name, country) VALUES ($1, 'Paciente', $2, 'AR') RETURNING id`,
+      [task, lastName],
     );
+    patientId = await patient(TAG, 'Canario');
     ref = patientRefOf(patientId);
     const serviceId = await one(
       `INSERT INTO patient_contracted_services (patient_id, service_code, created_by, updated_by) VALUES ($1, 'AT', 'qa134', 'qa134') RETURNING id`,
@@ -118,13 +121,21 @@ suite('134 chat roster, through the edge', () => {
       await alocar(pool, slotId, { workerId: workers.first, applicationId }, await hojeOp(pool));
     }
 
-    const created = await call(`${CHAT_URL}/v1/conversations`, 'POST', { authorization: `Bearer ${CALLER}` }, { kind: 'case_providers', externalRef: ref });
-    expect(created.status).toBe(201);
-    conversationId = created.body.conversationId;
-    for (const [name, role] of [['full', 'staff'], ['bare', 'staff'], ['first', 'member'], ['second', 'member']]) {
-      const added = await call(`${CHAT_URL}/v1/conversations/${conversationId}/participants/${persons[name]}`, 'PUT', { authorization: `Bearer ${CALLER}` }, { role });
+    const caseGroup = async (externalRef: string): Promise<string> => {
+      const created = await call(`${CHAT_URL}/v1/conversations`, 'POST', { authorization: `Bearer ${CALLER}` }, { kind: 'case_providers', externalRef });
+      expect(created.status).toBe(201);
+      return created.body.conversationId;
+    };
+    conversationId = await caseGroup(ref);
+    otherConversationId = await caseGroup(patientRefOf(await patient(`${TAG}-other`, 'Ajeno')));
+    const join = async (conversation: string, name: string, role: string): Promise<void> => {
+      const added = await call(`${CHAT_URL}/v1/conversations/${conversation}/participants/${persons[name]}`, 'PUT', { authorization: `Bearer ${CALLER}` }, { role });
       expect(added.status).toBeLessThan(300);
-    }
+    };
+    for (const [name, role] of [['full', 'staff'], ['bare', 'staff'], ['first', 'member'], ['second', 'member']]) await join(conversationId, name, role);
+    // `full` is in the other one too: what refuses the call is the link, not the membership.
+    await join(otherConversationId, 'full', 'staff');
+    await join(otherConversationId, 'second', 'member');
 
     app = await mountAdminChat();
   }, 120_000);
@@ -173,6 +184,15 @@ suite('134 chat roster, through the edge', () => {
 
   it('outside the conversation: 403 NOT_PARTICIPANT and nothing else, even with every cell', async () => {
     expect(await roster('outsider')).toEqual({ status: 403, body: { success: false, code: 'NOT_PARTICIPANT' } });
+  });
+
+  it('a ref of one patient with the conversation of another: 403 and no roster; an unknown conversation: 404', async () => {
+    for (const base of [app.url, API_URL]) {
+      const crossed = await post('full', 'participants', { conversationId: otherConversationId, ref }, base);
+      expect(crossed).toEqual({ status: 403, body: { success: false, code: 'REF_MISMATCH' } });
+    }
+    const unknown = await post('full', 'participants', { conversationId: randomUUID(), ref });
+    expect(unknown).toEqual({ status: 404, body: { success: false, code: 'CONVERSATION_NOT_FOUND' } });
   });
 
   it('the contact trail holds the providers whose name left, and nothing for who got none', async () => {
