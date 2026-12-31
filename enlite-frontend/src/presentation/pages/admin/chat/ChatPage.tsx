@@ -15,19 +15,17 @@ import { useCellAccess, useHasCell } from '@presentation/hooks/useCellAccess';
 import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { ConversationList } from './ConversationList';
 import { ConversationPane } from './ConversationPane';
+import { EmptyConversation } from './EmptyConversation';
 import { useChatSession } from './useChatSession';
 
 const ERROR = 'text-red-900';
-// The bottom padding of the layout box around the page (`p-6`).
-const BOTTOM_GAP = 24;
-
 /** Fills what is left of the window below the page top, so only the columns scroll. */
 function useRemainingHeight() {
   const ref = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<string>();
   useLayoutEffect(() => {
     const measure = () => {
-      if (ref.current) setHeight(`calc(100dvh - ${ref.current.getBoundingClientRect().top + BOTTOM_GAP}px)`);
+      if (ref.current) setHeight(`calc(100dvh - ${ref.current.getBoundingClientRect().top}px)`);
     };
     measure();
     window.addEventListener('resize', measure);
@@ -70,12 +68,25 @@ export function ChatPage(): JSX.Element {
     );
   }
 
+  // The list filter (`?f=`) stays in the query when a conversation opens or closes.
+  const select = (id: string | null) =>
+    setParams((next) => {
+      if (id) next.set('c', id);
+      else next.delete('c');
+      return next;
+    });
+
   return (
-    <div ref={ref} style={{ height }} data-testid="chat-page" className="flex min-h-0 flex-col gap-3">
-      <Heading level={1}>{t('title')}</Heading>
+    // `-m-6` cancels the padding of the layout box: the inbox goes to the edges and to the end of the window.
+    <div ref={ref} style={{ height }} data-testid="chat-page" className="-m-6 flex min-h-0 flex-col font-atkinson">
+      <nav aria-label={t('breadcrumb.section')} data-testid="chat-breadcrumb" className="flex h-16 shrink-0 items-center gap-2 border-b border-inbox-line bg-white px-8">
+        <Text as="span" size="sm" color="inherit" className="!font-atkinson !leading-5 text-inbox-muted">{t('breadcrumb.section')}</Text>
+        <Text as="span" size="sm" color="inherit" className="!leading-5 text-inbox-muted" aria-hidden="true">›</Text>
+        <Heading level={1} color="inherit" className="!font-atkinson !text-sm !leading-5 text-inbox-ink">{t('breadcrumb.page')}</Heading>
+      </nav>
       {chat.status === 'loading' && <InlineLoadingState label={t('loading')} />}
       {chat.status === 'error' && (
-        <div role="alert" data-testid="chat-load-error" className="flex flex-col items-start gap-2">
+        <div role="alert" data-testid="chat-load-error" className="flex flex-col items-start gap-2 p-6">
           <Text size="sm" weight="medium" color="inherit" className={ERROR}>{t('error.title')}</Text>
           <Button variant="outline" size="dense" onClick={chat.retry}>{t('error.retry')}</Button>
         </div>
@@ -83,22 +94,20 @@ export function ChatPage(): JSX.Element {
       {chat.status === 'ready' && chat.state && (
         <>
           {!chat.state.online && (
-            <div role="status" className="rounded-lg bg-[#FFF4D6] px-4 py-2">
+            <div role="status" className="bg-[#FFF4D6] px-8 py-2">
               <Text size="sm" weight="medium" color="inherit" className="text-[#5C3B00]">{t('offline')}</Text>
             </div>
           )}
-          <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-gray-600 bg-white">
-            <section className={`${selected ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col lg:w-80 lg:shrink-0 lg:border-r lg:border-gray-300`}>
-              <ConversationList state={chat.state} selectedId={params.get('c')} onSelect={(c) => setParams({ c })} />
+          <div className="flex min-h-0 flex-1 overflow-hidden bg-white">
+            <section className={`${selected ? 'hidden lg:flex' : 'flex'} min-h-0 w-full flex-col lg:w-[400px] lg:shrink-0 lg:border-r lg:border-inbox-line`}>
+              <ConversationList state={chat.state} selectedId={params.get('c')} onSelect={select} />
             </section>
             {selected && chat.session ? (
               <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <ConversationPane key={selected.id} session={chat.session} state={chat.state} conversation={selected} onBack={() => setParams({})} />
+                <ConversationPane key={selected.id} session={chat.session} state={chat.state} conversation={selected} onBack={() => select(null)} />
               </section>
             ) : (
-              <section className="hidden min-h-0 flex-1 items-center justify-center p-6 lg:flex">
-                <Text size="sm" color="primary">{t('choose')}</Text>
-              </section>
+              <EmptyConversation state={chat.state} />
             )}
           </div>
         </>

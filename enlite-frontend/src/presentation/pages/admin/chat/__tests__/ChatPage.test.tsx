@@ -39,15 +39,15 @@ describe('ChatPage: states', () => {
     expect(await screen.findByText('No pudimos cargar')).toBeTruthy();
     serve(withList([conversation('a')]));
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Caso EN1001')).toBeTruthy();
+    expect(await screen.findByText('Equipo · Caso EN1001')).toBeTruthy();
     expect(gateways[0].stopped).toBe(1);
   });
 
   it('list, then offline keeps it on screen', async () => {
     serve(withList([conversation('a'), conversation('z', { externalRef: 'ref-none' })]));
     renderPage();
-    expect(await screen.findByText('Caso EN1001')).toBeTruthy();
-    expect(screen.getByText('Caso sin número')).toBeTruthy();
+    expect(await screen.findByText('Equipo · Caso EN1001')).toBeTruthy();
+    expect(screen.getByText('Equipo · Caso sin número')).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
     act(() => gateways[0].emit({ type: 'connection', online: false }));
     expect(screen.getByRole('status').textContent).toBe('Sin conexión. Reconectando…');
@@ -69,7 +69,7 @@ describe('ChatPage: states', () => {
 });
 
 describe('ChatPage: list', () => {
-  it('orders by last activity, leaves other kinds out and has one pressed filter', async () => {
+  it('orders by last activity, leaves other kinds out and has one pressed filter of three', async () => {
     serve(
       withList([
         conversation('a', { lastActivityAt: '2026-12-01T10:00:00.000Z' }),
@@ -79,10 +79,10 @@ describe('ChatPage: list', () => {
       ]),
     );
     renderPage();
-    await screen.findByText('Caso EN1003');
+    await screen.findByText('Equipo · Caso EN1003');
     expect(ids()).toEqual(['c', 'a', 'b']);
     const filters = within(screen.getByRole('group', { name: 'Tipo de grupo' })).getAllByRole('button');
-    expect(filters.map((f) => f.getAttribute('aria-pressed'))).toEqual(['true']);
+    expect(filters.map((f) => f.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
   });
 
   it('caps at 99+, names the unread and clears them on my own read receipt', async () => {
@@ -106,7 +106,7 @@ describe('ChatPage: list', () => {
   it('keeps the choice in the query; browser back returns to the previous one', async () => {
     serve(withList([conversation('a'), conversation('b')]));
     renderPage('/admin/chat?c=unknown');
-    await screen.findByText('Caso EN1001');
+    await screen.findByText('Equipo · Caso EN1001');
     expect(screen.getByText('Elegí una conversación')).toBeTruthy();
     await userEvent.click(rows()[0]);
     await userEvent.click(rows()[1]);
@@ -117,10 +117,49 @@ describe('ChatPage: list', () => {
     expect(gateways).toHaveLength(1);
   });
 
+  it('keeps the list filter in the query when opening a conversation and going back', async () => {
+    serve(withList([conversation('a')]));
+    renderPage('/admin/chat?f=teams');
+    await screen.findByText('Equipo · Caso EN1001');
+    await userEvent.click(rows()[0]);
+    expect(search).toBe('?f=teams&c=a');
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(search).toBe('?f=teams');
+  });
+
+  it('the breadcrumb ends in the page heading', async () => {
+    serve(withList([]));
+    renderPage();
+    const trail = screen.getByRole('navigation', { name: 'Comunicación' });
+    expect(within(trail).getByText('Comunicación')).toBeTruthy();
+    expect(within(trail).getByRole('heading', { level: 1 }).textContent).toBe('Mensajería');
+  });
+
+  it('nothing selected: hint, count of unread conversations and storage notice; reading updates it', async () => {
+    serve(withList([conversation('a', { lastSeq: 5 }), conversation('b', { lastSeq: 2 }), conversation('c')]));
+    renderPage();
+    const panel = await screen.findByTestId('chat-empty-panel');
+    expect(within(panel).getByText('Elegí una conversación')).toBeTruthy();
+    expect(within(panel).getByText('Acá llegan los mensajes de los equipos, desde la app EnLite.')).toBeTruthy();
+    expect(within(panel).getByText('2 sin leer')).toBeTruthy();
+    expect(within(panel).getByText(/La información clínica va en la historia clínica/)).toBeTruthy();
+    act(() => gateways[0].emit({ type: 'receipt', conversationId: 'a', account: 'me', kind: 'read', seq: 5 }));
+    expect(within(panel).getByText('1 sin leer')).toBeTruthy();
+    act(() => gateways[0].emit({ type: 'receipt', conversationId: 'b', account: 'me', kind: 'read', seq: 2 }));
+    expect(within(panel).queryByText(/sin leer/)).toBeNull();
+  });
+
+  it('unread filter with nothing unread: the panel only says the inbox is up to date', async () => {
+    serve(withList([conversation('a')]));
+    renderPage('/admin/chat?f=unread');
+    const panel = await screen.findByTestId('chat-empty-panel');
+    expect(panel.textContent).toBe('Elegí una conversaciónTu bandeja está al día.');
+  });
+
   it('StrictMode leaves one live session, and unmount closes it', async () => {
     serve(withList([conversation('a')]));
     const view = renderPage('/admin/chat', true);
-    await screen.findByText('Caso EN1001');
+    await screen.findByText('Equipo · Caso EN1001');
     expect(gateways.filter((g) => g.started > g.stopped)).toHaveLength(1);
     view.unmount();
     expect(gateways.filter((g) => g.started > g.stopped)).toHaveLength(0);
