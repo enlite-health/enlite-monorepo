@@ -2,6 +2,7 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { typeSegments } from '../helpers/itinerario-aba-e2e-helper';
 import { digitar } from '../helpers/pti-lista-sinais';
+import { signInThroughScreen } from '../helpers/screen-login';
 
 type EnvName = 'STAGE_ADMIN_EMAIL' | 'STAGE_ADMIN_PASSWORD' | 'STAGE_WORKER_EMAIL' | 'STAGE_WORKER_PASSWORD' | 'E2E_OTP_CODE';
 
@@ -25,14 +26,16 @@ export async function typeElevenAm(page: Page, field: Locator): Promise<void> {
   await typeSegments(page, field, '1100AM', '11:00');
 }
 
-async function login(page: Page, path: string, email: string, password: string): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
-  await page.goto(path);
-  await typeInto(page, page.locator('input[type="email"]'), email);
-  await typeInto(page, page.locator('input[type="password"]'), password);
-  await page.getByRole('button', { name: /Iniciar sesi/i }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: 60_000 });
-}
+/** The password read-back compares a boolean, so a mismatch never prints the value. */
+const login = (page: Page, path: string, email: string, password: string): Promise<void> =>
+  signInThroughScreen(page, {
+    path, email, password, timeout: 60_000,
+    type: async (field, value, secret) => {
+      if (!secret) return typeInto(page, field, value);
+      const read = await digitar(page, field, value, { limpar: true });
+      expect(read === value, 'password field read-back').toBe(true);
+    },
+  });
 
 export const loginAdmin = (page: Page): Promise<void> =>
   login(page, '/login?next=%2Fadmin', env('STAGE_ADMIN_EMAIL'), env('STAGE_ADMIN_PASSWORD'));
