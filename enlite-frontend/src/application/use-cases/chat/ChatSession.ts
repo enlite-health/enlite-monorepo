@@ -1,6 +1,7 @@
 /** State of the panel chat while the page is open. Everything lives in memory and `stop()` drops it. */
 import type {
   ChatConversation,
+  ChatMessage,
   ChatReceipt,
   ChatTimelineEntry,
   PendingChatMessage,
@@ -8,6 +9,7 @@ import type {
 import type { CaseLabelReader } from '@domain/repositories/CaseLabelReader';
 import { ChatEvent, ChatGateway, ChatKeyUnavailableError, ChatOfflineError } from '@domain/repositories/ChatGateway';
 import type { ParticipantReader, Roster } from '@domain/repositories/ParticipantReader';
+import { previewOf } from '@domain/value-objects/chatInbox';
 import { patientNameOf } from '@domain/value-objects/chatNames';
 import { mergeBySeq, pendingToResend } from '@domain/value-objects/chatTimeline';
 
@@ -28,6 +30,8 @@ export interface ChatState {
   /** By conversation: the last send found no key. */
   keyUnavailable: Record<string, boolean>;
   timelines: Record<string, ChatTimelineEntry[]>;
+  /** By conversation: newest message of one that was not opened, for the list. */
+  previews: Record<string, ChatMessage>;
   receipts: Record<string, ChatReceipt[]>;
   typing: Record<string, { account: string; at: string }>;
 }
@@ -42,6 +46,7 @@ const emptyState = (): ChatState => ({
   openedId: null,
   keyUnavailable: {},
   timelines: {},
+  previews: {},
   receipts: {},
   typing: {},
 });
@@ -52,6 +57,8 @@ export class ChatSession {
   private readonly askedRefs = new Set<string>();
   /** By conversation: the last roster request; its answer is the only one that counts. */
   private readonly askedRosters = new Map<string, { participants: string }>();
+  /** By conversation: the `lastSeq` already peeked. */
+  private readonly askedPeeks = new Map<string, number>();
   private readonly sending = new Map<string, Promise<void>>();
   private readonly readSeqs = new Map<string, number>();
   private opening: Promise<boolean> = Promise.resolve(true);
@@ -89,6 +96,7 @@ export class ChatSession {
     this.gateway.stop();
     this.askedRefs.clear();
     this.askedRosters.clear();
+    this.askedPeeks.clear();
     this.sending.clear();
     this.readSeqs.clear();
     this.opening = Promise.resolve(true);
@@ -167,6 +175,7 @@ export class ChatSession {
         this.patch({ conversations: this.withReadSeqs(event.items) });
         this.readCaseNumbers(event.items);
         this.readRoster();
+        this.readPreviews(event.items);
         return;
       case 'message':
         this.merge(event.conversationId, [event.message]);
@@ -263,6 +272,24 @@ export class ChatSession {
         },
         // Without the number the line shows the "case without number" text; the list stays.
         () => undefined,
+      );
+    }
+  }
+
+  private readPreviews(items: ChatConversation[]): void {
+    const run = this.run;
+    for (const { id, ready, lastSeq } of items) {
+      const known = previewOf(this.state.timelines[id], this.state.previews[id])?.seq ?? 0;
+      if (!ready || lastSeq <= known || id === this.state.openId || this.askedPeeks.get(id) === lastSeq) continue;
+      this.askedPeeks.set(id, lastSeq);
+      this.gateway.peek(id).then(
+        (message) => {
+          if (run === this.run && message) this.patch({ previews: { ...this.state.previews, [id]: message } });
+        },
+        // Asked again on the next list.
+        () => {
+          if (this.askedPeeks.get(id) === lastSeq) this.askedPeeks.delete(id);
+        },
       );
     }
   }

@@ -3,10 +3,11 @@
  * back, so every `onConnect` redoes them. Nothing is persisted and nothing is logged.
  */
 import { Tinode, type EngineData, type EngineInfo, type EngineSub, type EngineTopic } from 'tinode-sdk';
-import type { ChatConversation, ChatReceipt } from '@domain/entities/Chat';
+import type { ChatConversation, ChatMessage, ChatReceipt } from '@domain/entities/Chat';
 import { ChatOfflineError, ChatRefusedError, type ChatEvent, type ChatGateway } from '@domain/repositories/ChatGateway';
 import { ChatCipher } from '../ChatCipher';
 import type { ChatServiceApi, DirectoryEntry } from '../ChatServiceApi';
+import { bare, decode, isRotationNotice, readNewest } from './peek';
 
 const PAGE = 24;
 const GAP_PAGE = 100;
@@ -26,7 +27,6 @@ interface Room {
   owners: Set<string>;
 }
 
-const bare = (user: string) => user.replace(/^usr/, '');
 const noop = () => undefined;
 /** The SDK routes packets on `setTimeout`: let them land. */
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -41,6 +41,14 @@ export class EngineChatGateway implements ChatGateway {
   private current: EngineTopic | null = null;
   /** Opens and reopens run one at a time, so a `leave` always comes before the next `subscribe`. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** Previews run one at a time, apart from `queue`: `open` and `send` do not wait for the pending ones. */
+  private peeks: Promise<unknown> = Promise.resolve();
+  private peeking: { topicId: string; done: Promise<unknown> } | null = null;
+  /**
+   * By topic, the `seq` range handed to the timeline. The SDK's own `maxMsgSeq`/`minMsgSeq` also count what a
+   * preview read, so they would hide messages that are not on the screen.
+   */
+  private readonly delivered = new Map<string, { oldest: number; newest: number }>();
   /** Messages are decrypted and emitted in arrival order. */
   private inbox: Promise<unknown> = Promise.resolve();
   private first: { resolve: () => void; reject: (error: Error) => void } | null = null;
@@ -80,6 +88,7 @@ export class EngineChatGateway implements ChatGateway {
     this.release();
     this.rooms.clear();
     this.directory.clear();
+    this.delivered.clear();
     this.openId = null;
     engine?.disconnect();
   }
@@ -94,15 +103,22 @@ export class EngineChatGateway implements ChatGateway {
     return this.enqueue(() => this.attach(conversationId, false));
   }
 
+  peek(conversationId: string): Promise<ChatMessage | null> {
+    const next = this.peeks.then(() => this.startPeek(conversationId));
+    this.peeks = next.catch(noop);
+    return next;
+  }
+
   async loadOlder(conversationId: string): Promise<{ hasMore: boolean }> {
     const topic = this.attached(conversationId);
     if (!topic) throw new ChatOfflineError('conversation not attached');
-    await topic.getMeta(topic.startMetaQuery().withEarlierData(PAGE).build()).catch(() => {
+    const before = this.delivered.get(topic.name)?.oldest;
+    await topic.getMeta(topic.startMetaQuery().withData(undefined, before, PAGE).build()).catch(() => {
       throw this.failure();
     });
     await tick();
     await this.inbox;
-    return { hasMore: topic.minMsgSeq() > 1 };
+    return { hasMore: (this.delivered.get(topic.name)?.oldest ?? 0) > 1 };
   }
 
   async send(conversationId: string, clientId: string, text: string): Promise<{ seq: number }> {
@@ -245,6 +261,31 @@ export class EngineChatGateway implements ChatGateway {
     return topic?.isSubscribed() && topic.name === this.directory.get(conversationId)?.topicId ? topic : null;
   }
 
+  private async startPeek(conversationId: string): Promise<ChatMessage | null> {
+    // A pending open goes first.
+    for (let seen: Promise<unknown> | null = null; seen !== this.queue; ) await (seen = this.queue);
+    const engine = this.engine;
+    const topicId = this.directory.get(conversationId)?.topicId;
+    if (!engine || !topicId || this.openId === conversationId || this.current?.name === topicId) return null;
+    const topic = engine.getTopic(topicId);
+    if (topic.isSubscribed()) return null;
+    const reading = this.readPreview(topic, conversationId, engine.getCurrentUserID());
+    this.peeking = { topicId, done: reading.catch(noop) };
+    return reading;
+  }
+
+  private async readPreview(topic: EngineTopic, conversationId: string, me: string): Promise<ChatMessage | null> {
+    const { cipher } = this.room(conversationId);
+    await cipher.refresh().catch(noop);
+    const { data, complete } = await readNewest(topic, this.waiting);
+    // Out of the SDK cache again, or `fillGap` would take them for messages already on the screen.
+    const had = this.delivered.get(topic.name)?.newest ?? 0;
+    data.filter(({ seq }) => seq > had).forEach(({ seq }) => topic.flushMessage(seq));
+    if (!complete) throw this.failure();
+    const [newest] = data.filter((item) => !isRotationNotice(item)).sort((a, b) => b.seq - a.seq);
+    return newest ? decode(cipher, topic.name, me, newest) : null;
+  }
+
   private async attach(conversationId: string, reconnected: boolean): Promise<void> {
     // The person may have moved on while this one waited its turn.
     if (this.openId !== conversationId) return;
@@ -252,6 +293,11 @@ export class EngineChatGateway implements ChatGateway {
     if (!engine) throw new ChatOfflineError('stopped');
     const topicId = this.directory.get(conversationId)?.topicId;
     if (!topicId) throw new ChatRefusedError('conversation without topic');
+    // A preview of this topic ends first: its `leave` would undo our `subscribe`.
+    if (this.peeking?.topicId === topicId) {
+      await this.peeking.done;
+      if (this.openId !== conversationId) return;
+    }
     if (this.current && this.current.name !== topicId) {
       if (this.current.isSubscribed()) await this.current.leave().catch(noop);
       this.current = null;
@@ -264,12 +310,13 @@ export class EngineChatGateway implements ChatGateway {
       this.current = topic;
       return;
     }
-    const had = topic.maxMsgSeq();
+    const had = this.delivered.get(topicId)?.newest ?? 0;
     const history = new Promise<void>((resolve) => {
       this.waiting.add(resolve);
       topic.onAllMessagesReceived = () => resolve();
     });
-    const query = topic.startMetaQuery().withDesc().withLaterSub().withLaterData(PAGE).build();
+    const since = had > 0 ? had + 1 : undefined;
+    const query = topic.startMetaQuery().withDesc().withLaterSub().withData(since, undefined, PAGE).build();
     await topic.subscribe(query).catch(noop);
     if (!topic.isSubscribed()) throw this.failure();
     this.current = topic;
@@ -293,6 +340,8 @@ export class EngineChatGateway implements ChatGateway {
   }
 
   private listen(topic: EngineTopic, conversationId: string): void {
+    // A preview muted it on this instance: back to the SDK's own.
+    delete (topic as Partial<EngineTopic>).noteRecv;
     topic.onData = (data) => {
       if (!data?.seq) return;
       this.inbox = this.inbox.then(() => this.receive(topic.name, conversationId, data)).catch(noop);
@@ -321,30 +370,20 @@ export class EngineChatGateway implements ChatGateway {
 
   private async receive(topicName: string, conversationId: string, data: EngineData): Promise<void> {
     const engine = this.engine;
-    if (!engine || !data.seq) return;
+    const { seq } = data;
+    if (!engine || !seq) return;
+    const range = this.delivered.get(topicName);
+    this.delivered.set(topicName, {
+      oldest: Math.min(range?.oldest ?? seq, seq),
+      newest: Math.max(range?.newest ?? seq, seq),
+    });
     const { cipher, owners } = this.room(conversationId);
-    const enc = (data.content as { enc?: unknown } | undefined)?.enc;
-    // A rotation notice is never a message; anyone can write the header, so only the owner's counts.
-    if (data.head?.['x-key-rotated'] !== undefined && typeof enc !== 'string') {
+    // Anyone can write the rotation header, so only the owner's notice counts.
+    if (isRotationNotice(data)) {
       if (data.from && owners.has(data.from)) cipher.markStale();
       return;
     }
-    // Our own publish is routed back without `from`.
-    const account = bare(data.from ?? engine.getCurrentUserID());
-    const version = data.head?.['x-key-version'];
-    const clientId = data.head?.['x-client-id'];
-    const text =
-      typeof enc === 'string' && typeof version === 'number' ? await cipher.open(enc, topicName, account, version) : null;
-    this.emit({
-      type: 'message',
-      conversationId,
-      message: {
-        seq: data.seq,
-        account,
-        sentAt: new Date(data.ts ?? Date.now()).toISOString(),
-        clientId: typeof clientId === 'string' ? clientId : null,
-        text,
-      },
-    });
+    const message = await decode(cipher, topicName, engine.getCurrentUserID(), { ...data, seq });
+    this.emit({ type: 'message', conversationId, message });
   }
 }

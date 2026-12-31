@@ -43,7 +43,7 @@ class FakeGateway implements ChatGateway {
     await this.opening;
     this.stored.forEach((message) => this.listener({ type: 'message', conversationId: id, message }));
   };
-  peek = async (): Promise<ChatMessage | null> => null;
+  peek = async (_id: string): Promise<ChatMessage | null> => null;
   loadOlder = async () => ({ hasMore: false });
   send = async (_id: string, clientId: string, text: string) => {
     this.sent.push(clientId);
@@ -278,5 +278,51 @@ describe('ChatSession: roster', () => {
     late(roster);
     await settle();
     expect(session.getState().rosters).toEqual({});
+  });
+});
+
+describe('ChatSession: previews', () => {
+  const message = (seq: number): ChatMessage => ({ seq, account: 'them', sentAt: AT, clientId: null, text: 'CANARIO-134' });
+  const list = (lastSeq: number, over: Partial<ChatConversation> = {}) => [
+    conversation('c1', { lastSeq }),
+    conversation('c2', { lastSeq, ...over }),
+  ];
+
+  it('peeks once per conversation and last seq, never the open one, and again after a failure', async () => {
+    const { gateway, session } = await setup();
+    const asked: string[] = [];
+    let fail = false;
+    gateway.peek = async (id) => {
+      asked.push(id);
+      if (fail) throw new ChatOfflineError();
+      return message(session.getState().conversations[1].lastSeq);
+    };
+    const emit = async (items: ChatConversation[]) => {
+      gateway.listener({ type: 'conversations', items });
+      await settle();
+    };
+    await emit(list(3, { ready: false }));
+    expect(asked).toEqual([]);
+    gateway.listener({ type: 'conversations', items: list(3) });
+    await emit(list(3)); // the first peek is still unanswered
+    expect(asked).toEqual(['c2']);
+    expect(session.getState().previews.c2?.seq).toBe(3);
+    fail = true;
+    await emit(list(4));
+    fail = false;
+    await emit(list(4));
+    expect(asked).toEqual(['c2', 'c2', 'c2']);
+    expect(session.getState().previews.c2?.seq).toBe(4);
+  });
+
+  it('writes nothing of a peek answered after stop', async () => {
+    const { gateway, session } = await setup();
+    let answer = (_: ChatMessage) => {};
+    gateway.peek = () => new Promise<ChatMessage>((resolve) => (answer = resolve));
+    gateway.listener({ type: 'conversations', items: list(3) });
+    session.stop();
+    answer(message(3));
+    await settle();
+    expect(session.getState().previews).toEqual({});
   });
 });

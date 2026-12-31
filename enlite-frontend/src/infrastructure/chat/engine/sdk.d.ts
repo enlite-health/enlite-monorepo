@@ -25,8 +25,6 @@ declare module 'tinode-sdk' {
   export interface EngineQuery {
     withDesc(): EngineQuery;
     withLaterSub(): EngineQuery;
-    withLaterData(limit: number): EngineQuery;
-    withEarlierData(limit: number): EngineQuery;
     withData(since: number | undefined, before: number | undefined, limit: number): EngineQuery;
     build(): object;
   }
@@ -57,7 +55,8 @@ declare module 'tinode-sdk' {
     noteRecv(seq: number): void;
     noteKeyPress(): void;
     maxMsgSeq(): number;
-    minMsgSeq(): number;
+    /** Drops one message from the SDK cache. */
+    flushMessage(seq: number): unknown;
     msgHasMoreMessages(min: number, max: number, newer: boolean): object[];
     getMessagesPage(
       limit: number,
