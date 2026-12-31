@@ -7,7 +7,7 @@ import { openKanban } from '../helpers/talentumWebhookHelper';
 import { ChatPrestadoraPage, CriaVagaPeloPasso1Page, KanbanVagaPage, OperadorTalentumConfigPage } from '../prescreening/talentum-paridade-120-pages';
 import { acceptNotice } from '../prescreening/chat-117-stack';
 import { registerWorker, unmarkTestAccount, validateDocuments } from './register-worker';
-import { futureWeekday, pickAddress, stamp, typeElevenAm, typeInto } from './support';
+import { dragAssistantsFabAway, futureWeekday, pickAddress, stamp, typeElevenAm, typeInto } from './support';
 
 export const ADDRESS_QUERY = 'Av. Corrientes 1234, Buenos Aires';
 
@@ -140,6 +140,7 @@ export async function waitForCompletedCard(page: Page, vacancyId: string): Promi
 
 export async function createEnquadre(page: Page, vacancyId: string): Promise<void> {
   await page.goto(`/admin/vacancies/${vacancyId}`);
+  await dragAssistantsFabAway(page); // it covers "Crear" in the event drawer
   await page.getByTestId('vacancy-tab-enquadre').click();
   await page.getByTestId('enquadre-create-button').or(page.getByTestId('enquadre-empty-create-button')).first().click();
   await page.locator('[data-testid^="enquadre-create-host-radio-"]:not([disabled])').first().click();
@@ -167,13 +168,18 @@ export async function approve(page: Page, vacancyId: string, cardTestId: string)
   await expect(column).toBeVisible();
 }
 
-/** F4 + F6 as one chain: publish, apply, prescreen, enquadre, approve. */
-export async function approvedWorkerCase(page: Page, browser: Browser, baseURL: string): Promise<StageCase & { vacancyId: string }> {
-  const stageCase = await createCase(page);
-  const vacancyId = await publishVacancy(page, stageCase);
+/** A new applicant goes through the whole chain and joins the service team of the vacancy. */
+export async function addApprovedWorker(page: Page, browser: Browser, baseURL: string, vacancyId: string): Promise<void> {
   await applyAndAnswer(page, browser, baseURL, vacancyId);
   const card = await waitForCompletedCard(page, vacancyId);
   await createEnquadre(page, vacancyId);
   await approve(page, vacancyId, card);
+}
+
+/** F4 + F6 as one chain: publish, apply, prescreen, enquadre, approve. */
+export async function approvedWorkerCase(page: Page, browser: Browser, baseURL: string): Promise<StageCase & { vacancyId: string }> {
+  const stageCase = await createCase(page);
+  const vacancyId = await publishVacancy(page, stageCase);
+  await addApprovedWorker(page, browser, baseURL, vacancyId);
   return { ...stageCase, vacancyId };
 }

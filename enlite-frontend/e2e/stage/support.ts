@@ -4,6 +4,9 @@ import { typeSegments } from '../helpers/itinerario-aba-e2e-helper';
 import { digitar } from '../helpers/pti-lista-sinais';
 import { signInThroughScreen } from '../helpers/screen-login';
 
+// The shared itinerary helpers only accept responses from this origin (their default is the local stack).
+process.env.E2E_BACKEND_URL ??= 'https://worker-functions-vtf37eainq-tl.a.run.app';
+
 type EnvName = 'STAGE_ADMIN_EMAIL' | 'STAGE_ADMIN_PASSWORD' | 'STAGE_WORKER_EMAIL' | 'STAGE_WORKER_PASSWORD' | 'E2E_OTP_CODE';
 
 export function env(name: EnvName): string {
@@ -49,11 +52,13 @@ export function futureWeekday(weekday: number, weeksAhead = 1): string {
 
 /**
  * Product defect: the floating "Asistentes" button covers the drawer footer and takes the click on "Guardar".
- * Drag it away as a person would; the app remembers the position, so call this once per browser session.
+ * Drag it away as a person would; the app remembers the position, so a second call finds it moved and does nothing
+ * (pressing it without movement would open the panel).
  */
 export async function dragAssistantsFabAway(page: Page): Promise<void> {
   const fab = page.getByTestId('assistants-fab');
   const box = (await fab.boundingBox())!;
+  if (box.y < 100) return;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(400, 40, { steps: 10 });
