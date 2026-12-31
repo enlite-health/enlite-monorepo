@@ -35,6 +35,16 @@ async function finishRequest(page: Page): Promise<void> {
   await expect(page.getByTestId('substitucion-flujo')).toHaveCount(0);
 }
 
+async function requestOneDay(
+  page: Page, patientId: string, serviceId: string, weeksAhead: number, pickCover: (page: Page) => Promise<unknown>,
+): Promise<void> {
+  await openItineraryTab(page, patientId);
+  await openUpcomingDays(page, serviceId);
+  await startRequest(page, futureWeekday(1, weeksAhead));
+  await pickCover(page);
+  await finishRequest(page);
+}
+
 test('F5: allocation, absence, substitution and turn change @regression', async ({ page, browser, baseURL }) => {
   await loginAdmin(page);
   const { patientId, serviceId } = await approvedWorkerCase(page, browser, baseURL!);
@@ -52,17 +62,8 @@ test('F5: allocation, absence, substitution and turn change @regression', async 
   await expect(page.locator('[data-testid^="itinerario-slot-prestador-"]').first()).toBeVisible();
 
   // The service created by the flow has a Monday shift.
-  await openItineraryTab(page, patientId);
-  await openUpcomingDays(page, serviceId);
-  await startRequest(page, futureWeekday(1, 1));
-  await paso3Nadie(page);
-  await finishRequest(page);
-
-  await openItineraryTab(page, patientId);
-  await openUpcomingDays(page, serviceId);
-  await startRequest(page, futureWeekday(1, 2));
-  await pickSomeoneElse(page);
-  await finishRequest(page);
+  await requestOneDay(page, patientId, serviceId, 1, paso3Nadie);
+  await requestOneDay(page, patientId, serviceId, 2, pickSomeoneElse);
 
   await openItineraryTab(page, patientId);
   await openUpcomingDays(page, serviceId);
