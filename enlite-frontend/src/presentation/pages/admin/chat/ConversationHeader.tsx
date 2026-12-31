@@ -10,6 +10,7 @@ import type { Roster } from '@domain/repositories/ParticipantReader';
 import { roleCounts } from '@domain/value-objects/chatInbox';
 import { firstNameOf, teamAvatarInitials } from '@domain/value-objects/chatNames';
 import { caseTitle } from './caseTitle';
+import { RoundIconButton } from './RoundIconButton';
 
 interface TeamProps {
   caseNumber: number | null;
@@ -85,16 +86,15 @@ export function ConversationHeader({ conversation, caseNumber, patientName, rost
           </Text>
         </div>
       </div>
-      <button
-        type="button"
+      <RoundIconButton
         data-testid="chat-info-button"
         aria-expanded={infoOpen}
         aria-label={t('admin.chat.info.open')}
         onClick={onToggleInfo}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-inbox-brand hover:bg-inbox-soft"
+        className="text-inbox-brand"
       >
         <Info size={20} aria-hidden="true" />
-      </button>
+      </RoundIconButton>
     </header>
   );
 }

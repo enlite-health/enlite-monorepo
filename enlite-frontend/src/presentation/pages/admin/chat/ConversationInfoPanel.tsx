@@ -10,6 +10,7 @@ import type { Roster, RosterParticipant } from '@domain/repositories/Participant
 import { shiftParts } from '@domain/value-objects/chatNames';
 import { caseTitle } from './caseTitle';
 import { TeamAvatar } from './ConversationHeader';
+import { RoundIconButton } from './RoundIconButton';
 
 interface Props {
   conversation: ChatConversation;
@@ -34,14 +35,9 @@ export function ConversationInfoPanel({ conversation, caseNumber, patientName, r
     >
       <div className="flex items-center justify-between gap-2">
         <Heading level={3} size={4} className="!font-medium !leading-6 !text-inbox-ink">{t('admin.chat.info.title')}</Heading>
-        <button
-          type="button"
-          aria-label={t('admin.chat.info.close')}
-          onClick={onClose}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-inbox-muted hover:bg-inbox-soft"
-        >
+        <RoundIconButton aria-label={t('admin.chat.info.close')} onClick={onClose} className="text-inbox-muted">
           <X size={20} aria-hidden="true" />
-        </button>
+        </RoundIconButton>
       </div>
       <div className="flex flex-col items-center gap-1.5 text-center">
         <div className="flex flex-col items-center gap-1.5" data-clarity-mask="True">
