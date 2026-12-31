@@ -61,8 +61,15 @@ test('F5: allocation, absence, substitution and turn change @regression', async 
 
   await openItineraryTab(page, patientId);
   await openUpcomingDays(page, serviceId);
-  await page.locator('[data-testid^="itinerario-proximo-cambiar-"]').first().click();
+  // "Próximos días" shows one week at a time; this one has no Monday left, and the next is still the titular's.
+  await page.getByTestId('itinerario-semana-seguinte').click();
+  const upcoming = page.getByTestId('itinerario-proximos-tabela');
+  const change = page.locator('[data-testid^="itinerario-proximo-cambiar-"]').first();
+  await expect(change).toBeVisible();
+  await expect(upcoming).not.toContainText('Sustitución');
+  await change.click();
   await expect(page.getByTestId('substitucion-flujo')).toBeVisible();
   await paso3UnaPersona(page);
   await finishRequest(page);
+  await expect(upcoming).toContainText('Sustitución');
 });
