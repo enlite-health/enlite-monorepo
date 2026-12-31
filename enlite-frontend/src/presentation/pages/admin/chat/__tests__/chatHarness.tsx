@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- test helper, never hot reloaded */
 /** Shared by the chat screen tests. Real session and real text; the only double is the `ChatGateway` at the edge. */
-import { StrictMode } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import i18next from 'i18next';
 import { initReactI18next, I18nextProvider } from 'react-i18next';
@@ -74,17 +74,19 @@ function Probe() {
   return null;
 }
 
-export const renderPage = (url = '/admin/chat', strict = false) => {
+export const renderAt = (ui: ReactElement, url = '/admin/chat', strict = false) => {
   const tree = (
     <I18nextProvider i18n={i18next}>
       <MemoryRouter initialEntries={[url]}>
-        <ChatPage />
+        {ui}
         <Probe />
       </MemoryRouter>
     </I18nextProvider>
   );
   return render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 };
+
+export const renderPage = (url?: string, strict?: boolean) => renderAt(<ChatPage />, url, strict);
 
 export const rows = () => screen.queryAllByTestId('chat-conversation');
 export const ids = () => rows().map((r) => r.getAttribute('data-conversation-id'));

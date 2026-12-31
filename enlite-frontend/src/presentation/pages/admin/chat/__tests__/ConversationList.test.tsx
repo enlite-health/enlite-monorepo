@@ -1,13 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import i18next from 'i18next';
-import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { emptyState, type ChatState } from '@application/use-cases/chat/ChatSession';
 import { messageAt } from '../../../../../test/chatFixtures';
 import { ConversationList } from '../ConversationList';
-import { conversation, ids, initI18n, rows } from './chatHarness';
+import { conversation, ids, initI18n, renderAt, rows, search } from './chatHarness';
 
 beforeAll(initI18n);
 
@@ -27,22 +24,8 @@ const stateOf = (over: Partial<ChatState>): ChatState => ({
   ...over,
 });
 
-let search = '';
-function Probe() {
-  search = useLocation().search;
-  return null;
-}
-
-function renderList(state: ChatState, url = '/admin/chat', selectedId: string | null = null) {
-  return render(
-    <I18nextProvider i18n={i18next}>
-      <MemoryRouter initialEntries={[url]}>
-        <ConversationList state={state} selectedId={selectedId} onSelect={vi.fn()} />
-        <Probe />
-      </MemoryRouter>
-    </I18nextProvider>,
-  );
-}
+const renderList = (state: ChatState, url?: string, selectedId: string | null = null) =>
+  renderAt(<ConversationList state={state} selectedId={selectedId} onSelect={vi.fn()} />, url);
 
 const previewText = () => screen.queryByTestId('chat-row-preview')?.textContent ?? null;
 
