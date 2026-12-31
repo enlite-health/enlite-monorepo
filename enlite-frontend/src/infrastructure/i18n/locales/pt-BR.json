@@ -8133,6 +8133,7 @@
         "you": "você",
         "members": "Membros · {{count}}",
         "patientFile": "Ver ficha do paciente",
+        "shift": "{{days}} {{start}} às {{end}}",
         "weekdays": {
           "0": "dom",
           "1": "seg",

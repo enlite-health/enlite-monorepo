@@ -8181,6 +8181,7 @@
         "you": "vos",
         "members": "Miembros · {{count}}",
         "patientFile": "Ver ficha del paciente",
+        "shift": "{{days}} {{start}} a {{end}}",
         "weekdays": {
           "0": "dom",
           "1": "lun",
