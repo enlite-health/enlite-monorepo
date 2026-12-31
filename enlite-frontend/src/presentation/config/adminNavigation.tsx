@@ -288,7 +288,7 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
           icon: item.icon,
           label: t('admin.nav.communication', 'Comunicación'),
           href: item.href,
-          subItems: [{ icon: item.icon, label: item.label, href: item.href }],
+          subItems: [{ label: item.label, href: item.href }],
           defaultExpanded: true,
         }
       : item;

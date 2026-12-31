@@ -53,6 +53,7 @@ describe('useAdminNavItems — Comunicación group with Mensajería (spec 134)',
     renderSidebar(false);
 
     expect(screen.getByRole('link', { name: 'admin.nav.chat' })).toHaveAttribute('href', '/admin/chat');
+    expect(screen.getByRole('link', { name: 'admin.nav.chat' }).querySelector('svg')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'admin.nav.communication' }));
     expect(screen.queryByRole('link', { name: 'admin.nav.chat' })).toBeNull();
   });
