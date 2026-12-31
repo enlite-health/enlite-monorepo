@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CaseLabel, ChatConversation, ChatMessage, ChatTimelineEntry } from '@domain/entities/Chat';
-import type { CaseLabelReader } from '@domain/repositories/CaseLabelReader';
+import type { ChatConversation, ChatMessage, ChatTimelineEntry } from '@domain/entities/Chat';
+import type { CaseLabelReader, PatientCaseLabel } from '@domain/repositories/CaseLabelReader';
+import type { ParticipantReader, Roster } from '@domain/repositories/ParticipantReader';
 import { ChatEvent, ChatGateway, ChatOfflineError, ChatRefusedError } from '@domain/repositories/ChatGateway';
 import { unreadOf } from '@domain/value-objects/chatInbox';
 import { ChatSession } from '../ChatSession';
@@ -57,10 +58,20 @@ class FakeGateway implements ChatGateway {
   notifyTyping = () => undefined;
 }
 
-async function setup(labels: CaseLabelReader = { read: async () => [] }, items = [conversation('c1')]) {
+const noRoster: ParticipantReader = { read: async () => ({ patientId: null, participants: [] }) };
+
+const label = (ref: string, over: Partial<PatientCaseLabel> = {}): PatientCaseLabel => ({
+  ref,
+  caseNumber: 7,
+  patientName: null,
+  patientNameRedacted: false,
+  ...over,
+});
+
+async function setup(labels: CaseLabelReader = { read: async () => [] }, items = [conversation('c1')], participants = noRoster) {
   const gateway = new FakeGateway();
   let next = 0;
-  const session = new ChatSession(gateway, labels, () => `id-${(next += 1)}`, () => new Date(AT));
+  const session = new ChatSession(gateway, labels, participants, () => `id-${(next += 1)}`, () => new Date(AT));
   await session.start();
   gateway.listener({ type: 'conversations', items });
   gateway.listener({ type: 'connection', online: true });
@@ -147,9 +158,9 @@ describe('ChatSession', () => {
   it('asks case numbers in batches of 100 and only once per reference', async () => {
     const calls: number[] = [];
     const reader: CaseLabelReader = {
-      read: async (refs): Promise<CaseLabel[]> => {
+      read: async (refs) => {
         calls.push(refs.length);
-        return refs.map((ref) => ({ ref, caseNumber: 7 }));
+        return refs.map((ref) => label(ref));
       },
     };
     const items = Array.from({ length: 150 }, (_, i) => conversation(`c${i + 1}`));
@@ -178,5 +189,94 @@ describe('ChatSession', () => {
     await late;
     expect(session.getState().timelines).toEqual({});
     expect(session.getState().conversations).toEqual([]);
+  });
+
+  it('keeps only the patient names that may be shown', async () => {
+    const reader: CaseLabelReader = {
+      read: async () => [
+        label('ref-c1', { patientName: 'Canario Prueba' }),
+        label('ref-c2', { patientName: 'Canario Prueba', patientNameRedacted: true }),
+        label('ref-c3'),
+      ],
+    };
+    const { session } = await setup(reader, [conversation('c1'), conversation('c2'), conversation('c3')]);
+    await settle();
+    expect(session.getState().patientNames).toEqual({ 'ref-c1': 'Canario Prueba' });
+  });
+});
+
+describe('ChatSession: roster', () => {
+  const roster: Roster = {
+    patientId: null,
+    participants: [{ account: null, role: 'member', name: 'Canario Prueba', redacted: false, shifts: [] }],
+  };
+  const me = { account: 'me', role: 'staff' as const };
+  const other = { account: 'usr1', role: 'member' as const };
+
+  function reader() {
+    const calls: string[][] = [];
+    const answers: Array<() => Promise<Roster>> = [];
+    const port: ParticipantReader = {
+      read: (conversationId, ref) => {
+        calls.push([conversationId, ref]);
+        return (answers.shift() ?? (async () => roster))();
+      },
+    };
+    return { calls, answers, port };
+  }
+
+  it('is asked on open and again only when the participants change', async () => {
+    const { calls, port } = reader();
+    const items = [conversation('c1', { participants: [me] }), conversation('c2')];
+    const { gateway, session } = await setup(undefined, items, port);
+    await settle();
+    expect(calls).toEqual([['c1', 'ref-c1']]);
+    expect(session.getState().rosters).toEqual({ c1: roster });
+    gateway.listener({ type: 'conversations', items: [conversation('c1', { participants: [me], lastSeq: 3 }), items[1]] });
+    expect(calls).toHaveLength(1);
+    gateway.listener({ type: 'conversations', items: [conversation('c1', { participants: [me, other] }), items[1]] });
+    expect(calls).toHaveLength(2);
+    await session.open('c1');
+    expect(calls).toHaveLength(3);
+  });
+
+  it('is asked when the list arrives after the open', async () => {
+    const { calls, port } = reader();
+    const { gateway } = await setup(undefined, [], port);
+    expect(calls).toEqual([]);
+    gateway.listener({ type: 'conversations', items: [conversation('c1')] });
+    expect(calls).toEqual([['c1', 'ref-c1']]);
+  });
+
+  it('is dropped when it cannot be read again, without asking on every list event', async () => {
+    const { calls, answers, port } = reader();
+    const { gateway, session } = await setup(undefined, [conversation('c1')], port);
+    await settle();
+    answers.push(() => Promise.reject(new Error('NOT_PARTICIPANT')));
+    const items = [conversation('c1', { participants: [other] })];
+    gateway.listener({ type: 'conversations', items });
+    await settle();
+    expect(session.getState().rosters).toEqual({});
+    gateway.listener({ type: 'conversations', items });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('ignores an older answer and one that arrives after stop()', async () => {
+    const { answers, port } = reader();
+    let late: (value: Roster) => void = () => undefined;
+    answers.push(() => new Promise<Roster>((resolve) => (late = resolve)));
+    const { gateway, session } = await setup(undefined, [conversation('c1')], port);
+    gateway.listener({ type: 'conversations', items: [conversation('c1', { participants: [other] })] });
+    await settle();
+    late({ patientId: 'old', participants: [] });
+    await settle();
+    expect(session.getState().rosters.c1).toEqual(roster);
+
+    answers.push(() => new Promise<Roster>((resolve) => (late = resolve)));
+    await session.open('c1');
+    session.stop();
+    late(roster);
+    await settle();
+    expect(session.getState().rosters).toEqual({});
   });
 });

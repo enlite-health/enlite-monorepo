@@ -68,9 +68,13 @@ export function serveWith(create: Mock, onStart: (g: FakeGateway) => Promise<voi
   create.mockImplementation(async () => {
     const gateway = new FakeGateway(onStart);
     gateways.push(gateway);
-    const labels = { read: async (refs: string[]) => refs.map((ref) => ({ ref, caseNumber: NUMBERS[ref] ?? null })) };
+    const labels = {
+      read: async (refs: string[]) =>
+        refs.map((ref) => ({ ref, caseNumber: NUMBERS[ref] ?? null, patientName: null, patientNameRedacted: false })),
+    };
+    const participants = { read: async () => ({ patientId: null, participants: [] }) };
     let sent = 0;
-    return new ChatSession(gateway, labels, () => `client-${++sent}`, () => new Date());
+    return new ChatSession(gateway, labels, participants, () => `client-${++sent}`, () => new Date());
   });
 }
 

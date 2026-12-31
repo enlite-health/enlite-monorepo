@@ -7,6 +7,8 @@ import type {
 } from '@domain/entities/Chat';
 import type { CaseLabelReader } from '@domain/repositories/CaseLabelReader';
 import { ChatEvent, ChatGateway, ChatKeyUnavailableError, ChatOfflineError } from '@domain/repositories/ChatGateway';
+import type { ParticipantReader, Roster } from '@domain/repositories/ParticipantReader';
+import { patientNameOf } from '@domain/value-objects/chatNames';
 import { mergeBySeq, pendingToResend } from '@domain/value-objects/chatTimeline';
 
 const LABEL_BATCH = 100;
@@ -16,6 +18,10 @@ export interface ChatState {
   conversations: ChatConversation[];
   /** By `externalRef`. Absent = not known (yet), `null` = patient without a number. */
   caseNumbers: Record<string, number | null>;
+  /** By `externalRef`: only the names that may be shown. */
+  patientNames: Record<string, string>;
+  /** By conversation. Absent = the screen labels people by role. */
+  rosters: Record<string, Roster>;
   openId: string | null;
   /** The engine is attached to it: only then a read mark reaches the server. */
   openedId: string | null;
@@ -30,6 +36,8 @@ const emptyState = (): ChatState => ({
   online: false,
   conversations: [],
   caseNumbers: {},
+  patientNames: {},
+  rosters: {},
   openId: null,
   openedId: null,
   keyUnavailable: {},
@@ -42,6 +50,8 @@ export class ChatSession {
   private state = emptyState();
   private readonly listeners = new Set<() => void>();
   private readonly askedRefs = new Set<string>();
+  /** By conversation: the last roster request; its answer is the only one that counts. */
+  private readonly askedRosters = new Map<string, { participants: string }>();
   private readonly sending = new Map<string, Promise<void>>();
   private readonly readSeqs = new Map<string, number>();
   private opening: Promise<boolean> = Promise.resolve(true);
@@ -52,6 +62,7 @@ export class ChatSession {
   constructor(
     private readonly gateway: ChatGateway,
     private readonly caseLabels: CaseLabelReader,
+    private readonly participants: ParticipantReader,
     private readonly newId: () => string,
     private readonly now: () => Date,
   ) {}
@@ -77,6 +88,7 @@ export class ChatSession {
     this.unsubscribe = null;
     this.gateway.stop();
     this.askedRefs.clear();
+    this.askedRosters.clear();
     this.sending.clear();
     this.readSeqs.clear();
     this.opening = Promise.resolve(true);
@@ -86,6 +98,8 @@ export class ChatSession {
   async open(conversationId: string): Promise<void> {
     const run = this.run;
     this.patch({ openId: conversationId, openedId: null, keyUnavailable: {} });
+    this.askedRosters.delete(conversationId);
+    this.readRoster();
     const opened = this.gateway.open(conversationId);
     this.opening = opened.then(
       () => true,
@@ -152,6 +166,7 @@ export class ChatSession {
       case 'conversations':
         this.patch({ conversations: this.withReadSeqs(event.items) });
         this.readCaseNumbers(event.items);
+        this.readRoster();
         return;
       case 'message':
         this.merge(event.conversationId, [event.message]);
@@ -238,13 +253,39 @@ export class ChatSession {
         (labels) => {
           if (run !== this.run) return;
           const caseNumbers = { ...this.state.caseNumbers };
-          labels.forEach(({ ref, caseNumber }) => (caseNumbers[ref] = caseNumber));
-          this.patch({ caseNumbers });
+          const patientNames = { ...this.state.patientNames };
+          for (const label of labels) {
+            caseNumbers[label.ref] = label.caseNumber;
+            const name = patientNameOf(label);
+            if (name) patientNames[label.ref] = name;
+          }
+          this.patch({ caseNumbers, patientNames });
         },
         // Without the number the line shows the "case without number" text; the list stays.
         () => undefined,
       );
     }
+  }
+
+  /** Asks who is who in the open conversation, once per set of participants until it is opened again. */
+  private readRoster(): void {
+    const conversation = this.state.conversations.find((c) => c.id === this.state.openId);
+    if (!conversation?.externalRef) return;
+    const { id, externalRef } = conversation;
+    const participants = conversation.participants.map((p) => `${p.account}:${p.role}`).sort().join();
+    if (this.askedRosters.get(id)?.participants === participants) return;
+    const asked = { participants };
+    this.askedRosters.set(id, asked);
+    const run = this.run;
+    const write = (roster: Roster | null) => {
+      if (run !== this.run || this.askedRosters.get(id) !== asked) return;
+      const rosters = { ...this.state.rosters };
+      if (roster) rosters[id] = roster;
+      else delete rosters[id];
+      this.patch({ rosters });
+    };
+    // Without it the screen labels people by role; a name read before is not kept either.
+    this.participants.read(id, externalRef).then(write, () => write(null));
   }
 
   /** A list read before the engine saw our mark must not bring the unread back. */

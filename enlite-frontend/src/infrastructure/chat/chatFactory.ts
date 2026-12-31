@@ -5,6 +5,7 @@ import { ENV } from '@infrastructure/config/env';
 import { FirebaseAuthService } from '@infrastructure/services/FirebaseAuthService';
 import { CaseLabelsApiService } from './CaseLabelsApiService';
 import { ChatServiceApi } from './ChatServiceApi';
+import { ParticipantsApiService } from './ParticipantsApiService';
 
 export async function createChatSession(): Promise<ChatSession> {
   const { CHAT_BASE_URL: baseUrl, CHAT_API_KEY: apiKey } = ENV;
@@ -13,5 +14,11 @@ export async function createChatSession(): Promise<ChatSession> {
   const authService = new FirebaseAuthService();
   const getToken = () => authService.getIdToken();
   const gateway = new EngineChatGateway({ baseUrl, apiKey, getToken, api: new ChatServiceApi(baseUrl, getToken) });
-  return new ChatSession(gateway, new CaseLabelsApiService(), () => crypto.randomUUID(), () => new Date());
+  return new ChatSession(
+    gateway,
+    new CaseLabelsApiService(),
+    new ParticipantsApiService(),
+    () => crypto.randomUUID(),
+    () => new Date(),
+  );
 }
