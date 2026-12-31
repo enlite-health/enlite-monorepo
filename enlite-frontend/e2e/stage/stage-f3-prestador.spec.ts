@@ -28,6 +28,8 @@ test('F3: worker registers with address, documents and confirmed phone @regressi
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/register/, { timeout: 60_000 });
 
+  // Not fillGeneralInfo (helpers/worker-registration-ui-helper.ts) on purpose: that helper uses fill() and the
+  // emulator's fixed OTP; the stage proof must type like a person, read each value back and use the stage OTP secret.
   await page.goto('/worker/profile?tab=general');
   await typeInto(page, page.locator('#fullName'), 'Prestador');
   await typeInto(page, page.locator('#lastName'), `Stage${stamp()} QA`);
