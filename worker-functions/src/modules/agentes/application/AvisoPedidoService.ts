@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { frontendBaseUrl } from '@shared/utils/vacancyUrls';
 
 /**
  * Aviso do pedido do Sol (spec 078, M3b-2, decisão 25 / itens 53, 55, 57).
@@ -48,7 +49,7 @@ export function lerConfigAviso(env: NodeJS.ProcessEnv = process.env): AvisoConfi
     from: env.SOL_TWILIO_FROM?.trim() || null,
     contentSid: env.SOL_TWILIO_CONTENT_SID_GRAVE?.trim() || null,
     destinatarios,
-    linkBase: env.FRONTEND_URL?.trim().replace(/\/+$/, '') || null,
+    linkBase: frontendBaseUrl(env) ?? null,
     reenvioHoras: Number.isFinite(horas) && horas > 0 ? horas : REENVIO_HORAS_PADRAO,
   };
 }

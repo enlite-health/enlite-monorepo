@@ -1,10 +1,22 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { VACANCY_URL_BASE, vacancyPublicUrl, vacancyPrescreeningUrl } from '../vacancyUrls';
+import { vacancyPublicUrl, vacancyPrescreeningUrl } from '../vacancyUrls';
 
 describe('vacancyUrls (spec 120)', () => {
+  const originalFrontendUrl = process.env.FRONTEND_URL;
+  beforeEach(() => { delete process.env.FRONTEND_URL; });
+  afterAll(() => {
+    if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = originalFrontendUrl;
+  });
+
+  it('uses FRONTEND_URL when set, so a stage link never opens production', () => {
+    process.env.FRONTEND_URL = 'https://qas.enlite.health/';
+    expect(vacancyPublicUrl('job-1')).toBe('https://qas.enlite.health/vacantes/job-1');
+    expect(vacancyPrescreeningUrl('job-1')).toBe('https://qas.enlite.health/vacantes/job-1/prescreening');
+  });
+
   it('monta a URL pública e a do pré-screening a partir da mesma base', () => {
-    expect(VACANCY_URL_BASE).toBe('https://app.enlite.health/vacantes');
     expect(vacancyPublicUrl('job-1')).toBe('https://app.enlite.health/vacantes/job-1');
     expect(vacancyPrescreeningUrl('job-1')).toBe('https://app.enlite.health/vacantes/job-1/prescreening');
   });

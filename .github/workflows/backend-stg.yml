@@ -116,6 +116,9 @@ jobs:
           region: ${{ env.REGION }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
           image: "${{ env.REGISTRY_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}"
+          # Country RLS is OFF for now (D1062, 2026-12-31), same values as production: with it on, a worker
+          # session carries no country and the app gets zero shifts. To turn it back on: DB_USER=enlite_runtime,
+          # DB_PASSWORD=enlite-runtime-db-password, COUNTRY_RLS_ENABLED=true, after workers can read their own rows.
           # ── ABAC país (4.1): DB_USER=enlite_runtime é a VIRADA (enlite_app é owner
           # e ignora as policies). ⚠️ MIGRATIONS precisam do OWNER: o runner do boot
           # usa DB_MIGRATION_USER/PASSWORD (=enlite_app) — sem isso a 1ª migration
@@ -167,10 +170,10 @@ jobs:
             CORS_ALLOWED_ORIGINS=https://qas.enlite.health
             DB_HOST=/cloudsql/${{ secrets.GCP_PROJECT_ID }}:southamerica-west1:enlite-ar-db
             DB_NAME=enlite_ar
-            DB_USER=enlite_runtime
+            DB_USER=enlite_app
             DB_SYSTEM_USER=enlite_system
             DB_MIGRATION_USER=enlite_app
-            COUNTRY_RLS_ENABLED=true
+            COUNTRY_RLS_ENABLED=false
             PERMISSION_CATALOG_SYNC_ENABLED=true
             PERMISSION_ENGINE_ENABLED=true
             PERMISSION_ENFORCED_ROUTES=admin.analytics;admin.dedup;admin.encuadre;admin.integrations;admin.messaging;admin.patients;admin.permissions;admin.recruitment;admin.test_fixtures;admin.users;admin.vacancies;admin.workers
@@ -199,6 +202,9 @@ jobs:
             ENQUADRE_CALENDAR_ID_AR=stage-fake-enquadre@enlite.invalid
             ENQUADRE_GUEST_POLICY=all
             ENLITE_DEPLOY_ENV=stage
+            FRONTEND_URL=https://qas.enlite.health
+            ACCOUNT_LINK_PUBLIC_BASE_URL=https://worker-functions-vtf37eainq-tl.a.run.app
+            REGUA_LINK_PUBLIC_BASE_URL=https://worker-functions-vtf37eainq-tl.a.run.app
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
             PRESCREENING_SERVICE_URL=${{ steps.urls.outputs.prescreening_url }}
@@ -206,7 +212,7 @@ jobs:
             ATTENDANCE_SERVICE_URL=${{ steps.urls.outputs.attendance_url }}
             WORKER_DEVICE_ALLOWED_SAS=mobile-bff-sa@enlite-stg.iam.gserviceaccount.com
           secrets: |
-            DB_PASSWORD=enlite-runtime-db-password:latest
+            DB_PASSWORD=enlite-ar-db-password:latest
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
             DB_MIGRATION_PASSWORD=enlite-ar-db-password:latest
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest

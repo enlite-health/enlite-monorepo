@@ -1,4 +1,5 @@
 import { vacancyPublicUrl } from '@shared/utils/vacancyUrls';
+import { FakeShortIoClient } from './FakeShortIoClient';
 import { ShortIoClient } from './ShortIoClient';
 
 export type SocialChannel = 'facebook' | 'instagram' | 'whatsapp' | 'linkedin' | 'site';
@@ -17,15 +18,19 @@ export interface BuildShortLinkResult {
 }
 
 export class ShortLinkService {
-  private readonly client: ShortIoClient;
+  private readonly client: Pick<ShortIoClient, 'createLink' | 'deleteLink'>;
   private readonly domain: string;
 
-  constructor(apiKey: string, domain: string, baseUrl?: string) {
-    this.client = new ShortIoClient({ apiKey, domain, baseUrl });
+  constructor(apiKey: string, domain: string, baseUrl?: string, client?: FakeShortIoClient) {
+    this.client = client ?? new ShortIoClient({ apiKey, domain, baseUrl });
     this.domain = domain;
   }
 
   static fromEnv(): ShortLinkService | null {
+    // Same switch as `createAdmissionExternals`: the stage calls no real third party, and the app lists only vacancies with a `site` link.
+    if (process.env.ADMISSION_EXTERNALS === 'fake' && process.env.ENLITE_DEPLOY_ENV === 'stage') {
+      return new ShortLinkService('', '', undefined, new FakeShortIoClient());
+    }
     const apiKey = process.env.SHORT_IO_API_KEY;
     const domain = process.env.SHORT_IO_DOMAIN;
     if (!apiKey || !domain) return null;

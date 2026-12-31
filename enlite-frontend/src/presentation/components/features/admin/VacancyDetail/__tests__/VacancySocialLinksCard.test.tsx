@@ -110,14 +110,14 @@ describe('VacancySocialLinksCard', () => {
     it('case_number LEGADO (<1000): preview sem prefixo "EN" — "caso748-3"', () => {
       render(<VacancySocialLinksCard {...baseProps} caseNumber={748} vacancyNumber={3} />);
       expect(
-        screen.getByText('https://app.enlite.health/vacantes/caso748-3'),
+        screen.getByText(`${window.location.origin}/vacantes/caso748-3`),
       ).toBeInTheDocument();
     });
 
     it('case_number NATIVO (≥1000): preview COM prefixo "EN" — "casoEN1234-1" (o slug que o SLUG_REGEX do T066 aceita)', () => {
       render(<VacancySocialLinksCard {...baseProps} caseNumber={1234} vacancyNumber={1} />);
       expect(
-        screen.getByText('https://app.enlite.health/vacantes/casoEN1234-1'),
+        screen.getByText(`${window.location.origin}/vacantes/casoEN1234-1`),
       ).toBeInTheDocument();
     });
 
