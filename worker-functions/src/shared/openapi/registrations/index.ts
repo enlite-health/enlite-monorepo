@@ -22,6 +22,7 @@ import './adminItineraryWrite';
 import './adminSubstitutionRequests';
 import './adminPresence';
 import './adminSetup';
+import './adminChat';
 import './adminShiftChangeRequests';
 import './adminSocialLinks';
 import './adminStaffDirectory';

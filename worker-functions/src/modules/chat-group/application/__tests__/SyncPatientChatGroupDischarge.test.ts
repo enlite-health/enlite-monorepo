@@ -19,7 +19,7 @@ class FakeChat implements ChatOrdersPort {
   async reopen() { this.state = 'open'; }
   async close() { this.state = 'closed'; }
   async listParticipants() {
-    return [...this.rows].filter(([, row]) => row.leftAt === null).map(([personId, { role }]) => ({ personId, role }));
+    return [...this.rows].filter(([, row]) => row.leftAt === null).map(([personId, { role }]) => ({ personId, role, account: null }));
   }
   async addParticipant(_: string, personId: string, role: ParticipantRole) {
     this.rows.set(personId, { role, leftAt: null });

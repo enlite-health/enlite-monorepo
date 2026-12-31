@@ -99,8 +99,6 @@ describe('SCREEN_REGISTRY — paridade com o catálogo do back', () => {
       // rota própria em `App.tsx` por desenho (não é uma tela, é uma chamada de fundo).
       'own_presence:update',
       'patient:write',
-      // spec 134: `patient_chat:join` only decides who is put in the patient's chat group (back sync); no screen, no route.
-      'patient_chat:join',
       'patient_clinical:write',
       'patient_service_team:update',
       // Spec 051 (F1): trocar o status do paciente por fora da FSM. Decidida no back por
@@ -255,6 +253,11 @@ describe('screensByCell / containersOfTab / screenById', () => {
   it('spec 133: the shift change requests screen opens with the itinerary cell, which it shares with the patient detail', () => {
     expect(screenByRoute('/admin/turnos/pedidos')).toEqual({ id: 'shiftChangeRequests', route: '/admin/turnos/pedidos', cells: ['patient_itinerary:update'] });
     expect(todasAsCelulas().get('patient_itinerary:update')).toEqual(['patients.detail', 'shiftChangeRequests']);
+  });
+
+  it('spec 134: the chat inbox opens with the chat cell', () => {
+    expect(screenByRoute('/admin/chat')).toEqual({ id: 'chat', route: '/admin/chat', cells: ['patient_chat:join'] });
+    expect(todasAsCelulas().get('patient_chat:join')).toEqual(['chat']);
   });
 
   it('tela desconhecida é erro, não undefined silencioso', () => {

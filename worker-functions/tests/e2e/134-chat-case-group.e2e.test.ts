@@ -10,17 +10,17 @@
  *   E2E_CHAT_STACK=1 API_URL=http://localhost:8434 npx jest --config jest.config.e2e.js tests/e2e/134-chat-case-group
  */
 import { execFileSync } from 'child_process';
-import { readFileSync } from 'fs';
-import { createServer, request, type Server } from 'http';
+import { type Server } from 'http';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
+import { call, createStackAccount, startProxy, type Answer } from './helpers/chatStackHttp';
+import { insertPerson, insertSlot } from './helpers/adminChatFixtures';
 import { seedPatientDiagnosis } from './helpers/seedPatientDiagnosis';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const CHAT_URL = 'http://127.0.0.1:5170';
-const EMULATOR = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
 const SECRET = 'test-secret-for-e2e-only';
 const CALLER = 'test-caller:caller@demo-project.iam.gserviceaccount.com';
 const TENANT = '00000000-0000-0000-0000-000000000001';
@@ -29,43 +29,6 @@ const RUN = Date.now().toString(36);
 const uid = (name: string): string => `qa134e2e-${name}-${RUN}`;
 
 const suite = process.env.E2E_CHAT_STACK === '1' ? describe : describe.skip;
-
-interface Answer { status: number; body: any }
-
-async function call(url: string, method: string, headers: Record<string, string>, body?: unknown): Promise<Answer> {
-  const res = await fetch(url, {
-    method,
-    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
-}
-
-/** chat-service → worker-functions (`/v1/persons/*`) and worker-functions → chat-service (the rest). */
-function startProxy(): Promise<Server> {
-  const server = createServer((req, res) => {
-    const toWorkerFunctions = req.url!.startsWith('/v1/persons/');
-    const target = new URL(toWorkerFunctions ? API_URL : CHAT_URL);
-    const { authorization: _fake, host: _host, ...headers } = req.headers;
-    const forward = request(
-      {
-        hostname: target.hostname,
-        port: target.port,
-        path: req.url,
-        method: req.method,
-        headers: { ...headers, ...(toWorkerFunctions ? { 'x-internal-secret': SECRET } : { authorization: `Bearer ${CALLER}` }) },
-      },
-      (answer) => {
-        res.writeHead(answer.statusCode!, answer.headers);
-        answer.pipe(res);
-      },
-    );
-    forward.on('error', () => res.destroy()); // the other side is down
-    req.pipe(forward);
-  });
-  return new Promise((resolve) => server.listen(5180, '127.0.0.1', () => resolve(server)));
-}
 
 suite('134 case group, end to end', () => {
   const pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
@@ -87,19 +50,11 @@ suite('134 case group, end to end', () => {
     execFileSync('sh', [path.join(__dirname, 'helpers', 'chatStack134.sh'), command], { env: process.env, stdio: 'pipe' });
   };
 
-  const person = async (name: string): Promise<void> => {
-    persons[name] = await one(`INSERT INTO iam.person DEFAULT VALUES RETURNING id`);
-    await pool.query(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', $1, $2)`, [uid(name), persons[name]]);
-  };
-
   /** An account on the Auth emulator chat-service trusts, with the same uid as the login in worker-functions. */
   const signIn = async (name: string): Promise<void> => {
-    const project = /FIREBASE_PROJECT_ID=(.+)/.exec(readFileSync(path.join(process.env.E2E_CHAT_STACK_DIR!, 'chat134-f1', 'env'), 'utf8'))![1];
-    const account = { email: `${uid(name)}@example.test`, password: 'qa134-synthetic' };
-    const created = await call(`${EMULATOR}/projects/${project}/accounts?key=local`, 'POST', { authorization: 'Bearer owner' }, { localId: uid(name), ...account });
-    expect(created.status).toBe(200);
-    const signedIn = await call(`${EMULATOR}/accounts:signInWithPassword?key=local`, 'POST', {}, { ...account, returnSecureToken: true });
-    logins[name] = { authorization: `Bearer ${signedIn.body.idToken}` };
+    const account = { localId: uid(name), email: `${uid(name)}@example.test`, password: 'qa134-synthetic' };
+    const token = await createStackAccount(process.env.E2E_CHAT_STACK_DIR!, account);
+    logins[name] = { authorization: `Bearer ${await token()}` };
   };
 
   const staff = async (name: string, groupId: string): Promise<void> => {
@@ -108,12 +63,12 @@ suite('134 case group, end to end', () => {
       [uid(name)],
     );
     await pool.query(`INSERT INTO iam.user_groups (user_id, group_id, tenant_id, assigned_by) VALUES ($1, $2, $3, $1)`, [uid(name), groupId, TENANT]);
-    await person(name);
+    persons[name] = await insertPerson(pool, uid(name));
   };
 
   const provider = async (name: string): Promise<void> => {
     workers[name] = await one(`INSERT INTO workers (auth_uid, email, country) VALUES ($1::varchar, $1::varchar || '@e2e.local', 'AR') RETURNING id`, [uid(name)]);
-    await person(name);
+    persons[name] = await insertPerson(pool, uid(name));
     await signIn(name);
   };
 
@@ -167,7 +122,7 @@ suite('134 case group, end to end', () => {
   };
 
   beforeAll(async () => {
-    proxy = await startProxy();
+    proxy = await startProxy({ apiUrl: API_URL, chatUrl: CHAT_URL, internalSecret: SECRET, caller: CALLER });
 
     patientId = await one(
       `INSERT INTO patients (clickup_task_id, first_name, last_name, country, status) VALUES ($1, 'Paciente', 'Grupo QA', 'AR', 'PENDING_ADMISSION') RETURNING id`,
@@ -229,11 +184,7 @@ suite('134 case group, end to end', () => {
     }
     slots = [];
     for (const weekday of [1, 2]) {
-      slots.push(await one(
-        `INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
-         VALUES ($1, $2, '10:00', 240, '[2026-01-01,)'::daterange, 'qa134', 'qa134') ON CONFLICT DO NOTHING RETURNING id`,
-        [serviceId, weekday + 1],
-      ));
+      slots.push(await insertSlot(pool, serviceId, weekday + 1, '10:00', 240));
     }
 
     const probe = await call(`${CHAT_URL}/v1/conversations`, 'POST', { authorization: `Bearer ${CALLER}` }, { kind: 'case_providers', externalRef: patientRefOf(patientId) });

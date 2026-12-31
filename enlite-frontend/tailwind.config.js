@@ -40,10 +40,25 @@ export default {
           'ink-soft': '#9992af',
           'on-ink-muted': '#c3becf',
         },
+        // Chat inbox (spec 134, phase 14.1). Text pairs are kept at 7:1 by chatContrast.test.ts.
+        inbox: {
+          ink: '#0d054b',
+          muted: '#434c69',
+          brand: '#1f3da8',
+          solid: '#2447c2',
+          line: '#dfe4f4',
+          input: '#80879f',
+          page: '#f6f8ff',
+          soft: '#f3f5fd',
+          tint: '#edf1ff',
+          ring: '#c9d5f9',
+          disc: '#dbe3fc',
+        },
       },
       fontFamily: {
         poppins: ['Poppins', 'sans-serif'],
         lexend: ['Lexend', 'sans-serif'],
+        atkinson: ['"Atkinson Hyperlegible Next"', 'sans-serif'],
       },
       borderRadius: {
         'pill': '100px',

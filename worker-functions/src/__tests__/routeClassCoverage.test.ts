@@ -101,6 +101,7 @@ const FABRICAS = [
   'modules/case/interfaces/routes/itineraryDailyInternalRoutes',
   'modules/case/interfaces/routes/presenceAlertsInternalRoutes',
   'modules/case/interfaces/routes/therapeuticContactRemindersInternalRoutes',
+  'modules/chat-group/interfaces/adminChatRoutes',
   'modules/conversation/interfaces/routes/adminConversationRoutes',
   'modules/custos/interfaces/routes/adminCostsRoutes',
   'modules/identity/interfaces/adminAreaMembershipRoutes',
@@ -227,6 +228,6 @@ describe('T313 — cobertura de classe sobre os routers reais', () => {
       sem.push(...unclassifiedRoutes(rotas).map((r) => `${arquivo}: ${r.method} ${r.path}`));
     }
     expect(sem).toEqual([]);
-    expect(total).toBe(482); // +1 (24 h check of a blocked login: POST /workers/relink-check) | +1 (134: POST /persons/:personId/chat-push) | +1 (133: POST /v1/workers/:workerId/device/replaced) | +1 (134: GET /v1/persons/root) | +3 (133: adminShiftChangeRequestRoutes) | -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum) + 1 (123: POST /regua/steps/:id/fire) + 1 (123: POST /vacancies/:id/regua-signals/:signalId/resolve) + 3 (126: adminPayrollPeriodRoutes) + 4 (126: adminPresenceTimeRoutes) + 1 (126 F10: GET /presence-time/period/state) + 1 (126 F10: GET /presence-time/shifts)
+    expect(total).toBe(484); // +1 (134: POST /chat/participants, adminChatRoutes) | +1 (134: POST /chat/case-labels, adminChatRoutes) | +1 (24 h check of a blocked login: POST /workers/relink-check) | +1 (134: POST /persons/:personId/chat-push) | +1 (133: POST /v1/workers/:workerId/device/replaced) | +1 (134: GET /v1/persons/root) | +3 (133: adminShiftChangeRequestRoutes) | -4 (120 L6: publish-talentum POST/DELETE, sync-talentum, talentum-status saíram) | -1 (120 L17: POST /workers/sync-talentum saiu) | -1 (120 L15: POST /bulk-dispatch/talentum-incomplete saiu) | -1 (D923: POST /analytics/dedup/run saiu) | 458 (main) + 2 (095: talentum inbox) + 1 (077: alerta de presenca) + 2 (077: fila de revisao) + 1 (092: alerta de informe pendente) + 1 (114: eventos do prescreening-service) + 1 (114: carga da vaga no prescreening-service) + 1 (114: elegibilidade do prescreening) + 1 (116: notas por pergunta do pre-screening) + 1 (120: lembrete do prescreening) + 1 (120: POST /vacancies/:id/publish, sem Talentum) + 1 (123: POST /regua/steps/:id/fire) + 1 (123: POST /vacancies/:id/regua-signals/:signalId/resolve) + 3 (126: adminPayrollPeriodRoutes) + 4 (126: adminPresenceTimeRoutes) + 1 (126 F10: GET /presence-time/period/state) + 1 (126 F10: GET /presence-time/shifts)
   });
 });

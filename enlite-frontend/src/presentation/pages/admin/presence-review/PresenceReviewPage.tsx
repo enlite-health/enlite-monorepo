@@ -14,6 +14,7 @@ import { Heading } from '@presentation/components/atoms/Heading';
 import { PageContainer } from '@presentation/components/atoms/PageContainer';
 import { Text } from '@presentation/components/atoms/Text';
 import { FormField } from '@presentation/components/molecules/FormField';
+import { NoAccessNotice } from '@presentation/components/molecules/NoAccessNotice/NoAccessNotice';
 import { InlineLoadingState } from '@presentation/components/molecules/InlineLoadingState/InlineLoadingState';
 import {
   AdminPresenceReviewApiService,
@@ -162,14 +163,7 @@ export function PresenceReviewPage(): JSX.Element {
     );
   }
   if (semAcesso || carga === 'forbidden') {
-    return (
-      <PageContainer>
-        <div data-testid="presence-no-access" role="alert" className="space-y-1">
-          <Heading level={1}>{t('admin.presenceReview.noAccess.title')}</Heading>
-          <Text size="sm" color="tertiary">{t('admin.presenceReview.noAccess.message')}</Text>
-        </div>
-      </PageContainer>
-    );
+    return <NoAccessNotice testId="presence-no-access" title={t('admin.presenceReview.noAccess.title')} message={t('admin.presenceReview.noAccess.message')} messageColor="tertiary" />;
   }
 
   return (

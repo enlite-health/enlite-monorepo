@@ -12,6 +12,7 @@ import { FeatureRouteGate } from './components/features/access';
 import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { CrashNow } from './components/RouteErrorBoundary/__CrashNow';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { ChatDocumentBoundary } from './components/features/chat/ChatDocumentBoundary';
 
 // Import direto — páginas e layout carregam junto com o bundle admin
 import { AdminLayout } from './components/templates/AdminLayout/AdminLayout';
@@ -76,6 +77,7 @@ const PrescreeningPage = lazyWithRetry(() => import('./pages/public/Prescreening
 // Public B2C patient intake (Task 2) — no auth, outside the admin shell.
 // Same page, parametrized by country; wrapped so each lazy module is a
 // zero-arg component (the prop is bound here) and keeps chunk-retry.
+const ChatPage = lazyWithRetry(() => import('./pages/admin/chat/ChatPage').then(m => ({ default: m.ChatPage })));
 const AdmisionArPage = lazyWithRetry(() =>
   import('./pages/public/AdmisionPage').then((m) => ({
     default: () => <m.default country="AR" />,
@@ -149,7 +151,7 @@ export function App() {
       <NewVersionBanner />
       <Toaster />
       <InviteProgressPanel />
-      <Routes>
+      <ChatDocumentBoundary><Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/no-access" element={<NoAccessPage />} />
         <Route path={WORKER_ACCOUNT_CHECK_ROUTE} element={<WorkerAccountCheckPage />} />
@@ -322,6 +324,8 @@ export function App() {
           <Route path="presencia/revision" element={<PresenceReviewPage />} />
           {/* Spec 133 (B2): the caregivers' shift change requests. No `screen:*` key: the lock is the cell `patient_itinerary:update`, on the page and on the API. */}
           <Route path="turnos/pedidos" element={<ShiftChangeRequestsPage />} />
+          {/* Spec 134: staff chat, locked by the cell `patient_chat:join`. Lazy, so the chat stays out of the main bundle. */}
+          <Route path="chat" element={<Suspense fallback={<AdminFallback />}><ChatPage /></Suspense>} />
           {/* Spec 082 (painel de custos): só pela URL, SEM item de menu (DF-2). A trava é a célula `platform_costs:read`, na página e na API. */}
           <Route path="custos" element={<CustosPage />} />
           {/* Painel de acessos — cada página se fecha sozinha em `permission_management:read` (AccessGate). */}
@@ -335,7 +339,7 @@ export function App() {
         </Route>
         {/* Catch-all: rota desconhecida redireciona para home */}
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes></ChatDocumentBoundary>
     </BrowserRouter>
   );
 }

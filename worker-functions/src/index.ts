@@ -74,6 +74,8 @@ import { buildWorkerShiftChangeRequestController } from '@modules/case/interface
 import { buildDailyWorkerNotices, buildWorkerNoticesMeController } from '@modules/worker/interfaces/controllers/buildWorkerNotices';
 import { ShiftChangeReviewController } from '@modules/case/interfaces/controllers/ShiftChangeReviewController';
 import { createAdminShiftChangeRequestRoutes } from '@modules/case/interfaces/routes/adminShiftChangeRequestRoutes';
+import { ChatCaseLabelsController } from '@modules/chat-group/interfaces/ChatCaseLabelsController';
+import { createAdminChatRoutes } from '@modules/chat-group/interfaces/adminChatRoutes';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
@@ -959,6 +961,9 @@ app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewControll
 
 // ========== Shift change requests of the caregivers (spec 133 B2) — cell patient_itinerary:update ==========
 app.use('/api/admin', createAdminShiftChangeRequestRoutes(new ShiftChangeReviewController(), authMiddleware, permissionMiddleware));
+
+// ========== Panel chat: case number of each conversation (spec 134) — cell patient_chat:join ==========
+app.use('/api/admin', createAdminChatRoutes(new ChatCaseLabelsController(), authMiddleware, permissionMiddleware));
 
 // ========== Ajuste de hora da coordenação (spec 126 F5) — células presence_time:request e presence_time:decide ==========
 app.use('/api/admin', createAdminPresenceTimeRoutes(new PresenceTimeController(), authMiddleware, permissionMiddleware));

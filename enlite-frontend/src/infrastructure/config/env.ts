@@ -9,6 +9,9 @@ export const ENV = {
   FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID || '',
   FIREBASE_AUTH_EMULATOR: import.meta.env.VITE_FIREBASE_AUTH_EMULATOR || '',
   CLARITY_PROJECT_ID: import.meta.env.VITE_CLARITY_PROJECT_ID || '',
+  // Staff chat (spec 134). No default on purpose: absent means the screen shows its error state.
+  CHAT_BASE_URL: import.meta.env.VITE_CHAT_BASE_URL || '',
+  CHAT_API_KEY: import.meta.env.VITE_CHAT_API_KEY || '',
   // Public patient intake (Task 1) — lead scheduling step (decisão D8).
   // Mode selects the LeadSchedulingProvider impl: 'embed' (Google Appointment
   // Schedule iframe, now) | 'native' (backend slot finder via DWD, future).
