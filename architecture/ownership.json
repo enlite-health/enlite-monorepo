@@ -1519,7 +1519,14 @@
    "entry": "index",
    "method": "POST",
    "path": "/api/admin/chat/case-labels",
-   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:16",
+   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:19",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/chat/participants",
+   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:20",
    "owner": "patient"
   },
   {

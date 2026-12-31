@@ -1,6 +1,6 @@
 /**
- * POST /api/admin/chat/case-labels — case number of each chat conversation of the panel (spec 134). A read sent by POST
- * because 100 uuids do not fit well in a URL. The cell is on the ROUTE. Logs carry counts only.
+ * POST /api/admin/chat/case-labels — case number and patient name of each chat conversation of the panel (spec 134). A read sent by POST
+ * because 100 uuids do not fit well in a URL. The cell of the route opens the door; the name has its own. Logs carry counts only.
  */
 import type { Request, Response } from 'express';
 import type { Pool } from 'pg';
@@ -30,7 +30,7 @@ export class ChatCaseLabelsController {
     if (!actorUid) return void res.status(401).json({ success: false, code: 'UNAUTHENTICATED' });
     try {
       const useCase = (this.useCaseMemo ??= buildReadCaseLabelsUseCase());
-      const labels = await useCase.execute({ actorUid, refs: body.data.refs });
+      const labels = await useCase.execute({ actorUid, refs: body.data.refs, cells: req.permissionCells ?? null });
       logger.info({ msg: 'chat_case_labels_read', asked: body.data.refs.length, found: labels.length });
       res.status(200).json({ success: true, data: { labels } });
     } catch (err: unknown) {
