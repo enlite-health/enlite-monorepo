@@ -9,7 +9,7 @@ import { backendUrl } from './lancamento-e2e-helper';
 import { derivacaoToken } from './derivacao-e2e-helper';
 import { digitarDataNoCampo } from './itinerario-aba-e2e-helper';
 import { sqlComVars } from './sql-com-vars';
-import { escolherNoComboPorValor, escolherPrimeiroNoCombo } from './combobox';
+import { escolherNoComboPorValor } from './combobox';
 
 export type Duracao = 'ONE_DAY' | 'DAYS' | 'PERMANENT';
 
@@ -76,7 +76,11 @@ export async function paso3UnaPersona(page: Page, workerId?: string): Promise<vo
   await expect(modo).toHaveAttribute('data-selected', 'true');
   const seletor = page.getByTestId('substitucion-persona');
   if (workerId) await escolherNoComboPorValor(page, seletor, workerId);
-  else expect(await escolherPrimeiroNoCombo(page, seletor)).toBe(true);
+  else {
+    // Single choice: the list closes by itself; an Escape here (escolherPrimeiroNoCombo) closes the whole flow modal.
+    await seletor.click();
+    await page.locator('ul[role="listbox"] li[role="option"] button').first().click();
+  }
   await expect(page.getByTestId('substitucion-persona-elegida')).toBeVisible();
 }
 
