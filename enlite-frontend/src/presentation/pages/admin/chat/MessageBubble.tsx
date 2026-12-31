@@ -40,7 +40,7 @@ export function MessageBubble({ entry, mine, author, delivery, onRetry }: Props)
   return (
     <div data-testid="chat-message" data-mine={mine} className={`flex items-start gap-3 ${mine ? 'justify-end' : ''}`}>
       {!mine && (author ? (
-        <PersonAvatar uid={author.uid} name={author.avatarName} size={28} colorClassName="bg-inbox-solid" />
+        <PersonAvatar uid={author.uid} name={author.avatarName} size={28} colorClassName="bg-inbox-solid" className="self-end" />
       ) : (
         <span className="w-7 shrink-0" />
       ))}
