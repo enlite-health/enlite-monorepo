@@ -9,12 +9,10 @@
  *   PORT=8434 sh tests/e2e/helpers/chatStack134.sh api &
  *   E2E_CHAT_STACK=1 API_URL=http://localhost:8434 npx jest --config jest.config.e2e.js tests/e2e/134-chat-roster
  */
-import { readFileSync } from 'fs';
 import { type Server } from 'http';
-import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
-import { call, startProxy, type Answer } from './helpers/chatStackHttp';
+import { call, createStackAccount, startProxy, type Answer } from './helpers/chatStackHttp';
 import {
   garantirCelulas, grupoComCelulas, limparIamFixtures, montarAppDeFamilia, removerCelulasCriadas, tokenMock, TENANT_E2E, type AppDeFamilia,
 } from './helpers/permissionFamilyHarness';
@@ -24,7 +22,6 @@ const API_URL = process.env.API_URL || 'http://localhost:8080';
 const STACK_DIR = process.env.E2E_CHAT_STACK_DIR ?? '';
 const CHAT_URL = 'http://127.0.0.1:5170';
 const PROXY = 'http://127.0.0.1:5180';
-const EMULATOR = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
 const CALLER = 'test-caller:caller@demo-project.iam.gserviceaccount.com';
 const TAG = `qa134ros-${Date.now().toString(36)}`;
 
@@ -41,11 +38,8 @@ type Actor = keyof typeof actors;
 
 /** The accounts of the conversation as chat-service gives them to the panel: the key the screen joins the names by. */
 async function accountsSeenBy(uid: string, conversationId: string): Promise<string[]> {
-  const project = /^FIREBASE_PROJECT_ID=(.+)$/m.exec(readFileSync(path.join(STACK_DIR, 'chat134-f1', 'env'), 'utf8'))![1];
-  const account = { email: `${uid}@example.test`, password: 'qa134-synthetic' };
-  expect((await call(`${EMULATOR}/projects/${project}/accounts?key=local`, 'POST', { authorization: 'Bearer owner' }, { localId: uid, ...account })).status).toBe(200);
-  const signedIn = await call(`${EMULATOR}/accounts:signInWithPassword?key=local`, 'POST', {}, { ...account, returnSecureToken: true });
-  const mine = await call(`${CHAT_URL}/v1/me/conversations`, 'GET', { authorization: `Bearer ${signedIn.body.idToken}` });
+  const token = await createStackAccount(STACK_DIR, { localId: uid, email: `${uid}@example.test`, password: 'qa134-synthetic' });
+  const mine = await call(`${CHAT_URL}/v1/me/conversations`, 'GET', { authorization: `Bearer ${await token()}` });
   expect(mine.status).toBe(200);
   return mine.body.conversations.find((c: { id: string }) => c.id === conversationId).participants.map((p: { account: string }) => p.account);
 }

@@ -5,9 +5,9 @@
 import { execFile, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { call as edge, createStackAccount } from '../../../worker-functions/tests/e2e/helpers/chatStackHttp';
 
 export const CHAT = 'http://127.0.0.1:5170';
-const EMULATOR = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
 const CALLER = 'test-caller:caller@demo-project.iam.gserviceaccount.com';
 const TENANT = '00000000-0000-0000-0000-000000000001';
 const WORKER_FUNCTIONS = fileURLToPath(new URL('../../../worker-functions/', import.meta.url));
@@ -72,34 +72,20 @@ function sql(query: string): Promise<string> {
 }
 
 async function call(url: string, method: string, authorization: string, body?: unknown): Promise<any> {
-  const res = await fetch(url, {
-    method,
-    headers: { authorization, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
+  const res = await edge(url, method, { authorization }, body);
   // Path and status only: a body may carry a token or a key.
-  if (!res.ok) throw new Error(`${method} ${new URL(url).pathname} status ${res.status}`);
-  return text ? JSON.parse(text) : null;
+  if (res.status >= 300) throw new Error(`${method} ${new URL(url).pathname} status ${res.status}`);
+  return res.body;
 }
 
 /** An account on the emulator the services trust, with the person root `worker-functions` answers for it. */
 async function account(name: string, run: string, claims?: Record<string, string>): Promise<Account> {
-  const project = execFileSync('sed', ['-n', 's/^FIREBASE_PROJECT_ID=//p', path.join(env('E2E_CHAT_STACK_DIR'), 'chat134-f1', 'env')])
-    .toString()
-    .trim();
   const uid = `${name}.${run}`;
   const email = `${uid}@example.test`;
   const password = 'qa134-synthetic';
-  const accounts = `${EMULATOR}/projects/${project}/accounts`;
-  await call(`${accounts}?key=local`, 'POST', 'Bearer owner', { localId: uid, email, password });
-  if (claims) {
-    await call(`${accounts}:update?key=local`, 'POST', 'Bearer owner', { localId: uid, customAttributes: JSON.stringify(claims) });
-  }
+  const token = await createStackAccount(env('E2E_CHAT_STACK_DIR'), { localId: uid, email, password }, claims);
   const personId = await sql(`INSERT INTO iam.person DEFAULT VALUES RETURNING id;`);
   await sql(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', '${uid}', '${personId}');`);
-  const token = async (): Promise<string> =>
-    (await call(`${EMULATOR}/accounts:signInWithPassword?key=local`, 'POST', '', { email, password, returnSecureToken: true })).idToken;
   return { uid, email, password, personId, token };
 }
 

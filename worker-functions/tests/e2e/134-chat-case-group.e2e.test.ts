@@ -10,18 +10,16 @@
  *   E2E_CHAT_STACK=1 API_URL=http://localhost:8434 npx jest --config jest.config.e2e.js tests/e2e/134-chat-case-group
  */
 import { execFileSync } from 'child_process';
-import { readFileSync } from 'fs';
 import { type Server } from 'http';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
-import { call, startProxy, type Answer } from './helpers/chatStackHttp';
+import { call, createStackAccount, startProxy, type Answer } from './helpers/chatStackHttp';
 import { seedPatientDiagnosis } from './helpers/seedPatientDiagnosis';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const API_URL = process.env.API_URL || 'http://localhost:8080';
 const CHAT_URL = 'http://127.0.0.1:5170';
-const EMULATOR = 'http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1';
 const SECRET = 'test-secret-for-e2e-only';
 const CALLER = 'test-caller:caller@demo-project.iam.gserviceaccount.com';
 const TENANT = '00000000-0000-0000-0000-000000000001';
@@ -58,12 +56,9 @@ suite('134 case group, end to end', () => {
 
   /** An account on the Auth emulator chat-service trusts, with the same uid as the login in worker-functions. */
   const signIn = async (name: string): Promise<void> => {
-    const project = /FIREBASE_PROJECT_ID=(.+)/.exec(readFileSync(path.join(process.env.E2E_CHAT_STACK_DIR!, 'chat134-f1', 'env'), 'utf8'))![1];
-    const account = { email: `${uid(name)}@example.test`, password: 'qa134-synthetic' };
-    const created = await call(`${EMULATOR}/projects/${project}/accounts?key=local`, 'POST', { authorization: 'Bearer owner' }, { localId: uid(name), ...account });
-    expect(created.status).toBe(200);
-    const signedIn = await call(`${EMULATOR}/accounts:signInWithPassword?key=local`, 'POST', {}, { ...account, returnSecureToken: true });
-    logins[name] = { authorization: `Bearer ${signedIn.body.idToken}` };
+    const account = { localId: uid(name), email: `${uid(name)}@example.test`, password: 'qa134-synthetic' };
+    const token = await createStackAccount(process.env.E2E_CHAT_STACK_DIR!, account);
+    logins[name] = { authorization: `Bearer ${await token()}` };
   };
 
   const staff = async (name: string, groupId: string): Promise<void> => {
