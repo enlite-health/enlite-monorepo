@@ -15,6 +15,7 @@ import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
 import { call, createStackAccount, startProxy, type Answer } from './helpers/chatStackHttp';
+import { insertPerson, insertSlot } from './helpers/adminChatFixtures';
 import { seedPatientDiagnosis } from './helpers/seedPatientDiagnosis';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -49,11 +50,6 @@ suite('134 case group, end to end', () => {
     execFileSync('sh', [path.join(__dirname, 'helpers', 'chatStack134.sh'), command], { env: process.env, stdio: 'pipe' });
   };
 
-  const person = async (name: string): Promise<void> => {
-    persons[name] = await one(`INSERT INTO iam.person DEFAULT VALUES RETURNING id`);
-    await pool.query(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', $1, $2)`, [uid(name), persons[name]]);
-  };
-
   /** An account on the Auth emulator chat-service trusts, with the same uid as the login in worker-functions. */
   const signIn = async (name: string): Promise<void> => {
     const account = { localId: uid(name), email: `${uid(name)}@example.test`, password: 'qa134-synthetic' };
@@ -67,12 +63,12 @@ suite('134 case group, end to end', () => {
       [uid(name)],
     );
     await pool.query(`INSERT INTO iam.user_groups (user_id, group_id, tenant_id, assigned_by) VALUES ($1, $2, $3, $1)`, [uid(name), groupId, TENANT]);
-    await person(name);
+    persons[name] = await insertPerson(pool, uid(name));
   };
 
   const provider = async (name: string): Promise<void> => {
     workers[name] = await one(`INSERT INTO workers (auth_uid, email, country) VALUES ($1::varchar, $1::varchar || '@e2e.local', 'AR') RETURNING id`, [uid(name)]);
-    await person(name);
+    persons[name] = await insertPerson(pool, uid(name));
     await signIn(name);
   };
 
@@ -188,11 +184,7 @@ suite('134 case group, end to end', () => {
     }
     slots = [];
     for (const weekday of [1, 2]) {
-      slots.push(await one(
-        `INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
-         VALUES ($1, $2, '10:00', 240, '[2026-01-01,)'::daterange, 'qa134', 'qa134') ON CONFLICT DO NOTHING RETURNING id`,
-        [serviceId, weekday + 1],
-      ));
+      slots.push(await insertSlot(pool, serviceId, weekday + 1, '10:00', 240));
     }
 
     const probe = await call(`${CHAT_URL}/v1/conversations`, 'POST', { authorization: `Bearer ${CALLER}` }, { kind: 'case_providers', externalRef: patientRefOf(patientId) });

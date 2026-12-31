@@ -14,8 +14,10 @@ import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
 import { call, createStackAccount, startProxy, type Answer } from './helpers/chatStackHttp';
 import {
-  garantirCelulas, grupoComCelulas, limparIamFixtures, montarAppDeFamilia, removerCelulasCriadas, tokenMock, TENANT_E2E, type AppDeFamilia,
+  garantirCelulas, limparIamFixtures, removerCelulasCriadas, tokenMock, type AppDeFamilia,
 } from './helpers/permissionFamilyHarness';
+import { insertPerson, insertSlot, insertStaffWithCells, mountAdminChat } from './helpers/adminChatFixtures';
+import { alocar, hojeOp } from './helpers/itinerario058bDb';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -58,11 +60,6 @@ suite('134 chat roster, through the edge', () => {
 
   const one = async (sql: string, values: unknown[] = []): Promise<string> => (await pool.query<{ id: string }>(sql, values)).rows[0].id;
 
-  const person = async (name: string, uid: string): Promise<void> => {
-    persons[name] = await one(`INSERT INTO iam.person DEFAULT VALUES RETURNING id`);
-    await pool.query(`INSERT INTO iam.person_login (provider, uid, person_id) VALUES ('firebase', $1, $2)`, [uid, persons[name]]);
-  };
-
   const post = (actor: Actor, route: string, body: unknown, base = app.url): Promise<Answer> =>
     call(`${base}/api/admin/chat/${route}`, 'POST', { authorization: tokenMock(actors[actor].uid) }, body);
   const roster = (actor: Actor, base?: string): Promise<Answer> => post(actor, 'participants', { conversationId, ref }, base);
@@ -84,12 +81,8 @@ suite('134 chat roster, through the edge', () => {
     createdCells = await garantirCelulas(pool, ALL_CELLS, 'Pacientes');
 
     for (const [name, actor] of Object.entries(actors)) {
-      await pool.query(
-        `INSERT INTO users (firebase_uid, email, display_name, role, status, is_active, tenant_id) VALUES ($1, $2, $3, 'admin', 'ACTIVE', true, $4)`,
-        [actor.uid, `${actor.uid}@e2e.local`, actor.display, TENANT_E2E],
-      );
-      await grupoComCelulas(pool, { nome: actor.uid, uid: actor.uid, celulas: actor.cells.map((c) => c.split(':') as [string, string]), paises: ['AR'] });
-      await person(name, actor.uid);
+      await insertStaffWithCells(pool, { uid: actor.uid, display: actor.display, cells: actor.cells.map((c) => c.split(':') as [string, string]), countries: ['AR'] });
+      persons[name] = await insertPerson(pool, actor.uid);
     }
 
     const { KMSEncryptionService } = await import('../../src/shared/security/KMSEncryptionService');
@@ -99,7 +92,7 @@ suite('134 chat roster, through the edge', () => {
         `INSERT INTO workers (auth_uid, email, country, first_name_encrypted, last_name_encrypted) VALUES ($1::varchar, $1::varchar || '@e2e.local', 'AR', $2, $3) RETURNING id`,
         [`${TAG}-${name}`, await kms.encrypt('Prestador Canario'), await kms.encrypt(lastName)],
       );
-      await person(name, `${TAG}-${name}`);
+      persons[name] = await insertPerson(pool, `${TAG}-${name}`);
     }
 
     patientId = await one(
@@ -121,16 +114,8 @@ suite('134 chat roster, through the edge', () => {
     );
     // Only `first` has a shift: two weekdays on the same time range.
     for (const weekday of [3, 1]) {
-      const slotId = await one(
-        `INSERT INTO patient_itinerary_slot (contracted_service_id, weekday, start_time, duration_minutes, valid, created_by, updated_by)
-         VALUES ($1, $2, '08:00', 480, '[2026-01-01,)'::daterange, 'qa134', 'qa134') RETURNING id`,
-        [serviceId, weekday],
-      );
-      await pool.query(
-        `INSERT INTO patient_itinerary_assignment (slot_id, worker_id, application_id, valid_from, created_by, updated_by)
-         VALUES ($1, $2, $3, CURRENT_DATE, 'qa134', 'qa134')`,
-        [slotId, workers.first, applicationId],
-      );
+      const slotId = await insertSlot(pool, serviceId, weekday, '08:00', 480);
+      await alocar(pool, slotId, { workerId: workers.first, applicationId }, await hojeOp(pool));
     }
 
     const created = await call(`${CHAT_URL}/v1/conversations`, 'POST', { authorization: `Bearer ${CALLER}` }, { kind: 'case_providers', externalRef: ref });
@@ -141,12 +126,7 @@ suite('134 chat roster, through the edge', () => {
       expect(added.status).toBeLessThan(300);
     }
 
-    const { createAdminChatRoutes } = await import('../../src/modules/chat-group/interfaces/adminChatRoutes');
-    const { ChatCaseLabelsController } = await import('../../src/modules/chat-group/interfaces/ChatCaseLabelsController');
-    app = await montarAppDeFamilia({
-      enforcedRoutes: 'admin.patients',
-      montarRotas: ({ app: express, auth, permissions }) => express.use('/api/admin', createAdminChatRoutes(new ChatCaseLabelsController(), auth, permissions)),
-    });
+    app = await mountAdminChat();
   }, 120_000);
 
   afterAll(async () => {
@@ -212,14 +192,8 @@ suite('134 chat roster, through the edge', () => {
   it('without chat-service: 503 CHAT_UNAVAILABLE; a body outside the contract: 400', async () => {
     expect(await post('full', 'participants', { conversationId, ref, extra: 1 })).toEqual({ status: 400, body: { success: false, code: 'INVALID_BODY' } });
     const { ChatRosterController } = await import('../../src/modules/chat-group/interfaces/ChatRosterController');
-    const { createAdminChatRoutes } = await import('../../src/modules/chat-group/interfaces/adminChatRoutes');
-    const { ChatCaseLabelsController } = await import('../../src/modules/chat-group/interfaces/ChatCaseLabelsController');
     delete process.env.CHAT_SERVICE_URL;
-    const bareApp = await montarAppDeFamilia({
-      enforcedRoutes: 'admin.patients',
-      montarRotas: ({ app: express, auth, permissions }) =>
-        express.use('/api/admin', createAdminChatRoutes(new ChatCaseLabelsController(), auth, permissions, new ChatRosterController())),
-    });
+    const bareApp = await mountAdminChat(new ChatRosterController());
     try {
       expect(await roster('full', bareApp.url)).toEqual({ status: 503, body: { success: false, code: 'CHAT_UNAVAILABLE' } });
     } finally {

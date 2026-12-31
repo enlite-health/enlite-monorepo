@@ -10,7 +10,8 @@ import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
-import { garantirCelula, grupoComCelulas, limparIamFixtures, montarAppDeFamilia, TENANT_E2E, tokenMock, type AppDeFamilia } from './helpers/permissionFamilyHarness';
+import { garantirCelula, limparIamFixtures, tokenMock, type AppDeFamilia } from './helpers/permissionFamilyHarness';
+import { insertStaffWithCells, mountAdminChat } from './helpers/adminChatFixtures';
 import { staffAuth } from './helpers/staffAuth';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -64,10 +65,7 @@ beforeAll(async () => {
     if ((await garantirCelula(pool, { resource, action, category: 'Pacientes' })).criada) createdCells.push([resource, action]);
   }
   for (const a of all) {
-    await pool.query(
-      `INSERT INTO users (firebase_uid, email, display_name, role, status, is_active, tenant_id) VALUES ($1, $2, 'QA', 'admin', 'ACTIVE', true, $3)`,
-      [a.uid, `${a.uid}@e2e.local`, TENANT_E2E]);
-    await grupoComCelulas(pool, { nome: a.uid, uid: a.uid, celulas: a.cells.map(([r, x]) => [r, x]), paises: [...a.countries] });
+    await insertStaffWithCells(pool, { uid: a.uid, display: 'QA', cells: a.cells.map(([r, x]) => [r, x]), countries: [...a.countries] });
   }
   const base = 700_000 + (Date.now() % 100_000);
   numbered = { id: await patient('AR', base), caseNumber: base };
@@ -78,12 +76,7 @@ beforeAll(async () => {
   deleted = await patient('AR', base + 3);
   await pool.query(`UPDATE patients SET deleted_at = now() WHERE id = $1`, [deleted]);
 
-  const { createAdminChatRoutes } = await import('../../src/modules/chat-group/interfaces/adminChatRoutes');
-  const { ChatCaseLabelsController } = await import('../../src/modules/chat-group/interfaces/ChatCaseLabelsController');
-  app = await montarAppDeFamilia({
-    enforcedRoutes: 'admin.patients',
-    montarRotas: ({ app: express, auth, permissions }) => express.use('/api/admin', createAdminChatRoutes(new ChatCaseLabelsController(), auth, permissions)),
-  });
+  app = await mountAdminChat();
 });
 
 afterAll(async () => {
