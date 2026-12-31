@@ -36,7 +36,7 @@ export interface ChatState {
   typing: Record<string, { account: string; at: string }>;
 }
 
-const emptyState = (): ChatState => ({
+export const emptyState = (): ChatState => ({
   online: false,
   conversations: [],
   caseNumbers: {},

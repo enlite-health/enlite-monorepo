@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ChatState } from '@application/use-cases/chat/ChatSession';
+import { emptyState, type ChatState } from '@application/use-cases/chat/ChatSession';
 import type { ChatMessage } from '@domain/entities/Chat';
 import { ConversationList } from '../ConversationList';
 import { conversation, ids, initI18n, rows } from './chatHarness';
@@ -27,18 +27,9 @@ const message = (account: string, text: string | null, seq = 1): ChatMessage => 
 });
 
 const stateOf = (over: Partial<ChatState>): ChatState => ({
+  ...emptyState(),
   online: true,
-  conversations: [],
   caseNumbers: { 'ref-a': 1001, 'ref-b': 1002 },
-  patientNames: {},
-  rosters: {},
-  openId: null,
-  openedId: null,
-  keyUnavailable: {},
-  timelines: {},
-  previews: {},
-  receipts: {},
-  typing: {},
   ...over,
 });
 
