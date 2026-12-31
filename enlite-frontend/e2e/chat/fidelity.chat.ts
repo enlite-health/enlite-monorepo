@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { contrastRatioFromCss } from '../helpers/contrast-helper';
 import { seed } from './seed';
 import { bubble, closeSessions, enter, row, say } from './session';
 
@@ -75,8 +76,8 @@ async function measure(row_: string, node: string, element: string, target: Loca
 }
 
 /** Every element of the page that paints text of its own, with the contrast against what is behind it. */
-function contrasts(page: Page): Promise<{ tag: string; font: string; where: string; ratio: number }[]> {
-  return page.getByTestId('chat-page').evaluate((root) => {
+async function contrasts(page: Page): Promise<{ tag: string; font: string; where: string; ratio: number }[]> {
+  const painted = await page.getByTestId('chat-page').evaluate((root) => {
     type Rgba = [number, number, number, number];
     const parse = (value: string): Rgba => {
       const n = value.match(/[\d.]+/g)!.map(Number);
@@ -91,25 +92,17 @@ function contrasts(page: Page): Promise<{ tag: string; font: string; where: stri
       const own = parse(getComputedStyle(el).backgroundColor);
       return own[3] === 1 ? own : over(own, background(el.parentElement));
     };
-    const luminance = (c: Rgba) =>
-      [0, 1, 2]
-        .map((i) => c[i] / 255)
-        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const ratio = (a: Rgba, b: Rgba) => {
-      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    };
     return [root, ...root.querySelectorAll('*')].flatMap((el) => {
       const field = el instanceof HTMLTextAreaElement;
       const text = field || [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       const rect = el.getBoundingClientRect();
       if (!text || rect.width <= 1 || rect.height <= 1) return []; // nothing painted (`sr-only` included)
       const behind = background(el);
-      const color = parse(getComputedStyle(el, field && !el.value ? '::placeholder' : null).color);
-      return [{ tag: el.tagName.toLowerCase(), font: getComputedStyle(el).fontFamily.split(',')[0], where: el.closest('[data-testid]')?.getAttribute('data-testid') ?? '', ratio: ratio(over(color, behind), behind) }];
+      const color = getComputedStyle(el, field && !el.value ? '::placeholder' : null).color;
+      return [{ tag: el.tagName.toLowerCase(), font: getComputedStyle(el).fontFamily.split(',')[0], where: el.closest('[data-testid]')?.getAttribute('data-testid') ?? '', color, behind: `rgb(${behind.slice(0, 3).join(', ')})` }];
     });
   });
+  return painted.map(({ color, behind, ...text }) => ({ ...text, ratio: contrastRatioFromCss(color, behind) }));
 }
 
 const contrastRuns: { frame: string; elements: number; lowest: number }[] = [];
