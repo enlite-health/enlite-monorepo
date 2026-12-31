@@ -243,5 +243,26 @@ describe('ShortLinkService', () => {
       const svc = ShortLinkService.fromEnv();
       expect(svc).toBeInstanceOf(ShortLinkService);
     });
+
+    it('stage with fake externals: builds a link without credentials and never reaches Short.io', async () => {
+      process.env = { ...originalEnv, ADMISSION_EXTERNALS: 'fake', ENLITE_DEPLOY_ENV: 'stage', SHORT_IO_API_KEY: 'key', SHORT_IO_DOMAIN: 'my.io' };
+
+      const svc = ShortLinkService.fromEnv()!;
+      const link = await svc.buildAndCreate({ caseNumber: 42, vacancyNumber: 7, channel: 'site' });
+      await svc.delete(link.id);
+
+      expect(new URL(link.shortURL).hostname).toBe('short.stage.invalid');
+      expect(link.id).toBeTruthy();
+      expect(MockedShortIoClient).not.toHaveBeenCalled();
+    });
+
+    it('fake externals without the stage marker never produce a fake link', () => {
+      process.env = { ...originalEnv, ADMISSION_EXTERNALS: 'fake' };
+      delete process.env.ENLITE_DEPLOY_ENV;
+      delete process.env.SHORT_IO_API_KEY;
+      delete process.env.SHORT_IO_DOMAIN;
+
+      expect(ShortLinkService.fromEnv()).toBeNull();
+    });
   });
 });
