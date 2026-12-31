@@ -123,7 +123,7 @@ describe('ConversationPane: messages', () => {
     expect(within(screen.getByRole('log')).getAllByText('Prestador')).toHaveLength(2);
   });
 
-  it('author by first name with initials; the info panel stays closed until asked', async () => {
+  it('author by full name with initials; the info panel stays closed until asked', async () => {
     h.create.mockImplementation(async () => {
       const gateway = new FakeGateway(withList([chat()]));
       gateways.push(gateway);
@@ -135,7 +135,7 @@ describe('ConversationPane: messages', () => {
     await screen.findByTestId('chat-conversation-pane');
     receive(gateways[0], message(1, 'other', 'CANARIO-134 one'));
     const log = within(screen.getByRole('log'));
-    expect((await log.findByText('canario')).className).toContain('capitalize');
+    expect((await log.findByText('canario prueba')).className).toContain('capitalize');
     expect(log.getByTestId('person-avatar').textContent).toBe('CP');
     expect(screen.queryByTestId('chat-info-panel')).toBeNull();
     await userEvent.click(screen.getByTestId('chat-info-button'));

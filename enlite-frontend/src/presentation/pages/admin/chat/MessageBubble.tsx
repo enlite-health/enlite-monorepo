@@ -10,11 +10,9 @@ import type { ChatDelivery, ChatTimelineEntry } from '@domain/entities/Chat';
 export interface BubbleAuthor {
   /** Engine account: keeps the avatar stable. */
   uid: string;
-  /** First name, or the role label when there is no name. */
+  /** Full name, or the role label when there is no name. */
   label: string;
   isName: boolean;
-  /** What the avatar initials come from. */
-  avatarName: string;
 }
 
 interface Props {
@@ -40,7 +38,7 @@ export function MessageBubble({ entry, mine, author, delivery, onRetry }: Props)
   return (
     <div data-testid="chat-message" data-mine={mine} className={`flex items-start gap-3 ${mine ? 'justify-end' : ''}`}>
       {!mine && (author ? (
-        <PersonAvatar uid={author.uid} name={author.avatarName} size={28} colorClassName="bg-inbox-solid" className="self-end" />
+        <PersonAvatar uid={author.uid} name={author.label} size={28} colorClassName="bg-inbox-solid" className="self-end" />
       ) : (
         <span className="w-7 shrink-0" />
       ))}

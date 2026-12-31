@@ -8,7 +8,7 @@ import type { ChatSession, ChatState } from '@application/use-cases/chat/ChatSes
 import type { ChatConversation } from '@domain/entities/Chat';
 import { startsNewDay } from '@domain/value-objects/chatDates';
 import { authorRoleOf } from '@domain/value-objects/chatInbox';
-import { firstNameOf, participantOf } from '@domain/value-objects/chatNames';
+import { participantOf } from '@domain/value-objects/chatNames';
 import { deliveryOf } from '@domain/value-objects/chatTimeline';
 import { ConversationHeader } from './ConversationHeader';
 import { ConversationInfoPanel } from './ConversationInfoPanel';
@@ -104,7 +104,7 @@ export function ConversationPane({ session, state, conversation, onBack }: Props
   const authorOf = (account: string): BubbleAuthor => {
     const name = participantOf(roster, account)?.name?.trim() || null;
     const role = t(`roles.${authorRoleOf(conversation, account) ?? 'gone'}`);
-    return { uid: account, label: firstNameOf(name) ?? role, isName: name !== null, avatarName: name ?? role };
+    return { uid: account, label: name ?? role, isName: name !== null };
   };
   const closed = !conversation.canWrite || conversation.state === 'closed';
   const blocked = closed ? t('closed') : state.keyUnavailable[id] ? t('noKey') : null;

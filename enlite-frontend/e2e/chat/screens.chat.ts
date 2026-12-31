@@ -159,7 +159,7 @@ test('names: with the cells, patient, members, shift, author and the patient fil
   await row(a, first).click();
   await expect(a.getByTestId('chat-header')).toContainText(`Equipo · ${patient}`);
   await expect(a.getByTestId('chat-header-subtitle')).toContainText('Canaria');
-  await expect(a.getByTestId('chat-scroll').getByText('Canaria', { exact: true })).toBeVisible();
+  await expect(a.getByTestId('chat-scroll').getByText(`Canaria ${data.providerSurname}`, { exact: true })).toBeVisible();
   await a.getByTestId('chat-info-button').click();
   const provider = panel(a).getByRole('listitem').filter({ hasText: `Canaria ${data.providerSurname}` });
   await expect(provider).toContainText('lun');
