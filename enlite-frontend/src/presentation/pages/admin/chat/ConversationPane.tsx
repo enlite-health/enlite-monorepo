@@ -1,17 +1,20 @@
 /** Right column of the inbox: the chosen conversation (spec 134). Mounted with `key` = conversation id. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@presentation/components/atoms/Button';
-import { Heading } from '@presentation/components/atoms/Heading';
 import { Text } from '@presentation/components/atoms/Text';
 import { AssistantsComposer } from '@presentation/components/features/assistants/AssistantsComposer';
 import type { ChatSession, ChatState } from '@application/use-cases/chat/ChatSession';
 import type { ChatConversation } from '@domain/entities/Chat';
+import { startsNewDay } from '@domain/value-objects/chatDates';
 import { authorRoleOf } from '@domain/value-objects/chatInbox';
+import { firstNameOf, participantOf } from '@domain/value-objects/chatNames';
 import { deliveryOf } from '@domain/value-objects/chatTimeline';
-import { caseTitle } from './caseTitle';
+import { ConversationHeader } from './ConversationHeader';
+import { ConversationInfoPanel } from './ConversationInfoPanel';
 import { ConversationNotice } from './ConversationNotice';
-import { MessageBubble } from './MessageBubble';
+import { DaySeparator } from './DaySeparator';
+import { MessageBubble, type BubbleAuthor } from './MessageBubble';
 import { useReadOnVisible } from './useReadOnVisible';
 import { useTypingIndicator } from './useTypingIndicator';
 
@@ -38,6 +41,7 @@ export function ConversationPane({ session, state, conversation, onBack }: Props
   const [draft, setDraft] = useState('');
   const [exhausted, setExhausted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   /** Distance to the bottom when older messages were asked: keeps the top one in place. */
   const anchor = useRef<number | null>(null);
@@ -93,68 +97,94 @@ export function ConversationPane({ session, state, conversation, onBack }: Props
     void session.send(id, text);
   };
 
-  const roleOf = (account: string) => t(`roles.${authorRoleOf(conversation, account) ?? 'gone'}`);
+  const roster = state.rosters[id];
+  const ref = conversation.externalRef;
+  const caseNumber = ref ? (state.caseNumbers[ref] ?? null) : null;
+  const patientName = ref ? state.patientNames[ref] : undefined;
+  const authorOf = (account: string): BubbleAuthor => {
+    const name = participantOf(roster, account)?.name?.trim() || null;
+    const role = t(`roles.${authorRoleOf(conversation, account) ?? 'gone'}`);
+    return { uid: account, label: firstNameOf(name) ?? role, isName: name !== null, avatarName: name ?? role };
+  };
   const closed = !conversation.canWrite || conversation.state === 'closed';
   const blocked = closed ? t('closed') : state.keyUnavailable[id] ? t('noKey') : null;
 
   return (
-    <div data-testid="chat-conversation-pane" className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b border-gray-300 px-4 py-2">
-        <Button variant="ghost" size="xs" className="lg:hidden" onClick={onBack}>{t('back')}</Button>
-        <Heading level={2} size={4} data-clarity-mask="True">
-          {caseTitle(translate, conversation.externalRef ? (state.caseNumbers[conversation.externalRef] ?? null) : null)}
-        </Heading>
-      </header>
-      <ConversationNotice withBot={conversation.participants.some((p) => p.role === 'bot')} />
-      <div ref={scroller} data-testid="chat-scroll" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {firstSeq !== null && firstSeq > 1 && !exhausted && (
-          <div className="mb-3 flex justify-center">
-            <Button variant="quiet" size="xs" disabled={loading} onClick={() => void loadOlder()}>{t('loadOlder')}</Button>
+    <div data-testid="chat-conversation-pane" className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <ConversationHeader
+          conversation={conversation}
+          caseNumber={caseNumber}
+          patientName={patientName}
+          roster={roster}
+          infoOpen={infoOpen}
+          onToggleInfo={() => setInfoOpen((open) => !open)}
+          onBack={onBack}
+        />
+        <ConversationNotice withBot={conversation.participants.some((p) => p.role === 'bot')} />
+        <div ref={scroller} data-testid="chat-scroll" className="min-h-0 flex-1 overflow-y-auto bg-inbox-page px-4 py-6 lg:px-12">
+          {firstSeq !== null && firstSeq > 1 && !exhausted && (
+            <div className="mb-3 flex justify-center">
+              <Button variant="quiet" size="xs" disabled={loading} onClick={() => void loadOlder()}>{t('loadOlder')}</Button>
+            </div>
+          )}
+          <div role="log" aria-live="polite" aria-label={t('messagesLabel')} data-clarity-mask="True" className="grid grid-cols-1 gap-2">
+            {timeline.map((entry, index) => {
+              const mine = entry.account === myAccount;
+              const newDay = startsNewDay(timeline[index - 1]?.sentAt ?? null, entry.sentAt);
+              const first = newDay || timeline[index - 1]?.account !== entry.account;
+              return (
+                <Fragment key={entry.seq ?? entry.clientId}>
+                  {newDay && <DaySeparator iso={entry.sentAt} />}
+                  <MessageBubble
+                    entry={entry}
+                    mine={mine}
+                    author={!mine && first ? authorOf(entry.account) : null}
+                    delivery={entry === lastMine && entry.seq !== null ? deliveryOf(entry, state.receipts[id] ?? [], myAccount) : null}
+                    onRetry={(clientId) => void session.retry(id, clientId)}
+                  />
+                </Fragment>
+              );
+            })}
           </div>
-        )}
-        <div role="log" aria-live="polite" aria-label={t('messagesLabel')} data-clarity-mask="True" className="grid grid-cols-1 gap-2">
-          {timeline.map((entry, index) => {
-            const mine = entry.account === myAccount;
-            const first = timeline[index - 1]?.account !== entry.account;
-            return (
-              <MessageBubble
-                key={entry.seq ?? entry.clientId}
-                entry={entry}
-                mine={mine}
-                author={!mine && first ? roleOf(entry.account) : null}
-                delivery={entry === lastMine && entry.seq !== null ? deliveryOf(entry, state.receipts[id] ?? [], myAccount) : null}
-                onRetry={(clientId) => void session.retry(id, clientId)}
-              />
-            );
-          })}
+        </div>
+        {/* Always takes its line: showing it must not push the last message out of sight. */}
+        <div className="h-6 bg-inbox-page px-4 lg:px-12">{typing && <Text size="xs" color="primary">{t('typing')}</Text>}</div>
+        {/* The bottom space keeps the floating assistants button off the send button. */}
+        <div className="pb-11">
+          {blocked ? (
+            <div data-testid="chat-blocked" className="border-t border-inbox-line px-6 py-3">
+              <Text size="sm" color="primary">{blocked}</Text>
+            </div>
+          ) : (
+            <AssistantsComposer
+              value={draft}
+              onChange={(value) => {
+                setDraft(value);
+                if (value) session.notifyTyping(id);
+              }}
+              onSubmit={submit}
+              focusKey={id}
+              sendDisabled={!draft.trim()}
+              maxLength={MAX_LENGTH}
+              appearance="inbox"
+              testIdInput="chat-composer"
+              testIdSend="chat-send"
+              label={t('placeholder')}
+              sendLabel={t('send')}
+            />
+          )}
         </div>
       </div>
-      {/* Always takes its line: showing it must not push the last message out of sight. */}
-      <div className="h-6 px-4">{typing && <Text size="xs" color="primary">{t('typing')}</Text>}</div>
-      {/* The bottom space keeps the floating assistants button off the send button. */}
-      <div className="pb-11">
-        {blocked ? (
-          <div data-testid="chat-blocked" className="border-t border-gray-300 px-4 py-3">
-            <Text size="sm" color="primary">{blocked}</Text>
-          </div>
-        ) : (
-          <AssistantsComposer
-            value={draft}
-            onChange={(value) => {
-              setDraft(value);
-              if (value) session.notifyTyping(id);
-            }}
-            onSubmit={submit}
-            focusKey={id}
-            sendDisabled={!draft.trim()}
-            maxLength={MAX_LENGTH}
-            testIdInput="chat-composer"
-            testIdSend="chat-send"
-            label={t('placeholder')}
-            sendLabel={t('send')}
-          />
-        )}
-      </div>
+      {infoOpen && (
+        <ConversationInfoPanel
+          conversation={conversation}
+          caseNumber={caseNumber}
+          patientName={patientName}
+          roster={roster}
+          onClose={() => setInfoOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { ChatKeyUnavailableError, ChatOfflineError, ChatRefusedError } from '@domain/repositories/ChatGateway';
 import type { ChatConversation, ChatMessage } from '@domain/entities/Chat';
-import { conversation, gateways, initI18n, renderPage, resetChat, serveWith, withList } from './chatHarness';
+import { ChatSession } from '@application/use-cases/chat/ChatSession';
+import { conversation, FakeGateway, gateways, initI18n, renderPage, resetChat, serveWith, withList } from './chatHarness';
 
 const h = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock('@infrastructure/chat/chatFactory', () => ({ createChatSession: h.create }));
@@ -90,15 +91,57 @@ describe('ConversationPane: messages', () => {
     expect(log.getByText('Mensaje no disponible').className).toContain('italic');
   });
 
-  it('delivery of my last message: time, received, read', async () => {
+  it('delivery of my last message: sent, received, read', async () => {
     const { gateway } = await openChat();
     receive(gateway, message(1, 'me', 'CANARIO-134 first'));
     receive(gateway, message(2, 'me', 'CANARIO-134 last'));
-    expect(screen.queryByText(/Recibido|Leído/)).toBeNull();
-    act(() => gateway.emit({ type: 'receipt', conversationId: 'a', account: 'other', kind: 'received', seq: 2 }));
-    expect(screen.getByText('10:32 · Recibido')).toBeTruthy();
-    act(() => gateway.emit({ type: 'receipt', conversationId: 'a', account: 'other', kind: 'read', seq: 2 }));
-    expect(screen.getAllByText(/· Leído/)).toHaveLength(1);
+    const [first, last] = bubbles();
+    const state = (text: string) => within(last).getByText(text).className.includes('sr-only');
+    expect(first.querySelector('svg')).toBeNull();
+    expect(last.textContent).toContain('10:32');
+    expect(last.querySelector('.lucide-check')).not.toBeNull();
+    expect(state('Enviado')).toBe(true);
+    const receipt = (kind: 'received' | 'read') =>
+      act(() => gateway.emit({ type: 'receipt', conversationId: 'a', account: 'other', kind, seq: 2 }));
+    receipt('received');
+    expect(last.querySelector('.lucide-check-check')).not.toBeNull();
+    expect(state('Recibido')).toBe(true);
+    receipt('read');
+    expect(last.querySelector('.lucide-check-check')).not.toBeNull();
+    expect(state('Leído')).toBe(false);
+    expect(screen.getAllByText('Leído')).toHaveLength(1);
+  });
+
+  it('a separator opens each day, and the author is named again after it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T15:00:00.000Z'));
+    const { gateway } = await openChat();
+    receive(gateway, message(1, 'other', 'CANARIO-134 one'));
+    receive(gateway, message(2, 'other', 'CANARIO-134 two'));
+    receive(gateway, { ...message(3, 'other', 'CANARIO-134 three'), sentAt: '2026-12-02T13:32:00.000Z' });
+    expect(screen.getAllByTestId('chat-day').map((d) => d.textContent)).toEqual(['Ayer', 'Hoy']);
+    expect(within(screen.getByRole('log')).getAllByText('Prestador')).toHaveLength(2);
+  });
+
+  it('author by first name with initials; the info panel stays closed until asked', async () => {
+    h.create.mockImplementation(async () => {
+      const gateway = new FakeGateway(withList([chat()]));
+      gateways.push(gateway);
+      const person = { account: 'other', role: 'member' as const, name: 'canario prueba', redacted: false, shifts: [] };
+      const participants = { read: async () => ({ patientId: null, participants: [person] }) };
+      return new ChatSession(gateway, { read: async () => [] }, participants, () => 'client-1', () => new Date());
+    });
+    renderPage('/admin/chat?c=a');
+    await screen.findByTestId('chat-conversation-pane');
+    receive(gateways[0], message(1, 'other', 'CANARIO-134 one'));
+    const log = within(screen.getByRole('log'));
+    expect((await log.findByText('canario')).className).toContain('capitalize');
+    expect(log.getByTestId('person-avatar').textContent).toBe('CP');
+    expect(screen.queryByTestId('chat-info-panel')).toBeNull();
+    await userEvent.click(screen.getByTestId('chat-info-button'));
+    expect(screen.getByTestId('chat-info-panel')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByTestId('chat-info-panel')).toBeNull();
   });
 
   it('pending while there is no answer', async () => {
@@ -241,7 +284,7 @@ describe('ConversationPane: read, typing and writing', () => {
 
   it('header with the case and "Volver" back to the list', async () => {
     await openChat();
-    expect(await screen.findByRole('heading', { level: 2, name: 'Caso EN1001' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Equipo · Caso EN1001' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(screen.queryByTestId('chat-conversation-pane')).toBeNull();
   });
