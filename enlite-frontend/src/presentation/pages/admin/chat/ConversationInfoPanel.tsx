@@ -1,5 +1,5 @@
 /** Side column of the open conversation: the team, the patient file and the members. */
-import { X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Heading } from '@presentation/components/atoms/Heading';
@@ -43,20 +43,24 @@ export function ConversationInfoPanel({ conversation, caseNumber, patientName, r
           <X size={20} aria-hidden="true" />
         </button>
       </div>
-      <div className="flex items-center gap-3" data-clarity-mask="True">
-        <TeamAvatar uid={conversation.id} size={48} caseNumber={caseNumber} patientName={patientName} />
-        <div className="min-w-0">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <div className="flex flex-col items-center gap-1.5" data-clarity-mask="True">
+          <TeamAvatar uid={conversation.id} size={48} caseNumber={caseNumber} patientName={patientName} />
           <Text weight="semibold" color="inherit" className={`!leading-5 text-inbox-ink ${patientName ? 'capitalize' : ''}`}>
             {caseTitle(t, caseNumber, patientName)}
           </Text>
           <Text size="xs" color="inherit" className="!leading-[18px] text-inbox-muted">{t('admin.chat.info.kind')}</Text>
         </div>
+        {roster?.patientId && (
+          <Link
+            to={`/admin/patients/${roster.patientId}`}
+            className="flex items-center gap-2 rounded-full border border-[#a6b8f2] bg-white px-2.5 py-1.5 text-inbox-brand hover:bg-inbox-soft"
+          >
+            <FileText size={16} aria-hidden="true" />
+            <Text as="span" weight="bold" color="inherit" className="!leading-5">{t('admin.chat.info.patientFile')}</Text>
+          </Link>
+        )}
       </div>
-      {roster?.patientId && (
-        <Link to={`/admin/patients/${roster.patientId}`} className="w-fit text-inbox-brand underline">
-          <Text as="span" weight="medium" color="inherit">{t('admin.chat.info.patientFile')}</Text>
-        </Link>
-      )}
       <Text weight="semibold" color="inherit" className="text-inbox-ink">
         {t('admin.chat.info.members', { count: people.length })}
       </Text>
