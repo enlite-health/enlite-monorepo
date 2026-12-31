@@ -11,30 +11,14 @@ import { canReadWorkerContainer } from '@modules/worker/application/workerContai
 import { operationDateOf } from '@shared/locale/operationDate';
 import { isInItinerary, type ParticipantRole } from '../domain/chatGroupRules';
 import type { CaseLabelReaderPort, ChatOrdersPort, ConversationLinkPort, ProviderRecord, RosterReaderPort, ShiftAllocation } from './ports/ChatGroupPorts';
+import { refusalError } from './refusalError';
 
 /** Not a person: it never reaches `iam.person_root`. */
 const BOT_REF = 'luz';
 
-export class RosterNotParticipantError extends Error {
-  constructor() {
-    super('actor is not a participant');
-    this.name = 'RosterNotParticipantError';
-  }
-}
-
-export class RosterConversationNotFoundError extends Error {
-  constructor() {
-    super('conversation not found');
-    this.name = 'RosterConversationNotFoundError';
-  }
-}
-
-export class RosterRefMismatchError extends Error {
-  constructor() {
-    super('conversation is not linked to the reference asked');
-    this.name = 'RosterRefMismatchError';
-  }
-}
+export class RosterNotParticipantError extends refusalError('RosterNotParticipantError', 'actor is not a participant') {}
+export class RosterConversationNotFoundError extends refusalError('RosterConversationNotFoundError', 'conversation not found') {}
+export class RosterRefMismatchError extends refusalError('RosterRefMismatchError', 'conversation is not linked to the reference asked') {}
 
 export interface RosterShift {
   /** 0 = Sunday. */

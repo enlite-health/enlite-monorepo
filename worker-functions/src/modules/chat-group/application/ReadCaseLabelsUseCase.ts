@@ -6,13 +6,9 @@
 import { canReadPatientContainer } from '@modules/case/application/patientContainerAccess';
 import { patientRefOf } from '@modules/case/domain/patientRef';
 import type { CaseLabelReaderPort } from './ports/ChatGroupPorts';
+import { refusalError } from './refusalError';
 
-export class CaseLabelCountryScopeError extends Error {
-  constructor() {
-    super('actor has no country');
-    this.name = 'CaseLabelCountryScopeError';
-  }
-}
+export class CaseLabelCountryScopeError extends refusalError('CaseLabelCountryScopeError', 'actor has no country') {}
 
 export interface CaseLabel {
   ref: string;
