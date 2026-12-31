@@ -1,6 +1,6 @@
 /** The operator and worker chains that more than one stage spec needs. Everything goes through the screen. */
 import { expect, type Browser, type Page } from '@playwright/test';
-import { escolherNoCombo, escolherPrimeiroNoCombo } from '../helpers/combobox';
+import { escolherNoCombo } from '../helpers/combobox';
 import { preencherRecrutamentoPelaTela } from '../helpers/recruitment-fields-e2e';
 import { digitarDataNoCampo } from '../helpers/itinerario-aba-e2e-helper';
 import { openKanban } from '../helpers/talentumWebhookHelper';
@@ -53,7 +53,10 @@ export async function addAddressAndService(page: Page, patientId: string): Promi
 
   await page.getByTestId('new-service-btn').click();
   await escolherNoCombo(page, page.getByTestId('svc-code-1'), 'Acompañante Terapéutico');
-  expect(await escolherPrimeiroNoCombo(page, page.getByTestId('svc-addressId-1'))).toBe(true);
+  // Single-choice combo: escolherPrimeiroNoCombo ends with Escape, which here hits the drawer itself.
+  await page.getByTestId('svc-addressId-1').click();
+  await page.getByRole('option', { name: /Corrientes/i }).click();
+  await expect(page.getByTestId('svc-addressId-1')).toContainText('Corrientes');
   await page.getByTestId('svc-shift-add-1-1').click(); // first weekday of the editor: Monday
   await preencherRecrutamentoPelaTela(page, 1);
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && /\/contracted-services$/.test(r.url()));

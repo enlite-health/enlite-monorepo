@@ -60,5 +60,6 @@ export async function pickAddress(page: Page, field: Locator, query: string): Pr
   await field.click();
   await page.keyboard.type(query, { delay: 60 });
   await page.locator('.pac-container .pac-item').first().click();
-  await expect(field).toHaveValue(/Corrientes/i);
+  // The typed query already contains the street; only the Place Details answer adds the postal code.
+  await expect(field).toHaveValue(/Corrientes.*C\d{4}/i);
 }

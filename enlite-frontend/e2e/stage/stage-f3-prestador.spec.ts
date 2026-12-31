@@ -12,7 +12,8 @@ import { env, pickAddress, stamp, typeInto } from './support';
 test('F3: worker registers with address, documents and confirmed phone @regression', async ({ page }) => {
   const [local, domain] = env('STAGE_WORKER_EMAIL').split('@');
   if (domain !== 'enlite.test') throw new Error('STAGE_WORKER_EMAIL must end in @enlite.test (stage OTP guard).');
-  const password = env('STAGE_WORKER_PASSWORD');
+  // The sign-up policy wants upper, lower, digit and symbol; the account is throwaway.
+  const password = `${env('STAGE_WORKER_PASSWORD')}Aa1!`;
   const code = env('E2E_OTP_CODE');
   const digits = String(Date.now()).slice(-8);
 
@@ -23,7 +24,8 @@ test('F3: worker registers with address, documents and confirmed phone @regressi
   await typeInto(page, page.locator('#confirmPassword'), password);
   await typeInto(page, page.locator('form input[type="tel"]'), `11${digits}`, /\d/);
   const consent = page.locator('form').getByRole('checkbox');
-  await consent.click();
+  // The input is sr-only; a person clicks the drawn box (top-left of the label, away from its links).
+  await page.locator('form label', { has: page.getByRole('checkbox') }).click({ position: { x: 10, y: 10 } });
   await expect(consent).toBeChecked();
   await page.locator('form button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/register/, { timeout: 60_000 });
