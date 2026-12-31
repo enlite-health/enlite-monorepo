@@ -5,9 +5,9 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { CHAT, seed, type Seeded } from './seed';
-import { asked, bubble, bubbles, closeSessions, enter, login, openChat, row, say, typeInto, type Language } from './session';
+import { asked, bubble, bubbles, closeSessions, enter, login, openChat, row, say, typeInto } from './session';
 import { plantMarker, removeMarker, scanStorage } from './storage';
 
 const CONTROL = 'http://127.0.0.1:5192';
