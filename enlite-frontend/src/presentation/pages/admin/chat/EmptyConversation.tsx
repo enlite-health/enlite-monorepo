@@ -1,5 +1,5 @@
 /** The right column while no conversation is chosen. The list filter comes from the query (`?f=`). */
-import { Lock, MessagesSquare } from 'lucide-react';
+import { Lock, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { Text } from '@presentation/components/atoms/Text';
@@ -16,22 +16,22 @@ export function EmptyConversation({ state }: { state: ChatState }): JSX.Element 
   return (
     <section data-testid="chat-empty-panel" className="hidden min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-inbox-page p-6 text-center lg:flex">
       <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full border border-inbox-ring bg-inbox-disc text-inbox-brand">
-        <MessagesSquare size={28} />
+        <MessageCircle size={28} />
       </span>
       <Text size="xl" weight="medium" color="inherit" className="!font-atkinson !leading-7 text-inbox-ink">
         {t('admin.chat.choose')}
       </Text>
-      <Text size="sm" color="inherit" className="max-w-[440px] !font-atkinson !leading-5 text-inbox-muted">
+      <Text size="sm" color="inherit" className="w-full max-w-[440px] !font-atkinson !leading-5 text-inbox-muted">
         {t(upToDate ? 'admin.chat.panel.upToDate' : 'admin.chat.panel.hint')}
       </Text>
       {!upToDate && (
         <>
           {unread > 0 && (
-            <Text as="span" size="xs" color="inherit" className="rounded-full bg-inbox-tint px-3 py-1 !font-atkinson text-inbox-brand">
+            <Text as="span" size="xs" color="inherit" className="rounded-full border border-inbox-ring bg-inbox-tint px-3 py-1 !font-atkinson text-inbox-brand">
               {t('admin.chat.panel.unread', { count: unread })}
             </Text>
           )}
-          <div className="flex max-w-[440px] items-start gap-2 text-inbox-muted">
+          <div className="flex items-start gap-2 text-inbox-muted">
             <Lock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
             <Text size="xs" color="inherit" className="text-left !font-atkinson !leading-[18px]">
               {t('admin.chat.panel.stored')}
