@@ -203,7 +203,7 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
     {
       // Spec 134: the item goes away without `patient_chat:join` (screen registry → `screenVisibleFor`).
       icon: <MessageCircle className="w-6 h-6" strokeWidth={2} />,
-      label: t('admin.nav.chat', 'Chat'),
+      label: t('admin.nav.chat', 'Mensajería'),
       href: '/admin/chat',
     },
     {
@@ -280,9 +280,22 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
     return screen === undefined || screenVisibleFor(screen, permissions, enforcement);
   };
 
+  // Spec 134: the group is built from the chat item that survived the filter, so it goes away with it.
+  // It keeps the child's `href`: the collapsed sidebar has no sub-items and links there.
+  const inCommunicationGroup = (item: AppSidebarNavItem): AppSidebarNavItem =>
+    item.href === '/admin/chat'
+      ? {
+          icon: item.icon,
+          label: t('admin.nav.communication', 'Comunicación'),
+          href: item.href,
+          subItems: [{ icon: item.icon, label: item.label, href: item.href }],
+          defaultExpanded: true,
+        }
+      : item;
+
   const itensDeTopo = baseItems.filter(comAlgumaCelulaDaTela);
   // Antes do `sectionStart`: o título da seção tem de cair num item que sobrevive.
-  const adminItems: AppSidebarNavItem[] = adminItemsDaSecao.filter(comAlgumaCelulaDaTela);
+  const adminItems: AppSidebarNavItem[] = adminItemsDaSecao.filter(comAlgumaCelulaDaTela).map(inCommunicationGroup);
   // `sectionStart` marca o início visual da seção "Administración" — precisa
   // estar no primeiro item que sobreviveu ao filtro, não fixo no de Tags
   // (que agora pode estar ausente sem os outros 3 sumirem junto).
