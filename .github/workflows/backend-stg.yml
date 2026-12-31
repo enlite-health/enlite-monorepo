@@ -95,6 +95,17 @@ jobs:
           docker build --no-cache -t $IMAGE_TAG .
           docker push $IMAGE_TAG
 
+      # The service is created by terraform (stg apply). Its URL is also the OIDC audience, so it is read, not guessed.
+      - name: 'Read service URLs'
+        id: urls
+        run: |
+          for SERVICE in prescreening attendance; do
+            URL=$(gcloud run services describe "$SERVICE-service" \
+              --region=${{ env.REGION }} --project=${{ secrets.GCP_PROJECT_ID }} --format='value(status.url)')
+            [ -n "$URL" ] || { echo "::error::$SERVICE-service URL not found"; exit 1; }
+            echo "${SERVICE}_url=$URL" >> "$GITHUB_OUTPUT"
+          done
+
       - name: 'Deploy to Cloud Run'
         uses: 'google-github-actions/deploy-cloudrun@v2'
         with:
@@ -139,6 +150,8 @@ jobs:
           # assert de boot recusou). Rollback só funciona com overwrite.
           # Stage não chama API real de terceiro (D458): sem Twilio, SendGrid, Google Maps,
           # Google Calendar (impersonate) nem credencial do Ana Care; ANACARE_HOURS_SOURCE=fake.
+          # Spec 142 exception for Google Maps only: stage-only key with daily cap. Calendar ids
+          # are fake (ADMISSION_EXTERNALS=fake swaps the calendar for a double).
           # Com `overwrite`, tirar a chave daqui a remove da revisão.
           env_vars_update_strategy: overwrite
           secrets_update_strategy: overwrite
@@ -179,15 +192,24 @@ jobs:
             ENCUADRE_WEEKLY_CAPACITY=90
             ANACARE_HOURS_SOURCE=fake
             ADMISSION_EXTERNALS=fake
+            ADMISSION_CALENDAR_ID_AR=stage-fake-admission@enlite.invalid
+            ENQUADRE_CALENDAR_ID_AR=stage-fake-enquadre@enlite.invalid
+            ENQUADRE_GUEST_POLICY=all
             ENLITE_DEPLOY_ENV=stage
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
+            PRESCREENING_SERVICE_URL=${{ steps.urls.outputs.prescreening_url }}
+            PRESCREENING_ALLOWED_SAS=prescreening-sa@enlite-stg.iam.gserviceaccount.com
+            ATTENDANCE_SERVICE_URL=${{ steps.urls.outputs.attendance_url }}
+            WORKER_DEVICE_ALLOWED_SAS=mobile-bff-sa@enlite-stg.iam.gserviceaccount.com
           secrets: |
             DB_PASSWORD=enlite-runtime-db-password:latest
             DB_SYSTEM_PASSWORD=enlite-system-db-password:latest
             DB_MIGRATION_PASSWORD=enlite-ar-db-password:latest
             INTERNAL_TOKEN_SECRET=internal-token-secret:latest
             OTP_PHONE_PEPPER=otp-phone-pepper:latest
+            GOOGLE_MAPS_API_KEY=google-maps-server-api-key:latest
+            E2E_OTP_CODE=e2e-otp-code:latest
           flags: >-
             --allow-unauthenticated
             --service-account=enlite-functions-sa@${{ secrets.GCP_PROJECT_ID }}.iam.gserviceaccount.com

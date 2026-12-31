@@ -29,6 +29,18 @@ locals {
   default_compute_sa = "${data.google_project.this.number}-compute@developer.gserviceaccount.com"
 }
 
+# Sizing shared by the spec 142 services (attendance-service, mobile-bff, prescreening-service).
+locals {
+  spec142_run = {
+    location              = "southamerica-west1"
+    cpu_limit             = "1"
+    memory_limit          = "512Mi"
+    min_scale             = 0
+    max_scale             = 4
+    execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+  }
+}
+
 module "cloud_run_enlite_frontend" {
   source                = "../../modules/cloud-run"
   project_id            = var.project_id

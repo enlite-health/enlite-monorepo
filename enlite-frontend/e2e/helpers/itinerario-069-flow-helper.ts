@@ -9,7 +9,7 @@ import { backendUrl } from './lancamento-e2e-helper';
 import { derivacaoToken } from './derivacao-e2e-helper';
 import { digitarDataNoCampo } from './itinerario-aba-e2e-helper';
 import { sqlComVars } from './sql-com-vars';
-import { escolherNoComboPorValor } from './combobox';
+import { escolherNoComboPorValor, escolherPrimeiroNoCombo } from './combobox';
 
 export type Duracao = 'ONE_DAY' | 'DAYS' | 'PERMANENT';
 
@@ -69,13 +69,14 @@ export async function paso2PorCuantoTiempo(page: Page, tipo: Duracao, desde: str
   return (await cuenta.innerText()).trim();
 }
 
-/** Passo 3 — "Una persona para todos los días": marca o modo e escolhe a pessoa no combobox. */
-export async function paso3UnaPersona(page: Page, workerId: string): Promise<void> {
+/** Passo 3 — "Una persona para todos los días": marca o modo e escolhe a pessoa no combobox (sem `workerId`, a 1ª opção). */
+export async function paso3UnaPersona(page: Page, workerId?: string): Promise<void> {
   const modo = page.getByTestId('substitucion-cobertura-one');
   await modo.locator('label').click();
   await expect(modo).toHaveAttribute('data-selected', 'true');
   const seletor = page.getByTestId('substitucion-persona');
-  await escolherNoComboPorValor(page, seletor, workerId);
+  if (workerId) await escolherNoComboPorValor(page, seletor, workerId);
+  else expect(await escolherPrimeiroNoCombo(page, seletor)).toBe(true);
   await expect(page.getByTestId('substitucion-persona-elegida')).toBeVisible();
 }
 

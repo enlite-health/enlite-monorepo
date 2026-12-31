@@ -31,7 +31,7 @@ resource "google_sql_user" "patient_iam" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-# Cloud SQL só na enlite-ar-db (condição; mesmo padrão de `attendance_sql_ar_db`).
+# Cloud SQL só na enlite-ar-db (condição; mesmo padrão de `sql_ar_db`).
 resource "google_project_iam_member" "patient_sql_ar_db" {
   for_each = toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
   project  = var.project_id

@@ -75,6 +75,12 @@ jobs:
       - name: 'Docker Auth'
         run: gcloud auth configure-docker ${{ env.REGISTRY_REGION }}-docker.pkg.dev
 
+      - name: 'Read Maps browser key'
+        run: |
+          KEY=$(gcloud secrets versions access latest --secret=google-maps-browser-api-key --project=${{ secrets.GCP_PROJECT_ID }})
+          echo "::add-mask::$KEY"
+          echo "VITE_GOOGLE_MAPS_API_KEY=$KEY" >> "$GITHUB_ENV"
+
       - name: 'Build and Push Container'
         run: |
           IMAGE_TAG="${{ env.REGISTRY_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}"
@@ -91,6 +97,8 @@ jobs:
             --build-arg VITE_FIREBASE_APP_ID="${{ secrets.VITE_FIREBASE_APP_ID }}" \
             --build-arg VITE_API_WORKER_FUNCTIONS_URL="${{ secrets.VITE_API_WORKER_FUNCTIONS_URL }}" \
             --build-arg VITE_API_WORKER_FUNCTIONS_DIRECT_URL="${{ secrets.VITE_API_WORKER_FUNCTIONS_DIRECT_URL }}" \
+            --build-arg VITE_GOOGLE_MAPS_API_KEY="$VITE_GOOGLE_MAPS_API_KEY" \
+            --build-arg VITE_PRESCREENING_BFF_URL="https://bff-qas.enlite.health" \
             --build-arg VITE_PATIENT_PHOTO_ENABLED="true" \
             --build-arg VITE_USE_PUBLIC_JOBS_API="false" \
             -t $IMAGE_TAG .

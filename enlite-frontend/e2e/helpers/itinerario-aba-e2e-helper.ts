@@ -74,9 +74,14 @@ export async function digitarDataNoCampo(page: Page, testId: string, iso: string
   // o click abre o calendário nativo (showPicker, PR #940), que engole a digitação; a abertura é provada no unit do DdMmDateInput
   await campo.focus();
   await expect(campo).toBeFocused();
+  await typeSegments(page, campo, `${m}${d}${y}`, iso);
+}
+
+/** Native date/time input already focused: walk back to the 1st segment, type, read the value back from the screen. */
+export async function typeSegments(page: Page, field: Locator, keys: string, expected: string): Promise<void> {
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowLeft');
-  await page.keyboard.type(`${m}${d}${y}`);
-  await expect(campo).toHaveValue(iso);
+  await page.keyboard.type(keys);
+  await expect(field).toHaveValue(expected);
 }
 
 // ── Navegação da aba por serviço (spec 069, F7): lista (B1) → tela do serviço (B2) → sub-abas ─────────────────────────────

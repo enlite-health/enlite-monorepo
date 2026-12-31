@@ -75,10 +75,26 @@ module "edge_lb" {
       host              = "probe.stg.test"
       cloud_run_service = module.cloud_run_backoffice_bff.name
       path_prefix       = "/bff"
+      # spec 142: the session cookie is SameSite=Strict, so the BFF must share the site of qas.enlite.health.
+      own_host = "bff-qas.enlite.health"
     }
   }
-  ssl_certificates = [google_compute_ssl_certificate.probe.self_link]
-  armor_preview    = true
+  # The first certificate is the default; SNI picks the managed one for bff-qas.
+  ssl_certificates = [
+    google_compute_ssl_certificate.probe.self_link,
+    google_compute_managed_ssl_certificate.bff_qas.id,
+  ]
+  armor_preview = true
+}
+
+# Provisions only after the Cloudflare A record `bff-qas` -> lb_ip exists (DNS only, no proxy).
+resource "google_compute_managed_ssl_certificate" "bff_qas" {
+  project = var.project_id
+  name    = "bff-qas-enlite-health"
+
+  managed {
+    domains = ["bff-qas.enlite.health"]
+  }
 }
 
 output "lb_ip" {
