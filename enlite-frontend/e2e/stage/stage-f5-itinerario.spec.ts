@@ -52,7 +52,9 @@ test('F5: allocation, absence, substitution and turn change @regression', async 
   await page.getByRole('option', { name: 'QA' }).first().click(); // the team has two QA workers
   const allocated = page.waitForResponse((r) => r.request().method() === 'POST' && /\/allocations$/.test(r.url()));
   await modal.getByTestId('itinerario-editar-guardar').click();
-  expect((await allocated).status()).toBe(201);
+  const allocation = await allocated;
+  expect(allocation.status()).toBe(201);
+  console.log(`[stage-data] patient ${patientId} service ${serviceId} allocation ${allocation.request().postData()}`);
   await expect(page.locator('[data-testid^="itinerario-slot-prestador-"]').first()).toBeVisible();
 
   // The service created by the flow has a Monday shift.
@@ -72,4 +74,5 @@ test('F5: allocation, absence, substitution and turn change @regression', async 
   await paso3UnaPersona(page);
   await finishRequest(page);
   await expect(upcoming).toContainText('Sustitución');
+  console.log(`[stage-data] next week's row: ${(await upcoming.innerText()).replace(/\s+/g, ' ')}`);
 });
