@@ -21,6 +21,8 @@ export const WORKER_ERROR_CODES = {
    * troca pela rota `phone-verification/start|confirm`.
    */
   PHONE_CHANGE_REQUIRES_VERIFICATION: 'PHONE_CHANGE_REQUIRES_VERIFICATION',
+  /** The typed phone is not a real mobile number, so it is not saved (same code as `phone-verification/start`). */
+  INVALID_PHONE: 'INVALID_PHONE',
 } as const;
 
 export type WorkerErrorCode = (typeof WORKER_ERROR_CODES)[keyof typeof WORKER_ERROR_CODES];

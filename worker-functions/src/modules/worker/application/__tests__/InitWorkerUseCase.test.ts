@@ -96,7 +96,7 @@ describe('InitWorkerUseCase', () => {
     it('deve chamar create com os dados corretos incluindo lgpdOptIn e whatsappPhone', async () => {
       const repo = makeRepository();
       const useCase = new InitWorkerUseCase(repo as any);
-      const dto = makeCreateDTO({ lgpdOptIn: true, whatsappPhone: '+5411234567890' });
+      const dto = makeCreateDTO({ lgpdOptIn: true, whatsappPhone: '+5491123456789' });
 
       await useCase.execute(dto);
 
@@ -104,7 +104,7 @@ describe('InitWorkerUseCase', () => {
         authUid: dto.authUid,
         email: dto.email,
         phone: dto.phone,
-        whatsappPhone: '+5411234567890',
+        whatsappPhone: '+5491123456789',
         lgpdOptIn: true,
         country: dto.country,
         isTest: false,
@@ -558,7 +558,7 @@ describe('InitWorkerUseCase', () => {
       const useCase = new InitWorkerUseCase(repo as any, new TwilioVerifyOtpAdapter(twilio as any));
 
       // Payload envia phone DIFERENTE da ficha
-      await useCase.execute(makeCreateDTO({ phone: '+5411999887766' }));
+      await useCase.execute(makeCreateDTO({ phone: '+5491199887766' }));
 
       expect(twilio.startVerification).toHaveBeenCalledWith(FICHA_PHONE, expect.objectContaining({ fichaIsTest: false }));
     });

@@ -14,7 +14,7 @@ const BASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:postgres@127
 const APP_URL = BASE_URL + (BASE_URL.includes('?') ? '&' : '?') + 'options=' + encodeURIComponent('-c role=enlite_app');
 const stamp = String(Date.now());
 const uid = (n: string) => `repo-claimconsent-${n}-${stamp}`;
-const phone = (n: number) => `549${String(Number(stamp.slice(-7)) * 10 + n).padStart(10, '0').slice(-10)}`;
+const phone = (n: number) => `54911${String(Number(stamp.slice(-7)) * 10 + n).slice(-8).padStart(8, '0')}`;
 const AT = new Date('2026-11-24T10:00:00.000Z');
 
 const owner = new Pool({ connectionString: BASE_URL });

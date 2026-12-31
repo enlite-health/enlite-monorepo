@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { FirebaseError } from 'firebase/app';
+import { isValidPhoneNumber } from 'react-phone-number-input';
 import { useRegisterUser } from '@presentation/hooks/useRegisterUser';
 import { useWorkerEmailLookup } from '@presentation/hooks/useWorkerEmailLookup';
 import { WorkerApiService } from '@infrastructure/http/WorkerApiService';
@@ -24,7 +25,7 @@ const registerSchema = z.object({
   email: z.string().min(1, 'login.emailRequired').email('register.invalidEmail'),
   password: passwordSchema,
   confirmPassword: z.string().min(1, 'login.passwordRequired'),
-  whatsapp: z.string().optional(),
+  whatsapp: z.string().refine((v) => !v || isValidPhoneNumber(v), 'phoneVerification.modal.errorInvalidPhone'),
   lgpdOptIn: z.boolean().refine((v) => v === true, 'register.lgpdRequired'),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'register.passwordMismatch',

@@ -137,6 +137,9 @@ export const GeneralInfoTab = memo(function GeneralInfoTab(): JSX.Element {
         'El teléfono ingresado no puede ser utilizado.',
       );
     }
+    if (error instanceof ApiError && error.code === 'INVALID_PHONE') {
+      return t('phoneVerification.modal.errorInvalidPhone');
+    }
     return resolveAutosaveError(error, t, 'workerRegistration.generalInfo.saveError');
   };
 

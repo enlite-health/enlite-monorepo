@@ -12,13 +12,13 @@ const X = '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f';
 const IMP = 'a1b2c3d4-1234-4abc-8def-9876543210ab';
 
 /** `content`: tabela → fichas que têm linha nela. */
-async function absorb(content: Record<string, string[]>) {
+async function absorb(content: Record<string, string[]>, own: { phone: string | null; phone_verified_at: Date | null } = { phone: null, phone_verified_at: null }) {
   const client = {
     release: jest.fn(),
     query: jest.fn(async (sql: string, params?: unknown[]) => {
       if (sql.includes('FROM workers WHERE id = ANY')) {
         return { rowCount: 2, rows: [
-          { id: X, phone: null, is_test: false, merged_into_id: null, phone_normalized: null },
+          { id: X, ...own, is_test: false, merged_into_id: null, phone_normalized: own.phone },
           { id: IMP, phone: '+5491155261243', is_test: false, merged_into_id: null, phone_normalized: '5491155261243' },
         ] };
       }
@@ -30,7 +30,7 @@ async function absorb(content: Record<string, string[]>) {
   const merge = jest.fn().mockResolvedValue(undefined);
   const absorber = new ClaimShellAbsorber({ connect: jest.fn().mockResolvedValue(client) } as never, { executeSingleMerge: merge } as never);
   const result = await absorber.absorbImportedIntoExisting({ existingId: X, importedId: IMP, authUid: 'uid' });
-  return { result, merge };
+  return { result, merge, client };
 }
 
 describe('ClaimShellAbsorber: documentos na ficha da conta', () => {
@@ -50,5 +50,32 @@ describe('ClaimShellAbsorber: documentos na ficha da conta', () => {
     const { result, merge } = await absorb({ [table]: [X] });
     expect(result.error).toBe(CLAIM_CONFLICT);
     expect(merge).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClaimShellAbsorber: phone already on the account', () => {
+  const clearsPhone = (client: { query: jest.Mock }) =>
+    client.query.mock.calls.findIndex(([sql]) => /UPDATE workers SET phone = NULL, phone_encrypted = NULL, whatsapp_phone_encrypted = NULL/.test(String(sql)));
+
+  it('never verified (31/12, `54954…`): yields to the number just proved, cleared BEFORE the merge', async () => {
+    const { result, merge, client } = await absorb({}, { phone: '5495455261243', phone_verified_at: null });
+    expect(result.isSuccess).toBe(true);
+    const at = clearsPhone(client);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(client.query.mock.calls[at][1]).toEqual([X]);
+    expect(client.query.mock.invocationCallOrder[at]).toBeLessThan(merge.mock.invocationCallOrder[0]);
+  });
+
+  it('verified: still CLAIM_CONFLICT and nothing is cleared', async () => {
+    const { result, merge, client } = await absorb({}, { phone: '5491155261299', phone_verified_at: new Date() });
+    expect(result.error).toBe(CLAIM_CONFLICT);
+    expect(merge).not.toHaveBeenCalled();
+    expect(clearsPhone(client)).toBe(-1);
+  });
+
+  it('unverified phone but the account has applications: refused before clearing anything', async () => {
+    const { result, client } = await absorb({ worker_job_applications: [X] }, { phone: '5495455261243', phone_verified_at: null });
+    expect(result.error).toBe(CLAIM_CONFLICT);
+    expect(clearsPhone(client)).toBe(-1);
   });
 });
