@@ -10,10 +10,11 @@
  *   E2E_CHAT_STACK=1 API_URL=http://localhost:8434 npx jest --config jest.config.e2e.js tests/e2e/134-chat-roster
  */
 import { readFileSync } from 'fs';
-import { createServer, request, type Server } from 'http';
+import { type Server } from 'http';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
+import { call, startProxy, type Answer } from './helpers/chatStackHttp';
 import {
   garantirCelulas, grupoComCelulas, limparIamFixtures, montarAppDeFamilia, removerCelulasCriadas, tokenMock, TENANT_E2E, type AppDeFamilia,
 } from './helpers/permissionFamilyHarness';
@@ -37,38 +38,6 @@ const actors = {
   outsider: { uid: `${TAG}-outsider`, display: 'Canario Afuera', cells: ALL_CELLS },
 };
 type Actor = keyof typeof actors;
-
-interface Answer { status: number; body: any }
-
-async function call(url: string, method: string, headers: Record<string, string>, body?: unknown): Promise<Answer> {
-  const res = await fetch(url, {
-    method,
-    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
-}
-
-/** chat-service → worker-functions (`/v1/persons/*`) and worker-functions → chat-service (the rest). */
-function startProxy(): Promise<Server> {
-  const server = createServer((req, res) => {
-    const toWorkerFunctions = req.url!.startsWith('/v1/persons/');
-    const target = new URL(toWorkerFunctions ? API_URL : CHAT_URL);
-    const { authorization: _fake, host: _host, ...headers } = req.headers;
-    const extra = toWorkerFunctions ? { 'x-internal-secret': 'test-secret-for-e2e-only' } : { authorization: `Bearer ${CALLER}` };
-    const forward = request(
-      { hostname: target.hostname, port: target.port, path: req.url, method: req.method, headers: { ...headers, ...extra } },
-      (answer) => {
-        res.writeHead(answer.statusCode!, answer.headers);
-        answer.pipe(res);
-      },
-    );
-    forward.on('error', () => res.destroy());
-    req.pipe(forward);
-  });
-  return new Promise((resolve) => server.listen(5180, '127.0.0.1', () => resolve(server)));
-}
 
 /** The accounts of the conversation as chat-service gives them to the panel: the key the screen joins the names by. */
 async function accountsSeenBy(uid: string, conversationId: string): Promise<string[]> {
@@ -117,7 +86,7 @@ suite('134 chat roster, through the edge', () => {
     // Google's library cannot fetch inside jest, and the proxy swaps the token anyway. The running API fetches a real one from the double.
     const google = await import('../../src/modules/case/infrastructure/HttpPresenceReader');
     jest.spyOn(google, 'googleIdTokenHeaders').mockReturnValue(async () => ({ Authorization: 'Bearer in-process' }));
-    proxy = await startProxy();
+    proxy = await startProxy({ apiUrl: API_URL, chatUrl: CHAT_URL, internalSecret: 'test-secret-for-e2e-only', caller: CALLER });
     createdCells = await garantirCelulas(pool, ALL_CELLS, 'Pacientes');
 
     for (const [name, actor] of Object.entries(actors)) {

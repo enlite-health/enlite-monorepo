@@ -11,10 +11,11 @@
  */
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
-import { createServer, request, type Server } from 'http';
+import { type Server } from 'http';
 import * as path from 'path';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
+import { call, startProxy, type Answer } from './helpers/chatStackHttp';
 import { seedPatientDiagnosis } from './helpers/seedPatientDiagnosis';
 
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
@@ -29,43 +30,6 @@ const RUN = Date.now().toString(36);
 const uid = (name: string): string => `qa134e2e-${name}-${RUN}`;
 
 const suite = process.env.E2E_CHAT_STACK === '1' ? describe : describe.skip;
-
-interface Answer { status: number; body: any }
-
-async function call(url: string, method: string, headers: Record<string, string>, body?: unknown): Promise<Answer> {
-  const res = await fetch(url, {
-    method,
-    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
-}
-
-/** chat-service → worker-functions (`/v1/persons/*`) and worker-functions → chat-service (the rest). */
-function startProxy(): Promise<Server> {
-  const server = createServer((req, res) => {
-    const toWorkerFunctions = req.url!.startsWith('/v1/persons/');
-    const target = new URL(toWorkerFunctions ? API_URL : CHAT_URL);
-    const { authorization: _fake, host: _host, ...headers } = req.headers;
-    const forward = request(
-      {
-        hostname: target.hostname,
-        port: target.port,
-        path: req.url,
-        method: req.method,
-        headers: { ...headers, ...(toWorkerFunctions ? { 'x-internal-secret': SECRET } : { authorization: `Bearer ${CALLER}` }) },
-      },
-      (answer) => {
-        res.writeHead(answer.statusCode!, answer.headers);
-        answer.pipe(res);
-      },
-    );
-    forward.on('error', () => res.destroy()); // the other side is down
-    req.pipe(forward);
-  });
-  return new Promise((resolve) => server.listen(5180, '127.0.0.1', () => resolve(server)));
-}
 
 suite('134 case group, end to end', () => {
   const pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
@@ -167,7 +131,7 @@ suite('134 case group, end to end', () => {
   };
 
   beforeAll(async () => {
-    proxy = await startProxy();
+    proxy = await startProxy({ apiUrl: API_URL, chatUrl: CHAT_URL, internalSecret: SECRET, caller: CALLER });
 
     patientId = await one(
       `INSERT INTO patients (clickup_task_id, first_name, last_name, country, status) VALUES ($1, 'Paciente', 'Grupo QA', 'AR', 'PENDING_ADMISSION') RETURNING id`,
