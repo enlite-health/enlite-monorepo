@@ -202,6 +202,9 @@ jobs:
             ENQUADRE_CALENDAR_ID_AR=stage-fake-enquadre@enlite.invalid
             ENQUADRE_GUEST_POLICY=all
             ENLITE_DEPLOY_ENV=stage
+            FRONTEND_URL=https://qas.enlite.health
+            ACCOUNT_LINK_PUBLIC_BASE_URL=https://worker-functions-vtf37eainq-tl.a.run.app
+            REGUA_LINK_PUBLIC_BASE_URL=https://worker-functions-vtf37eainq-tl.a.run.app
             ANACARE_DIRECTORY_MIN_ABSOLUTE=226
             PERSON_TREE_ALLOWED_SAS=chat-service@enlite-stg.iam.gserviceaccount.com
             PRESCREENING_SERVICE_URL=${{ steps.urls.outputs.prescreening_url }}
