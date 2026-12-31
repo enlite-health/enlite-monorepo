@@ -532,3 +532,4 @@
 | 518 | POST | `/api/internal/workers/relink-check` | `worker-functions/src/modules/worker/interfaces/routes/relinkCheckInternalRoutes.ts:13` | provider | 24 h check of a login blocked by an unverified e-mail, called by Cloud Tasks; montagem index.ts:1204 |
 | 519 | POST | `/api/admin/chat/case-labels` | `worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:19` | patient | case number of panel chat conversations, patient_chat:join (spec 134); montagem index.ts:966 |
 | 520 | POST | `/api/admin/chat/participants` | `worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:20` | patient | names, roles and shifts of one panel chat conversation, patient_chat:join (spec 134) |
+| 521 | POST | `/api/internal/events/sweep-chat` | `worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:79` | notification | sweep of the chat events only, called by Cloud Scheduler (spec 148); montagem index.ts:1104 |
