@@ -1521,7 +1521,8 @@
       "pedidosIa": "Pedidos da IA",
       "presenceReview": "Revisão de presença",
       "shiftChangeRequests": "Pedidos de turno",
-      "chat": "Chat"
+      "chat": "Mensagens",
+      "communication": "Comunicação"
     },
     "dedup": {
       "title": "Central de Duplicatas",
@@ -8049,7 +8050,10 @@
       "listLabel": "Conversas",
       "filtersLabel": "Tipo de grupo",
       "filters": {
-        "case_providers": "Prestadores"
+        "case_providers": "Prestadores",
+        "all": "Todos",
+        "unread": "Não lidos",
+        "teams": "Equipes"
       },
       "caseLabel": "Caso {{number}}",
       "caseWithoutNumber": "Caso sem número",
@@ -8080,7 +8084,78 @@
         "placeholder": "Escreva uma mensagem…",
         "send": "Enviar",
         "closed": "Este grupo está fechado. Você pode ler o histórico.",
-        "noKey": "Não dá para escrever agora. Tente de novo em alguns minutos."
+        "noKey": "Não dá para escrever agora. Tente de novo em alguns minutos.",
+        "sent": "Enviado"
+      },
+      "breadcrumb": {
+        "section": "Comunicação",
+        "page": "Mensagens"
+      },
+      "teamTitle": "Equipe · Caso {{number}}",
+      "teamTitleWithoutNumber": "Equipe · Caso sem número",
+      "channelApp": "App",
+      "preview": {
+        "you": "Você: {{text}}",
+        "member": "Prestador: {{text}}",
+        "staff": "Coordenação: {{text}}",
+        "bot": "Luz: {{text}}",
+        "gone": "Participante: {{text}}",
+        "unavailable": "Mensagem indisponível",
+        "attachment": "Anexo: {{name}}"
+      },
+      "date": {
+        "today": "Hoje",
+        "yesterday": "Ontem"
+      },
+      "emptyUnread": {
+        "title": "Você não tem mensagens não lidas",
+        "message": "Quando alguém escrever, você vê aqui."
+      },
+      "panel": {
+        "hint": "Aqui chegam as mensagens das equipes, pelo app EnLite.",
+        "upToDate": "Sua caixa está em dia.",
+        "unread_one": "{{count}} não lida",
+        "unread_other": "{{count}} não lidas",
+        "stored": "As mensagens ficam salvas na plataforma. A informação clínica vai no prontuário."
+      },
+      "header": {
+        "providers_one": "{{count}} prestador",
+        "providers_other": "{{count}} prestadores",
+        "staff": "{{count}} da coordenação",
+        "bot": "Luz",
+        "you": "você"
+      },
+      "info": {
+        "title": "Informações da equipe",
+        "open": "Informações",
+        "close": "Fechar",
+        "kind": "Equipe por paciente",
+        "you": "você",
+        "members": "Membros · {{count}}",
+        "patientFile": "Ver ficha do paciente",
+        "weekdays": [
+          "dom",
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex",
+          "sáb"
+        ]
+      },
+      "teamTitlePatient": "Equipe · {{patient}}",
+      "role": {
+        "member": "Prestador",
+        "staff": "Coordenação"
+      },
+      "attachment": {
+        "attach": "Anexar arquivo",
+        "sending": "Enviando arquivo…",
+        "open": "Abrir {{name}}",
+        "wrongType": "Só PDF, PNG, JPG ou DOCX.",
+        "tooBig": "O arquivo passa de 10 MB.",
+        "sendFailed": "Não foi possível enviar o arquivo.",
+        "openFailed": "Não foi possível abrir o arquivo."
       }
     }
   },
