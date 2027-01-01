@@ -34,7 +34,7 @@ async function insertWorker(
   params: {
     id: string;
     auth_uid: string;
-    email: string;
+    email: string | null;
     phone?: string;
     nameTrgmBidx?: Buffer[];
   },
@@ -84,6 +84,15 @@ const importOnlyGroup = {
 };
 const sharedNameBidxImportOnly: Buffer[] = [
   Buffer.from(`e2etestbidx_importonly_${STAMP}`, 'utf8'),
+];
+
+// Cenário 3: conta real SEM e-mail (login por telefone) + importado — derrubava a rota inteira com 500
+const noEmailGroup = {
+  realId:     `e0000005-0005-0005-0005-${TS12}`,
+  importedId: `f0000006-0006-0006-0006-${TS12}`,
+};
+const sharedNameBidxNoEmail: Buffer[] = [
+  Buffer.from(`e2etestbidx_noemail_${STAMP}`, 'utf8'),
 ];
 
 beforeAll(async () => {
@@ -145,6 +154,23 @@ beforeAll(async () => {
   });
 
   seededWorkerIds.push(importOnlyGroup.imp1Id, importOnlyGroup.imp2Id);
+
+  await insertWorker(pool, {
+    id: noEmailGroup.realId,
+    auth_uid: `FirebaseReal_ndgne_${STAMP}`,
+    email: null,
+    phone: `92222${STAMP.slice(-7)}`,
+    nameTrgmBidx: sharedNameBidxNoEmail,
+  });
+
+  await insertWorker(pool, {
+    id: noEmailGroup.importedId,
+    auth_uid: `base1import_ndgne_${STAMP}`,
+    email: `ndgne_${STAMP}@enlite.import`,
+    nameTrgmBidx: sharedNameBidxNoEmail,
+  });
+
+  seededWorkerIds.push(noEmailGroup.realId, noEmailGroup.importedId);
 });
 
 afterAll(async () => {
@@ -197,6 +223,18 @@ describe('GET /api/admin/dedup/imported-groups', () => {
     expect(res.status).toBe(200);
     expect(res.data.success).toBe(true);
     expect(Array.isArray(res.data.data)).toBe(true);
+  });
+
+  it('conta real sem e-mail não derruba a rota e é o survivor sugerido', async () => {
+    const res = await api.get('/api/admin/dedup/imported-groups', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+
+    expect(res.status).toBe(200);
+    const group = (res.data.data as Array<{ accounts: Array<{ id: string; email: string | null }>; survivor_suggested_id: string | null }>)
+      .find(g => g.accounts.some(a => a.id === noEmailGroup.realId));
+    expect(group?.survivor_suggested_id).toBe(noEmailGroup.realId);
+    expect(group?.accounts.find(a => a.id === noEmailGroup.realId)?.email).toBeNull();
   });
 
   it('inclui o grupo semeado (real + importado)', async () => {

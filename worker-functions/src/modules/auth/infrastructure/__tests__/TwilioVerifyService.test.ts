@@ -224,6 +224,16 @@ describe('TwilioVerifyService', () => {
       );
     });
 
+    it('20404 (verificação não existe mais no Twilio) volta como expired, não como erro', async () => {
+      mockVerificationChecksCreate.mockRejectedValue(
+        Object.assign(new Error('The requested resource was not found'), { code: 20404, status: 404 }),
+      );
+
+      const result = await new TwilioVerifyService().checkVerification('VE_SID', '123456');
+
+      expect(result).toEqual({ valid: false, status: 'expired' });
+    });
+
     it('loga otp_checked em qualquer resultado', async () => {
       const logChild = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
       (logger.child as jest.Mock).mockReturnValue(logChild);

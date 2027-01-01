@@ -12,7 +12,7 @@ export type WorkerTier = 1 | 2 | 3;
 
 export interface DedupWorkerAccount {
   id: string;
-  email: string;
+  email: string | null;
   tier: WorkerTier;
   status: string;
   created_at: string;

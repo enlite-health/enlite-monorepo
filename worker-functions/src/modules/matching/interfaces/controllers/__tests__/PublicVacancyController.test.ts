@@ -241,10 +241,7 @@ describe('PublicVacancyController.getById', () => {
     });
 
     it('slug INVÁLIDO (parece slug mas não casa nenhum formato) — 404 igual ao intencional, mas loga distinto', async () => {
-      // "casoXX-01" não tem dígitos no lugar do case_number — cai no ramo "id cru",
-      // a query por jp.id = $1 não acha nada (0 rows) → mesmo 404 de "vaga não existe".
-      mockQuery.mockResolvedValueOnce({ rows: [] });
-
+      // "casoXX-01" não tem dígitos no lugar do case_number: não é slug nem uuid → 404 sem ir ao banco.
       const [req, res] = mockReqRes({ id: 'casoXX-01' });
       await controller.getById(req, res);
 
@@ -260,10 +257,19 @@ describe('PublicVacancyController.getById', () => {
         }),
       );
 
-      // A query foi pelo ramo "id cru" (uuid), não pelo par case_number/vacancy_number
-      const [sql, params] = mockQuery.mock.calls[0];
-      expect(sql).toContain('jp.id = $1');
-      expect(params).toEqual(['casoXX-01']);
+      expect(mockQuery).not.toHaveBeenCalled();
+    });
+
+    it.each(['vacancy-search-results.aspx', 'job-1'])('endereço que não é slug nem uuid (%s) → 404 sem ir ao banco', async (id) => {
+      // No Postgres real, `jp.id = 'job-1'` lança 22P02 e a rota respondia 500.
+      mockQuery.mockRejectedValueOnce(new Error('invalid input syntax for type uuid'));
+
+      const [req, res] = mockReqRes({ id });
+      await controller.getById(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(mockQuery).not.toHaveBeenCalled();
+      mockQuery.mockReset();
     });
 
     it('id que NÃO parece slug (uuid real) não loga o aviso do T066, mesmo em 404', async () => {

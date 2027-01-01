@@ -27,7 +27,7 @@ import {
  */
 export interface BuilderWorkerRow {
   id: string;
-  email: string;
+  email: string | null;
   auth_uid: string | null;
   status: string;
   created_at: Date;
@@ -43,8 +43,9 @@ export interface BuilderWorkerRow {
 
 // ── Helpers puros ──────────────────────────────────────────────────────────
 
-export function isImportedEmail(email: string): boolean {
-  return email.toLowerCase().includes(IMPORT_EMAIL_SUFFIX);
+/** Sem e-mail (login por telefone) não é importado. */
+export function isImportedEmail(email: string | null): boolean {
+  return !!email?.toLowerCase().includes(IMPORT_EMAIL_SUFFIX);
 }
 
 export function isSyntheticUid(authUid: string | null | undefined): boolean {

@@ -35,7 +35,7 @@ const KEY_B = 'bidxhex_group_b';
 
 function rawRow(overrides: Partial<{
   id: string;
-  email: string;
+  email: string | null;
   auth_uid: string | null;
   status: string;
   completeness_score: number;
@@ -99,6 +99,16 @@ describe('ListImportedDedupGroupsUseCase — 1 conta real → survivor real', ()
     expect(result).toHaveLength(1);
     expect(result[0].survivor_suggested_id).toBe(ID_REAL);
     expect(result[0].survivor_reason).toBe('real_account_absorbs_imported');
+  });
+
+  it('conta real SEM e-mail (login por telefone) não derruba a tela: é real, tier 1 e survivor', async () => {
+    const pool = makePool([{ ...rows[0], email: null }, rows[1]]);
+    const result = await new ListImportedDedupGroupsUseCase(pool as unknown as Pool).execute();
+
+    expect(result[0].survivor_suggested_id).toBe(ID_REAL);
+    expect(result[0].accounts.find(a => a.id === ID_REAL)).toMatchObject({
+      email: null, is_imported: false, login_real: true, tier: 1,
+    });
   });
 
   it('has_real = true', async () => {

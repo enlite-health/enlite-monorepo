@@ -42,6 +42,12 @@ describe('AdminVacancyDetailSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('accepts social_short_links in both stored shapes: plain url and { url, id }', () => {
+    const social_short_links = { facebook: 'https://fb.me/x', site: { url: 'https://s.io/y', id: 'lnk_1' } };
+    expect(AdminVacancyDetailSchema.safeParse({ ...validResponse, social_short_links }).success).toBe(true);
+    expect(AdminVacancyDetailSchema.safeParse({ ...validResponse, social_short_links: { site: 1 } }).success).toBe(false);
+  });
+
   it('rejects service_type as string — regression test for c.map bug', () => {
     const broken = { ...validResponse, service_type: 'AT, CAREGIVER' };
     const result = AdminVacancyDetailSchema.safeParse(broken);

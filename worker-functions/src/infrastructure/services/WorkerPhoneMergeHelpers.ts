@@ -56,7 +56,7 @@ function isSyntheticUid(authUid: string | null | undefined): boolean {
  */
 export function classifyWorkerTier(worker: Pick<WorkerInGroup, 'auth_uid' | 'email'>): WorkerTier {
   if (isSyntheticUid(worker.auth_uid)) return 3;
-  if (worker.email.toLowerCase().includes(IMPORT_EMAIL_SUFFIX)) return 2;
+  if (worker.email?.toLowerCase().includes(IMPORT_EMAIL_SUFFIX)) return 2;
   return 1;
 }
 
