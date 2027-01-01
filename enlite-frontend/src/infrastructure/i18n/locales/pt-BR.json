@@ -7510,6 +7510,7 @@
         "reject": "Recusar"
       },
       "monthlyCheck": "A conferir na validação mensal",
+      "noShiftRecordedAt": "Sem turno · registrado em {{when}}",
       "empty": "Não há nada para revisar.",
       "loadMore": "Carregar mais",
       "dialog": {

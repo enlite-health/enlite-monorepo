@@ -108,6 +108,14 @@ describe('PresenceReviewPage — a fila', () => {
     expect(within(rows[2]).getByText('Fuera del horario permitido')).toBeInTheDocument();
   });
 
+  it('sin turno ni ficha: muestra cuándo se registró (hora de Buenos Aires) y el final del id del prestador, nunca "—" en los dos', async () => {
+    api.getQueue.mockResolvedValue(page([{ ...THREE[2], workerId: 'b89a4437-dc26-43a5-94fe-046fb6c50ea4', workerName: null, occurredAt: '2026-11-13T23:52:46.039Z' }]));
+    render(<PresenceReviewPage />);
+    const row = within(await screen.findByTestId('presence-row'));
+    expect(row.getByText('Sin turno · registrado el 13/11/2026, 20:52')).toBeInTheDocument();
+    expect(row.getByText('Prestador sin nombre · b6c50ea4')).toBeInTheDocument();
+  });
+
   it('exceção detectada pelo servidor (sem motivo escolhido) e motivo desconhecido: texto humano, nunca o código cru', async () => {
     api.getQueue.mockResolvedValue(page([item({ reason: null, exceptionKind: 'GEO_SERVER_DISAGREES' }), item({ id: 'ev-9', reason: 'ALGO_NOVO' })]));
     render(<PresenceReviewPage />);
