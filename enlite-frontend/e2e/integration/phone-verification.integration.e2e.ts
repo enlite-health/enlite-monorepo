@@ -13,15 +13,18 @@
  *               o `GET /api/workers/me/progress` do cartão não existe: o progresso é esta rota).
  *   A1          código errado → erro no modal e o selo NÃO muda.
  *   A2          número em uso por conta real → o `PhoneConflictModal` abre.
+ *   Invalid phone (31/12): the modal clears the error when the number changes; an account holding a phone typed wrong joins the
+ *   imported record with the proved number; signup refuses an invalid phone before creating the account.
  */
 
 import { test, expect, type Page } from '@playwright/test';
 import {
   insertEligibilityWorker,
   cleanupEligibilityWorker,
+  runSQL,
   type InsertEligibilityWorkerResult,
 } from '../helpers/eligibility-worker-helper';
-import { loginNewWorker } from '../helpers/worker-realreg-auth-helper';
+import { installRealRegInterceptors, loginNewWorker } from '../helpers/worker-realreg-auth-helper';
 
 const OTP_CODE = '123456'; // E2E_OTP_CODE do docker-compose.test.yml
 const WRONG_CODE = '000000';
@@ -112,5 +115,90 @@ test.describe('@integration Celular verificado na web (emenda 077 §6, AC-16)', 
 
     await expect(page.getByTestId('phone-conflict-modal')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('phone-verification-send')).toHaveCount(0);
+  });
+
+  /** 8 random digits: the subscriber part of a Buenos Aires mobile. */
+  const subscriber = (): string => String(Math.floor(Math.random() * 100_000_000)).padStart(8, '0');
+
+  async function typePhone(page: Page, scope: ReturnType<Page['locator']>, national: string): Promise<void> {
+    await scope.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(national, { delay: 30 });
+  }
+
+  test('invalid number: error in the modal, gone when the number changes, and the right one gets the code', async ({ page }) => {
+    await abrirInformacionGeneral(page, insertEligibilityWorker({ phoneVerified: false }));
+    await page.getByTestId('phone-change-button').click();
+    const input = page.getByRole('dialog').locator('input[type="tel"]');
+
+    await typePhone(page, input, '5455550100');
+    await page.getByTestId('phone-verification-send').click();
+    await expect(page.getByTestId('phone-verification-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('dialog')).toHaveScreenshot('celular-invalido.png', { maxDiffPixelRatio: 0.02 });
+
+    await typePhone(page, input, `11${subscriber()}`);
+    await expect(page.getByTestId('phone-verification-error')).toHaveCount(0);
+    await page.getByTestId('phone-verification-send').click();
+    await expect(page.getByTestId('phone-verification-code')).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('account with a phone typed wrong joins the imported record and ends verified with the proved number', async ({ page }) => {
+    const own = insertEligibilityWorker({ phoneVerified: false });
+    const number = subscriber();
+    runSQL(`UPDATE workers SET phone = '54954${number}' WHERE id = '${own.workerId}'`);
+    runSQL(
+      `INSERT INTO workers (auth_uid, email, phone, status, country) VALUES ('anacareimport_e2e_${number}', 'e2e_${number}@anacareimport.invalid', '54911${number}', 'INCOMPLETE_REGISTER', 'AR')`,
+    );
+    await abrirInformacionGeneral(page, own);
+    await expect(page.getByTestId('phone-badge')).toHaveAttribute('data-state', 'unverified', { timeout: 20_000 });
+
+    await page.getByTestId('phone-change-button').click();
+    await typePhone(page, page.getByRole('dialog').locator('input[type="tel"]'), `11${number}`);
+    await page.getByTestId('phone-verification-send').click();
+    await expect(page.getByTestId('phone-verification-code')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('phone-verification-code').click();
+    await page.keyboard.type(OTP_CODE, { delay: 30 });
+    await page.getByTestId('phone-verification-confirm').click();
+
+    await expect(page.getByTestId('phone-badge')).toHaveAttribute('data-state', 'verified', { timeout: 20_000 });
+    expect(runSQL(`SELECT phone FROM workers WHERE id = '${own.workerId}'`)).toContain(`54911${number}`);
+    expect(runSQL(`SELECT merged_into_id FROM workers WHERE auth_uid = 'anacareimport_e2e_${number}'`)).toContain(own.workerId);
+    // The joined pair stays in the disposable database: the merge audit and the absorbed row point at this account.
+    seeded.splice(seeded.indexOf(own), 1);
+  });
+
+  test('signup: an invalid phone is refused before the account exists; the right one is saved', async ({ page }) => {
+    const number = subscriber();
+    const authUid = `e2e-signup-phone-${number}`;
+    const email = `e2e.signup.${number}@test.local`;
+    await installRealRegInterceptors(page, authUid, email);
+    let signUps = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('accounts:signUp')) signUps += 1;
+    });
+    await page.goto('/register');
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill('TestWorker123!');
+    await page.locator('#confirmPassword').fill('TestWorker123!');
+    await page.locator('#lgpdOptIn').check({ force: true });
+    const phone = page.locator('form input[type="tel"]');
+    const submit = page.locator('form button[type="submit"]');
+
+    await typePhone(page, phone, '5455550100');
+    await submit.click();
+    await expect(page.getByText(/número no es válido|número não é válido/i)).toBeVisible({ timeout: 10_000 });
+    expect(signUps).toBe(0);
+    await expect(page.locator('form')).toHaveScreenshot('cadastro-celular-invalido.png', { maxDiffPixelRatio: 0.02 });
+
+    await typePhone(page, phone, `11${number}`);
+    const [init] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname === '/api/workers/init' && r.request().method() === 'POST', { timeout: 30_000 }),
+      submit.click(),
+    ]);
+    expect(init.ok()).toBe(true);
+    expect(signUps).toBe(1);
+    expect(runSQL(`SELECT phone FROM workers WHERE auth_uid = '${authUid}'`)).toContain(`54911${number}`);
+    runSQL(`DELETE FROM workers WHERE auth_uid = '${authUid}'`);
   });
 });

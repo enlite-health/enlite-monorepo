@@ -31,15 +31,15 @@ const DATABASE_URL =
   process.env.DATABASE_URL || 'postgresql://enlite_admin:enlite_password@localhost:5432/enlite_e2e';
 
 // Sufixo de 7 dígitos único por execução (evita colidir com dados pré-existentes).
-// Cada número usa um prefixo local distinto (100/200/300) para garantir que A, C
+// Cada número usa um prefixo local distinto (210/220/230) para garantir que A, C
 // e o número "livre" sejam números humanos DIFERENTES entre si.
 const SUFFIX = String(Date.now()).slice(-7);
-const LOCAL_A = '100' + SUFFIX; // A (10 díg, formato legado como está no banco)
+const LOCAL_A = '210' + SUFFIX; // A (10 díg, formato legado como está no banco)
 const CANON_A = '549' + LOCAL_A; // mesmo número humano de A, canônico 13 díg (duplicata D)
-const CANON_C = '549' + '200' + SUFFIX; // número DIFERENTE, dono = worker C
-const LOCAL_FREE = '300' + SUFFIX; // número livre (ninguém possui)
+const CANON_C = '549' + '220' + SUFFIX; // número DIFERENTE, dono = worker C
+const LOCAL_FREE = '230' + SUFFIX; // número livre (ninguém possui)
 const CANON_FREE = '549' + LOCAL_FREE;
-const LOCAL_M = '400' + SUFFIX; // número cujo único "dono" é um registro MERGED
+const LOCAL_M = '240' + SUFFIX; // número cujo único "dono" é um registro MERGED
 const CANON_M = '549' + LOCAL_M;
 
 const basePayload = {
