@@ -85,7 +85,7 @@ export interface LinkExistingVacancyPlanResult {
   effective: { hasAddress: boolean; recruitmentFields: ServiceRecruitmentFields };
 }
 
-const PG_INT_MAX = 2147483647;
+export const PG_INT_MAX = 2147483647;
 
 const isBlankString = (v: string | null | undefined): boolean => v == null || v.trim() === '';
 const isEmptyList = (v: string[] | null | undefined): boolean => v == null || v.length === 0;

@@ -166,7 +166,7 @@ describe('GET /api/vacancies/:id — diagnosisLabel (HTTP real, Postgres real, R
     }
   }, 30000);
 
-  it.each(['vacancy-search-results.aspx', 'job-1'])('endereço que não é slug nem uuid (%s) → 404, não 500', async (id) => {
+  it.each(['vacancy-search-results.aspx', 'job-1', 'caso9999999999-1'])('endereço que não existe no banco (%s) → 404, não 500', async (id) => {
     expect((await fetch(`${baseUrl}/api/vacancies/${id}`)).status).toBe(404);
   });
 

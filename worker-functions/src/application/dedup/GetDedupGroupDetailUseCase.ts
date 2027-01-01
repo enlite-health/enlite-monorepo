@@ -25,7 +25,8 @@ import type {
   ReparentPreview,
 } from './DedupTypes';
 import { suggestSurvivorId } from './suggestSurvivorId';
-import { IMPORT_EMAIL_SUFFIX, SYNTHETIC_AUTH_UID_PREFIXES } from '../../infrastructure/services/WorkerPhoneMergeTypes';
+import { isImportedEmail } from './dedupGroupBuilder';
+import { SYNTHETIC_AUTH_UID_PREFIXES } from '../../infrastructure/services/WorkerPhoneMergeTypes';
 import { discoverWorkerFkTables } from '../../infrastructure/services/WorkerPhoneMergeFkDiscovery';
 import {
   COMPARE_FIELDS,
@@ -83,8 +84,8 @@ export class GetDedupGroupDetailUseCase {
 
     const accounts: DedupWorkerAccountDetail[] = workersRes.rows.map(w => ({
       id: String(w.id),
-      email: String(w.email),
-      tier: classifyWorkerTier({ auth_uid: String(w.auth_uid ?? ''), email: String(w.email) }) as 1 | 2 | 3,
+      email: w.email as string | null,
+      tier: classifyWorkerTier({ auth_uid: String(w.auth_uid ?? ''), email: w.email as string | null }) as 1 | 2 | 3,
       status: String(w.status),
       created_at: (w.created_at as Date).toISOString(),
       updated_at: (w.updated_at as Date).toISOString(),
@@ -92,9 +93,9 @@ export class GetDedupGroupDetailUseCase {
       docs_count: Number(w.docs_count),
       encuadres_count: Number(w.encuadres_count),
       login_real: !isSyntheticUid(String(w.auth_uid ?? '')) &&
-        !String(w.email).toLowerCase().includes(IMPORT_EMAIL_SUFFIX),
+        !isImportedEmail(w.email as string | null),
       auth_uid_prefix: extractPrefix(String(w.auth_uid ?? '')),
-      is_imported: String(w.email).toLowerCase().includes(IMPORT_EMAIL_SUFFIX),
+      is_imported: isImportedEmail(w.email as string | null),
       profession: w.profession != null ? String(w.profession) : null,
       country: w.country != null ? String(w.country) : null,
       has_encrypted_pii: ENCRYPTED_FIELDS_PRESENT(w),

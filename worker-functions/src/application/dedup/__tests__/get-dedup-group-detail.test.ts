@@ -370,6 +370,22 @@ describe('GetDedupGroupDetailUseCase — field_comparisons', () => {
 // ── account flags ─────────────────────────────────────────────────────────────
 
 describe('GetDedupGroupDetailUseCase — account flags', () => {
+  it('conta sem e-mail (login por telefone) → email null, nunca o texto "null"', async () => {
+    const pool = makePool([
+      { rows: [{ worker_ids: [SURVIVOR_ID, ABSORBED_ID] }] },
+      { rows: [buildWorkerRow({ email: null }), buildWorkerRow({ id: ABSORBED_ID, email: 'a@enlite.import' })] },
+      { rows: [{ cnt: '0' }] },
+      { rows: [{ cnt: '0' }] },
+      { rows: [{ cnt: '0' }] },
+    ]);
+
+    const result = await new GetDedupGroupDetailUseCase(pool as unknown as Pool).execute(PHONE_NORM);
+
+    expect(result!.accounts.find(a => a.id === SURVIVOR_ID)).toMatchObject({
+      email: null, tier: 1, login_real: true, is_imported: false,
+    });
+  });
+
   it('auth_uid null/vazio → tier 3, prefix "null"', async () => {
     const survivorWithNullUid = buildWorkerRow({ auth_uid: null, id: SURVIVOR_ID });
     const absorbedWithEmptyUid = buildWorkerRow({ auth_uid: '', id: ABSORBED_ID, email: 'a@e.com' });
