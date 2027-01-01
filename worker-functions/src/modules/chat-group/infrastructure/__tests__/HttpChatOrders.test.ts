@@ -162,6 +162,15 @@ describe('HttpChatOrders', () => {
     expect(error?.message).toBe('chat-service PUT participant: http_503');
   });
 
+  it('revoke: POST on the person, no body; anything but 2xx rejects without the id', async () => {
+    reply = { status: 200, body: { personId: 'person-secret' } };
+    await expect(chat().revokePerson('person-secret')).resolves.toBeUndefined();
+    expect(seen[0]).toMatchObject({ method: 'POST', url: '/v1/people/person-secret/revoke', body: '' });
+
+    reply = { status: 503 };
+    await expect(chat().revokePerson('person-secret')).rejects.toThrow(/^chat-service POST revoke: http_503$/);
+  });
+
   it('a slow answer is a timeout failure', async () => {
     reply = { status: 200, body: [], delayMs: 500 };
 

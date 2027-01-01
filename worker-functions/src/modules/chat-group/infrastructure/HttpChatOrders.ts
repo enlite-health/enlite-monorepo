@@ -67,6 +67,11 @@ export class HttpChatOrders implements ChatOrdersPort, ConversationLinkPort {
     return rows.flatMap((r) => (r.externalRef === null ? [] : [r.externalRef as string]));
   }
 
+  /** Suspends the person in the chat; also answers 200 for who never took part. */
+  async revokePerson(personId: string): Promise<void> {
+    this.expectOk('POST revoke', await this.call('POST revoke', 'POST', `/v1/people/${personId}/revoke`));
+  }
+
   async listParticipants(conversationId: string): Promise<ListedParticipant[]> {
     const label = 'GET participants';
     const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}/participants`);

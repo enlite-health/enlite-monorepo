@@ -3,6 +3,8 @@ import { GoogleIdentityService } from '../infrastructure/GoogleIdentityService';
 import { UserRepository } from '../infrastructure/UserRepository';
 import { PgLoginRemovalRepository } from '../infrastructure/PgLoginRemovalRepository';
 import type { AccountLoginRemoval } from './AccountLoginRemoval';
+import { buildChatAccessRevocation } from '../infrastructure/buildChatAccessRevocation';
+import type { ChatAccessRevocation } from './ChatAccessRevocation';
 
 export interface DeleteUserDTO {
   authUid: string;
@@ -23,7 +25,8 @@ export class DeleteUserUseCase {
   constructor(
     private userRepository: UserRepository,
     private googleIdentityService: GoogleIdentityService,
-    private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository()
+    private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository(),
+    private chatAccess: ChatAccessRevocation = buildChatAccessRevocation()
   ) {}
 
   async execute(data: DeleteUserDTO): Promise<Result<void>> {
@@ -36,6 +39,8 @@ export class DeleteUserUseCase {
       }
 
       const userExists = existsResult.getValue();
+
+      const chatPerson = await this.chatAccess.personToRevoke(data.authUid);
 
       // Step 2: Delete from Google Identity Platform
       const identityDeleteResult = await this.googleIdentityService.deleteUser(data.authUid);
@@ -54,6 +59,7 @@ export class DeleteUserUseCase {
         console.error('Failed to mark login as removed in iam');
         return Result.fail<void>('Failed to record account removal');
       }
+      await this.chatAccess.afterRemoval(chatPerson, data.authUid);
 
       // Step 4: Delete from database (users table cascades to workers_extension)
       if (userExists) {
