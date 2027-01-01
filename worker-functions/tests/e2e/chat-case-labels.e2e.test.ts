@@ -3,15 +3,18 @@
  *
  * `POST /api/admin/chat/case-labels` over HTTP, real database, synthetic data. Cell and country are proved on the route
  * mounted with the engine on (the API of the job does not enforce the cell); one case goes to the running API, which
- * proves the wiring in `index.ts`.
+ * proves the wiring in `index.ts`. chat-service is a fake HTTP server here (only the route the read asks); the real one
+ * proves the same crossing in `134-chat-roster`.
  */
 import axios, { type AxiosResponse } from 'axios';
 import { randomUUID } from 'crypto';
+import { createServer, type Server } from 'http';
+import type { AddressInfo } from 'net';
 import { Pool } from 'pg';
 import { patientRefOf } from '../../src/modules/case/domain/patientRef';
 import { DatabaseConnection } from '../../src/shared/database/DatabaseConnection';
 import { garantirCelula, limparIamFixtures, tokenMock, type AppDeFamilia } from './helpers/permissionFamilyHarness';
-import { insertStaffWithCells, mountAdminChat } from './helpers/adminChatFixtures';
+import { insertPerson, insertStaffWithCells, mountAdminChat } from './helpers/adminChatFixtures';
 import { staffAuth } from './helpers/staffAuth';
 
 const API_URL = process.env.API_URL || 'http://localhost:8080';
@@ -35,6 +38,13 @@ let fromVacancy: { id: string; caseNumber: number };
 let numberless: string;
 let abroad: string;
 let deleted: string;
+let foreign: string;
+/** What the fake chat-service holds: the refs of the conversations of each person, and who asked. */
+const conversationsOf = new Map<string, string[]>();
+const askedPersons: string[] = [];
+const persons: Record<string, string> = {};
+let chat: Server;
+let chatUrl: string;
 const previousEnv = { ...process.env };
 
 async function patient(country: 'AR' | 'BR', caseNumber: number | null = null): Promise<string> {
@@ -51,10 +61,9 @@ const labelsOf = (r: AxiosResponse) => {
   expect(r.status).toBe(200);
   return (r.data.data.labels as Array<{ ref: string; caseNumber: number | null; patientName: string | null; patientNameRedacted: boolean }>).slice().sort((a, b) => a.ref.localeCompare(b.ref));
 };
-/** No `patient_identity:read` (the mounted actors): redacted. Null cells (the running API): the seeded name. */
+/** No `patient_identity:read` (the mounted actors): redacted. */
 const HIDDEN = { patientName: null, patientNameRedacted: true };
-const NAMED = { patientName: 'QA134 Synthetic', patientNameRedacted: false };
-const expected = (name: typeof HIDDEN | typeof NAMED, ...items: Array<[string, number | null]>) =>
+const expected = (name: typeof HIDDEN, ...items: Array<[string, number | null]>) =>
   items.map(([id, caseNumber]) => ({ ref: patientRefOf(id), caseNumber, ...name })).sort((a, b) => a.ref.localeCompare(b.ref));
 
 beforeAll(async () => {
@@ -75,12 +84,32 @@ beforeAll(async () => {
   abroad = await patient('BR', base + 2);
   deleted = await patient('AR', base + 3);
   await pool.query(`UPDATE patients SET deleted_at = now() WHERE id = $1`, [deleted]);
+  foreign = await patient('AR', base + 4);
+
+  for (const a of all) persons[a.uid] = await insertPerson(pool, a.uid);
+  // `with` takes part in every seeded case but `foreign`, so country and deletion are still what hides the others.
+  conversationsOf.set(persons[actors.with.uid], [numbered.id, fromVacancy.id, numberless, abroad, deleted].map(patientRefOf));
+  conversationsOf.set(persons[actors.nowhere.uid], [patientRefOf(numbered.id)]);
+  chat = createServer((req, res) => {
+    const person = /^\/v1\/people\/([^/]+)\/conversations$/.exec(req.url ?? '')?.[1] ?? '';
+    askedPersons.push(person);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ conversations: (conversationsOf.get(person) ?? []).map((externalRef) => ({ conversationId: randomUUID(), kind: 'case_providers', externalRef, state: 'open' })) }));
+  });
+  await new Promise<void>((resolve) => chat.listen(0, '127.0.0.1', resolve));
+  chatUrl = `http://127.0.0.1:${(chat.address() as AddressInfo).port}`;
+  process.env.CHAT_SERVICE_URL = chatUrl;
+  // Google's library cannot fetch inside jest; the fake checks no token.
+  const google = await import('../../src/modules/case/infrastructure/HttpPresenceReader');
+  jest.spyOn(google, 'googleIdTokenHeaders').mockReturnValue(async () => ({ Authorization: 'Bearer in-process' }));
 
   app = await mountAdminChat();
 });
 
 afterAll(async () => {
   await app?.fechar();
+  chat?.closeAllConnections();
+  chat?.close();
   await pool.query(`DELETE FROM job_postings WHERE patient_id = ANY($1::uuid[])`, [patientIds]);
   await pool.query(`DELETE FROM patients WHERE id = ANY($1::uuid[])`, [patientIds]);
   await limparIamFixtures(pool, { uids: all.map((a) => a.uid), grupos: all.map((a) => a.uid) });
@@ -90,12 +119,45 @@ afterAll(async () => {
 });
 
 describe('POST /api/admin/chat/case-labels', () => {
-  it('two references of the country give their two numbers, on the running API too', async () => {
+  it('two references of the country give their two numbers', async () => {
     const refs = [patientRefOf(numbered.id), patientRefOf(numberless)];
     const items: Array<[string, number | null]> = [[numbered.id, numbered.caseNumber], [numberless, null]];
     expect(labelsOf(await post('with', { refs }))).toEqual(expected(HIDDEN, ...items));
+  });
+
+  it('own case present and foreign case absent in one call, asked for the person of the session', async () => {
+    askedPersons.length = 0;
+    const refs = [patientRefOf(numbered.id), patientRefOf(foreign)];
+    expect(labelsOf(await post('with', { refs }))).toEqual(expected(HIDDEN, [numbered.id, numbered.caseNumber]));
+    expect(askedPersons).toEqual([persons[actors.with.uid]]);
+  });
+
+  it('chat-service down: 503 CHAT_UNAVAILABLE and nothing answered; without it in the environment, the same', async () => {
+    const refs = [patientRefOf(numbered.id)];
+    const unavailable = { success: false, code: 'CHAT_UNAVAILABLE' };
+    try {
+      for (const url of ['http://127.0.0.1:1', '']) {
+        process.env.CHAT_SERVICE_URL = url;
+        const down = await mountAdminChat();
+        try {
+          const r = await post('with', { refs }, down.url);
+          expect([r.status, r.data]).toEqual([503, unavailable]);
+        } finally {
+          await down.fechar();
+        }
+      }
+    } finally {
+      process.env.CHAT_SERVICE_URL = chatUrl;
+    }
+  });
+
+  it('the running API serves the route (wiring of index.ts)', async () => {
     const coord = await staffAuth(`${TAG}-coord`, 'admin');
-    expect(labelsOf(await axios.post(`${API_URL}${ROUTE}`, { refs }, { ...coord, validateStatus: () => true }))).toEqual(expected(NAMED, ...items));
+    const r = await axios.post(`${API_URL}${ROUTE}`, { refs: [patientRefOf(numbered.id)] }, { ...coord, validateStatus: () => true });
+    // CI's API has no chat-service; the one of the chat stack has, and this login is in no conversation.
+    expect([r.status, r.data]).toEqual(process.env.E2E_CHAT_STACK === '1'
+      ? [200, { success: true, data: { labels: [] } }]
+      : [503, { success: false, code: 'CHAT_UNAVAILABLE' }]);
   });
 
   it('the number comes from the job posting when the patient has none', async () => {

@@ -47,6 +47,23 @@ describe('HttpChatOrders', () => {
     audiences.length = 0;
   });
 
+  it('the refs of a person: closed conversations included, unlinked ones dropped; a bad body rejects', async () => {
+    reply = { status: 200, body: { conversations: [
+      { conversationId: 'c1', kind: 'case_providers', externalRef: 'ref-1', state: 'open' },
+      { conversationId: 'c2', kind: 'case_providers', externalRef: 'ref-2', state: 'closed' },
+      { conversationId: 'c3', kind: 'direct', externalRef: null, state: 'open' },
+    ] } };
+    await expect(chat().listRefsOfPerson('p1')).resolves.toEqual(['ref-1', 'ref-2']);
+    expect(seen[0]).toMatchObject({ method: 'GET', url: '/v1/people/p1/conversations' });
+
+    for (const body of [{}, { conversations: [{ conversationId: 'c1' }] }]) {
+      reply = { status: 200, body };
+      await expect(chat().listRefsOfPerson('p1')).rejects.toThrow('chat-service GET person conversations: invalid_response');
+    }
+    reply = { status: 503, body: {} };
+    await expect(chat().listRefsOfPerson('p1')).rejects.toThrow('chat-service GET person conversations: http_503');
+  });
+
   it('201 creates the case group, with the ID token of the base URL and no Idempotency-Key', async () => {
     reply = { status: 201, body: { conversationId: 'c1' } };
 

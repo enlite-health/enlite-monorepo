@@ -56,6 +56,17 @@ export class HttpChatOrders implements ChatOrdersPort, ConversationLinkPort {
     return { externalRef };
   }
 
+  async listRefsOfPerson(personId: string): Promise<string[]> {
+    const label = 'GET person conversations';
+    const answer = await this.call(label, 'GET', `/v1/people/${personId}/conversations`);
+    this.expectOk(label, answer);
+    const rows: unknown = answer.body?.conversations;
+    if (!Array.isArray(rows) || !rows.every((r) => r?.externalRef === null || typeof r?.externalRef === 'string')) {
+      throw this.failure(label, 'invalid_response');
+    }
+    return rows.flatMap((r) => (r.externalRef === null ? [] : [r.externalRef as string]));
+  }
+
   async listParticipants(conversationId: string): Promise<ListedParticipant[]> {
     const label = 'GET participants';
     const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}/participants`);
