@@ -50,4 +50,18 @@ describe('PersonAvatar (spec 022, Rodada 2/R2-F — núcleo extraído de Message
     render(<PersonAvatar uid="u-1" name="X" data-testid="custom-avatar" />);
     expect(screen.getByTestId('custom-avatar')).toBeInTheDocument();
   });
+
+  it('initials replaces the ones derived from the name; text is white by default', () => {
+    render(<PersonAvatar uid="u-1" name="Canario Prueba" initials="ZZ" />);
+    const avatar = screen.getByTestId('person-avatar');
+    expect(avatar).toHaveTextContent(/^ZZ$/);
+    expect(avatar.className).toContain('text-white');
+  });
+
+  it('textClassName replaces the default text color', () => {
+    render(<PersonAvatar uid="u-1" name="Canario Prueba" textClassName="text-inbox-brand" />);
+    const { className } = screen.getByTestId('person-avatar');
+    expect(className).toContain('text-inbox-brand');
+    expect(className).not.toContain('text-white');
+  });
 });

@@ -14,6 +14,8 @@ export interface AppSidebarNavItem {
   label: string;
   href?: string;
   subItems?: NavSectionItem[];
+  /** Whether the sub-items start open. */
+  defaultExpanded?: boolean;
   enabled?: boolean;
   /** Quando presente, renderiza um separador visual + rótulo de seção ANTES deste item. */
   sectionStart?: string;
@@ -118,7 +120,7 @@ export const AppSidebar = ({
                   icon={item.icon}
                   label={item.label}
                   items={item.subItems}
-                  defaultExpanded={false}
+                  defaultExpanded={item.defaultExpanded ?? false}
                 />
               ) : (
                 <NavItem

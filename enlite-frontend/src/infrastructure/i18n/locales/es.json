@@ -1520,7 +1520,9 @@
       "insuranceProviders": "Obras sociales",
       "pedidosIa": "Pedidos de la IA",
       "presenceReview": "Revisión de presencia",
-      "shiftChangeRequests": "Pedidos de turno"
+      "shiftChangeRequests": "Pedidos de turno",
+      "chat": "Mensajería",
+      "communication": "Comunicación"
     },
     "dedup": {
       "title": "Centro de Duplicados",
@@ -6188,6 +6190,9 @@
         },
         "shiftChangeRequests": {
           "label": "Pedidos de turno"
+        },
+        "chat": {
+          "label": "Chat"
         }
       }
     },
@@ -8071,6 +8076,138 @@
       },
       "dotAria": "Semáforo {{color}}: {{n}} en Seleccionado y Respuesta rápida (sin desvinculados)",
       "none": "Sin semáforo"
+    },
+    "chat": {
+      "title": "Chat",
+      "loading": "Cargando conversaciones…",
+      "authzError": "No se pudo verificar tu acceso. Probá de nuevo.",
+      "noAccess": {
+        "title": "Sin acceso",
+        "message": "No tenés permiso para ver el chat."
+      },
+      "empty": {
+        "title": "Sin conversaciones",
+        "message": "Cuando tengas una, la vas a ver acá."
+      },
+      "error": {
+        "title": "No pudimos cargar",
+        "retry": "Reintentar"
+      },
+      "offline": "Sin conexión. Reconectando…",
+      "choose": "Elegí una conversación",
+      "listLabel": "Conversaciones",
+      "filtersLabel": "Tipo de grupo",
+      "filters": {
+        "case_providers": "Prestadores",
+        "all": "Todos",
+        "unread": "No leídos",
+        "teams": "Equipos"
+      },
+      "caseLabel": "Caso {{number}}",
+      "caseWithoutNumber": "Caso sin número",
+      "preparing": "Grupo en preparación",
+      "noActivity": "Sin actividad",
+      "unread": "No leídas: {{count}}",
+      "dateConnector": "a las",
+      "conversation": {
+        "back": "Volver",
+        "notice": "Solo horarios, documentos y dudas del turno. Acá no se habla de salud.",
+        "botNotice": "En esta conversación participa Luz, asistente virtual.",
+        "loadOlder": "Ver anteriores",
+        "messagesLabel": "Mensajes",
+        "roles": {
+          "member": "Prestador",
+          "staff": "Coordinación",
+          "agent": "Coordinación",
+          "bot": "Luz",
+          "gone": "Participante"
+        },
+        "read": "Leído",
+        "received": "Recibido",
+        "pending": "Pendiente",
+        "failed": "No enviado",
+        "retry": "Reintentar",
+        "unavailable": "Mensaje no disponible",
+        "typing": "Escribiendo…",
+        "placeholder": "Escribí un mensaje…",
+        "send": "Enviar",
+        "closed": "Este grupo está cerrado. Podés leer el historial.",
+        "noKey": "No se puede escribir ahora. Probá de nuevo en unos minutos.",
+        "sent": "Enviado"
+      },
+      "breadcrumb": {
+        "section": "Comunicación",
+        "page": "Mensajería"
+      },
+      "teamTitle": "Equipo · Caso {{number}}",
+      "teamTitleWithoutNumber": "Equipo · Caso sin número",
+      "channelApp": "App",
+      "preview": {
+        "you": "Vos: {{text}}",
+        "member": "Prestador: {{text}}",
+        "staff": "Coordinación: {{text}}",
+        "bot": "Luz: {{text}}",
+        "gone": "Participante: {{text}}",
+        "unavailable": "Mensaje no disponible",
+        "attachment": "Adjunto: {{name}}"
+      },
+      "date": {
+        "today": "Hoy",
+        "yesterday": "Ayer"
+      },
+      "emptyUnread": {
+        "title": "No tenés mensajes sin leer",
+        "message": "Cuando alguien te escriba, lo vas a ver acá."
+      },
+      "panel": {
+        "hint": "Acá llegan los mensajes de los equipos, desde la app EnLite.",
+        "upToDate": "Tu bandeja está al día.",
+        "unread_one": "{{count}} sin leer",
+        "unread_other": "{{count}} sin leer",
+        "stored": "Los mensajes quedan guardados en la plataforma. La información clínica va en la historia clínica."
+      },
+      "header": {
+        "members_one": "{{count}} miembro",
+        "members_other": "{{count}} miembros",
+        "providers_one": "{{count}} prestador",
+        "providers_other": "{{count}} prestadores",
+        "staff": "{{count}} de coordinación",
+        "bot": "Luz",
+        "you": "vos"
+      },
+      "info": {
+        "title": "Información del equipo",
+        "open": "Información",
+        "close": "Cerrar",
+        "kind": "Equipo por paciente",
+        "you": "vos",
+        "members": "Miembros · {{count}}",
+        "patientFile": "Ver ficha del paciente",
+        "shift": "{{days}} {{start}} a {{end}}",
+        "weekdays": {
+          "0": "dom",
+          "1": "lun",
+          "2": "mar",
+          "3": "mié",
+          "4": "jue",
+          "5": "vie",
+          "6": "sáb"
+        }
+      },
+      "teamTitlePatient": "Equipo · {{patient}}",
+      "role": {
+        "member": "Prestador",
+        "staff": "Coordinación"
+      },
+      "attachment": {
+        "attach": "Adjuntar archivo",
+        "sending": "Enviando archivo…",
+        "open": "Abrir {{name}}",
+        "wrongType": "Solo PDF, PNG, JPG o DOCX.",
+        "tooBig": "El archivo supera los 10 MB.",
+        "sendFailed": "No se pudo enviar el archivo.",
+        "openFailed": "No se pudo abrir el archivo."
+      }
     }
   },
   "publicVacancy": {

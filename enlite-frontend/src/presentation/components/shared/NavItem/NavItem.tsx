@@ -3,7 +3,7 @@ import { ReactNode } from 'react';
 import { Link, useMatch } from 'react-router-dom';
 
 export interface NavItemProps {
-  icon: ReactNode;
+  icon?: ReactNode;
   label: string;
   href?: string;
   onClick?: () => void;
@@ -38,7 +38,7 @@ export const NavItem = ({
     <div className="w-6 h-6 flex-shrink-0">{icon}</div>
   ) : (
     <>
-      <div className={isSubItem ? 'w-4 h-4 flex-shrink-0' : 'w-5 h-5 flex-shrink-0'}>{icon}</div>
+      {icon && <div className={isSubItem ? 'w-4 h-4 flex-shrink-0' : 'w-5 h-5 flex-shrink-0'}>{icon}</div>}
       <Text
         as="span"
         size={isSubItem ? 'xs' : 'sm'}

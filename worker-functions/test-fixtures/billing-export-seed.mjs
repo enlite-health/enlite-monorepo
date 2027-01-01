@@ -61,8 +61,9 @@ const series = [
   // sem label "setor" e SEM `project.id`: vira a linha "sem setor" e a linha "sem projeto" da tela
   { service: 'Cloud Run', resource: 'projects/enlite-test/services/sem-rotulo', cost: 1, project: null, labels: {} },
 ];
-// Só no cenário `anomaly`: recurso NOVO (sem custo nos 7 dias anteriores) que custa 6 só ontem => item `kind=resource`, `isNew`, nome longo.
-if (scenario === 'anomaly') series.push({ service: 'Cloud Run', resource: `projects/enlite-test/services/${LONG_RESOURCE}`, cost: 0, yesterday: 6, onlyYesterday: true, project: PRJ, labels: { setor: 'plataforma', service: 'maria' } });
+// Só no cenário `anomaly`: recurso NOVO (sem custo nos 7 dias anteriores) que custa 6 ontem => item `kind=resource`, `isNew`, nome longo.
+// Custa 1 também hoje: no dia 1 (UTC), ontem é do mês anterior e sem isso o recurso some da tabela do mês corrente.
+if (scenario === 'anomaly') series.push({ service: 'Cloud Run', resource: `projects/enlite-test/services/${LONG_RESOURCE}`, cost: 0, yesterday: 6, today: 1, project: PRJ, labels: { setor: 'plataforma', service: 'maria' } });
 // 35 recursos de 0,1/dia (constantes: nunca anômalos), no projeto `enlite-stg`: com os 4+1 acima passam de 30 e o top 30 do leitor corta.
 const MANY = 35;
 for (let i = 1; i <= MANY; i++) {
@@ -78,6 +79,7 @@ for (let back = DAYS - 1; back >= 0; back--) {
     if (s.lastDays && back >= s.lastDays) continue;
     let cost = s.cost;
     if (back === 1 && s.yesterday !== undefined && scenario !== 'calm') cost = s.yesterday;
+    if (back === 0 && s.today !== undefined) cost = s.today;
     if (cost === 0) continue;
     // `export_time` de hoje = 09:00 UTC: dataUntil = hoje => o último dia COMPLETO é ontem (a anomalia mora nele).
     rows.push(mk(s, dayMs, cost, back === 0 ? dayMs + 9 * 3600 * 1000 : dayMs + DAY + 3600 * 1000));

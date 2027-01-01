@@ -3,6 +3,8 @@ import { GoogleIdentityService } from '../infrastructure/GoogleIdentityService';
 import { UserRepository } from '../infrastructure/UserRepository';
 import { PgLoginRemovalRepository } from '../infrastructure/PgLoginRemovalRepository';
 import type { AccountLoginRemoval } from './AccountLoginRemoval';
+import { buildChatAccessRevocation } from '../infrastructure/buildChatAccessRevocation';
+import type { ChatAccessRevocation } from './ChatAccessRevocation';
 
 export interface DeleteUserByEmailDTO {
   email: string;
@@ -25,7 +27,8 @@ export class DeleteUserByEmailUseCase {
   constructor(
     private userRepository: UserRepository,
     private googleIdentityService: GoogleIdentityService,
-    private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository()
+    private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository(),
+    private chatAccess: ChatAccessRevocation = buildChatAccessRevocation()
   ) {}
 
   async execute(data: DeleteUserByEmailDTO): Promise<Result<void>> {
@@ -44,6 +47,7 @@ export class DeleteUserByEmailUseCase {
       }
 
       const firebaseUid = user.firebase_uid;
+      const chatPerson = await this.chatAccess.personToRevoke(firebaseUid);
 
       // Step 2: Delete from Google Identity Platform by email
       const identityDeleteResult = await this.googleIdentityService.deleteUserByEmail(data.email);
@@ -59,6 +63,7 @@ export class DeleteUserByEmailUseCase {
           console.error('Failed to mark login as removed in iam');
           return Result.fail<void>('Failed to record account removal');
         }
+        await this.chatAccess.afterRemoval(chatPerson, firebaseUid);
       }
 
       // Step 3: Delete from database (users table cascades to all extension tables)
@@ -68,6 +73,9 @@ export class DeleteUserByEmailUseCase {
         console.error('Failed to delete user record from database');
         return Result.fail<void>('Failed to delete user data');
       }
+
+      // Firebase kept the account, so its login stays live in iam: revoke only once it has left the database.
+      if (identityDeleteResult.isFailure) await this.chatAccess.afterRemoval(chatPerson, firebaseUid);
 
       return Result.ok<void>();
     } catch (error: unknown) {

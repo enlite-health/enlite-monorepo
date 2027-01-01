@@ -124,21 +124,25 @@ export class DomainEventProcessor {
    * `vacancy.created`, which fires WhatsApp invites as a side effect).
    *
    * Used by the allowlist-scoped backlog sweep, one call per allowed event
-   * (POST /api/internal/events/sweep-safe → SWEEP_SAFE_EVENTS).
+   * (POST /api/internal/events/sweep-safe → SWEEP_SAFE_EVENTS) and by the chat sweep (POST /api/internal/events/sweep-chat).
+   *
+   * `retryFailedWithinHours` also takes failed events created within that window (0 = none): pending first, then the failed one
+   * tried longest ago, so a stuck event does not hold the batch.
    */
   async sweepPendingByEvent(
     eventName: string,
     olderThanMinutes = 5,
     limit = 100,
+    retryFailedWithinHours = 0,
   ): Promise<{ processed: number; total: number }> {
     const { rows } = await this.pool.query(
       `SELECT id FROM domain_events
-       WHERE status = 'pending'
-         AND event = $1
-         AND created_at < NOW() - INTERVAL '1 minute' * $2
-       ORDER BY created_at ASC
+       WHERE event = $1
+         AND ((status = 'pending' AND created_at < NOW() - INTERVAL '1 minute' * $2)
+           OR (status = 'failed' AND created_at > NOW() - INTERVAL '1 hour' * $4))
+       ORDER BY CASE WHEN status = 'failed' THEN processed_at END ASC NULLS FIRST, created_at ASC
        LIMIT $3`,
-      [eventName, olderThanMinutes, limit],
+      [eventName, olderThanMinutes, limit, retryFailedWithinHours],
     );
 
     let processed = 0;
@@ -153,6 +157,22 @@ export class DomainEventProcessor {
       );
     }
     return { processed, total: rows.length };
+  }
+
+  /**
+   * Gives up on the failed events of one name created more than `hours` ago and answers their ids, each one only once: the mark
+   * left in `error` keeps it out of the next call.
+   */
+  async expireFailedByEvent(eventName: string, hours: number): Promise<string[]> {
+    const { rows } = await this.pool.query(
+      `UPDATE domain_events SET error = 'retry window expired: ' || COALESCE(error, '')
+       WHERE event = $1 AND status = 'failed'
+         AND created_at <= NOW() - INTERVAL '1 hour' * $2
+         AND COALESCE(error, '') NOT LIKE 'retry window expired: %'
+       RETURNING id`,
+      [eventName, hours],
+    );
+    return rows.map((row: { id: string }) => row.id);
   }
 
   /**

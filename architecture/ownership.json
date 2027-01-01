@@ -1517,6 +1517,20 @@
   },
   {
    "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/chat/case-labels",
+   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:19",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/admin/chat/participants",
+   "declaracao": "worker-functions/src/modules/chat-group/interfaces/adminChatRoutes.ts:20",
+   "owner": "patient"
+  },
+  {
+   "entry": "index",
    "method": "GET",
    "path": "/api/admin/costs/overview",
    "declaracao": "worker-functions/src/modules/custos/interfaces/routes/adminCostsRoutes.ts:27",
@@ -4038,6 +4052,13 @@
    "method": "POST",
    "path": "/api/internal/events/sweep",
    "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:52",
+   "owner": "notification"
+  },
+  {
+   "entry": "index",
+   "method": "POST",
+   "path": "/api/internal/events/sweep-chat",
+   "declaracao": "worker-functions/src/modules/notification/interfaces/routes/internalRoutes.ts:79",
    "owner": "notification"
   },
   {

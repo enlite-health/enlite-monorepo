@@ -69,6 +69,8 @@ const ROTAS_SEM_CHAVE_SCREEN = new Set([
   'presencia/revision',
   // Spec 133 (B2): shift change requests — locked by the cell `patient_itinerary:update` (page: "Sin acceso"; API: 403), not by country.
   'turnos/pedidos',
+  // Spec 134: staff chat — locked by the cell `patient_chat:join`, not by country.
+  'chat',
 ]);
 
 /** Todo `href: '...'` literal declarado em `adminNavigation.tsx` (baseItems + adminItems + accessItems). */

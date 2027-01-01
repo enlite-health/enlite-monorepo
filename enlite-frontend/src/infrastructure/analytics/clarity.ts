@@ -1,4 +1,5 @@
 import { ENV } from '../config/env';
+import { isChatPath } from '../navigation/chatDocument';
 
 type ClarityFn = { (...args: unknown[]): void; q?: unknown[][] };
 
@@ -17,6 +18,8 @@ const CLARITY_TAG_BASE_URL = 'https://www.clarity.ms/tag/';
  */
 export function initClarity(projectId: string = ENV.CLARITY_PROJECT_ID): void {
   if (!projectId) return;
+  // Chat is always a fresh document (ChatDocumentBoundary), so the recorder never exists where conversations are drawn.
+  if (isChatPath(window.location.pathname)) return;
   if (document.querySelector(`script[src^="${CLARITY_TAG_BASE_URL}"]`)) return;
 
   const stub: ClarityFn = (...args: unknown[]) => {

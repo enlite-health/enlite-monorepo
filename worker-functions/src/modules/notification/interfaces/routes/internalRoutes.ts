@@ -75,5 +75,10 @@ export function createInternalRoutes(controller: InternalController, pingVertex:
     controller.processBulkDispatch(req, res);
   });
 
+  // Cloud Scheduler (every 10 minutes): the chat events only (spec 148, DF-8)
+  router.post('/events/sweep-chat', routeClass('service'), (req: Request, res: Response) => {
+    controller.sweepChatEvents(req, res);
+  });
+
   return router;
 }

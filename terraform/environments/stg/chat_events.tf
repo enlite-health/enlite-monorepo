@@ -80,6 +80,35 @@ moved {
   to   = google_cloud_scheduler_job.chat_jobs["request-pending-pushes"]
 }
 
+# Spec 148 (DF-8): drains patient_chat.sync_requested in worker-functions. Audience = CLOUD_RUN_SERVICE_URL of that service (F38).
+# Read as data, not module.cloud_run_worker_functions: the deploy sets that service's VPC egress and HCL does not,
+# so a -target apply through the module would strip it.
+data "google_cloud_run_v2_service" "worker_functions" {
+  project  = var.project_id
+  location = "southamerica-west1"
+  name     = "worker-functions"
+}
+
+resource "google_cloud_scheduler_job" "events_sweep_chat" {
+  project   = var.project_id
+  region    = "southamerica-east1"
+  name      = "events-sweep-chat"
+  schedule  = "*/10 * * * *"
+  time_zone = "Etc/UTC"
+
+  http_target {
+    http_method = "POST"
+    uri         = "${data.google_cloud_run_v2_service.worker_functions.uri}/api/internal/events/sweep-chat"
+
+    oidc_token {
+      service_account_email = module.sa_chat_scheduler.email
+      audience              = data.google_cloud_run_v2_service.worker_functions.uri
+    }
+  }
+
+  depends_on = [google_project_service.chat_scheduler]
+}
+
 # Stage proofs only: a person impersonates this account to call the service. No project role.
 module "sa_chat_stage_tester" {
   source       = "../../modules/service-account"
