@@ -30,12 +30,12 @@ export function semearCenario(cenario: CenarioCustos, dias?: number): string {
 /**
  * Números do cenário `anomaly` no mês corrente (UTC). A seed cobre hoje-24..hoje, então o mês tem `n = min(dia, 25)` dias semeados.
  * Por dia: Cloud Run 3 (api 2 + sem-rótulo 1), Cloud SQL 6, Vertex AI 3; Cloud Storage 3,5 nos últimos 9 dias; ontem: Cloud Run +12 (api 14)
- * e +6 (recurso novo de nome longo).
+ * e +6 (recurso novo de nome longo, que custa 1 também hoje: existe no mês corrente inclusive no dia 1).
  */
 export function esperadoAnomaly(hoje: Date = new Date()) {
   const n = Math.min(hoje.getUTCDate(), 25);
   const ontemNoMes = n >= 2;
-  const cloudRun = 3 * n + (ontemNoMes ? 18 : 0);
+  const cloudRun = 3 * n + 1 + (ontemNoMes ? 18 : 0);
   const cloudSql = 6 * n;
   const vertex = 3 * n;
   const storage = 3.5 * Math.min(9, n);
