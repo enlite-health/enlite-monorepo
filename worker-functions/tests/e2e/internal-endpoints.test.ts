@@ -102,6 +102,61 @@ describe('Internal Endpoints (Pub/Sub + Cloud Tasks)', () => {
 
   // ─── Sweep Safe (allowlist safety net: mirror + registration_completed) ──
 
+  describe('POST /events/sweep-chat', () => {
+    const ids: Record<string, string> = {};
+    // Ten years old: first in line whatever backlog of chat events the database already has.
+    const OLD = '3650 days';
+
+    const seed = async (key: string, event: string, status: string, age: string, error: string | null = null): Promise<void> => {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO domain_events (event, payload, status, error, created_at, processed_at)
+         VALUES ($1, jsonb_build_object('patientId', gen_random_uuid(), 'workerId', gen_random_uuid()), $2::text, $3,
+                 NOW() - $4::interval, CASE WHEN $2::text = 'failed' THEN NOW() - $4::interval END)
+         RETURNING id`,
+        [event, status, error, age],
+      );
+      ids[key] = rows[0].id;
+    };
+    const rowOf = async (key: string): Promise<{ status: string; error: string | null }> =>
+      (await pool.query<{ status: string; error: string | null }>(`SELECT status, error FROM domain_events WHERE id = $1`, [ids[key]])).rows[0];
+
+    afterAll(async () => {
+      await pool.query(`DELETE FROM domain_events WHERE id = ANY($1::uuid[])`, [Object.values(ids)]);
+    });
+
+    it('returns 403 without auth', async () => {
+      await expect(axios.post(`${API_URL}/api/internal/events/sweep-chat`, {})).rejects.toMatchObject({ response: { status: 403 } });
+    });
+
+    it('delivers only the chat events, retries a recent failed revocation and gives up once past 24h', async () => {
+      await seed('invite', 'vacancy.created', 'pending', OLD);
+      await seed('mirror', 'worker.mirror_requested', 'pending', OLD);
+      await seed('group', 'patient_chat.sync_requested', 'pending', OLD);
+      await seed('groupFresh', 'patient_chat.sync_requested', 'pending', '0 seconds');
+      await seed('groupFailed', 'patient_chat.sync_requested', 'failed', '2 hours', 'seed');
+      await seed('revokeRecent', 'chat_access.revoke_requested', 'failed', '2 hours', 'seed');
+      await seed('revokeExpired', 'chat_access.revoke_requested', 'failed', '25 hours', 'seed');
+
+      const first = await internalApi.post('/events/sweep-chat', {});
+
+      expect(first.status).toBe(200);
+      expect(Object.keys(first.data.byEvent)).toEqual(['patient_chat.sync_requested', 'chat_access.revoke_requested']);
+      expect((await rowOf('group')).status).toBe('processed');
+      expect((await rowOf('invite')).status).toBe('pending');
+      expect((await rowOf('mirror')).status).toBe('pending');
+      expect((await rowOf('groupFresh')).status).toBe('pending'); // younger than a minute
+      expect(await rowOf('groupFailed')).toEqual({ status: 'failed', error: 'seed' }); // only the revocation retries
+      // Tried again: whatever came of it, the row is no longer as seeded.
+      expect(await rowOf('revokeRecent')).not.toEqual({ status: 'failed', error: 'seed' });
+      expect(await rowOf('revokeExpired')).toEqual({ status: 'failed', error: 'retry window expired: seed' });
+      expect(first.data.expired).toBeGreaterThanOrEqual(1);
+
+      const second = await internalApi.post('/events/sweep-chat', {});
+
+      expect(second.data.expired).toBe(0); // one error log per event, not one per run
+    });
+  });
+
   describe('POST /events/sweep-safe', () => {
     it('returns 403 without auth', async () => {
       try {

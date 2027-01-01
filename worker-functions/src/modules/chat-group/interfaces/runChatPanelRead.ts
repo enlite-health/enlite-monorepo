@@ -20,6 +20,8 @@ export async function runChatPanelRead<T>(
     await handle(body.data, actorUid);
   } catch (err: unknown) {
     const refusal = options.refusals.find(([type]) => err instanceof type);
+    // A refusal for a failed dependency (5xx) is reported with what caused it; the others are the caller's.
+    if (refusal && refusal[1] >= 500) reportError(toSafeError((err as Error).cause ?? err), { source: options.source });
     if (refusal) return void res.status(refusal[1]).json({ success: false, code: refusal[2] });
     reportError(toSafeError(err), { source: options.source });
     res.status(500).json({ success: false, error: 'Internal server error' });

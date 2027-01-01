@@ -57,6 +57,7 @@ suite('134 chat roster, through the edge', () => {
   let app: AppDeFamilia;
   let patientId: string;
   let ref: string;
+  let otherRef: string;
   let conversationId: string;
   let otherConversationId: string;
 
@@ -127,7 +128,8 @@ suite('134 chat roster, through the edge', () => {
       return created.body.conversationId;
     };
     conversationId = await caseGroup(ref);
-    otherConversationId = await caseGroup(patientRefOf(await patient(`${TAG}-other`, 'Ajeno')));
+    otherRef = patientRefOf(await patient(`${TAG}-other`, 'Ajeno'));
+    otherConversationId = await caseGroup(otherRef);
     const join = async (conversation: string, name: string, role: string): Promise<void> => {
       const added = await call(`${CHAT_URL}/v1/conversations/${conversation}/participants/${persons[name]}`, 'PUT', { authorization: `Bearer ${CALLER}` }, { role });
       expect(added.status).toBeLessThan(300);
@@ -180,6 +182,38 @@ suite('134 chat roster, through the edge', () => {
     expect(members).toHaveLength(2);
     for (const member of members) expect(member).toMatchObject({ name: null, redacted: true, shifts: [] });
     expect(JSON.stringify([labels.body, answer.body])).not.toMatch(/Paciente|Prestador Canario/);
+  });
+
+  it('case labels: own case present and foreign absent in one call; a closed group keeps its number; chat down: 503', async () => {
+    const refs = [ref, otherRef];
+    const refsOf = async (actor: Actor): Promise<string[]> => {
+      const answer = await post(actor, 'case-labels', { refs });
+      expect(answer.status).toBe(200);
+      return answer.body.data.labels.map((l: { ref: string }) => l.ref).sort();
+    };
+    expect(await refsOf('full')).toEqual([...refs].sort()); // control: both cases answer to who is in both
+    expect(await refsOf('bare')).toEqual([ref]);
+    expect(await refsOf('outsider')).toEqual([]);
+    // The running API: composition of `index.ts`, its own ID token, the real chat-service.
+    const live = await post('bare', 'case-labels', { refs }, API_URL);
+    expect(live.body.data.labels.map((l: { ref: string }) => l.ref)).toEqual([ref]);
+
+    const order = (verb: string) => call(`${CHAT_URL}/v1/conversations/${conversationId}/${verb}`, 'POST', { authorization: `Bearer ${CALLER}` });
+    expect((await order('close')).status).toBeLessThan(300);
+    try {
+      expect(await refsOf('bare')).toEqual([ref]);
+    } finally {
+      expect((await order('reopen')).status).toBeLessThan(300);
+    }
+
+    process.env.CHAT_SERVICE_URL = 'http://127.0.0.1:1';
+    const downApp = await mountAdminChat();
+    try {
+      expect(await post('bare', 'case-labels', { refs }, downApp.url)).toEqual({ status: 503, body: { success: false, code: 'CHAT_UNAVAILABLE' } });
+    } finally {
+      await downApp.fechar();
+      process.env.CHAT_SERVICE_URL = PROXY;
+    }
   });
 
   it('outside the conversation: 403 NOT_PARTICIPANT and nothing else, even with every cell', async () => {

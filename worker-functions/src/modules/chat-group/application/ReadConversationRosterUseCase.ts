@@ -55,7 +55,7 @@ export class ReadConversationRosterUseCase {
   constructor(
     private readonly reader: RosterReaderPort,
     private readonly patients: CaseLabelReaderPort,
-    private readonly chat: Pick<ChatOrdersPort, 'listParticipants'> & ConversationLinkPort,
+    private readonly chat: Pick<ChatOrdersPort, 'listParticipants'> & Pick<ConversationLinkPort, 'readLink'>,
     private readonly countriesOf: (uid: string) => Promise<readonly string[]>,
     private readonly kms: Decryptor,
     private readonly now: () => Date = () => new Date(),

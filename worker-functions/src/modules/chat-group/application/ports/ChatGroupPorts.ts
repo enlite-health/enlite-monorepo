@@ -22,6 +22,8 @@ export interface ChatOrdersPort {
 export interface ConversationLinkPort {
   /** What the conversation is linked to (`externalRef` null = nothing). `null` = no such conversation. */
   readLink(conversationId: string): Promise<{ externalRef: string | null } | null>;
+  /** External refs of the conversations the person takes part in now, closed ones included. Unlinked ones are left out. */
+  listRefsOfPerson(personId: string): Promise<string[]>;
 }
 
 export interface ChatGroupPatient {

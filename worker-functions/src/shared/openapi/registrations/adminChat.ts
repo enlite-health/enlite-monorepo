@@ -13,7 +13,7 @@ registry.registerPath({
   path: '/api/admin/chat/case-labels',
   tags: ['Admin · Chat'],
   summary: 'Case number and patient name of each chat conversation, by its external reference',
-  description: 'Writes nothing. The patient name needs `patient_identity:read`; without it `patientName` is null and `patientNameRedacted` true. An unknown reference, one of a country outside the scope and one of a deleted patient are absent from the answer.',
+  description: 'Writes nothing. The patient name needs `patient_identity:read`; without it `patientName` is null and `patientNameRedacted` true. Only the cases of conversations the caller takes part in are answered: an unknown reference, one of someone else\'s conversation, one of a country outside the scope and one of a deleted patient are absent from the answer.',
   security: [{ firebaseAuth: [] }],
   request: jsonBody(z.object({ refs: z.array(z.string().uuid()).min(1).max(100) }).strict()),
   responses: {
@@ -29,6 +29,7 @@ registry.registerPath({
     401: err('Not authenticated.'),
     403: err('Without `patient_chat:join`, or COUNTRY_SCOPE_REQUIRED.'),
     500: err('Internal error.'),
+    503: err('CHAT_UNAVAILABLE: the participation could not be checked; nothing is answered.'),
   },
 });
 

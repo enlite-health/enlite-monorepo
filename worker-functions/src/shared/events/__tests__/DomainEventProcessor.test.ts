@@ -120,4 +120,27 @@ describe('DomainEventProcessor', () => {
       expect(handler).toHaveBeenCalled();
     });
   });
+
+  it('a swept event with no handler stays failed, never processed, and the sweep goes on', async () => {
+    const updates: string[] = [];
+    const rows: Record<string, string> = { 'evt-none': 'chat_access.revoke_requested', 'evt-ok': 'patient_chat.sync_requested' };
+    const query = jest.fn(async (sql: string, values: unknown[]) => {
+      if (sql.startsWith('UPDATE')) {
+        updates.push(`${values[0]}:${/status = '(\w+)'/.exec(sql)![1]}`);
+        return { rows: [] };
+      }
+      if (sql.includes('WHERE id = $1')) {
+        const id = values[0] as string;
+        return { rows: [{ id, event: rows[id], payload: {}, status: 'pending', trace_id: null }] };
+      }
+      return { rows: Object.keys(rows).map((id) => ({ id })) };
+    });
+    const processor = new DomainEventProcessor({ query } as never);
+    processor.registerHandler('patient_chat.sync_requested', async () => {});
+
+    const result = await processor.sweepPendingByEvent('chat_access.revoke_requested', 1, 50, 24);
+
+    expect(result).toEqual({ processed: 1, total: 2 });
+    expect(updates).toEqual(['evt-none:failed', 'evt-ok:processed']);
+  });
 });
