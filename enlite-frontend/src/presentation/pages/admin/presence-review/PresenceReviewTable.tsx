@@ -10,7 +10,9 @@ import {
   TableRow,
 } from '@presentation/components/atoms/Table';
 import { Text } from '@presentation/components/atoms/Text';
+import { workerLabel } from '@presentation/components/features/admin/PatientDetail/workerLabel';
 import { Card } from '@presentation/components/organisms/Card';
+import { formatInstant } from '@presentation/utils/dateTimeFormat';
 import { formatCaseNumber } from '@domain/value-objects/caseNumberFormat';
 import type { PresenceDecision, PresenceReviewItem } from '@infrastructure/http/AdminPresenceReviewApiService';
 import { DASH, shiftLabel } from './presenceReviewHelpers';
@@ -54,6 +56,12 @@ export function PresenceReviewTable({ items, ocupado, onDecidir, onAjuste }: Pro
     ].filter(Boolean).join(' · ');
   };
 
+  // A refused entry may have no shift at all: the moment it was recorded is the only date the coordinator has.
+  const whenLabel = (i: PresenceReviewItem): string => {
+    const when = i.onDate ? null : formatInstant(i.occurredAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return when ? t('admin.presenceReview.noShiftRecordedAt', { when }) : shiftLabel(i);
+  };
+
   return (
     <Card rounded="lg" className="overflow-hidden border border-gray-600 p-4 shadow-sm">
       <Table className="min-w-[56rem]" data-testid="presence-table">
@@ -70,8 +78,8 @@ export function PresenceReviewTable({ items, ocupado, onDecidir, onAjuste }: Pro
                 <TableCell unwrapped className={CELL}>
                   <Badge tone={i.kind === 'EXCEPTION_PENDING' ? 'warning' : 'neutral'}>{t(`admin.presenceReview.kinds.${i.kind}`)}</Badge>
                 </TableCell>
-                <TableCell className={CELL}>{shiftLabel(i)}</TableCell>
-                <TableCell className={CELL}>{i.workerName ?? DASH}</TableCell>
+                <TableCell className={CELL}>{whenLabel(i)}</TableCell>
+                <TableCell className={CELL}>{workerLabel(t, i.workerId, i.workerName)}</TableCell>
                 <TableCell className={CELL}>{caseLabel ? t('admin.presenceReview.caseLabel', { number: caseLabel }) : DASH}</TableCell>
                 <TableCell className={CELL}>{reasonLabel(i)}</TableCell>
                 <TableCell className={CELL}>{distanceLabel(i)}</TableCell>
