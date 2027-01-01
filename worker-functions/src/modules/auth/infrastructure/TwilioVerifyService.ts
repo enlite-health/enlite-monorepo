@@ -278,6 +278,7 @@ export class TwilioVerifyService implements ITwilioVerifyService {
         twilioStatus,
         errorMessage: e.message,
       });
+      if (Number(twilioCode) === 20404) return { valid: false, status: 'expired' };
       // Não chama reportError aqui — código errado é comportamento normal de usuário,
       // não erro de sistema. Só loga warn pra rastreio.
       throw e;

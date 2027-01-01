@@ -166,6 +166,10 @@ describe('GET /api/vacancies/:id — diagnosisLabel (HTTP real, Postgres real, R
     }
   }, 30000);
 
+  it.each(['vacancy-search-results.aspx', 'job-1'])('endereço que não é slug nem uuid (%s) → 404, não 500', async (id) => {
+    expect((await fetch(`${baseUrl}/api/vacancies/${id}`)).status).toBe(404);
+  });
+
   it('precondição: o harness tem DOIS pools distintos (runtime ≠ app_system) e a RLS de país está ligada', async () => {
     const { DatabaseConnection } = await import('@shared/database/DatabaseConnection');
     const db = DatabaseConnection.getInstance();

@@ -6,6 +6,7 @@ import { cicloDeVidaSql } from '../../domain/vacancyLifecycle';
 import { vagaPublicavelSql } from '../../domain/vacancyPublication';
 import { vacancyApplicableSql } from '../../infrastructure/vacancyApplicabilityReader';
 import { logger } from '@shared/logging';
+import { UUID_RE } from '../../application/MyEnquadresUseCases';
 import { PatientDiagnosisService } from '@modules/diagnosis/application/PatientDiagnosisService';
 import { PostgresPatientDiagnosisRepository } from '@modules/diagnosis/infrastructure/PostgresPatientDiagnosisRepository';
 import { DiagnosisSource } from '@modules/diagnosis/domain/DiagnosisSource';
@@ -126,6 +127,11 @@ export class PublicVacancyController {
       // `id` não é PII: é parâmetro de rota de link público (case/vacancy number).
       if (!isSlug && LOOKS_LIKE_SLUG.test(id)) {
         logger.warn({ msg: '[PublicVacancyController] slug-like id não casou nenhum formato conhecido', id });
+      }
+      // Nem slug nem uuid não pode chegar ao banco: `jp.id` é uuid e o Postgres lança (virava 500).
+      if (!isSlug && !UUID_RE.test(id)) {
+        res.status(404).json({ success: false, error: 'Vacancy not found' });
+        return;
       }
 
       const params: (string | number | string[])[] = isSlug

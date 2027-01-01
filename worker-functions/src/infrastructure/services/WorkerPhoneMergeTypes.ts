@@ -15,7 +15,7 @@ export type MergeCategory = 'firebase' | 'most_complete' | 'ghost';
 export interface WorkerInGroup {
   id: string;
   auth_uid: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   phone_normalized: string | null;
   updated_at: Date;

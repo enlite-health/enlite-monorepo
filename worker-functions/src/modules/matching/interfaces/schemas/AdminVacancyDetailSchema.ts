@@ -44,7 +44,8 @@ export const AdminVacancyDetailSchema = z
     service_type: z.array(z.string()).nullable(),
     required_professions: z.array(z.string()).nullable(),
     schedule: z.record(z.array(TimeSlotSchema)).nullable(),
-    social_short_links: z.record(z.string()).nullable(),
+    // Duas formas gravadas: url pura (legado) e { url, id } (VacancySocialLinksController).
+    social_short_links: z.record(z.union([z.string(), z.object({ url: z.string(), id: z.string() })])).nullable(),
     encuadres: z.array(EncuadreSchema).nullable(),
     publications: z.array(PublicationSchema).nullable(),
     // F3 (vaga-le-do-servico): avisos abertos; nunca carregam valor, só campo e instante.

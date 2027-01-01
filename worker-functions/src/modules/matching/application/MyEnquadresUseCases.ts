@@ -3,7 +3,7 @@ import { withActorContext } from '@shared/database/actorContext';
 import { MyEnquadresRepository, type MyEnquadreRow, type RespondRefusal } from '../infrastructure/MyEnquadresRepository';
 
 export const ENQUADRE_RESPONSES = ['confirmed', 'declined'] as const;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type EnquadreResponse = (typeof ENQUADRE_RESPONSES)[number];
 
 export interface MyEnquadreItem {
