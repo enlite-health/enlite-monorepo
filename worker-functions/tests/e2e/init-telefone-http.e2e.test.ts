@@ -19,7 +19,7 @@ describe('init: telefone do worker existente pela borda (PR-INF-34)', () => {
   let url = '';
   const stamp = String(Date.now());
   const uid = (n: string) => `e2e-pi34h-${n}-${stamp}`;
-  const phone = (n: number) => `549${String(Number(stamp.slice(-7)) * 10 + n).padStart(10, '0').slice(-10)}`;
+  const phone = (n: number) => `54911${String(Number(stamp.slice(-7)) * 10 + n).slice(-8).padStart(8, '0')}`;
   const envAntes: Record<string, string | undefined> = {};
   const setEnv = (k: string, v: string) => { if (!(k in envAntes)) envAntes[k] = process.env[k]; process.env[k] = v; };
 

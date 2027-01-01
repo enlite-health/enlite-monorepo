@@ -10,7 +10,7 @@ test('F1: new patient and admission booked without error @regression', async ({ 
   await openPatientTab(page, patientId, 'Admisión');
   await page.getByTestId('admission-new-button').click();
   await page.locator('[data-testid^="admission-host-radio-"]:not([disabled])').first().click();
-  await digitarDataNoCampo(page, 'admission-date-input', futureWeekday(3));
+  await digitarDataNoCampo(page, 'admission-date-input', futureWeekday(3, 1 + Math.floor(Math.random() * 50))); // one host: a fixed slot is busy on rerun
   await typeElevenAm(page, page.getByTestId('admission-time-input'));
   await page.getByTestId('admission-new-submit').click();
   await expect(page.getByTestId('admission-new-modal')).toHaveCount(0);

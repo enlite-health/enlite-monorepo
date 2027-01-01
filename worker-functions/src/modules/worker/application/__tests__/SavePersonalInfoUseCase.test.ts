@@ -48,7 +48,7 @@ const personalInfoPayload = {
   birthDate: '1990-04-18',
   documentType: 'DNI',
   documentNumber: '12345678',
-  phone: '+5411999999',
+  phone: '+5491151260000',
   languages: ['pt', 'es'],
   profession: 'CAREGIVER',
   knowledgeLevel: 'SECONDARY',

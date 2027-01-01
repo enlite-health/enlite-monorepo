@@ -30,7 +30,7 @@ describe('POST /api/auth/claim/{start,confirm} — token obrigatório, uid/email
   const stamp = `${Date.now()}`;
   const digits8 = stamp.slice(-8);
   const phoneFicha = `54911${digits8}`; // sintético; guardado só em dígitos, como a importação faz
-  const phoneSemFicha = `54912${digits8}`;
+  const phoneSemFicha = `549221${digits8.slice(-7)}`;
   const fichaUid = `anacareimport_h3_${stamp}`;
   const fichaEmail = `ficha-${stamp}@exemplo.test`;
   const uidA = `uid-a-${stamp}`;
@@ -151,8 +151,8 @@ describe('POST /api/auth/claim/{start,confirm} — token obrigatório, uid/email
   it('(e) DP-21: código do telefone da ficha Z não reivindica a ficha Y → 400 INVALID_OTP e Y intacta', async () => {
     const uidY = `anacareimport_dp21y_${stamp}`;
     const emailY = `ficha-y-${stamp}@exemplo.test`;
-    const fichaY = await fichaImportada(uidY, emailY, `54914${digits8}`);
-    const phoneZ = `54913${digits8}`; // o telefone que o atacante controla
+    const fichaY = await fichaImportada(uidY, emailY, `549351${digits8.slice(-7)}`);
+    const phoneZ = `549341${digits8.slice(-7)}`; // o telefone que o atacante controla
     await fichaImportada(`anacareimport_dp21z_${stamp}`, `ficha-z-${stamp}@exemplo.test`, phoneZ);
     const uidAtacante = `uid-atacante-${stamp}`;
     const emailAtacante = `atacante-${stamp}@exemplo.test`;

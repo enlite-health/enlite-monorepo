@@ -1,6 +1,6 @@
 /**
  * Spec 142 CA-6 (RF-6): apply, answer the prescreening, the card moves column, the operator creates the
- * enquadre and approves. STAGE_WORKER_EMAIL must be a REGISTERED worker.
+ * enquadre and approves. The applicant is registered by the run (plus-tag of STAGE_WORKER_EMAIL).
  */
 import { test } from '@playwright/test';
 import { approvedWorkerCase } from './flows';

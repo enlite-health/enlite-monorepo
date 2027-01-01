@@ -1,4 +1,4 @@
-import { Country, getCountries, parsePhoneNumber } from 'react-phone-number-input';
+import { Country, getCountries, isValidPhoneNumber, parsePhoneNumber } from 'react-phone-number-input';
 
 // Lista de países priorizados
 export const PRIORITY_COUNTRIES: Country[] = ['BR', 'US', 'ES', 'PT', 'AR', 'CL', 'CO', 'MX', 'PE', 'UY'];
@@ -57,3 +57,10 @@ export const getPlaceholderForCountry = (country: Country): string => {
   };
   return placeholders[country] || '+XX XXX XXX XXX';
 };
+
+/**
+ * Early warning for a phone the server would refuse. The owner of the rule is `classifyOtpPhone` (worker-functions); Argentina is
+ * spelled out because the library accepts numbers no code can reach (repeated 54, local prefix 15).
+ */
+export const isAcceptedPhone = (phone: string): boolean =>
+  phone.startsWith('+54') ? /^\+549?(11|[23]\d)\d{8}$/.test(phone) : isValidPhoneNumber(phone);

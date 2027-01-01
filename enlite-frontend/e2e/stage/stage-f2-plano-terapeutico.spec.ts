@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { escolherNoCombo } from '../helpers/combobox';
 import { createCase } from './flows';
-import { loginAdmin, typeInto } from './support';
+import { dragAssistantsFabAway, loginAdmin, typeInto } from './support';
 
 async function checkFirst(page: Page, prefix: string): Promise<void> {
   const box = page.locator(`[data-testid^="${prefix}"]`).first();
@@ -38,13 +38,18 @@ test('F2: therapeutic project created, edited and exported as PDF @regression', 
   await page.locator('#tp-endDate').click();
   await page.keyboard.type('12312027');
   await expect(page.locator('#tp-endDate')).toHaveValue('2027-12-31');
+  await dragAssistantsFabAway(page);
   const first = await save(page);
   expect(first.version).toBe('V.1.0');
 
-  await page.getByTestId('tp-edit-btn').click();
+  // After a save the drawer stays open in view mode: edit from its own header.
+  const drawer = page.getByTestId('therapeutic-project-drawer');
+  await drawer.getByRole('button', { name: 'Editar' }).click();
   await escolherNoCombo(page, page.getByTestId('tp-modality'), 'On-line');
   expect((await save(page)).version).toBe('V.1.1');
 
+  await drawer.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(drawer).toHaveCount(0);
   await page.getByTestId(`tp-view-${first.id}`).click();
   const download = page.waitForEvent('download');
   await page.getByTestId('therapeutic-project-export-btn').click();

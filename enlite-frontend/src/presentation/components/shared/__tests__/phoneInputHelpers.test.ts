@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractNationalNumber, getMaxDigitsForCountry, getPlaceholderForCountry, getSortedCountries, PRIORITY_COUNTRIES } from '../phoneInputHelpers';
+import { isAcceptedPhone, extractNationalNumber, getMaxDigitsForCountry, getPlaceholderForCountry, getSortedCountries, PRIORITY_COUNTRIES } from '../phoneInputHelpers';
 
 describe('phoneInputHelpers', () => {
   describe('extractNationalNumber', () => {
@@ -107,5 +107,15 @@ describe('phoneInputHelpers', () => {
 
       expect(nationalDigits.length).toBeLessThanOrEqual(maxDigits);
     });
+  });
+});
+
+describe('isAcceptedPhone: same verdict as the server', () => {
+  it.each(['+541155550100', '+5491155550100', '+5493515550100', '+5561999990001', '+59891555010'])('%s is accepted', (phone) => {
+    expect(isAcceptedPhone(phone)).toBe(true);
+  });
+
+  it.each(['+5455550100', '+5495455550100', '+545455550100', '+54111555550100', '+5491555550100', '+54911555501'])('%s is refused', (phone) => {
+    expect(isAcceptedPhone(phone)).toBe(false);
   });
 });

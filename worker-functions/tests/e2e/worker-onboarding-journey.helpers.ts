@@ -61,11 +61,11 @@ export function makePersonalInfo(suffix: string): typeof PERSONAL_INFO_BASE & {
   phone: string;
   documentNumber: string;
 } {
-  // Phone: 11 dígitos após +549, usando os últimos 11 chars do suffix (numérico)
+  // Phone: +549 + área 11 + 8 dígitos (celular argentino válido), tirados do fim do suffix
   const numSuffix = suffix.replace(/\D/g, '').slice(-8).padStart(8, '0');
   return {
     ...PERSONAL_INFO_BASE,
-    phone: `+54911555${numSuffix}`,
+    phone: `+54911${numSuffix}`,
     documentNumber: `321${numSuffix}`,
   };
 }
