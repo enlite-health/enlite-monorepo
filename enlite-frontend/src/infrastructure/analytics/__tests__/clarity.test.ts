@@ -22,6 +22,15 @@ describe('initClarity', () => {
     expect(window.clarity).toBeUndefined();
   });
 
+  it.each(['/admin/chat', '/admin/chat/', '/admin/Chat'])('does nothing on the chat document %s', (path) => {
+    window.history.pushState({}, '', path);
+    initClarity('xftpznri3x');
+    window.history.pushState({}, '', '/');
+
+    expect(findClarityScripts()).toHaveLength(0);
+    expect(window.clarity).toBeUndefined();
+  });
+
   it('injeta o script do Clarity com o project ID configurado', () => {
     initClarity('xftpznri3x');
 

@@ -232,6 +232,35 @@ describe('chat group sync — real database', () => {
     expect(await reader.listSyncCandidates('BR')).toEqual([]);
   });
 
+  it('the daily run takes a discharged patient who had an allocation, with no failed event', async () => {
+    await db.admin.query(`UPDATE patients SET status = 'DISCHARGED' WHERE id = $1`, [patientId]);
+    await db.admin.query(`DELETE FROM domain_events WHERE payload->>'patientId' = $1`, [patientId]);
+    expect(await reader.listSyncCandidates('AR')).toContain(patientId);
+    await db.admin.query(`UPDATE patients SET status = 'ACTIVE' WHERE id = $1`, [patientId]);
+  });
+
+  it('the daily run takes a patient discharged 3 days ago, and drops one discharged 30 days ago', async () => {
+    const { rows: before } = await db.owner.query<{ id: string; valid_to: string | null }>(
+      `SELECT id, valid_to::text FROM patient_itinerary_assignment WHERE created_by = 'qa134'`,
+    );
+    await db.admin.query(`UPDATE patients SET status = 'DISCHARGED' WHERE id = $1`, [patientId]);
+    await db.admin.query(`DELETE FROM domain_events WHERE payload->>'patientId' = $1`, [patientId]);
+    const dischargedDaysAgo = async (days: number): Promise<string[]> => {
+      await db.owner.query(`UPDATE patient_itinerary_assignment SET valid_to = $1 WHERE created_by = 'qa134'`, [day(-days)]);
+      await db.admin.query(
+        `UPDATE patient_status_history SET created_at = now() - make_interval(days => $2) WHERE patient_id = $1 AND new_value = 'DISCHARGED'`,
+        [patientId, days],
+      );
+      return reader.listSyncCandidates('AR');
+    };
+
+    expect(await dischargedDaysAgo(3)).toContain(patientId);
+    expect(await dischargedDaysAgo(30)).not.toContain(patientId);
+
+    for (const { id, valid_to } of before) await db.owner.query(`UPDATE patient_itinerary_assignment SET valid_to = $2 WHERE id = $1`, [id, valid_to]);
+    await db.admin.query(`UPDATE patients SET status = 'ACTIVE' WHERE id = $1`, [patientId]);
+  });
+
   /** The raw `system` pool above declares the context on the connection itself and cannot see a lost one; the pool of the server can. */
   describe.each(SERVER_POOLS)('as the server processes the event — $name', (config) => {
     let server_db: Awaited<ReturnType<typeof openServerPool>>;

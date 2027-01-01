@@ -89,6 +89,9 @@ dependencies:
   remark-gfm:
     specifier: ^4
     version: 4.0.1
+  tinode-sdk:
+    specifier: 0.25.5
+    version: 0.25.5
   zod:
     specifier: ^3.22.4
     version: 3.25.76
@@ -6255,6 +6258,10 @@ packages:
     dependencies:
       any-promise: 1.3.0
     dev: true
+
+  /tinode-sdk@0.25.5:
+    resolution: {integrity: sha512-YIjPXdyDNOwr17S7ikNA0SrGHi5dGAN0dn05+2Ugyt3SZMB/xiVEJbcChZyM7oOYk9b3KCAIwdvnPKcrGGCqzA==}
+    dev: false
 
   /tiny-inflate@1.0.3:
     resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}

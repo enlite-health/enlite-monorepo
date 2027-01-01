@@ -33,6 +33,8 @@ const ACTION_BY_STATUS: Record<PatientStatus, ChatGroupAction> = {
 
 export const SYNC_STATUSES = Object.keys(ACTION_BY_STATUS).filter((status) => ACTION_BY_STATUS[status as PatientStatus] === 'SYNC');
 
+export const CLOSE_STATUSES = Object.keys(ACTION_BY_STATUS).filter((status) => ACTION_BY_STATUS[status as PatientStatus] === 'CLOSE');
+
 export function actionForStatus(status: string | null): ChatGroupAction {
   return status !== null && Object.prototype.hasOwnProperty.call(ACTION_BY_STATUS, status)
     ? ACTION_BY_STATUS[status as PatientStatus]

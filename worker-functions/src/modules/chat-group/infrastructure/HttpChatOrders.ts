@@ -4,8 +4,8 @@
  * Errors carry a route label and a code, never an id: they end up in logs and in `domain_events.error`.
  */
 import type { IdTokenHeaders } from '@modules/case/infrastructure/HttpPresenceReader';
-import type { ChatOrdersPort } from '../application/ports/ChatGroupPorts';
-import type { Participant, ParticipantRole } from '../domain/chatGroupRules';
+import type { ChatOrdersPort, ConversationLinkPort, ListedParticipant } from '../application/ports/ChatGroupPorts';
+import type { ParticipantRole } from '../domain/chatGroupRules';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -21,7 +21,7 @@ interface Answer {
   body: Record<string, unknown> | null;
 }
 
-export class HttpChatOrders implements ChatOrdersPort {
+export class HttpChatOrders implements ChatOrdersPort, ConversationLinkPort {
   private readonly base: string;
 
   constructor(private readonly opts: HttpChatOrdersOpts) {
@@ -46,7 +46,33 @@ export class HttpChatOrders implements ChatOrdersPort {
     this.expectOk('POST close', await this.call('POST close', 'POST', `/v1/conversations/${conversationId}/close`));
   }
 
-  async listParticipants(conversationId: string): Promise<Participant[]> {
+  async readLink(conversationId: string): Promise<{ externalRef: string | null } | null> {
+    const label = 'GET conversation';
+    const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}`);
+    if (answer.status === 404 && answer.body?.code === 'CONVERSATION_NOT_FOUND') return null;
+    this.expectOk(label, answer);
+    const externalRef = answer.body?.externalRef;
+    if (externalRef !== null && typeof externalRef !== 'string') throw this.failure(label, 'invalid_response');
+    return { externalRef };
+  }
+
+  async listRefsOfPerson(personId: string): Promise<string[]> {
+    const label = 'GET person conversations';
+    const answer = await this.call(label, 'GET', `/v1/people/${personId}/conversations`);
+    this.expectOk(label, answer);
+    const rows: unknown = answer.body?.conversations;
+    if (!Array.isArray(rows) || !rows.every((r) => r?.externalRef === null || typeof r?.externalRef === 'string')) {
+      throw this.failure(label, 'invalid_response');
+    }
+    return rows.flatMap((r) => (r.externalRef === null ? [] : [r.externalRef as string]));
+  }
+
+  /** Suspends the person in the chat; also answers 200 for who never took part. */
+  async revokePerson(personId: string): Promise<void> {
+    this.expectOk('POST revoke', await this.call('POST revoke', 'POST', `/v1/people/${personId}/revoke`));
+  }
+
+  async listParticipants(conversationId: string): Promise<ListedParticipant[]> {
     const label = 'GET participants';
     const answer = await this.call(label, 'GET', `/v1/conversations/${conversationId}/participants`);
     this.expectOk(label, answer);
@@ -54,7 +80,11 @@ export class HttpChatOrders implements ChatOrdersPort {
     if (!Array.isArray(rows) || !rows.every((r) => typeof r?.participantRef === 'string' && typeof r?.role === 'string')) {
       throw this.failure(label, 'invalid_response');
     }
-    return rows.map((r) => ({ personId: r.participantRef as string, role: r.role as ParticipantRole }));
+    return rows.map((r) => ({
+      personId: r.participantRef as string,
+      role: r.role as ParticipantRole,
+      account: typeof r.account === 'string' ? r.account : null,
+    }));
   }
 
   async addParticipant(conversationId: string, personId: string, role: ParticipantRole): Promise<void> {

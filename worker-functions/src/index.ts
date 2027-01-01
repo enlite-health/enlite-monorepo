@@ -74,6 +74,8 @@ import { buildWorkerShiftChangeRequestController } from '@modules/case/interface
 import { buildDailyWorkerNotices, buildWorkerNoticesMeController } from '@modules/worker/interfaces/controllers/buildWorkerNotices';
 import { ShiftChangeReviewController } from '@modules/case/interfaces/controllers/ShiftChangeReviewController';
 import { createAdminShiftChangeRequestRoutes } from '@modules/case/interfaces/routes/adminShiftChangeRequestRoutes';
+import { ChatCaseLabelsController } from '@modules/chat-group/interfaces/ChatCaseLabelsController';
+import { createAdminChatRoutes } from '@modules/chat-group/interfaces/adminChatRoutes';
 import { WorkerJobsByRadiusController } from '@modules/matching/interfaces/controllers/WorkerJobsByRadiusController';
 import { createAdminConversationRoutes } from '@modules/conversation/interfaces/routes/adminConversationRoutes';
 import { createPatientDocumentsRoutes } from '@modules/patient-documents/interfaces/routes/patientDocumentsRoutes';
@@ -161,6 +163,7 @@ import { GetTransitCorridorUseCase } from '@modules/matching/application/GetTran
 import { GoogleTransitDirections } from '@modules/matching/infrastructure/GoogleTransitDirections';
 import { DomainEventProcessor } from '@shared/events/DomainEventProcessor';
 import { buildChatGroupSync } from '@modules/chat-group/infrastructure/buildChatGroupSync';
+import { buildChatAccessRevocation } from '@modules/identity/infrastructure/buildChatAccessRevocation';
 import { DomainEventBacklogService } from '@shared/events/DomainEventBacklogService';
 import { AnaCareMirrorHealthService } from '@shared/events/AnaCareMirrorHealthService';
 import { TherapeuticContactReminderHealthService } from '@shared/events/TherapeuticContactReminderHealthService';
@@ -960,6 +963,9 @@ app.use('/api/admin', createAdminPresenceReviewRoutes(new PresenceReviewControll
 // ========== Shift change requests of the caregivers (spec 133 B2) — cell patient_itinerary:update ==========
 app.use('/api/admin', createAdminShiftChangeRequestRoutes(new ShiftChangeReviewController(), authMiddleware, permissionMiddleware));
 
+// ========== Panel chat: case number of each conversation (spec 134) — cell patient_chat:join ==========
+app.use('/api/admin', createAdminChatRoutes(new ChatCaseLabelsController(), authMiddleware, permissionMiddleware));
+
 // ========== Ajuste de hora da coordenação (spec 126 F5) — células presence_time:request e presence_time:decide ==========
 app.use('/api/admin', createAdminPresenceTimeRoutes(new PresenceTimeController(), authMiddleware, permissionMiddleware));
 // Fechar e reabrir o período da folha (spec 126 F8/T805) — células payroll_period:close e payroll_period:reopen
@@ -1088,6 +1094,8 @@ domainEventProcessor.registerHandler(
 );
 // spec 134: itinerary/status writes leave this event; chat-service being down never touches them.
 domainEventProcessor.registerHandler('patient_chat.sync_requested', buildChatGroupSync(dbPool).handler);
+const chatAccess = buildChatAccessRevocation(dbPool);
+domainEventProcessor.registerHandler('chat_access.revoke_requested', (payload) => chatAccess.handleRequested(payload));
 
 
 const bulkDispatchScheduler = new BulkDispatchScheduler(dbPool, messagingService);

@@ -1,4 +1,4 @@
-/** The daily pass over the patients of a country that have a group or a failed sync (spec 134, phase 12, §4.3): the retry of anything that failed. */
+/** The daily pass over the patients of a country that have a group, a discharge to enforce or a failed sync (spec 134, phase 12, §4.3): the retry of anything that failed. */
 import type { SyncCandidatesPort } from './ports/ChatGroupPorts';
 import { refusedOrders, type SyncPatientChatGroupUseCase } from './SyncPatientChatGroupUseCase';
 

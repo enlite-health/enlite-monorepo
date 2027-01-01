@@ -3,6 +3,8 @@ import { AdminRepository } from '../infrastructure/AdminRepository';
 import { isPermissionError, toPermissionError, type PermissionErrorCode } from '@modules/identity/permissions';
 import { PgLoginRemovalRepository } from '../infrastructure/PgLoginRemovalRepository';
 import type { AccountLoginRemoval } from './AccountLoginRemoval';
+import { buildChatAccessRevocation } from '../infrastructure/buildChatAccessRevocation';
+import type { ChatAccessRevocation } from './ChatAccessRevocation';
 import * as admin from 'firebase-admin';
 
 /** O único código de domínio que este use case emite — o mesmo do painel (409). */
@@ -11,7 +13,10 @@ export const LAST_MANAGER: PermissionErrorCode = 'last_manager';
 export class DeleteAdminUserUseCase {
   private adminRepo = new AdminRepository();
 
-  constructor(private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository()) {}
+  constructor(
+    private loginRemoval: AccountLoginRemoval = new PgLoginRemovalRepository(),
+    private chatAccess: ChatAccessRevocation = buildChatAccessRevocation(),
+  ) {}
 
   /** `actorUid`: quem pede (vai para revoked_by); ausente → a própria conta. */
   async execute(firebaseUid: string, actorUid?: string): Promise<Result<void>> {
@@ -25,11 +30,14 @@ export class DeleteAdminUserUseCase {
         return Result.fail(LAST_MANAGER);
       }
 
+      const chatPerson = await this.chatAccess.personToRevoke(firebaseUid);
+
       // 1. Delete from Firebase
       await admin.auth().deleteUser(firebaseUid);
 
       // 1b. Conta apagada → o login sai do iam (DF-20).
       await this.loginRemoval.markDeleted(firebaseUid, actorUid ?? firebaseUid);
+      await this.chatAccess.afterRemoval(chatPerson, firebaseUid);
 
       // 2. Delete from DB — o trigger `trg_users_guard_last_manager` é a segunda tranca.
       await this.adminRepo.deleteByFirebaseUid(firebaseUid);

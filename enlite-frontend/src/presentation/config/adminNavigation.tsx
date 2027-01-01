@@ -6,7 +6,7 @@ import { useAdminAuthStore } from '@presentation/stores/adminAuthStore';
 import { useFeature } from '@presentation/hooks/useFeature';
 import { SCREEN_FEATURE_MAP } from './screenFeatureMap';
 import { ADMIN_USERS_PATH } from './adminHome';
-import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MapPin } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MapPin, MessageCircle } from 'lucide-react';
 
 export const useAdminNavItems = (): AppSidebarNavItem[] => {
   const { t } = useTranslation();
@@ -201,6 +201,12 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
       href: '/admin/turnos/pedidos',
     },
     {
+      // Spec 134: the item goes away without `patient_chat:join` (screen registry → `screenVisibleFor`).
+      icon: <MessageCircle className="w-6 h-6" strokeWidth={2} />,
+      label: t('admin.nav.chat', 'Mensajería'),
+      href: '/admin/chat',
+    },
+    {
       icon: (
         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
@@ -274,9 +280,28 @@ export const useAdminNavItems = (): AppSidebarNavItem[] => {
     return screen === undefined || screenVisibleFor(screen, permissions, enforcement);
   };
 
+  // Spec 134: the group is built from the chat item that survived the filter, so it goes away with it.
+  // It keeps the child's `href`: the collapsed sidebar has no sub-items and links there.
+  const inCommunicationGroup = (item: AppSidebarNavItem): AppSidebarNavItem =>
+    item.href === '/admin/chat'
+      ? {
+          icon: item.icon,
+          label: t('admin.nav.communication', 'Comunicación'),
+          href: item.href,
+          subItems: [{ label: item.label, href: item.href }],
+          defaultExpanded: true,
+        }
+      : item;
+
   const itensDeTopo = baseItems.filter(comAlgumaCelulaDaTela);
   // Antes do `sectionStart`: o título da seção tem de cair num item que sobrevive.
   const adminItems: AppSidebarNavItem[] = adminItemsDaSecao.filter(comAlgumaCelulaDaTela);
+  // The design (197:57836) puts Comunicación right after the home item, outside the Administración section.
+  const chatAt = adminItems.findIndex((item) => item.href === '/admin/chat');
+  if (chatAt >= 0) {
+    const home = itensDeTopo.findIndex((item) => item.href === '/admin/dashboard');
+    itensDeTopo.splice(home + 1, 0, inCommunicationGroup(adminItems.splice(chatAt, 1)[0]));
+  }
   // `sectionStart` marca o início visual da seção "Administración" — precisa
   // estar no primeiro item que sobreviveu ao filtro, não fixo no de Tags
   // (que agora pode estar ausente sem os outros 3 sumirem junto).

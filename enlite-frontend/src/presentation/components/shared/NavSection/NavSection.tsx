@@ -3,7 +3,7 @@ import { ReactNode, useState } from 'react';
 import { NavItem } from '@presentation/components/shared/NavItem';
 
 export interface NavSectionItem {
-  icon: ReactNode;
+  icon?: ReactNode;
   label: string;
   href?: string;
   enabled?: boolean;

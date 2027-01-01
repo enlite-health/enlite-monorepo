@@ -20,7 +20,7 @@ class FakeChat implements ChatOrdersPort {
   }
   async reopen() { this.orders.push('reopen'); }
   async close() { this.orders.push('close'); }
-  async listParticipants() { return [...this.members].map(([personId, role]) => ({ personId, role })); }
+  async listParticipants() { return [...this.members].map(([personId, role]) => ({ personId, role, account: null })); }
   async addParticipant(_: string, personId: string, role: ParticipantRole) {
     this.orders.push(`put ${personId} ${role}`);
     this.members.set(personId, role);
@@ -69,11 +69,13 @@ describe('SyncPatientChatGroupUseCase', () => {
     expect(chat.orders).toEqual([]);
   });
 
-  it.each(['ALTA', 'DISCHARGED'])('%s after being served: creates or finds the group and closes it', async (status) => {
+  it.each(['ALTA', 'DISCHARGED'])('%s after being served: applies the participants, then closes, never reopens', async (status) => {
     const { chat, run } = setup({ patient: { status, country: 'AR' }, history: ['SEARCHING', status], staff: ['s1'] });
     await run();
     await run();
-    expect(chat.orders).toEqual([CREATE, 'close', CREATE, 'close']);
+    expect(chat.orders.filter((order) => !order.startsWith('put '))).toEqual([CREATE, 'close', CREATE, 'close']);
+    expect(chat.orders.findIndex((order) => order.startsWith('put '))).toBe(1);
+    expect([...chat.members.values()]).toEqual(['staff']);
   });
 
   it('ALTA straight from the funnel: never creates a group', async () => {
