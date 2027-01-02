@@ -9,12 +9,12 @@
  */
 
 import { Router, type Request, type Response, type NextFunction } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 import type { AccountLinkController } from './AccountLinkController';
 import type { AuthMiddleware } from '../identity/interfaces/middleware/AuthMiddleware';
 import { routeClass } from '../identity/permissions';
 import { selfUid } from '@shared/http/selfUid';
-import { clientIp } from '@shared/http/clientIp';
+import { clientIpKey } from '@shared/http/clientIp';
 import { createPgRateLimitStore } from '@shared/rateLimit/PgRateLimitStore';
 
 function flagGate(req: Request, res: Response, next: NextFunction): void {
@@ -29,7 +29,7 @@ function flagGate(req: Request, res: Response, next: NextFunction): void {
 // (às vezes /56) inteiro, então chave por endereço exato deixa a mesma pessoa
 // trocar de sufixo e furar o limite de start/confirm. Chave = último item do X-Forwarded-For
 // (o que o GFE acrescenta; o 1º é do cliente). Exportada para teste.
-export const ipKey = (req: Request): string => ipKeyGenerator(clientIp(req));
+export const ipKey = clientIpKey;
 
 const startIpLimit = rateLimit({
   windowMs: 15 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,

@@ -20,7 +20,7 @@ import express, { Request, Response, RequestHandler } from 'express';
 import { AnaCareHoursController, createAnaCareHoursRoutes, AnaCareHoursSyncController, createAnaCareHoursSyncAdminRoutes, createAnaCareHoursSyncInternalRoutes } from '@modules/anacare-hours';
 import { corsMiddleware } from '@shared/http/corsConfig';
 import { routeOwnership, loadRouteOwnership, upstreamUrlFromEnv } from '@shared/http/routeOwnership';
-import rateLimit from 'express-rate-limit';
+import { ipRateLimitPerMinute } from '@shared/rateLimit/ipRateLimit';
 import { WorkerControllerV2, JobsController, WorkerDocumentsMeController, AdminWorkerDocumentsController, WorkerAdditionalDocsMeController, WorkerProfilePhotoMeController, AdminAdditionalDocsController, createAdminWorkerDocumentsRoutes, createWorkerDocumentsRoutes } from '@modules/worker';
 import { JobScraperService } from '@modules/worker/infrastructure/scraper/JobScraperService';
 import { appChannel } from '@modules/worker/interfaces/middleware/appChannel';
@@ -447,13 +447,7 @@ app.use('/api', createClaimRoutes(claimController, authMiddleware));
 const accountLinkController = new AccountLinkController(DatabaseConnection.getInstance().getPool());
 app.use('/api', createAccountLinkRoutes(accountLinkController, authMiddleware));
 
-const workerLookupRateLimit = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const workerLookupRateLimit = ipRateLimitPerMinute(10);
 
 app.get('/api/workers/lookup', routeClass('public'), workerLookupRateLimit, publicContextMiddleware('public:/api/workers/lookup'), (req: Request, res: Response) => {
   workerController.lookupByEmail(req, res);
@@ -465,13 +459,7 @@ app.get('/api/workers/lookup', routeClass('public'), workerLookupRateLimit, publ
  * inteiro custava um `for`. O teto é o mesmo do feed (60/min): não atrapalha um candidato
  * navegando, e torna a varredura cara.
  */
-const publicVacancyRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const publicVacancyRateLimit = ipRateLimitPerMinute(60);
 
 app.get('/api/vacancies/:id', routeClass('public'), publicVacancyRateLimit, publicContextMiddleware('public:/api/vacancies/:id'), (req: Request, res: Response) => {
   publicVacancyController.getById(req, res);
@@ -479,13 +467,7 @@ app.get('/api/vacancies/:id', routeClass('public'), publicVacancyRateLimit, publ
 
 // Régua de comunicação (spec 123 DF-21/SUP-17): link assinado do e-mail. Pública, sem authMiddleware; sem
 // REGUA_LINK_HMAC_SECRET os handlers respondem 503 (falha fechada). O GET não tem efeito; o POST é idempotente.
-const reguaActionRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: 'Too many requests',
-});
+const reguaActionRateLimit = ipRateLimitPerMinute(30, 'Too many requests');
 const reguaRepo = new PgReguaRepository(DatabaseConnection.getInstance().getPool());
 const reguaTokens = process.env.REGUA_LINK_HMAC_SECRET ? new HmacActionTokens(process.env.REGUA_LINK_HMAC_SECRET) : null;
 const reguaActionHandlers = createReguaActionHandlers({
@@ -510,13 +492,7 @@ app.get('/api/jobs', routeClass('public'), publicContextMiddleware('public:/api/
   jobsController.getJobs(req, res);
 });
 
-const publicJobsRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const publicJobsRateLimit = ipRateLimitPerMinute(60);
 
 app.get('/api/public/v1/jobs', routeClass('public'), publicJobsRateLimit, publicContextMiddleware('public:/api/public/v1/jobs'), (req: Request, res: Response) => {
   publicJobsController.listActiveJobs(req, res);
@@ -525,13 +501,7 @@ app.get('/api/public/v1/jobs', routeClass('public'), publicJobsRateLimit, public
 // Public B2C patient intake (Task 1) — no staff auth, rate-limited like public jobs.
 // CORS is handled by the global corsMiddleware (our own /admision page origin is allowed).
 const publicLeadsController = new PublicLeadsController();
-const publicLeadsRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10, // write endpoint — tighter than the read-only jobs list
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const publicLeadsRateLimit = ipRateLimitPerMinute(10); // write endpoint — tighter than the read-only jobs list
 
 app.post('/api/public/v1/leads', routeClass('public'), publicLeadsRateLimit, publicContextMiddleware('public:/api/public/v1/leads'), (req: Request, res: Response) => {
   publicLeadsController.createLead(req, res);
@@ -574,20 +544,8 @@ const admissionSchedulingService049 = new AdmissionSchedulingService(
   admissionExternals.calendar, admissionNotifier, undefined, undefined, undefined, tactiqLinkService,
 );
 const admissionSchedulingController = new AdmissionSchedulingController(admissionSchedulingService049);
-const admissionSlotsRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 30, // read endpoint
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
-const admissionBookRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 10, // write endpoint — tighter
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const admissionSlotsRateLimit = ipRateLimitPerMinute(30); // read endpoint
+const admissionBookRateLimit = ipRateLimitPerMinute(10); // write endpoint — tighter
 
 app.get('/api/public/v1/admission/slots', routeClass('public'), admissionSlotsRateLimit, publicContextMiddleware('public:/api/public/v1/admission/slots'), (req: Request, res: Response) => {
   admissionSchedulingController.getSlots(req, res);
@@ -928,13 +886,7 @@ app.use('/api/admin', createAdminInterviewHostRoutes(
 // Spec 049 F4: o operador vincula a PRÓPRIA conta do Tactiq (own_tactiq_link:read|write). O callback do OAuth é navegação
 // do browser (sem Bearer): isento na montagem, em contexto público, e a prova de identidade é o `state` single-use.
 app.use('/api/admin', createTactiqLinkRoutes(authMiddleware, permissionMiddleware, tactiqLinkController));
-app.use('/api/admin', createTactiqLinkCallbackRoute(tactiqLinkController, rateLimit({
-  windowMs: 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-})));
+app.use('/api/admin', createTactiqLinkCallbackRoute(tactiqLinkController, ipRateLimitPerMinute(30)));
 
 // ========== Admin Notifications / sino (spec 022, Bloco 4) ==========
 // `permissionsBoundary.permissions.client` — leitura CRUA do ABAC (D-13, revisado no fecho B5:
@@ -1324,13 +1276,7 @@ const enquadreGuestReconciler = new ReconcileEnquadreGuests({
   env: process.env,
   impersonateEmail: enquadreImpersonateEmail,
 });
-const googleCalendarWebhookRateLimit = rateLimit({
-  windowMs: 60 * 1000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { success: false, error: 'Too many requests' },
-});
+const googleCalendarWebhookRateLimit = ipRateLimitPerMinute(300);
 const googleCalendarWebhookController = new GoogleCalendarWebhookController(
   (channelId) => withActorContext(dbPool, (c) => enquadreWatchChannels.findLiveByChannelId(c, channelId)),
   enquadreRsvpImporter,

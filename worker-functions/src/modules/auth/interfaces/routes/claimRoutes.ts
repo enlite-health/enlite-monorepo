@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
-import rateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
+import rateLimit, { type Options } from 'express-rate-limit';
 import { ClaimController } from '../controllers/ClaimController';
 import type { AuthMiddleware } from '@modules/identity/interfaces/middleware/AuthMiddleware';
 import { routeClass } from '@modules/identity/permissions';
-import { clientIp } from '@shared/http/clientIp';
+import { clientIpKey } from '@shared/http/clientIp';
 
 /**
  * Chave por IP (último item do X-Forwarded-For, o que o GFE acrescenta; o 1º é do cliente) normalizada por
@@ -14,7 +14,7 @@ import { clientIp } from '@shared/http/clientIp';
  * handler montado.
  */
 export function claimIpKey(req: Request): string {
-  return ipKeyGenerator(clientIp(req));
+  return clientIpKey(req);
 }
 
 /**

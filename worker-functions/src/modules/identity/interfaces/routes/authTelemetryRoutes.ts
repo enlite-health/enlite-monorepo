@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { ipRateLimitPerMinute } from '@shared/rateLimit/ipRateLimit';
 import { AuthTelemetryController } from '../controllers/AuthTelemetryController';
 import { AuthMiddleware } from '../middleware/AuthMiddleware';
 import { markRouteClass } from '../../permissions/infrastructure/catalog/routeClass';
@@ -14,13 +14,7 @@ export function createAuthTelemetryRoutes(authMiddleware: AuthMiddleware): Route
   const router = Router();
   const controller = new AuthTelemetryController();
 
-  const limiter = rateLimit({
-    windowMs: 60 * 1000,
-    max: 30,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { success: false, error: 'Too many requests' },
-  });
+  const limiter = ipRateLimitPerMinute(30);
 
   router.post(
     '/admin/auth/telemetry',
