@@ -6,6 +6,7 @@ import { cicloDeVidaSql } from '../../domain/vacancyLifecycle';
 import { vagaPublicavelSql } from '../../domain/vacancyPublication';
 import { vacancyApplicableSql } from '../../infrastructure/vacancyApplicabilityReader';
 import { logger } from '@shared/logging';
+import { PG_INT_MAX } from '@modules/case/domain/LinkExistingVacancyPlan';
 import { UUID_RE } from '../../application/MyEnquadresUseCases';
 import { PatientDiagnosisService } from '@modules/diagnosis/application/PatientDiagnosisService';
 import { PostgresPatientDiagnosisRepository } from '@modules/diagnosis/infrastructure/PostgresPatientDiagnosisRepository';
@@ -128,8 +129,9 @@ export class PublicVacancyController {
       if (!isSlug && LOOKS_LIKE_SLUG.test(id)) {
         logger.warn({ msg: '[PublicVacancyController] slug-like id não casou nenhum formato conhecido', id });
       }
-      // Nem slug nem uuid não pode chegar ao banco: `jp.id` é uuid e o Postgres lança (virava 500).
-      if (!isSlug && !UUID_RE.test(id)) {
+      // Não pode chegar ao banco: `jp.id` é uuid e os números do slug são INTEGER; fora disso o Postgres lança (virava 500).
+      const canExist = slugMatch ? slugMatch.slice(1).every((n) => Number(n) <= PG_INT_MAX) : UUID_RE.test(id);
+      if (!canExist) {
         res.status(404).json({ success: false, error: 'Vacancy not found' });
         return;
       }

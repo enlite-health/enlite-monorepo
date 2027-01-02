@@ -38,7 +38,7 @@ async function insertWorker(
   params: {
     id: string;
     auth_uid: string;
-    email: string;
+    email: string | null;
     phone: string;
     profession?: string | null;
   },
@@ -529,6 +529,36 @@ describe('GET /api/admin/dedup/groups/:phoneNormalized', () => {
     expect(firstName?.values[mergeGroup.survivorId]).not.toBe(
       Buffer.from('SurvivorFirst', 'utf8').toString('base64'),
     );
+  });
+
+  it('account without e-mail → 200 and email null, not 500', async () => {
+    const withEmailId = `ffff0001-0001-0001-0001-${STAMP.slice(-12)}`;
+    const noEmailId = `ffff0002-0002-0002-0002-${STAMP.slice(-12)}`;
+    const phoneNorm = `549700${STAMP.slice(-7)}`;
+    seededWorkerIds.push(withEmailId, noEmailId);
+    seededPhones.push(phoneNorm);
+    await insertWorker(pool, {
+      id: withEmailId,
+      auth_uid: `FirebaseWithEmail_${STAMP}`,
+      email: `with_email_${STAMP}@example.com`,
+      phone: `700${STAMP.slice(-7)}`,
+    });
+    await insertWorker(pool, {
+      id: noEmailId,
+      auth_uid: `FirebaseNoEmail_${STAMP}`,
+      email: null,
+      phone: `54700${STAMP.slice(-7)}`,
+    });
+    await seedCollision(pool, phoneNorm, [withEmailId, noEmailId]);
+
+    const res = await api.get(`/api/admin/dedup/groups/${phoneNorm}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+
+    expect(res.status).toBe(200);
+    const accounts = res.data.data.accounts as Array<{ id: string; email: string | null }>;
+    expect(accounts.find((a) => a.id === noEmailId)?.email).toBeNull();
+    expect(accounts.find((a) => a.id === withEmailId)?.email).toBe(`with_email_${STAMP}@example.com`);
   });
 
   it('retorna 404 para phone não existente', async () => {

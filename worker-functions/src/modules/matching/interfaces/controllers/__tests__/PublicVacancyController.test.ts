@@ -260,7 +260,7 @@ describe('PublicVacancyController.getById', () => {
       expect(mockQuery).not.toHaveBeenCalled();
     });
 
-    it.each(['vacancy-search-results.aspx', 'job-1'])('endereço que não é slug nem uuid (%s) → 404 sem ir ao banco', async (id) => {
+    it.each(['vacancy-search-results.aspx', 'job-1', 'caso2147483648-1', 'caso1-2147483648'])('endereço que não existe no banco (%s) → 404 sem ir ao banco', async (id) => {
       // No Postgres real, `jp.id = 'job-1'` lança 22P02 e a rota respondia 500.
       mockQuery.mockRejectedValueOnce(new Error('invalid input syntax for type uuid'));
 
